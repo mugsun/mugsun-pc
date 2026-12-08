@@ -31,7 +31,9 @@
             min-width="140"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="category" :label="$t('pages.system.oss.colCategory')" width="100" />
+          <ElTableColumn prop="category" :label="$t('pages.system.oss.colCategory')" width="136">
+            <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
+          </ElTableColumn>
           <ElTableColumn
             prop="storagePath"
             :label="$t('pages.system.oss.colPath')"
@@ -113,6 +115,27 @@
   defineOptions({ name: 'Oss' })
 
   const { t } = useI18n()
+
+  const categoryLabel = (category: string): string => {
+    switch (category) {
+      case 'local':
+        return t('pages.system.oss.categoryLocal')
+      case 'minio':
+        return 'MinIO'
+      case 'aliyun':
+        return t('pages.system.oss.categoryAliyun')
+      case 'tencent':
+        return t('pages.system.oss.categoryTencent')
+      case 'huawei':
+        return t('pages.system.oss.categoryHuawei')
+      case 'qiniu':
+        return t('pages.system.oss.categoryQiniu')
+      case 's3':
+        return t('pages.system.oss.categoryS3')
+      default:
+        return category || '-'
+    }
+  }
 
   const tableData = ref<any[]>([])
   const loading = ref(false)

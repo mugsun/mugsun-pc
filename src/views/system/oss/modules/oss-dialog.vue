@@ -19,6 +19,10 @@
           <ElOption :label="$t('pages.system.oss.categoryLocal')" value="local" />
           <ElOption label="MinIO" value="minio" />
           <ElOption :label="$t('pages.system.oss.categoryAliyun')" value="aliyun" />
+          <ElOption :label="$t('pages.system.oss.categoryTencent')" value="tencent" />
+          <ElOption :label="$t('pages.system.oss.categoryHuawei')" value="huawei" />
+          <ElOption :label="$t('pages.system.oss.categoryQiniu')" value="qiniu" />
+          <ElOption :label="$t('pages.system.oss.categoryS3')" value="s3" />
         </ElSelect>
       </ElFormItem>
       <ElFormItem

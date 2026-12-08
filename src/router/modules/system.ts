@@ -587,6 +587,28 @@ export const systemRoutes: AppRouteRecord = {
         icon: 'ri:route-line',
         keepAlive: true
       }
+    },
+    {
+      path: 'rate-limit',
+      name: 'RateLimit',
+      component: '/system/rate-limit',
+      meta: {
+        title: 'menus.system.rateLimit',
+        icon: 'ri:speed-line',
+        keepAlive: true,
+        roles: ['R_SUPER']
+      }
+    },
+    {
+      path: 'holiday',
+      name: 'Holiday',
+      component: '/system/holiday',
+      meta: {
+        title: 'menus.system.holiday',
+        icon: 'ri:calendar-line',
+        keepAlive: true,
+        roles: ['R_SUPER', 'R_ADMIN']
+      }
     }
   ]
 }

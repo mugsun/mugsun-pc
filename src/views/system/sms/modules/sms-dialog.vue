@@ -18,6 +18,10 @@
         <ElSelect v-model="formData.category" style="width: 100%">
           <ElOption :label="$t('pages.system.sms.categoryAlibaba')" value="alibaba" />
           <ElOption :label="$t('pages.system.sms.categoryTencent')" value="tencent" />
+          <ElOption :label="$t('pages.system.sms.categoryHuawei')" value="huawei" />
+          <ElOption :label="$t('pages.system.sms.categoryQiniu')" value="qiniu" />
+          <ElOption :label="$t('pages.system.sms.categoryYunpian')" value="yunpian" />
+          <ElOption :label="$t('pages.system.sms.categoryCtyun')" value="ctyun" />
         </ElSelect>
       </ElFormItem>
       <ElFormItem label="AccessKey" prop="accessKey">

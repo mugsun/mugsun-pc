@@ -22,25 +22,27 @@
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.sms.colName')"
-            min-width="140"
+            min-width="125"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="smsCode"
             :label="$t('pages.system.sms.colCode')"
-            min-width="140"
+            min-width="125"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="category" :label="$t('pages.system.sms.colCategory')" width="110" />
+          <ElTableColumn prop="category" :label="$t('pages.system.sms.colCategory')" width="118">
+            <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
+          </ElTableColumn>
           <ElTableColumn
             prop="signature"
             :label="$t('pages.system.sms.colSignature')"
-            min-width="120"
+            min-width="110"
           />
           <ElTableColumn
             prop="templateId"
             :label="$t('pages.system.sms.colTemplate')"
-            min-width="130"
+            min-width="120"
             show-overflow-tooltip
           />
           <ElTableColumn :label="$t('pages.system.sms.colStatus')" width="90">
@@ -140,6 +142,25 @@
   defineOptions({ name: 'Sms' })
 
   const { t } = useI18n()
+
+  const categoryLabel = (category: string): string => {
+    switch (category) {
+      case 'alibaba':
+        return t('pages.system.sms.categoryAlibaba')
+      case 'tencent':
+        return t('pages.system.sms.categoryTencent')
+      case 'huawei':
+        return t('pages.system.sms.categoryHuawei')
+      case 'qiniu':
+        return t('pages.system.sms.categoryQiniu')
+      case 'yunpian':
+        return t('pages.system.sms.categoryYunpian')
+      case 'ctyun':
+        return t('pages.system.sms.categoryCtyun')
+      default:
+        return category || '-'
+    }
+  }
 
   const tableData = ref<any[]>([])
   const loading = ref(false)
