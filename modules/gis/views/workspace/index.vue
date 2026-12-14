@@ -723,7 +723,9 @@
       view3d: { ...DEFAULT_SCENE.view3d },
       layers: layersWithSketch(sketch?.exportFeatures(baseProvider.value) ?? []),
       overlayLayers: currentOverlayRefs(),
-      heatmap: heatmapOn.value
+      heatmap: heatmapOn.value,
+      terrain: terrainOn.value,
+      extrude: extrudeOn.value
     }
     if (olMap && olApi) {
       spec.view2d = olApi.readOlView(olMap, baseProvider.value)
@@ -928,6 +930,13 @@
         cesiumViewer.resize()
         await refreshCesiumSketch()
         await syncCesiumTilesets()
+        // 审计核-10：恢复场景里存的地形/白模开关（无地形服务时 onTerrainChange 会提示并保持关闭）
+        if (spec.terrain === true || terrainOn.value) {
+          await onTerrainChange(spec.terrain === true)
+        }
+        if (spec.extrude === true || extrudeOn.value) {
+          await onExtrudeChange(spec.extrude === true)
+        }
       }
     }
     tool.value = 'pan'
@@ -1177,14 +1186,18 @@
       // 够大且能走瓦片的图层不取整层 dataJson，省掉一次兆级传输与前端解析
       const meta = catalogLayers.value.find((l) => String(l.id) === String(item.layerId))
       if (shouldTile(meta)) {
-        overlays?.setTiles(`ov-${item.layerId}`, gisMvtUrlTemplate(item.layerId), {
-          layerId: item.layerId,
-          name: item.name || meta?.name || '',
-          count: meta?.featureCount ?? 0,
-          visible: item.visible,
-          color: item.color,
-          opacity: item.opacity
-        })
+        overlays?.setTiles(
+          `ov-${item.layerId}`,
+          gisMvtUrlTemplate(item.layerId, meta?.updateTime),
+          {
+            layerId: item.layerId,
+            name: item.name || meta?.name || '',
+            count: meta?.featureCount ?? 0,
+            visible: item.visible,
+            color: item.color,
+            opacity: item.opacity
+          }
+        )
         continue
       }
       const row = await fetchGisLayerDetail(item.layerId)

@@ -178,10 +178,18 @@ export function readOlExtentLonLat(
   const [minX, minY, maxX, maxY] = map.getView().calculateExtent(map.getSize() ?? [800, 600])
   const sw = fromDisplayLonLat(toLonLat([minX, minY]) as [number, number], provider)
   const ne = fromDisplayLonLat(toLonLat([maxX, maxY]) as [number, number], provider)
+  // 审计 53：OL 展开坐标可超过 ±180（连续拖动跨界），归一到 [-180, 180] 后：
+  // 跨界视野自然变成 minLon > maxLon，后端 bbox 已按 RFC 7946 拆框。纬度仍严格钳制在合法域
+  const wrap = (lon: number) => {
+    let x = lon - Math.floor((lon + 180) / 360) * 360
+    if (x > 180) x -= 360
+    return x
+  }
+  const clampLat = (lat: number) => Math.min(90, Math.max(-90, lat))
   return {
-    minLon: Number(sw[0].toFixed(6)),
-    minLat: Number(sw[1].toFixed(6)),
-    maxLon: Number(ne[0].toFixed(6)),
-    maxLat: Number(ne[1].toFixed(6))
+    minLon: Number(wrap(sw[0]).toFixed(6)),
+    minLat: Number(clampLat(sw[1]).toFixed(6)),
+    maxLon: Number(wrap(ne[0]).toFixed(6)),
+    maxLat: Number(clampLat(ne[1]).toFixed(6))
   }
 }

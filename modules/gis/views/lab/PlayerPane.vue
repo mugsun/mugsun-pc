@@ -179,6 +179,7 @@
     type LabMapBag
   } from '@/gis/labBoot'
   import { pointerWgs84 } from '@/gis/olMap'
+  import { toDisplayLonLat } from '@/gis/coord'
   import { parseRasterSpec, parseTilesetSpec } from '@/gis/raster'
   import type { CesiumMod, CesiumViewer, TilesetPick } from '@/gis/cesiumMap'
 
@@ -479,7 +480,10 @@
       return
     }
     extraLayer?.getSource()?.clear()
-    const ring = circular([lon, lat], RADIUS_M, 64)
+    // 审计 63：圆心先转显示坐标（高德/百度底图下与命中点同系），否则 GCJ/BD 底图下圆偏几百米；
+    // circular 半径按米在球面展开，仍转回 3857 显示坐标生成
+    const display = toDisplayLonLat([lon, lat], bag.provider)
+    const ring = circular(display, RADIUS_M, 64)
     ring.transform('EPSG:4326', 'EPSG:3857')
     extraLayer?.getSource()?.addFeature(new Feature({ geometry: ring }))
     const points = collectionToSketch(rawCollection)

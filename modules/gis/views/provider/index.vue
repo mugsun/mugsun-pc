@@ -49,6 +49,14 @@
                 <ElFormItem :label="$t('pages.gis.xyzAttribution')">
                   <ElInput v-model="xyzForm.attribution" maxlength="200" />
                 </ElFormItem>
+                <ElFormItem :label="$t('pages.gis.xyzMaxZoom')">
+                  <ElInputNumber
+                    v-model="xyzForm.maxZoom"
+                    :min="1"
+                    :max="22"
+                    controls-position="right"
+                  />
+                </ElFormItem>
                 <p class="gis-xyz-hosts">
                   {{ $t('pages.gis.xyzAllowedHosts', { hosts: xyzHosts.join(', ') || '-' }) }}
                 </p>
@@ -175,7 +183,7 @@
     google: { apiKey: '', enabled: 1 },
     xyz: { apiKey: '', enabled: 1 }
   })
-  const xyzForm = reactive({ preset: '', url: '', subdomains: '', attribution: '' })
+  const xyzForm = reactive({ preset: '', url: '', subdomains: '', attribution: '', maxZoom: 19 })
   const xyzPresets = ref<GisXyzTemplate[]>([])
   const xyzHosts = ref<string[]>([])
   const testing = ref(false)
@@ -185,6 +193,8 @@
     xyzForm.url = t?.url ?? ''
     xyzForm.subdomains = (t?.subdomains ?? []).join(',')
     xyzForm.attribution = t?.attribution ?? ''
+    // 审计核-7：maxZoom 必须回填并写回，否则页面保存会把接口写过的非 19 上限重置成默认 19
+    xyzForm.maxZoom = t?.maxZoom ?? 19
   }
 
   const applyXyzPreset = (code: string): void => {
@@ -199,7 +209,8 @@
         .split(',')
         .map((v) => v.trim())
         .filter(Boolean),
-      attribution: xyzForm.attribution.trim()
+      attribution: xyzForm.attribution.trim(),
+      maxZoom: xyzForm.maxZoom
     })
 
   const loadXyz = async (): Promise<void> => {

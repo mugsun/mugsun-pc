@@ -77,6 +77,10 @@ export interface GisSceneSpec {
   layers: GisSketchLayer[]
   overlayLayers?: GisOverlayRef[]
   heatmap?: boolean
+  /** 三维地形开关（审计核-10：此前能改地图却不入场景，重开场景即丢） */
+  terrain?: boolean
+  /** 白模挤出开关（同上） */
+  extrude?: boolean
 }
 
 export const DEFAULT_SCENE: GisSceneSpec = {
@@ -119,7 +123,9 @@ export function parseSceneJson(raw?: string | null): GisSceneSpec {
       },
       layers: sketchLayersFromUnknown(parsed.layers),
       overlayLayers: overlayRefsFromUnknown(parsed.overlayLayers),
-      heatmap: parsed.heatmap === true
+      heatmap: parsed.heatmap === true,
+      terrain: parsed.terrain === true,
+      extrude: parsed.extrude === true
     }
   } catch {
     return parseSceneJson(null)

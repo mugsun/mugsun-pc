@@ -212,6 +212,8 @@ export interface GisLayerRow {
   bbox?: string
   status?: number
   remark?: string
+  /** 最近更新时间（基类字段），用作瓦片缓存版本 */
+  updateTime?: string
   /** 入库时被自动修复的几何说明，仅 submit 响应带回，不落库 */
   warnings?: string[]
 }
@@ -399,6 +401,8 @@ export function fetchGisSpatialBuffer(data: {
  * 矢量瓦片模板地址（交给 OpenLayers 拼 z/x/y）。
  * layerId 保持字符串：雪花 ID 有 18 位，转成 number 会丢精度。
  */
-export function gisMvtUrlTemplate(layerId: GisId): string {
-  return `/api/system/gis/spatial/mvt/${layerId}/{z}/{x}/{y}`
+export function gisMvtUrlTemplate(layerId: GisId, version?: string): string {
+  const base = `/api/system/gis/spatial/mvt/${layerId}/{z}/{x}/{y}`
+  // 图层更新后 URL 版本变化，绕开后端 5 分钟 Cache-Control 的旧瓦片（审计 52）
+  return version ? `${base}?v=${encodeURIComponent(version)}` : base
 }

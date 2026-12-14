@@ -94,7 +94,12 @@ export function attachOlPlayback(
     const b = sorted[Math.min(i + 1, sorted.length - 1)]
     const span = Math.max(b.t - a.t, 0.0001)
     const u = Math.min(1, Math.max(0, (t - a.t) / span))
-    return { lon: a.lon + (b.lon - a.lon) * u, lat: a.lat + (b.lat - a.lat) * u }
+    // 审计核-6：相邻点跨 ±180° 时按最短弧插值（把 b 的经度平移到离 a 最近的等价经线），
+    // 否则动点会绕地球长边扫一圈。返回经度可超出 [-180,180]，交给 toMap 的投影处理
+    let dLon = b.lon - a.lon
+    if (dLon > 180) dLon -= 360
+    else if (dLon < -180) dLon += 360
+    return { lon: a.lon + dLon * u, lat: a.lat + (b.lat - a.lat) * u }
   }
 
   const paint = (): void => {

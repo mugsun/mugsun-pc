@@ -4104,6 +4104,7 @@
       "xyzUrl": "瓦片地址",
       "xyzSubdomains": "子域（{'{'}s{'}'}，逗号分隔）",
       "xyzAttribution": "版权归属（显示在地图右下角）",
+      "xyzMaxZoom": "最大缩放级别",
       "xyzAllowedHosts": "允许的域名（运维配置）：{hosts}",
       "xyzKeyOptional": "访问密钥（可选，地址中用 {'{'}key{'}'} 引用）",
       "xyzTest": "测试",
