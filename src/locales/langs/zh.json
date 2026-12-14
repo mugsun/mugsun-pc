@@ -247,7 +247,7 @@
     "needOneStart": "流程需要恰好 1 个「开始」节点，当前 {n} 个",
     "needOneEnd": "流程需要恰好 1 个「结束」节点，当前 {n} 个",
     "looseNodes": "这些节点还没连好：{names}。请连线或删除后再保存",
-    "shareOk": "分享链接已生成：{url}",
+    "shareOk": "已标记为分享（站内打开页尚未上线，令牌已记录）",
     "nodeForeach": "循环",
     "nodeParallel": "并行",
     "inputPath": "输入路径",
@@ -518,7 +518,7 @@
     "answer": "答",
     "back": "返回",
     "analyze": "数据分析",
-    "predict": "数据预测",
+    "predict": "模型建议",
     "editSql": "编辑 SQL 重跑",
     "ask": "提问",
     "queryDone": "查询完成",
@@ -528,7 +528,7 @@
     "title": "问数对话 #{id}",
     "queryDoneRows": "查询完成，共 {n} 行",
     "analysisPrefix": "[分析]",
-    "predictionPrefix": "[预测]"
+    "predictionPrefix": "[模型建议]"
   },
   "login": {
     "leftView": {
@@ -2404,6 +2404,12 @@
         "secretKeyPlaceholder": "访问密钥",
         "signaturePlaceholder": "短信签名",
         "templatePlaceholder": "模板 ID",
+        "colEndpoint": "通道地址",
+        "endpointPlaceholder": "如 https://smsapi.cn-north-4.myhuaweicloud.com:8801",
+        "colSender": "发送方号码",
+        "senderPlaceholder": "华为云短信账号的发送号码",
+        "colTemplateVar": "模板变量名",
+        "templateVarPlaceholder": "验证码在模板里对应的参数名",
         "remarkLabel": "备注",
         "submitBtn": "提交"
       },
@@ -3687,6 +3693,7 @@
         "usernamePlaceholder": "数据库用户名",
         "password": "密码",
         "passwordPlaceholder": "数据库密码",
+        "passwordEditPlaceholder": "留空不修改密码",
         "remarkPlaceholder": "备注",
         "save": "保存",
         "tenantCodeRequired": "请输入租户编号",

@@ -49,6 +49,30 @@
           :placeholder="$t('pages.system.sms.templatePlaceholder')"
         />
       </ElFormItem>
+      <template v-if="formData.category === 'huawei'">
+        <ElFormItem :label="$t('pages.system.sms.colEndpoint')" prop="endpoint">
+          <ElInput
+            v-model="formData.endpoint"
+            :placeholder="$t('pages.system.sms.endpointPlaceholder')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.sms.colSender')" prop="sender">
+          <ElInput
+            v-model="formData.sender"
+            :placeholder="$t('pages.system.sms.senderPlaceholder')"
+          />
+        </ElFormItem>
+      </template>
+      <ElFormItem
+        v-if="['qiniu', 'yunpian', 'ctyun'].includes(formData.category)"
+        :label="$t('pages.system.sms.colTemplateVar')"
+        prop="templateVar"
+      >
+        <ElInput
+          v-model="formData.templateVar"
+          :placeholder="$t('pages.system.sms.templateVarPlaceholder')"
+        />
+      </ElFormItem>
       <ElFormItem :label="$t('pages.system.sms.remarkLabel')">
         <ElInput
           v-model="formData.remark"
@@ -107,6 +131,9 @@
     secretKey: '',
     signature: '',
     templateId: '',
+    endpoint: '',
+    sender: '',
+    templateVar: '',
     remark: ''
   })
 

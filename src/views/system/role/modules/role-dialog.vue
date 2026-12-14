@@ -150,6 +150,8 @@
         // 非自定义部门不下发 deptIds（后端据 dataScope 清理）
         const payload = { ...formData }
         if (payload.dataScope !== 5) payload.deptIds = []
+        // 新建不带上一条编辑角色的自定义数据权限 SQL（本弹窗没有这个输入框，整行 spread 会把它混进新建）
+        if (!payload.id) delete payload.customSql
         emit('submit', payload)
       }
     })

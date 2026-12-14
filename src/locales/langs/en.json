@@ -247,7 +247,7 @@
     "needOneStart": "A flow needs exactly 1 “Start” node; it currently has {n}.",
     "needOneEnd": "A flow needs exactly 1 “End” node; it currently has {n}.",
     "looseNodes": "These nodes are not connected yet: {names}. Connect or delete them before saving.",
-    "shareOk": "Share link created: {url}",
+    "shareOk": "Marked as shared (in-app viewer not available yet; token recorded)",
     "nodeForeach": "For each",
     "nodeParallel": "Parallel",
     "inputPath": "Input path",
@@ -518,7 +518,7 @@
     "answer": "A",
     "back": "Back",
     "analyze": "Analyze",
-    "predict": "Predict",
+    "predict": "Model suggestion",
     "editSql": "Edit SQL and rerun",
     "ask": "Ask",
     "queryDone": "Query finished",
@@ -528,7 +528,7 @@
     "title": "Data Q&A chat #{id}",
     "queryDoneRows": "Query finished: {n} rows",
     "analysisPrefix": "[Analysis]",
-    "predictionPrefix": "[Prediction]"
+    "predictionPrefix": "[Model suggestion]"
   },
   "login": {
     "leftView": {
@@ -2404,6 +2404,12 @@
         "secretKeyPlaceholder": "Access key secret",
         "signaturePlaceholder": "SMS signature",
         "templatePlaceholder": "Template ID",
+        "colEndpoint": "API endpoint",
+        "endpointPlaceholder": "e.g. https://smsapi.cn-north-4.myhuaweicloud.com:8801",
+        "colSender": "Sender number",
+        "senderPlaceholder": "Sender number of the Huawei Cloud SMS account",
+        "colTemplateVar": "Template variable",
+        "templateVarPlaceholder": "Parameter name of the verification code in the template",
         "remarkLabel": "Remark",
         "submitBtn": "Submit"
       },
@@ -3687,6 +3693,7 @@
         "usernamePlaceholder": "Database username",
         "password": "Password",
         "passwordPlaceholder": "Database password",
+        "passwordEditPlaceholder": "Leave blank to keep the current password",
         "remarkPlaceholder": "Remark",
         "save": "Save",
         "tenantCodeRequired": "Please enter the tenant code",

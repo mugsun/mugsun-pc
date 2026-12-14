@@ -297,7 +297,17 @@
       if (!valid) return
       submitLoading.value = true
       try {
-        await fetchSaveClient(form)
+        // 提交只带表单字段：编辑时整行带进来的 status/remark/创建时间等不许借道进新建
+        // （先编辑一条停用的客户端再新增，会把启停与备注一起带过去）
+        const payload: Record<string, any> = {
+          clientId: form.clientId,
+          clientName: form.clientName,
+          captchaEnabled: form.captchaEnabled,
+          maxOnline: form.maxOnline,
+          tokenTimeout: form.tokenTimeout
+        }
+        if (form.id) payload.id = form.id
+        await fetchSaveClient(payload)
         ElMessage.success(t('pages.system.client.saveSuccess'))
         dialogVisible.value = false
         loadData()

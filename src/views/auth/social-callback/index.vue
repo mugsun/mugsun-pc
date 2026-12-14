@@ -17,7 +17,7 @@
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import { fetchSocialLogin, fetchSocialBind } from '@/api/auth'
+  import { fetchSocialLogin, fetchSocialBind, fetchTwoFactor } from '@/api/auth'
   import { useUserStore } from '@/store/modules/user'
   import { takeSocialFlow } from '@/utils/security/socialFlow'
 
@@ -81,7 +81,25 @@
         setTimeout(() => router.push('/system/user-center'), 800)
       } else {
         const resp = await fetchSocialLogin({ source, code, state })
-        userStore.setToken(resp.token, resp.refreshToken)
+        // 双因子开启时社交登录同样先停在二次验证码，输对才发会话
+        if (resp.twoFactorRequired) {
+          const { value: tfCode } = await ElMessageBox.prompt(
+            t('pages.auth.login.twoFactorMessage'),
+            t('pages.auth.login.twoFactorTitle'),
+            {
+              confirmButtonText: t('pages.auth.login.twoFactorConfirm'),
+              cancelButtonText: t('common.cancel'),
+              inputValue: resp.twoFactorCode || ''
+            }
+          )
+          const tf = await fetchTwoFactor({
+            twoFactorToken: resp.twoFactorToken as string,
+            code: tfCode
+          })
+          userStore.setToken(tf.token, tf.refreshToken)
+        } else {
+          userStore.setToken(resp.token, resp.refreshToken)
+        }
         userStore.setLoginStatus(true)
         icon.value = 'success'
         title.value = t('login.success.title')

@@ -726,8 +726,8 @@
   }
 
   async function share() {
-    const r = await fetchShareAiApp({ id: appId.value, enable: true })
-    ElMessage.success(t('aiAppDesign.shareOk', { url: r?.url || r?.shareToken || '' }))
+    await fetchShareAiApp({ id: appId.value, enable: true })
+    ElMessage.success(t('aiAppDesign.shareOk'))
   }
 
   function exportDsl() {

@@ -356,6 +356,16 @@
         description: form.description,
         category: form.category,
         protocolType: form.protocolType,
+        // 显式带上库里字段 transport（小写）：只传 protocolType 时靠实体 setter 映射，
+        // 若对象里还混着旧 transport（编辑回显整行），两个键谁先谁后就看序列化顺序了
+        transport:
+          form.protocolType === 'SSE'
+            ? 'sse'
+            : form.protocolType === 'STDIO'
+              ? 'stdio'
+              : form.protocolType === 'HTTP'
+                ? 'http'
+                : form.protocolType?.toLowerCase(),
         sseUrl: form.sseUrl,
         command: form.command,
         envJson: form.envJson,

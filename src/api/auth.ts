@@ -62,8 +62,8 @@ export function fetchSmsCode(phone: string, captchaToken?: string) {
   })
 }
 
-/** 短信登录：校验短信验证码换 token（行为验证码在发短信那一步，sms-code 场景） */
-export function fetchSmsLogin(data: { phone: string; code: string }) {
+/** 短信登录：校验短信验证码换 token（行为验证码在发短信那一步，sms-code 场景）；带 tenantId 时按租户+手机号定位账号 */
+export function fetchSmsLogin(data: { phone: string; code: string; tenantId?: string }) {
   return request.post<Api.Auth.LoginResponse>({ url: '/api/auth/sms-login', data })
 }
 

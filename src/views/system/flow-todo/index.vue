@@ -35,12 +35,16 @@
             </ElTableColumn>
             <ElTableColumn :label="$t('pages.system.flowTodo.actions')" width="300" fixed="right">
               <template #default="{ row }">
-                <ElButton link type="success" @click="open('pass', row)">{{
+                <ElButton v-if="can(row, 'pass')" link type="success" @click="open('pass', row)">{{
                   $t('pages.system.flowTodo.pass')
                 }}</ElButton>
-                <ElButton link type="warning" @click="open('reject', row)">{{
-                  $t('pages.system.flowTodo.reject')
-                }}</ElButton>
+                <ElButton
+                  v-if="can(row, 'reject')"
+                  link
+                  type="warning"
+                  @click="open('reject', row)"
+                  >{{ $t('pages.system.flowTodo.reject') }}</ElButton
+                >
                 <ElButton link type="primary" @click="showHistory(row)">{{
                   $t('pages.system.flowTodo.progress')
                 }}</ElButton>
@@ -50,28 +54,27 @@
                   ></ElButton>
                   <template #dropdown>
                     <ElDropdownMenu>
-                      <ElDropdownItem command="rejectNode">{{
+                      <ElDropdownItem v-if="can(row, 'rejectNode')" command="rejectNode">{{
                         $t('pages.system.flowTodo.rejectNode')
                       }}</ElDropdownItem>
-                      <ElDropdownItem command="transfer">{{
+                      <ElDropdownItem v-if="can(row, 'transfer')" command="transfer">{{
                         $t('pages.system.flowTodo.transfer')
                       }}</ElDropdownItem>
-                      <ElDropdownItem command="depute">{{
+                      <ElDropdownItem v-if="can(row, 'depute')" command="depute">{{
                         $t('pages.system.flowTodo.depute')
                       }}</ElDropdownItem>
-                      <ElDropdownItem command="addSignature">{{
+                      <ElDropdownItem v-if="can(row, 'addSignature')" command="addSignature">{{
                         $t('pages.system.flowTodo.addSignature')
                       }}</ElDropdownItem>
-                      <ElDropdownItem command="reductionSignature">{{
-                        $t('pages.system.flowTodo.reductionSignature')
-                      }}</ElDropdownItem>
-                      <ElDropdownItem command="copy">{{
+                      <ElDropdownItem
+                        v-if="can(row, 'reductionSignature')"
+                        command="reductionSignature"
+                        >{{ $t('pages.system.flowTodo.reductionSignature') }}</ElDropdownItem
+                      >
+                      <ElDropdownItem v-if="can(row, 'copy')" command="copy">{{
                         $t('pages.system.flowTodo.copy')
                       }}</ElDropdownItem>
-                      <ElDropdownItem command="revoke" divided>{{
-                        $t('pages.system.flowTodo.revoke')
-                      }}</ElDropdownItem>
-                      <ElDropdownItem command="terminate">{{
+                      <ElDropdownItem v-if="can(row, 'terminate')" command="terminate">{{
                         $t('pages.system.flowTodo.terminate')
                       }}</ElDropdownItem>
                     </ElDropdownMenu>
@@ -227,6 +230,7 @@
     fetchFlowCopy,
     fetchFlowBackNodes,
     fetchFlowHistory,
+    fetchFlowTaskButtons,
     fetchFlowTaskUserSelect
   } from '@/api/system-manage'
   import { useUserSelectSearch } from '@/hooks'
@@ -340,10 +344,24 @@
     ElMessageBox.close()
   }
 
+  /** 动作显隐与审批中心共用后端口径（taskButtons）：办理人不是发起人时撤回等动作不出现，点了也不会过 */
+  const can = (row: any, code: string): boolean =>
+    Array.isArray(row?.buttons) && row.buttons.includes(code)
+
   const loadTodo = async (): Promise<void> => {
     loading.value = true
     try {
-      todo.value = (await fetchFlowMyTodo()) || []
+      const rows = (await fetchFlowMyTodo()) || []
+      await Promise.all(
+        rows.map(async (row: any) => {
+          try {
+            row.buttons = (await fetchFlowTaskButtons(row.taskId)) || []
+          } catch {
+            row.buttons = []
+          }
+        })
+      )
+      todo.value = rows
     } finally {
       loading.value = false
     }

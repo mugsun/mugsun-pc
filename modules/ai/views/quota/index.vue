@@ -25,14 +25,8 @@
     </ElCard>
     <ElDialog v-model="visible" :title="$t('aiForm.quotaConfig')" width="560px">
       <ElForm :model="form" label-width="auto">
-        <ElFormItem :label="$t('aiForm.scope')">
-          <ElSelect v-model="form.scopeType" style="width: 100%">
-            <ElOption :label="$t('aiForm.optTenant')" value="tenant" /><ElOption
-              :label="$t('aiForm.optUser')"
-              value="user"
-            />
-          </ElSelect>
-        </ElFormItem>
+        <!-- 范围只支持租户级（实体口径写死 tenant）：此前这里能选「用户」但后端没有该字段、选了也不生效。
+             要按用户配额需先做 per-user 计数，届时再把选项加回来 -->
         <ElFormItem :label="$t('aiForm.monthlyTokenLimit')"
           ><ElInputNumber v-model="form.tokenLimit" :min="0"
         /></ElFormItem>
@@ -113,10 +107,7 @@
   }
   function openEdit(row?: any) {
     Object.keys(form).forEach((k) => delete form[k])
-    Object.assign(
-      form,
-      row ? { ...row } : { scopeType: 'tenant', warnPercent: 80, overAction: 'reject' }
-    )
+    Object.assign(form, row ? { ...row } : { warnPercent: 80, overAction: 'reject' })
     visible.value = true
   }
   async function save() {

@@ -88,6 +88,8 @@ export function attachOlSketch(map: Map): OlSketchHandle {
     blur: 28,
     radius: 14,
     weight: (feature) => {
+      // 显隐勾选同时管热力：取消可见的点权重置 0，否则矢量符号藏了、热力上还亮着
+      if (feature.get('mugsunVisible') === false) return 0
       const kind = feature.get('mugsunKind') as GisFeatureKind
       return kind === 'point' || kind === 'text' ? 1 : 0
     },

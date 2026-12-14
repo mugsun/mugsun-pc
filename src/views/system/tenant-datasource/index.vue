@@ -165,7 +165,11 @@
             v-model="form.dsPassword"
             type="password"
             show-password
-            :placeholder="$t('pages.system.tenantDatasource.passwordPlaceholder')"
+            :placeholder="
+              form.id
+                ? $t('pages.system.tenantDatasource.passwordEditPlaceholder')
+                : $t('pages.system.tenantDatasource.passwordPlaceholder')
+            "
           />
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.tenantDatasource.status')">
@@ -324,7 +328,7 @@
       schemaName: row.schemaName ?? '',
       dsUrl: row.dsUrl,
       dsUsername: row.dsUsername,
-      dsPassword: '******',
+      dsPassword: '',
       status: row.status,
       remark: row.remark
     })
@@ -337,7 +341,12 @@
       if (!valid) return
       dialogSaving.value = true
       try {
-        await fetchSubmitTenantDatasource({ ...form })
+        // 编辑时密码留空 = 不改密码：不带这个字段提交，后端按“不传即保留原密码”处理（不把库密码写空）
+        const payload: Record<string, any> = { ...form }
+        if (payload.id && (!payload.dsPassword || payload.dsPassword === '******')) {
+          delete payload.dsPassword
+        }
+        await fetchSubmitTenantDatasource(payload)
         ElMessage.success(t('pages.system.tenantDatasource.msgSaved'))
         dialogVisible.value = false
         loadData()

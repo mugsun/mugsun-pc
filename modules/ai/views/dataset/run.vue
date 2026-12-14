@@ -152,7 +152,7 @@
         question: m.sql ? predictQuestion(m.sql) : question.value
       })
       m.content +=
-        '\n' + t('aiDatasetRun.predictionPrefix') + ' ' + (r?.prediction || JSON.stringify(r))
+        '\n' + t('aiDatasetRun.predictionPrefix') + ' ' + (r?.suggestion || JSON.stringify(r))
     } finally {
       m.predicting = false
     }

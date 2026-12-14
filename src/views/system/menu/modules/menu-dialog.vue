@@ -153,7 +153,8 @@
     sort: 0,
     isHide: 0,
     isKeepAlive: 1,
-    isExternal: 0
+    isExternal: 0,
+    isPublic: 0
   })
 
   const rules = computed<FormRules>(() => ({
@@ -183,7 +184,8 @@
             sort: 0,
             isHide: 0,
             isKeepAlive: 1,
-            isExternal: 0
+            isExternal: 0,
+            isPublic: 0
           },
           props.menuData || {}
         )

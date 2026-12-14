@@ -69,7 +69,8 @@ function replayBridgePlugin(): TrackPlugin {
       void import('@mugsun/track-web/replay')
         .then(({ replayPlugin }) => {
           if (disposed) return
-          teardown = replayPlugin().setup(ctx)
+          // 管理台输入框里有用户、手机号、单据：显式遮罩全部输入值（SDK 默认已开，这里写明不靠默认）
+          teardown = replayPlugin({ maskAllInputs: true }).setup(ctx)
         })
         .catch(() => {
           // 回放 chunk 加载失败（弱网/构建缺块）：静默降级，主采集不受影响

@@ -374,6 +374,24 @@
     }
   }
 
+  // 双因子挑战承接：账密/短信/社交登录第一道通过后都先停在这里输二次验证码（策略开启时）
+  const completeTwoFactor = async (resp: {
+    twoFactorRequired?: boolean
+    twoFactorToken?: string
+    twoFactorCode?: string
+  }) => {
+    const { value: code } = await ElMessageBox.prompt(
+      t('pages.auth.login.twoFactorMessage'),
+      t('pages.auth.login.twoFactorTitle'),
+      {
+        confirmButtonText: t('pages.auth.login.twoFactorConfirm'),
+        cancelButtonText: t('common.cancel'),
+        inputValue: resp.twoFactorCode || ''
+      }
+    )
+    return fetchTwoFactor({ twoFactorToken: resp.twoFactorToken as string, code })
+  }
+
   // 短信登录提交
   const handleSmsSubmit = async () => {
     if (!smsFormRef.value) return
@@ -381,7 +399,16 @@
       const valid = await smsFormRef.value.validate()
       if (!valid) return
       loading.value = true
-      const resp = await fetchSmsLogin({ phone: smsForm.phone, code: smsForm.code })
+      const resp = await fetchSmsLogin({
+        phone: smsForm.phone,
+        code: smsForm.code,
+        tenantId: formData.tenantId || undefined
+      })
+      if (resp.twoFactorRequired) {
+        const tf = await completeTwoFactor(resp)
+        applyToken(tf.token, tf.refreshToken)
+        return
+      }
       applyToken(resp.token, resp.refreshToken)
     } catch (error) {
       if (!(error instanceof HttpError)) {
@@ -450,16 +477,7 @@
 
       // 双因子登录：需二次验证码
       if (resp.twoFactorRequired) {
-        const { value: code } = await ElMessageBox.prompt(
-          t('pages.auth.login.twoFactorMessage'),
-          t('pages.auth.login.twoFactorTitle'),
-          {
-            confirmButtonText: t('pages.auth.login.twoFactorConfirm'),
-            cancelButtonText: t('common.cancel'),
-            inputValue: resp.twoFactorCode || ''
-          }
-        )
-        const tf = await fetchTwoFactor({ twoFactorToken: resp.twoFactorToken as string, code })
+        const tf = await completeTwoFactor(resp)
         token = tf.token
         refreshToken = tf.refreshToken
       }

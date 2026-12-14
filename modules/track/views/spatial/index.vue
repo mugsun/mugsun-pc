@@ -52,7 +52,6 @@
         <ElOption :value="24" :label="$t('pages.track.funnel.window24h')" />
         <ElOption :value="168" :label="$t('pages.track.funnel.window7d')" />
       </ElSelect>
-      <ElCheckbox v-model="convertedOnly">{{ $t('pages.track.spatial.convertedOnly') }}</ElCheckbox>
       <ElButton type="primary" :loading="loading" :disabled="!canList" @click="search">{{
         $t('pages.track.shared.search')
       }}</ElButton>
@@ -183,13 +182,12 @@
 
   const mode = ref<TrackSpatialMode>('agg')
   const eventNames = ref<string[]>([])
-  const DEFAULT_EVENT_NAMES = ['page_view', 'click', 'purchase', 'add_cart']
+  const DEFAULT_EVENT_NAMES = ['$pageview', '$click', 'purchase', 'add_cart']
   const eventNameOptions = ref<string[]>([...DEFAULT_EVENT_NAMES])
   const funnelId = ref('')
   /** 漏斗步骤号：正整数逗号分隔，对齐 boot parseFunnelSteps（非事件名） */
   const funnelStepsText = ref('')
   const windowHours = ref(24)
-  const convertedOnly = ref(false)
   const viewport = ref<Partial<TrackSpatialViewport>>({})
 
   const loading = ref(false)
@@ -256,7 +254,6 @@
     const stepNums = parsePositiveIntCsv(funnelStepsText.value)
     const funnelStepsCsv = joinCsv(stepNums)
     if (funnelStepsCsv) q.funnelSteps = funnelStepsCsv
-    if (convertedOnly.value) q.convertedOnly = true
     if (funnelId.value.trim() || funnelStepsCsv) {
       q.windowHours = Number(windowHours.value) || 24
     }
