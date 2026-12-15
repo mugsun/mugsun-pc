@@ -31,6 +31,7 @@
               <ElOption v-for="s in scenes" :key="s.id" :label="s.name" :value="s.id!" />
             </ElSelect>
             <ElInput
+              ref="sceneNameRef"
               v-model="sceneName"
               :placeholder="$t('pages.gis.sceneNamePlaceholder')"
               class="gis-name-input"
@@ -47,26 +48,39 @@
           </div>
 
           <div class="gis-hud gis-hud-tc">
-            <ElAutocomplete
-              ref="searchRef"
-              v-model="searchText"
-              class="gis-search"
-              clearable
-              value-key="name"
-              :trigger-on-focus="false"
-              :fetch-suggestions="queryPoi"
-              :placeholder="$t('pages.gis.searchPlaceholder')"
-              @select="onPoiSelect"
+            <ElTooltip
+              :disabled="searchAvailable"
+              :content="$t('pages.gis.searchXyzTip')"
+              placement="bottom"
             >
-              <template #default="{ item }">
-                <div class="gis-poi">
-                  <div>{{ item.name }}</div>
-                  <div class="gis-poi-addr">{{
-                    item.address || `${item.lon.toFixed(4)}, ${item.lat.toFixed(4)}`
-                  }}</div>
-                </div>
-              </template>
-            </ElAutocomplete>
+              <span class="gis-search-wrap">
+                <ElAutocomplete
+                  ref="searchRef"
+                  v-model="searchText"
+                  class="gis-search"
+                  clearable
+                  value-key="name"
+                  :disabled="!searchAvailable"
+                  :trigger-on-focus="false"
+                  :fetch-suggestions="queryPoi"
+                  :placeholder="
+                    searchAvailable
+                      ? $t('pages.gis.searchPlaceholder')
+                      : $t('pages.gis.searchXyzTip')
+                  "
+                  @select="onPoiSelect"
+                >
+                  <template #default="{ item }">
+                    <div class="gis-poi">
+                      <div>{{ item.name }}</div>
+                      <div class="gis-poi-addr">{{
+                        item.address || `${item.lon.toFixed(4)}, ${item.lat.toFixed(4)}`
+                      }}</div>
+                    </div>
+                  </template>
+                </ElAutocomplete>
+              </span>
+            </ElTooltip>
             <ElButton text size="small" @click="gotoOpen = true">{{
               $t('pages.gis.goto')
             }}</ElButton>
@@ -651,6 +665,9 @@
   )
   const searchText = ref('')
   const searchRef = ref<{ blur?: () => void } | null>(null)
+  const sceneNameRef = ref<{ focus?: () => void } | null>(null)
+  /** xyz 自定义瓦片没有地名检索源（后端对 xyz 直接拒绝）：搜索框置灰说明原因，不让人对着死输入框打字 */
+  const searchAvailable = computed(() => baseProvider.value !== 'xyz')
   const gotoOpen = ref(false)
   const gotoText = ref('116.397428, 39.90923')
   const placeText = ref('')
@@ -1621,7 +1638,7 @@
 
   const queryPoi = async (q: string): Promise<GisPoiSuggest[]> => {
     const keyword = q.trim()
-    if (keyword.length < 2) {
+    if (keyword.length < 2 || !searchAvailable.value) {
       return []
     }
     try {
@@ -1639,7 +1656,13 @@
         ...item,
         value: item.name
       }))
-    } catch {
+    } catch (e) {
+      // 搜索失败要让用户看见（后端文案优先），不能静默空结果让人以为没这个地方；grouping 防逐字输入刷屏
+      ElMessage.error({
+        message: e instanceof Error && e.message ? e.message : t('pages.gis.searchFailed'),
+        duration: 5000,
+        grouping: true
+      })
       return []
     }
   }
@@ -1763,7 +1786,8 @@
   const saveScene = async (): Promise<void> => {
     const name = sceneName.value.trim()
     if (!name) {
-      ElMessage.warning(t('pages.gis.sceneNamePlaceholder'))
+      ElMessage.warning(t('pages.gis.sceneNameRequired'))
+      sceneNameRef.value?.focus?.()
       return
     }
     saving.value = true
@@ -2166,6 +2190,13 @@
   }
 
   .gis-search {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* tooltip 包裹层吃下搜索条的伸缩：置灰时禁用控件不冒 hover，靠这层冒泡出提示 */
+  .gis-search-wrap {
+    display: flex;
     flex: 1;
     min-width: 0;
   }

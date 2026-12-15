@@ -67,10 +67,27 @@ function psqlTrack(sql: string): string {
   ).trim()
 }
 
-/** 独立 HTTP Upgrade 探测（可设伪造 Origin；浏览器 WebSocket 无法改 Origin） */
-function wsUpgradeStatus(baseURL: string, token: string, originHeader: string): Promise<number> {
+/**
+ * 登录态换票（同 src/utils/socket/index.ts 的 fetchWsTicket）：长效 access token 直连
+ * (?token=) 已下线，握手只认 POST /auth/ws-ticket 签发的一次性短时 ticket（TTL 300s、
+ * 用后即焚）。ticket 不落日志/结果文件。
+ */
+async function fetchWsTicket(page: Page, baseURL: string, token: string): Promise<string> {
+  const resp = await page.request.post(`${baseURL}/api/auth/ws-ticket`, {
+    headers: { Authorization: token, 'Content-Type': 'application/json' },
+    data: {}
+  })
+  expect(resp.status(), '换票端点须 200').toBe(200)
+  const body = (await resp.json()) as { code?: number; data?: { ticket?: string } }
+  expect(body.code, '换票信封 code 须 200').toBe(200)
+  expect(body.data?.ticket, '换票响应须含 ticket').toBeTruthy()
+  return body.data!.ticket!
+}
+
+/** 独立 HTTP Upgrade 探测（可设伪造 Origin；浏览器 WebSocket 无法改 Origin；入参须为刚换取的一次性 ticket） */
+function wsUpgradeStatus(baseURL: string, ticket: string, originHeader: string): Promise<number> {
   const u = new URL(baseURL)
-  const reqPath = `/api/ws/message?token=${encodeURIComponent(token)}`
+  const reqPath = `/api/ws/message?ticket=${encodeURIComponent(ticket)}`
   const key = crypto.randomBytes(16).toString('base64')
   const lib = u.protocol === 'https:' ? https : http
   return new Promise((resolve, reject) => {
@@ -372,11 +389,17 @@ test('8. WebSocket 伪造 Origin 应被拒（boot F7）', async () => {
   const token = await readAccessToken(page)
   expect(token, '须已登录拿到 accessToken').toBeTruthy()
 
-  const sameOrigin = await wsUpgradeStatus(origin, token, origin)
+  // 每探一次换一张新票：ticket 一次性，同源握手已消费第一张，复用会让伪造用例
+  // 因票据无效（而非 Origin 闸门）被拒，削弱断言语义。两处断言本身不变。
+  const sameOrigin = await wsUpgradeStatus(origin, await fetchWsTicket(page, origin, token), origin)
   bypassResult.wsSameOrigin = sameOrigin
   expect(sameOrigin, '同源（或 front-url）握手应 101').toBe(101)
 
-  const forged = await wsUpgradeStatus(origin, token, 'https://evil.example')
+  const forged = await wsUpgradeStatus(
+    origin,
+    await fetchWsTicket(page, origin, token),
+    'https://evil.example'
+  )
   bypassResult.wsForgedOrigin = forged
   // csp-e2e 开 prod,demo：allowedOrigin=front-url，伪造不得升级成功
   expect(forged, `伪造 Origin 不得 101，实际 ${forged}`).not.toBe(101)

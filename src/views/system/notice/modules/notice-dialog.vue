@@ -153,6 +153,18 @@
     syncSelected(keys.filter((k) => k.startsWith('u:')).map((k) => Number(k.slice(2))))
   })
 
+  /** 富文本空正文判定：编辑器空段落是 <p><br></p>（还有 &nbsp; 空白），不能只看字符串非空；纯图片/视频算有内容 */
+  const isRichTextBlank = (html: unknown): boolean => {
+    if (typeof html !== 'string') return true
+    if (/<(img|video|source)[\s>]/i.test(html)) return false
+    return (
+      html
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;|&#160;/gi, ' ')
+        .trim() === ''
+    )
+  }
+
   const rules: FormRules = {
     title: [
       {
@@ -166,6 +178,19 @@
         required: true,
         message: t('pages.system.notice.formCategoryPlaceholder'),
         trigger: 'change'
+      }
+    ],
+    content: [
+      {
+        required: true,
+        trigger: 'blur',
+        validator: (_rule, value, callback) => {
+          if (isRichTextBlank(value)) {
+            callback(new Error(t('pages.system.notice.formContentPlaceholder')))
+          } else {
+            callback()
+          }
+        }
       }
     ]
   }

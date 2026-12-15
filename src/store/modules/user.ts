@@ -51,6 +51,20 @@ import { trackReset } from '@/plugins/track'
 import { clearLockSecret } from '@/utils/lock/lockSecret'
 import { clearTransportKey } from '@/utils/crypto/transportKey'
 
+/** 登出时后端撤销 refresh 会话（fire-and-forget，动态 import 破 http↔store 循环依赖；失败静默，轮换后旧值本身即失效） */
+function revokeRefreshOnLogout(refreshTokenValue: string): void {
+  void import('@/utils/http')
+    .then((m) =>
+      m.default.post({
+        url: '/auth/logout',
+        data: { refreshToken: refreshTokenValue },
+        skipAuthRefresh: true,
+        showErrorMessage: false
+      })
+    )
+    .catch(() => undefined)
+}
+
 /**
  * 用户状态管理
  * 管理用户登录状态、个人信息、语言设置、搜索历史、锁屏状态等
@@ -139,6 +153,8 @@ export const useUserStore = defineStore(
      * 如果是同一账号重新登录，保留工作台标签页
      */
     const logOut = () => {
+      // 后端撤销 refresh 会话（清空前捕获；重新登录由登录响应换发新对不受影响）
+      if (refreshToken.value) revokeRefreshOnLogout(refreshToken.value)
       // 埋点登出重置：清登录身份、更换 anonymous_id、轮换会话（仅在已登录时执行，
       // 匿名访问被重定向登录页触发的 logOut 不轮换，保持匿名会话连续性）
       if (isLogin.value) {

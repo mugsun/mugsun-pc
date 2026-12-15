@@ -257,7 +257,8 @@ test('5. 地图：OL 2D 与 Cesium 3D 加载，canvas 非空白', async () => {
 
 test('8. WebSocket：同源握手', async () => {
   const sockets: string[] = []
-  page.on('websocket', (ws) => sockets.push(ws.url().replace(/token=[^&]+/, 'token=***')))
+  // 应用建连已走一次性 ticket（长效 token 不再进 URL），脱敏正则须跟上参数名
+  page.on('websocket', (ws) => sockets.push(ws.url().replace(/(ticket|token)=[^&]+/g, '$1=***')))
   await page.reload()
   await page.waitForTimeout(5000)
   result.websocket = { sockets }

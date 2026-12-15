@@ -50,6 +50,10 @@ interface ExtendedAxiosRequestConfig extends AxiosRequestConfig {
   showSuccessMessage?: boolean
   /** R 信封校验旁路：true 时响应拦截器跳过 code 校验、request 原样返回响应体（actuator 等裸 JSON 端点用） */
   skipEnvelope?: boolean
+  /** 跳过 401 自动刷新重试（登出/刷新本身等端点用，防递归与登出复活） */
+  skipAuthRefresh?: boolean
+  /** 内部标记：本请求已因 401 刷新重试过一次（防循环重试） */
+  _retried?: boolean
   /**
    * 请求发出后还没有等到答复（等到超时，或网关先返回 504）时，改用这句话按警告提示，不弹「网络异常」：
    * 服务端多半还在处理，说成失败会让人再提交一次。调用方用 isNoAnswerYet(error) 判断后自己收尾（关窗口、刷新列表）。
@@ -161,7 +165,12 @@ axiosInstance.interceptors.response.use(
     if ((response.config as ExtendedAxiosRequestConfig).skipEnvelope) return response
     const { code, msg, data } = response.data
     if (code === ApiStatus.success) return response
-    if (code === ApiStatus.unauthorized) handleUnauthorizedError(msg)
+    if (code === ApiStatus.unauthorized) {
+      if (canRefresh(response.config as ExtendedAxiosRequestConfig)) {
+        return retryAfterRefresh(response.config, msg)
+      }
+      handleUnauthorizedError(msg)
+    }
     const message = msg || $t('httpMsg.requestFailed')
     const url = response.config.url
     const method = response.config.method?.toUpperCase()
@@ -177,7 +186,13 @@ axiosInstance.interceptors.response.use(
     })
   },
   (error) => {
-    if (error.response?.status === ApiStatus.unauthorized) handleUnauthorizedError()
+    if (error.response?.status === ApiStatus.unauthorized) {
+      const config = error.config as ExtendedAxiosRequestConfig | undefined
+      if (config && canRefresh(config)) {
+        return retryAfterRefresh(config as InternalAxiosRequestConfig)
+      }
+      handleUnauthorizedError()
+    }
     return Promise.reject(handleError(error))
   }
 )
@@ -185,6 +200,79 @@ axiosInstance.interceptors.response.use(
 /** 统一创建HttpError */
 function createHttpError(message: string, code: number, data?: unknown) {
   return new HttpError(message, code, data === undefined ? undefined : { data })
+}
+
+/** 不参与 401 自动刷新重试的端点（登录/刷新/登出/换票本身，防递归与登出复活） */
+const AUTH_REFRESH_EXCLUDED_URLS = [
+  '/auth/refresh',
+  '/app/auth/refresh',
+  '/auth/login',
+  '/auth/two-factor',
+  '/auth/logout',
+  '/auth/ws-ticket',
+  '/auth/sms-login',
+  '/auth/social/login',
+  '/app/auth/login',
+  '/app/auth/two-factor'
+]
+
+/** 是否为排除端点（子串匹配，兼容 VITE_API_URL 带不带 /api 前缀两种形态） */
+function isAuthExcludedUrl(url?: string): boolean {
+  if (!url) return false
+  return AUTH_REFRESH_EXCLUDED_URLS.some((p) => url.includes(p))
+}
+
+/** 本次请求是否可走刷新重试（有 refresh、未重试过、非排除端点、未显式跳过） */
+function canRefresh(config?: ExtendedAxiosRequestConfig): boolean {
+  if (!config || config.skipAuthRefresh || config._retried) return false
+  if (isAuthExcludedUrl(config.url)) return false
+  return !!useUserStore().refreshToken
+}
+
+/** 单飞状态：并发 401 只发起一次刷新，其余请求等待同一结果后各自重放自己那一条 */
+let refreshPromise: Promise<boolean> | null = null
+
+/** 用当前 refresh 换发新 access（轮换后写回 store）；无 refresh 或失败返回 false（调用方走原 401 登出） */
+function refreshAccessToken(): Promise<boolean> {
+  const store = useUserStore()
+  if (!store.refreshToken) return Promise.resolve(false)
+  if (!refreshPromise) {
+    const presented = store.refreshToken
+    refreshPromise = (async (): Promise<boolean> => {
+      try {
+        const res = await axiosInstance.post<
+          BaseResponse<{ token?: string; refreshToken?: string }>
+        >('/auth/refresh', { refreshToken: presented }, {
+          skipAuthRefresh: true,
+          skipEnvelope: true
+        } as ExtendedAxiosRequestConfig)
+        const body = res.data as BaseResponse<{ token?: string; refreshToken?: string }>
+        if (body?.code === ApiStatus.success && body.data?.token) {
+          store.setToken(body.data.token, body.data.refreshToken)
+          return true
+        }
+        return false
+      } catch {
+        return false
+      } finally {
+        refreshPromise = null
+      }
+    })()
+  }
+  return refreshPromise
+}
+
+/**
+ * 刷新成功后以新令牌重放原请求（请求拦截器重新注入最新 Authorization）；
+ * 刷新失败走原 401 登出路径（带防抖）
+ */
+async function retryAfterRefresh(
+  config: InternalAxiosRequestConfig,
+  message?: string
+): Promise<AxiosResponse> {
+  const ok = await refreshAccessToken()
+  if (!ok) return handleUnauthorizedError(message)
+  return axiosInstance.request({ ...config, _retried: true } as ExtendedAxiosRequestConfig)
 }
 
 /** 处理401错误（带防抖） */

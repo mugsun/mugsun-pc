@@ -9,7 +9,10 @@
             <ArtSvgIcon :icon="s.icon" />
           </div>
           <div class="stat-body">
-            <div class="stat-count">{{ s.count }}</div>
+            <div class="stat-count">
+              <ElSkeleton v-if="overviewLoading" :rows="1" animated class="stat-skeleton" />
+              <template v-else>{{ s.count }}</template>
+            </div>
             <div class="stat-label">{{ s.label }}</div>
           </div>
         </div>
@@ -311,7 +314,8 @@
   const todoLoading = ref(false)
   const noticeList = ref<any[]>([])
   const noticeLoading = ref(false)
-  const overviewLoading = ref(false)
+  /** 初始即 loading：统计瓦片先 skeleton，不让未加载的 0 看起来像真实数据 */
+  const overviewLoading = ref(true)
 
   /**
    * 租户图表横轴显示租户名（UX-013）。boot#42 起接口直接在 name 里返回租户名称（没有名称的租户仍是编号），
@@ -499,6 +503,10 @@
       .stat-count {
         font-size: 24px;
         font-weight: 600;
+      }
+
+      .stat-skeleton {
+        width: 72px;
       }
 
       .stat-label {

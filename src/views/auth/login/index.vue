@@ -53,6 +53,17 @@
               />
             </ElFormItem>
 
+            <!-- 登录失败常驻错误：不靠一闪而过的 toast，文案用后端原样返回的 message -->
+            <ElAlert
+              v-if="loginError"
+              type="error"
+              :closable="false"
+              show-icon
+              :title="loginError"
+              class="login-error-alert"
+              data-test="login-error"
+            />
+
             <!-- 验证码配置拿不到：错误态（可重试），不回落 -->
             <CaptchaConfigError :gate="captchaGate" scene="login" />
 
@@ -279,6 +290,9 @@
 
   const loading = ref(false)
 
+  /** 登录失败的常驻错误文案（后端 message 原样）：toast 秒退看不清，常驻在表单里直到下次提交 */
+  const loginError = ref('')
+
   // ===== 短信登录 =====
   const loginType = ref<'account' | 'sms'>('account')
   const smsFormRef = ref<FormInstance>()
@@ -451,6 +465,7 @@
       const valid = await formRef.value.validate()
       if (!valid) return
 
+      loginError.value = ''
       loading.value = true
 
       // 登录请求
@@ -493,6 +508,9 @@
         return
       }
       if (error instanceof HttpError) {
+        // 常驻显示后端错误文案并清空密码框：不让错误 toast 秒退、错密码留在框里被反复提交
+        loginError.value = error.message
+        formData.password = ''
         return
       }
       console.error('[Login] Unexpected error:', error)
@@ -535,5 +553,10 @@
   /* 第三方登录按钮纵向堆叠：清掉 el-button 相邻左间距，整行独占 */
   .social-btn {
     margin: 8px 0 0;
+  }
+
+  /* 登录错误常驻区：与验证码错误态(CaptchaConfigError)同处表单内，间距对齐表单项节奏 */
+  .login-error-alert {
+    margin-bottom: 18px;
   }
 </style>

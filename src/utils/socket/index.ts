@@ -16,7 +16,8 @@
  *
  * - VITE_API_URL 为完整地址时，替换协议头 http(s) 为 ws(s) 后拼接
  * - VITE_API_URL 为相对路径（如 /）时，使用当前站点地址（开发环境经代理转发）
- * - 最终地址：{base}/api/ws/message?token={accessToken}
+ * - 最终地址：{base}/api/ws/message?ticket={一次性短时票据}（长效 access token 不再进 URL，
+ *   每次建连/重连前经登录态换票端点获取，TTL 5 分钟、用后即焚）
  *
  * ## 依赖方向
  *
@@ -32,6 +33,7 @@ import { ElNotification } from 'element-plus'
 import { router } from '@/router'
 import { useUserStore } from '@/store/modules/user'
 import { useMessageStore } from '@/store/modules/message'
+import api from '@/utils/http'
 
 /** 服务端推送消息体（文本帧 JSON） */
 interface PushMessage {
@@ -71,11 +73,45 @@ const connected = ref(false)
 /** 消息推送连接状态（只读，供排查） */
 export const wsConnected = readonly(connected)
 
+/** 当前一次性 WS 票据（建连握手瞬间服务端消费，失败/重连时重新换取，不长期持有） */
+let pendingTicket = ''
+
 /**
- * 构建 WebSocket 连接地址
- * @param token 访问令牌
+ * 登录态换票：每次建连/重连前取一张新票（服务端 TTL 5 分钟、用后即焚）。
+ * 取票失败返回空串中止本次建连（由重连退避兜底；会话彻底失效时 store 已登出，不再重试取票）。
  */
-const buildSocketUrl = (token: string): string => {
+const fetchWsTicket = async (): Promise<string> => {
+  if (!useUserStore().accessToken) return ''
+  try {
+    const data = await api.post<{ ticket?: string }>({
+      url: '/auth/ws-ticket',
+      data: {},
+      showErrorMessage: false
+    })
+    pendingTicket = data?.ticket ?? ''
+    return pendingTicket
+  } catch {
+    pendingTicket = ''
+    return ''
+  }
+}
+
+/**
+ * 先换票再建连（供首次连接与自动重连共用）：取票成功才 open，已连接/连接中幂等返回 true。
+ */
+const openSocketWithTicket = async (): Promise<boolean> => {
+  if (!socket || manualClosed) return false
+  if (socket.status.value === 'OPEN' || socket.status.value === 'CONNECTING') return true
+  const ticket = await fetchWsTicket()
+  if (!ticket || manualClosed || !useUserStore().accessToken) return false
+  socket.open()
+  return true
+}
+
+/**
+ * 构建 WebSocket 连接地址（拼一次性票据，长效 access token 不再进 URL）
+ */
+const buildSocketUrl = (): string => {
   const apiUrl: string = import.meta.env.VITE_API_URL || '/'
   let base: string
   if (/^https?:\/\//.test(apiUrl)) {
@@ -86,7 +122,7 @@ const buildSocketUrl = (token: string): string => {
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
     base = `${protocol}://${window.location.host}`
   }
-  return `${base}/api/ws/message?token=${encodeURIComponent(token)}`
+  return `${base}/api/ws/message?ticket=${encodeURIComponent(pendingTicket)}`
 }
 
 /**
@@ -186,8 +222,10 @@ const scheduleReconnect = (): void => {
   retryTimer = setTimeout(() => {
     retryTimer = null
     if (manualClosed || !useUserStore().accessToken) return
-    // 重连地址实时构建，始终使用最新令牌
-    socket?.open()
+    // 重连前重新换票（旧票用后即焚不可复用）；取票失败继续退避
+    void openSocketWithTicket().then((ok) => {
+      if (!ok) scheduleReconnect()
+    })
   }, delay)
 }
 
@@ -196,8 +234,7 @@ const scheduleReconnect = (): void => {
  * URL 以 getter 形式传入，每次连接/重连都会重新读取最新令牌
  */
 const createSocket = (): MessageSocket => {
-  const userStore = useUserStore()
-  return useWebSocket(() => buildSocketUrl(userStore.accessToken), {
+  return useWebSocket(() => buildSocketUrl(), {
     // 不立即连接，由 connectMessageSocket 触发
     immediate: false,
     // 令牌变化不自动重连，统一由重连策略与令牌监听管理
@@ -255,7 +292,10 @@ export const connectMessageSocket = (): void => {
   // 已连接或连接中，幂等返回
   if (socket.status.value === 'OPEN' || socket.status.value === 'CONNECTING') return
   clearRetryTimer()
-  socket.open()
+  // 先换票再建连；取票失败（会话失效中）交退避重连兜底
+  void openSocketWithTicket().then((ok) => {
+    if (!ok && !manualClosed) scheduleReconnect()
+  })
 }
 
 /**
