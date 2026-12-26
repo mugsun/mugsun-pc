@@ -17,14 +17,26 @@ describe('useDict / dictStore', () => {
   })
 
   it('首次取字典触发批量拉取，加载后 computed 响应式回填', async () => {
-    fetchDictBatch.mockResolvedValue({ user_status: items('0', '1') })
+    fetchDictBatch.mockResolvedValue({
+      user_status: [
+        {
+          dictId: 'a7c310d9-8d74-441f-8e65-8f551e842075',
+          dictKey: '0',
+          dictValue: '0-标签'
+        } as never,
+        ...items('1')
+      ]
+    })
     const { user_status } = useDict('user_status')
 
     expect(user_status.value).toEqual([])
 
     await vi.waitFor(() => expect(user_status.value).toHaveLength(2))
     expect(fetchDictBatch).toHaveBeenCalledWith(['user_status'])
-    expect(user_status.value[0].dictValue).toBe('0-标签')
+    expect(user_status.value[0]).toMatchObject({
+      dictId: 'a7c310d9-8d74-441f-8e65-8f551e842075',
+      dictValue: '0-标签'
+    })
   })
 
   it('同码并发只发一次请求（在途去重）', async () => {

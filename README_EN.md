@@ -1,20 +1,93 @@
-# mugsun-pc
+<div align="center">
+  <a href="https://docs.mugsun.com/en/pc/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/logo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/logo.svg" />
+      <img src="https://docs.mugsun.com/logo.svg" alt="Mugsun" width="220" />
+    </picture>
+  </a>
 
-[中文](./README.md) | [Docs](https://docs.mugsun.com/en/pc/) | [Changelog](./CHANGELOG.md)
+  <h1>mugsun-pc</h1>
 
-[![CI](https://github.com/mugsun/mugsun-pc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mugsun/mugsun-pc/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/Version-1.0.0-blue.svg)](./CHANGELOG.md) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+  <p>
+    <strong>Enterprise Vue 3.5 + TypeScript + Vite 7 + Element Plus admin console with backend-driven RBAC, pluggable AI / 2D–3D GIS / analytics &amp; session replay, SM2/SM4 transport crypto, and strict CSP.</strong>
+  </p>
 
-The admin console of mugsun, written in Vue 3 and Element Plus. Its backend is [mugsun-boot](https://github.com/mugsun/mugsun-boot).
+  <p>
+    <a href="https://github.com/mugsun/mugsun-pc/releases/latest"><img src="https://img.shields.io/github/v/release/mugsun/mugsun-pc?style=flat-square&color=1d84ff" alt="Release" /></a>
+    <a href="https://github.com/mugsun/mugsun-pc/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mugsun/mugsun-pc/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+    <a href="https://github.com/mugsun/mugsun-pc/actions/workflows/quality-gate.yml"><img src="https://img.shields.io/github/actions/workflow/status/mugsun/mugsun-pc/quality-gate.yml?branch=main&style=flat-square&label=Quality%20Gate" alt="Quality Gate" /></a>
+    <img src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3.5" />
+    <img src="https://img.shields.io/badge/TypeScript-5.6-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.6" />
+    <a href="./LICENSE"><img src="https://img.shields.io/github/license/mugsun/mugsun-pc?style=flat-square&color=2ea44f" alt="License: MIT" /></a>
+  </p>
 
-The system administration pages are all there. GIS, the analytics dashboards and the AI pages are three optional modules that you can switch off at build time.
+  <p>
+    <a href="./README.md">简体中文</a> · <strong>English</strong>
+    &nbsp;&nbsp;|&nbsp;&nbsp;
+    <a href="https://docs.mugsun.com/en/pc/">Docs</a> ·
+    <a href="#60-second-quick-start">Quick Start</a> ·
+    <a href="#arch-b09af34b">Architecture</a> ·
+    <a href="./CHANGELOG.md">Changelog</a>
+  </p>
+</div>
 
-The screenshot below is the Tracking > Overview page.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/track/track-overview-dark-en.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/readme/track-overview-en.png" />
+    <img src="https://docs.mugsun.com/readme/track-overview-en.png" alt="mugsun-pc analytics overview dashboard (light &amp; dark theme)" width="100%" />
+  </picture>
+</p>
 
-![The analytics overview page](https://docs.mugsun.com/readme/track-overview-en.png)
+## Visual Showcase
 
-## Run it
+Built-in **English / Chinese** i18n and **WCAG 2.1 AA light & dark themes** — every preview below adapts automatically to your GitHub color scheme:
 
-You need Node.js 22.13+ and pnpm 11.11+. Start the backend on port 8080 first, as described in [Local development](https://github.com/mugsun/mugsun-boot/blob/main/README_EN.md#local-development) for mugsun-boot.
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/pc/system-menu-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/readme/system-menu.png" />
+        <img src="https://docs.mugsun.com/readme/system-menu.png" alt="System RBAC &amp; Dynamic Menus" width="100%" />
+      </picture>
+      <p align="center"><strong>System RBAC &amp; Dynamic Menus</strong></p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration.png" />
+        <img src="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration.png" alt="AI App Orchestration Studio" width="100%" />
+      </picture>
+      <p align="center"><strong>AI App Orchestration Studio</strong></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/gis/gis-workspace-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/gis/gis-workspace.png" />
+        <img src="https://docs.mugsun.com/screenshots/gis/gis-workspace.png" alt="2D OpenLayers &amp; 3D Cesium GIS Workspace" width="100%" />
+      </picture>
+      <p align="center"><strong>2D OpenLayers &amp; 3D Cesium GIS Workspace</strong></p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/codegen/gen-preview-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/codegen/gen-preview.png" />
+        <img src="https://docs.mugsun.com/screenshots/codegen/gen-preview.png" alt="Low-Code Generator &amp; Live Code Preview" width="100%" />
+      </picture>
+      <p align="center"><strong>Low-Code Generator &amp; Live Code Preview</strong></p>
+    </td>
+  </tr>
+</table>
+
+## 60-Second Quick Start
+
+> Prerequisites: **Node.js >= 22.13**, **pnpm >= 11.11**, and a running [mugsun-boot](https://github.com/mugsun/mugsun-boot) backend on `:8080` (for a zero-install full-stack trial, follow the Docker Compose walkthrough in [Getting Started](https://docs.mugsun.com/en/guide/getting-started)).
+
+### Local Development
 
 ```bash
 git clone https://github.com/mugsun/mugsun-pc.git && cd mugsun-pc
@@ -22,47 +95,74 @@ pnpm install
 pnpm dev
 ```
 
-Your browser opens <http://localhost:3006>. Sign in as `admin` with the initial password you set when starting the backend.
+Your browser opens `http://localhost:3006` (forwarding `/api` to `http://localhost:8080`). Sign in as `admin` with the initial password configured on your backend.
 
-During development, `/api` requests are forwarded to `http://localhost:8080`. To use another address, change `VITE_API_PROXY_URL` in `.env.development`.
+### Docker Deployment (Runtime Upstream Injection)
 
-The port is `VITE_PORT` in `.env`. If you change it, change `MUGSUN_FRONT_URL` on the backend as well; it is used for CORS and OAuth redirects.
+```bash
+docker build -t mugsun/pc:local .
+docker run -d -p 8088:8080 -e MUGSUN_API_UPSTREAM=http://<backend-host>:8080 mugsun/pc:local
+```
 
-If you only want a look, you don't need Node.js. The [Docker commands](https://github.com/mugsun/mugsun-boot/blob/main/README_EN.md#try-it-with-docker) in mugsun-boot start the admin console too.
+The container runs a non-root Nginx serving static assets and proxying `/api/xxx` to `/xxx` on the backend. Because `MUGSUN_API_UPSTREAM` and `MUGSUN_CSP_MODE` are injected at container startup, a single image promotes cleanly across staging and production. See [Docker Deployment](https://docs.mugsun.com/en/pc/deploy-docker) for full options.
 
 <details>
-<summary>Working on the tracking SDK source</summary>
+<summary>Environment variables, proxy tuning &amp; local <code>@mugsun/track-web</code> SDK linking</summary>
 
-The console uses `@mugsun/track-web` from npm by default. To use local source instead, clone [mugsun-track](https://github.com/mugsun/mugsun-track) next to this repository and run:
+- **Custom backend URL**: Edit `VITE_API_PROXY_URL` in `.env.development` (default `http://localhost:8080`).
+- **Custom dev port**: Change `VITE_PORT` in `.env` (default `3006`) and update `MUGSUN_FRONT_URL` on `mugsun-boot` so CORS and OAuth callbacks match.
+- **Sub-path hosting**: Set `VITE_BASE_URL` in `.env` (e.g. `/admin/`), run `pnpm build`, and serve `dist/` behind any static server with the same `/api` proxy rule.
+- **Developing against local tracking SDK source**: The console consumes `@mugsun/track-web@1.0.0` from npm by default. To link local [mugsun-track](https://github.com/mugsun/mugsun-track) source cloned alongside this repo:
 
 ```bash
 pnpm link ../mugsun-track
+# Or add @mugsun/track-web=link:../mugsun-track to .npmrc and run pnpm install
 ```
-
-Or add `@mugsun/track-web=link:../mugsun-track` to `.npmrc` and run `pnpm install`.
 
 </details>
 
-## Pages
+<a id="arch-b09af34b"></a>
 
-| Menu | Pages |
+## Architecture & Layout
+
+```mermaid
+flowchart LR
+    n_da91c7["Browser<br/>Vue 3.5 · Pinia · @mugsun/track-web"]
+    n_1e4ad0["Vite Dev Server<br/>:3006 (/api proxy)"]
+    n_2a7bd5["Non-Root Nginx Container<br/>:8080 (CSP · Security Headers)"]
+    n_052541["mugsun-boot API<br/>:8080 (/auth/info · RBAC · Domain APIs)"]
+
+    n_da91c7 -->|"development"| n_1e4ad0
+    n_da91c7 -->|"production"| n_2a7bd5
+    n_1e4ad0 -->|"/api -> /"| n_052541
+    n_2a7bd5 -->|"/api -> /"| n_052541
+```
+
+- **Backend-driven RBAC**: Zero permission matrices live in client code. Sidebar routes and button permission codes are issued dynamically by `/auth/info`; signing out or switching tenants wipes dictionary caches, routes, and in-memory transport keys to prevent cross-tenant leakage.
+- **Self-instrumented analytics**: The console ships with `@mugsun/track-web` (`1.0.0`) wired in, so the Tracking dashboards immediately surface real traffic, Web Vitals, and session replays from the console itself.
+
+| Directory | Contents |
 | --- | --- |
-| System settings | Users, roles and menus; dictionaries, parameters and regions; logs and server monitoring |
-| Workflow | Flow designer, approval center and todo workbench |
-| Low-code | Code generator, dynamic tables and form designer |
-| Tenant operations | Tenants, packages and tenant datasources |
-| Open platform | API keys, OAuth clients and call logs |
-| Tracking (optional) | Overview, funnels and retention; performance, error monitoring and session replay |
-| GIS (optional) | Map, layers and scenes. 2D uses OpenLayers and 3D uses Cesium |
-| AI center (optional) | Models, knowledge bases and conversations |
+| `src/` | Auth & token lifecycle, dynamic router, `useCrud` / `useTable` / `useDict` composables, SM2/SM4 crypto & 99 core admin views |
+| `modules/ai/` | Optional AI Center (33 views): models, knowledge bases, orchestration canvas, MCP, quotas/billing & assistant drawer |
+| `modules/gis/` | Optional GIS Workspace (15 views): 2D OpenLayers + 3D Cesium viewer, layers, basemaps & spatial analysis |
+| `modules/track/` | Optional Analytics Suite (21 views): overview, funnels, retention, performance, source-map error issues, Ask AI & replay |
+| `e2e/` `e2e-ui/` `e2e-smoke/` `e2e-csp/` | 42 Playwright specs covering full E2E, 4-matrix UI self-checks, zero-mock golden smoke & strict CSP verification |
+| `docker/` `scripts/ci/` | Non-root Nginx templates, CSP header generator, dist bundle budget & zero-`eval` CI guards |
 
-The interface comes in Chinese and English, with a light and a dark theme. Below is the session replay page.
+## Core Modules & Pluggable Domain Plugins
 
-![The session replay page](https://docs.mugsun.com/readme/track-replay-en.png)
+| Module | Mode | Capabilities & Views |
+| --- | --- | --- |
+| **System & RBAC** | Core built-in | Users, roles, menus, top nav, departments, posts, system/business dicts, params, regions, holidays, serial numbers & 267 offline icons |
+| **Multi-Tenancy** | Core built-in | Tenant lifecycle, tenant packages, tenant datasources & strict client-side cross-tenant state isolation |
+| **Workflow & Low-Code** | Core built-in | Visual flow designer (with AI approval nodes), approval center, todo workbench, form designer, data modeling & live codegen |
+| **Open Platform & Ops** | Core built-in | OAuth2 clients & consent debugger, API keys, OSS storage, SMS & multi-channel templates, scheduled jobs, audit/login/error logs & rate limits |
+| **AI Center** (`modules/ai`) | Opt-in plugin | Multi-provider models & encrypted secrets, vector knowledge bases, app orchestration canvas, prompts, MCP tools, datasets, billing & chat drawer ([Docs](https://docs.mugsun.com/en/pc/ai-center)) |
+| **2D/3D GIS** (`modules/gis`) | Opt-in plugin | Unified OpenLayers 2D & Cesium 3D workspace, basemap providers, layer styling, scene management & spatial analysis lab ([Docs](https://docs.mugsun.com/en/pc/gis)) |
+| **Analytics & Replay** (`modules/track`) | Opt-in plugin | Overview, funnels, retention, user journeys, Web Vitals, error issue triage + source-map stack restore, natural-language Ask & `rrweb` session replay |
 
-## Switch off optional modules
-
-The three switches are in `.env` and default to `true`:
+Every opt-in module supports both **build-time tree-shaking** and **runtime backend capability gating** (`isGisRuntimeOn` / `isAiRuntimeOn` / `isTrackRuntimeOn`). Flip any flag to `false` in `.env` and rebuild to drop its routes and plugins — you can also delete the matching folder under `modules/`:
 
 ```ini
 VITE_ENABLE_GIS = true
@@ -70,86 +170,50 @@ VITE_ENABLE_TRACK = true
 VITE_ENABLE_AI = true
 ```
 
-Set one to `false` and rebuild. The routes and plugins of that module are no longer registered, and you can delete its directory under `modules/`.
+## Security & Quality Engineering
 
-The backend has matching switches, described in [mugsun-boot](https://github.com/mugsun/mugsun-boot/blob/main/README_EN.md#build-only-the-modules-you-need).
-
-## Deploy
-
-```bash
-docker build -t mugsun/pc:local .
-docker run -d -p 8088:8080 -e MUGSUN_API_UPSTREAM=http://<backend-host>:8080 mugsun/pc:local
-```
-
-The image runs Nginx as a non-root user. It serves the static files and forwards `/api/xxx` to `/xxx` on the backend.
-
-The backend address is set at runtime with `MUGSUN_API_UPSTREAM`, so one image works in every environment. Other variables and the CSP settings are covered in [Docker deployment](https://docs.mugsun.com/en/pc/deploy-docker).
-
-Without Docker, run `pnpm build`, put `dist/` on any static server and forward `/api` by the same rule.
-
-## Layout
-
-```mermaid
-flowchart LR
-    B["Browser"]
-    V["Vite dev server<br/>:3006"]
-    N["Nginx image<br/>:8080"]
-    BOOT["mugsun-boot<br/>:8080"]
-
-    B -->|"development"| V
-    B -->|"deployed"| N
-    V -->|"/api"| BOOT
-    N -->|"/api"| BOOT
-```
-
-| Directory        | Contents                                                      |
-| ---------------- | ------------------------------------------------------------- |
-| `src/`           | Sign-in, routing and the system administration pages          |
-| `modules/gis/`   | Optional: map, layers and spatial analysis                    |
-| `modules/track/` | Optional: tracking setup and analytics dashboards             |
-| `modules/ai/`    | Optional: pages for models, knowledge bases and conversations |
-| `e2e/` `e2e-ui/` | Playwright tests                                              |
-| `docker/`        | Nginx configuration and Compose files                         |
-
-The frontend stores no permission data. Sidebar menus and button permissions both come from the backend's `/auth/info` endpoint.
-
-The console itself is instrumented with the tracking SDK, [@mugsun/track-web](https://github.com/mugsun/mugsun-track). That is why the overview page above already shows its own traffic.
-
-## Commands
-
-| Command | What it does |
+| Pillar | Enforced Controls & Verified Baselines |
 | --- | --- |
-| `pnpm dev` | Starts the dev server |
-| `pnpm build` | Type-checks and builds into `dist/` |
-| `pnpm test` | Unit tests with Vitest |
-| `pnpm test:ui-check` | UI self-check; needs no backend |
-| `pnpm test:e2e` | End-to-end tests with Playwright |
-| `pnpm lint` | ESLint |
-| `pnpm gen:api` | Generates API types from the backend's OpenAPI spec; the backend must be running |
+| **SM2 / SM4 Transport Crypto & XSS Defense** | **SM2** password encryption on sign-in/password change (fail-closed, never falls back to plaintext); **SM4-GCM** payload encryption bootstrapped into memory via `/api/crypto/bootstrap` and purged on logout/tenant switch; 5 behavioral captcha modes & `DOMPurify` on all `v-html` sinks |
+| **Strict CSP & Zero-`eval` Dist Guard** | Non-root Nginx with `report-only` / `enforce` CSP and full security headers ([CSP Guide](https://docs.mugsun.com/en/pc/csp)); `scripts/ci/check-dist-no-eval.sh` bans `eval`/`new Function`/`Function(` in entry & `vue-i18n` chunks (with library content fingerprinting for third-party allowlists) plus containerized CSP E2E |
+| **Unit, Property & Mutation Testing** | **882** Vitest unit & `fast-check` property-based tests across 104 suites + **StrykerJS** incremental mutation testing (`>= 90%` break threshold on HTTP error & locale utilities) |
+| **4-Matrix Playwright UI Self-Check** | Backend-free `pnpm test:ui-check` verifies dialogs, empty-submit validation & layout health across **ZH / EN × Light / Dark** combinations ([UI Self-Check](https://docs.mugsun.com/en/pc/ui-check)) |
+| **Bundle Budgets & Supply-Chain Audits** | `scripts/ci/check-dist-budget.sh` enforces entry chunk `<= 260 KiB` gzip, initial preloaded JS `<= 380 KiB` gzip, zero `highlight.js` in initial chunks & zero uncompiled `:deep(` CSS leaks; CI also enforces AST semantic button checks, cross-stack icon/permission CDC, Trivy & Semgrep SAST |
 
-The UI self-check must pass in CI. What it checks is described in [UI self-check](https://docs.mugsun.com/en/pc/ui-check).
+## Common Commands
 
-## Current limits
-
-- It only works with mugsun-boot. There is no standalone mock backend.
-- There is no public demo.
-
-## Related repositories
-
-| Repository | What it is |
+| Command | Purpose |
 | --- | --- |
-| [mugsun-boot](https://github.com/mugsun/mugsun-boot) | The backend. Every API the console calls comes from it |
-| [mugsun-track](https://github.com/mugsun/mugsun-track) | The browser tracking SDK, used here as an npm package |
-| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | Source of the documentation site, [docs.mugsun.com](https://docs.mugsun.com/en/) |
+| `pnpm dev` | Start Vite dev server on `:3006` and open browser |
+| `pnpm build` | Run `vue-tsc --noEmit` and build production assets to `dist/` |
+| `pnpm typecheck` / `pnpm lint` | Run TypeScript type check and ESLint architecture/style rules |
+| `pnpm test` | Run all 882 Vitest unit & property-based tests |
+| `pnpm test:mutation` | Run StrykerJS mutation testing on core HTTP utilities |
+| `pnpm test:ui-check` | Run backend-free 4-matrix Playwright UI self-check |
+| `pnpm test:smoke` / `pnpm test:e2e` | Run zero-mock golden smoke / full Playwright end-to-end suites |
+| `pnpm check:dist-eval` / `pnpm check:dist-budget` | Verify zero-`eval` chunks and entry `<= 260 KiB` gzip budget |
+| `pnpm gen:api` | Regenerate `src/types/api/openapi.d.ts` from a running `mugsun-boot` instance |
 
-## Credits
+> **Scope note**: `mugsun-pc` pairs directly with `mugsun-boot` — there is no standalone mock backend and no public hosted demo.
 
-The interface is derived from [art-design-pro](https://github.com/Daymychen/art-design-pro) (MIT). The licence notice is in [NOTICE](./NOTICE).
+## Mugsun Ecosystem
 
-## Contributing
+| Repository | Version | Role |
+| --- | --- | --- |
+| [mugsun-boot](https://github.com/mugsun/mugsun-boot) | `v1.0.0` | Modular Spring Boot 4 backend (RBAC, multi-tenancy, workflow, analytics, GIS, AI, 6 SQL dialects) |
+| **[mugsun-pc](https://github.com/mugsun/mugsun-pc)** | **`v1.0.0`** | **Vue 3.5 + Vite 7 + Element Plus admin console with dynamic permissions and light/dark themes** |
+| [mugsun-core](https://github.com/mugsun/mugsun-core) | `v1.0.0` | Maven Central foundation (BOM + zero-Spring core tool + 16 Spring Boot 4 starters) |
+| [mugsun-track](https://github.com/mugsun/mugsun-track) | `v1.0.0` | Self-hosted browser analytics SDK (`@mugsun/track-web`: events, Web Vitals, errors & replay) |
+| [mugsun-uniappx-ui](https://github.com/mugsun/mugsun-uniappx-ui) | `v1.0.1` | Native uni-app x Vapor UI library for 5 platforms (151 components + 9 scene templates) |
+| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | `v1.0.0` | Bilingual documentation site [docs.mugsun.com](https://docs.mugsun.com/en/) & `llms.txt` source |
+| [mugsun-skills](https://github.com/mugsun/mugsun-skills) | `v1.0.0` | 11 Agent Skills for AI coding workflows (planning, design, SQL migrations, TDD, patrol & review) |
 
-Read the [contributing guide](https://github.com/mugsun/.github/blob/main/CONTRIBUTING_EN.md) before you send a change. Report security issues privately as described in [SECURITY.md](https://github.com/mugsun/.github/blob/main/SECURITY.md). Please do not open a public issue.
+> ⭐ **100% MIT open source — no paywalls, no encrypted bundles.** If Mugsun saves your team engineering time, give the repository a **Star** or open an [Issue](https://github.com/mugsun/mugsun-pc/issues) with feedback and feature requests.
 
-## License
+## Credits, Contributing & License
 
-MIT, see [LICENSE](./LICENSE).
+- The UI foundation is derived from [art-design-pro](https://github.com/Daymychen/art-design-pro) (MIT). Full third-party attributions, icon sets, and font notices are documented in [NOTICE](./NOTICE).
+- Please read the [Contributing Guide](https://github.com/mugsun/.github/blob/main/CONTRIBUTING_EN.md) before opening a PR. Report security vulnerabilities privately via [SECURITY.md](https://github.com/mugsun/.github/blob/main/SECURITY.md).
+- Released under the [MIT License](./LICENSE).
+
+<!-- doc-rev: r1-221be161 -->

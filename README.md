@@ -1,20 +1,93 @@
-# mugsun-pc
+<div align="center">
+  <a href="https://docs.mugsun.com/pc/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/logo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/logo.svg" />
+      <img src="https://docs.mugsun.com/logo.svg" alt="Mugsun" width="220" />
+    </picture>
+  </a>
 
-[English](./README_EN.md) | [文档](https://docs.mugsun.com/pc/) | [更新日志](./CHANGELOG.md)
+  <h1>mugsun-pc</h1>
 
-[![CI](https://github.com/mugsun/mugsun-pc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mugsun/mugsun-pc/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/Version-1.0.0-blue.svg)](./CHANGELOG.md) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+  <p>
+    <strong>Vue 3.5 + TypeScript + Vite 7 + Element Plus 企业级管理后台：后端驱动动态权限、按需插拔 AI / 二三维 GIS / 埋点与会话回放、国密 SM2/SM4 传输加密与严格 CSP 加固。</strong>
+  </p>
 
-mugsun 的管理后台，用 Vue 3 和 Element Plus 编写，后端是 [mugsun-boot](https://github.com/mugsun/mugsun-boot)。
+  <p>
+    <a href="https://github.com/mugsun/mugsun-pc/releases/latest"><img src="https://img.shields.io/github/v/release/mugsun/mugsun-pc?style=flat-square&color=1d84ff" alt="Release" /></a>
+    <a href="https://github.com/mugsun/mugsun-pc/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mugsun/mugsun-pc/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+    <a href="https://github.com/mugsun/mugsun-pc/actions/workflows/quality-gate.yml"><img src="https://img.shields.io/github/actions/workflow/status/mugsun/mugsun-pc/quality-gate.yml?branch=main&style=flat-square&label=Quality%20Gate" alt="Quality Gate" /></a>
+    <img src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3.5" />
+    <img src="https://img.shields.io/badge/TypeScript-5.6-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.6" />
+    <a href="./LICENSE"><img src="https://img.shields.io/github/license/mugsun/mugsun-pc?style=flat-square&color=2ea44f" alt="License: MIT" /></a>
+  </p>
 
-系统管理的页面都已经做好。GIS、埋点看板和 AI 管理页是三个可选模块，构建时可以关掉。
+  <p>
+    <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
+    &nbsp;&nbsp;|&nbsp;&nbsp;
+    <a href="https://docs.mugsun.com/pc/">在线文档</a> ·
+    <a href="#60-秒快速启动">快速开始</a> ·
+    <a href="#arch-b09af34b">架构设计</a> ·
+    <a href="./CHANGELOG.md">更新日志</a>
+  </p>
+</div>
 
-下图是「埋点分析 → 数据概览」页。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/track/track-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/readme/track-overview.png" />
+    <img src="https://docs.mugsun.com/readme/track-overview.png" alt="mugsun-pc 埋点数据概览（亮暗主题自适应）" width="100%" />
+  </picture>
+</p>
 
-![埋点数据概览页](https://docs.mugsun.com/readme/track-overview.png)
+## 界面预览
 
-## 启动
+全站内置**中英双语**与**亮暗双主题**（遵循 WCAG 2.1 AA 对比度），下方预览随 GitHub 主题自动切换：
 
-需要 Node.js 22.13+ 和 pnpm 11.11+。后端要先在 8080 端口启动，做法见 [mugsun-boot 的本地开发](https://github.com/mugsun/mugsun-boot#本地开发)。
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/pc/system-menu-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/readme/system-menu.png" />
+        <img src="https://docs.mugsun.com/readme/system-menu.png" alt="系统菜单与动态 RBAC 权限" width="100%" />
+      </picture>
+      <p align="center"><strong>系统菜单与动态 RBAC 权限</strong></p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration.png" />
+        <img src="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration.png" alt="AI 应用编排与智能体工作台" width="100%" />
+      </picture>
+      <p align="center"><strong>AI 应用编排与智能体工作台</strong></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/gis/gis-workspace-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/gis/gis-workspace.png" />
+        <img src="https://docs.mugsun.com/screenshots/gis/gis-workspace.png" alt="OpenLayers 二维 / Cesium 三维 GIS 工作区" width="100%" />
+      </picture>
+      <p align="center"><strong>OpenLayers 二维 / Cesium 三维 GIS 工作区</strong></p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/codegen/gen-preview-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/codegen/gen-preview.png" />
+        <img src="https://docs.mugsun.com/screenshots/codegen/gen-preview.png" alt="低代码生成器与实时源码预览" width="100%" />
+      </picture>
+      <p align="center"><strong>低代码生成器与实时源码预览</strong></p>
+    </td>
+  </tr>
+</table>
+
+## 60 秒快速启动
+
+> 前置条件：**Node.js >= 22.13**、**pnpm >= 11.11**，以及已在 `:8080` 启动的 [mugsun-boot](https://github.com/mugsun/mugsun-boot) 后端（首次体验也可按[快速开始指南](https://docs.mugsun.com/guide/getting-started)用 Docker Compose 一键拉起全栈）。
+
+### 本地开发
 
 ```bash
 git clone https://github.com/mugsun/mugsun-pc.git && cd mugsun-pc
@@ -22,47 +95,74 @@ pnpm install
 pnpm dev
 ```
 
-浏览器会自动打开 <http://localhost:3006>。用 `admin` 和启动后端时设置的初始口令登录。
+启动后自动打开 `http://localhost:3006`（`/api` 自动代理至 `http://localhost:8080`），使用 `admin` 和后端初始化口令登录。
 
-开发时 `/api` 请求转发到 `http://localhost:8080`。要换地址，改 `.env.development` 里的 `VITE_API_PROXY_URL`。
+### Docker 单镜像部署（运行时注入后端地址）
 
-端口在 `.env` 的 `VITE_PORT` 里。换了端口，后端的 `MUGSUN_FRONT_URL` 也要跟着改，它用于跨域和 OAuth 回跳。
+```bash
+docker build -t mugsun/pc:local .
+docker run -d -p 8088:8080 -e MUGSUN_API_UPSTREAM=http://<backend-host>:8080 mugsun/pc:local
+```
 
-只想看效果时，不需要安装 Node.js。mugsun-boot 的 [Docker 命令](https://github.com/mugsun/mugsun-boot#用-docker-试用)会把管理后台一起启动。
+容器内置非 root 运行的 Nginx，提供静态资源并将 `/api/xxx` 反向代理至后端 `/xxx`；通过环境变量 `MUGSUN_API_UPSTREAM` 与 `MUGSUN_CSP_MODE` 运行时注入配置，一套镜像通用于多环境。完整参数见 [Docker 部署文档](https://docs.mugsun.com/pc/deploy-docker)。
 
 <details>
-<summary>联调埋点 SDK 的源码</summary>
+<summary>环境变量、代理端口与本地联调 <code>@mugsun/track-web</code> 源码</summary>
 
-默认使用 npm 上的 `@mugsun/track-web`。要换成本地源码，把 [mugsun-track](https://github.com/mugsun/mugsun-track) 克隆到同级目录，然后执行：
+- **切换后端代理地址**：修改 `.env.development` 中的 `VITE_API_PROXY_URL`（默认 `http://localhost:8080`）。
+- **修改开发端口**：修改 `.env` 中的 `VITE_PORT`（默认 `3006`），并同步更新后端 `MUGSUN_FRONT_URL` 以匹配 CORS 与 OAuth 回调地址。
+- **子路径部署**：设置 `.env` 中的 `VITE_BASE_URL`（如 `/admin/`），静态部署时执行 `pnpm build` 并将 `dist/` 挂载至任意 Web 服务器。
+- **本地联调埋点 SDK**：默认依赖 npm 上的 `@mugsun/track-web@1.0.0`。如需调试本地 [mugsun-track](https://github.com/mugsun/mugsun-track) 源码，将其克隆至同级目录后执行：
 
 ```bash
 pnpm link ../mugsun-track
+# 或在 .npmrc 中写入 @mugsun/track-web=link:../mugsun-track 后执行 pnpm install
 ```
-
-也可以在 `.npmrc` 里写 `@mugsun/track-web=link:../mugsun-track`，再执行 `pnpm install`。
 
 </details>
 
-## 有哪些页面
+<a id="arch-b09af34b"></a>
 
-| 菜单             | 页面                                                       |
-| ---------------- | ---------------------------------------------------------- |
-| 系统管理         | 用户、角色和菜单，字典、参数和行政区划，各类日志和服务监控 |
-| 工作流           | 流程设计、审批中心和待办工作台                             |
-| 低代码           | 代码生成、动态建表和表单设计                               |
-| 租户运营         | 租户、套餐和租户数据源                                     |
-| 开放平台         | API 密钥、OAuth 客户端和调用日志                           |
-| 埋点分析（可选） | 数据概览、漏斗和留存，性能分析、错误监控和会话回放         |
-| 地理信息（可选） | 地图、图层和场景。二维用 OpenLayers，三维用 Cesium         |
-| AI 中心（可选）  | 大模型配置、知识库和对话记录                               |
+## 架构与目录结构
 
-界面有中文和英文，有亮色和暗色两套主题。下图是地理信息里的地图页。
+```mermaid
+flowchart LR
+    n_da91c7["浏览器<br/>Vue 3.5 · Pinia · @mugsun/track-web"]
+    n_1e4ad0["Vite 开发服务器<br/>:3006 (/api 代理)"]
+    n_2a7bd5["非 Root Nginx 容器<br/>:8080 (CSP · 安全头)"]
+    n_052541["mugsun-boot API<br/>:8080 (/auth/info · RBAC · 业务接口)"]
 
-![地理信息的地图页](https://docs.mugsun.com/readme/gis-map.png)
+    n_da91c7 -->|"本地开发"| n_1e4ad0
+    n_da91c7 -->|"生产部署"| n_2a7bd5
+    n_1e4ad0 -->|"/api -> /"| n_052541
+    n_2a7bd5 -->|"/api -> /"| n_052541
+```
 
-## 关闭可选模块
+- **后端驱动零硬编码权限**：前端不存放静态权限树，侧边栏路由与按钮权限码均由后端 `/auth/info` 动态下发；登出或切换租户时自动清空字典、路由与内存态传输密钥，杜绝跨租户串态。
+- **内置可观测自举**：控制台自身已集成 `@mugsun/track-web`（`1.0.0`），启动后即可在「埋点分析」看板中直接查看控制台真实访问与性能数据。
 
-三个开关在 `.env` 里，默认都是 `true`：
+| 目录 | 职责说明 |
+| --- | --- |
+| `src/` | 登录鉴权、动态路由、`useCrud` / `useTable` / `useDict` 组合式底座、国密加密与 99 个核心管理视图 |
+| `modules/ai/` | 可选 AI 智能中心（33 个视图）：模型、知识库、编排画布、MCP、配额账单与对话助手 |
+| `modules/gis/` | 可选地理信息工作台（15 个视图）：OpenLayers 二维 + Cesium 三维地图、图层与空间分析 |
+| `modules/track/` | 可选埋点分析看板（21 个视图）：概览、漏斗、留存、性能、错误堆栈还原、问数据与会话回放 |
+| `e2e/` `e2e-ui/` `e2e-smoke/` `e2e-csp/` | 42 套 Playwright 自动化测试（功能 E2E、四态 UI 自检、真链路黄金冒烟、严格 CSP 验证） |
+| `docker/` `scripts/ci/` | 非 root Nginx 模板、CSP 响应头生成器、产物体积预算与零 `eval` CI 守卫 |
+
+## 核心模块与按需插件
+
+| 模块 | 装配方式 | 核心能力与页面 |
+| --- | --- | --- |
+| **系统管理与 RBAC** | 核心内置 | 用户、角色、菜单、顶部导航、部门、岗位、系统/业务字典、参数、行政区划、节假日、序列号与 267 枚离线图标 |
+| **多租户运营** | 核心内置 | 租户管理、租户套餐、租户数据源与跨租户客户端状态隔离 |
+| **工作流与低代码** | 核心内置 | 可视化流程设计器（支持 AI 审批节点）、审批中心、待办工作台、表单设计器、数据建模与在线代码生成 |
+| **开放平台与运维监控** | 核心内置 | OAuth2 客户端/授权调试、API 密钥、对象存储、短信与多渠道通知模板、定时任务、操作/登录/错误日志与限流规则 |
+| **AI 智能中心**（`modules/ai`） | 按需插拔 | 多模型与密钥托管、知识库向量检索、应用编排画布、提示词、MCP 工具、数据集、用量配额账单与悬浮对话助手（[文档](https://docs.mugsun.com/pc/ai-center)） |
+| **二三维 GIS 工作台**（`modules/gis`） | 按需插拔 | OpenLayers 2D 与 Cesium 3D 融合工作区、底图服务商、图层样式、场景管理与空间分析实验台（[文档](https://docs.mugsun.com/pc/gis)） |
+| **埋点与会话回放**（`modules/track`） | 按需插拔 | 数据概览、漏斗、留存、访问路径、Web Vitals 性能、错误问题单 + SourceMap 堆栈还原、自然语言问数据与 `rrweb` 回放 |
+
+三个业务模块均支持**构建期裁剪 + 运行期后端能力探测**（`isGisRuntimeOn` / `isAiRuntimeOn` / `isTrackRuntimeOn`）。在 `.env` 中关闭对应开关并重新构建即可剔除路由与插件，也可直接删除 `modules/` 下对应目录：
 
 ```ini
 VITE_ENABLE_GIS = true
@@ -70,86 +170,50 @@ VITE_ENABLE_TRACK = true
 VITE_ENABLE_AI = true
 ```
 
-改成 `false` 后重新构建，这个模块的路由和插件就不再注册，`modules/` 下对应的目录也可以删掉。
+## 安全与质量工程
 
-后端也有对应的开关，见 [mugsun-boot 的说明](https://github.com/mugsun/mugsun-boot#只打包需要的模块)。
-
-## 部署
-
-```bash
-docker build -t mugsun/pc:local .
-docker run -d -p 8088:8080 -e MUGSUN_API_UPSTREAM=http://<后端地址>:8080 mugsun/pc:local
-```
-
-镜像里是一个非 root 运行的 Nginx，负责提供静态文件，并把 `/api/xxx` 转发到后端的 `/xxx`。
-
-后端地址在运行时用 `MUGSUN_API_UPSTREAM` 指定，换环境不需要重新构建。其他变量和 CSP 设置见 [Docker 部署](https://docs.mugsun.com/pc/deploy-docker)。
-
-不用 Docker 时，执行 `pnpm build`，把 `dist/` 放到任意静态服务器上，再按上面的规则转发 `/api`。
-
-## 代码结构
-
-```mermaid
-flowchart LR
-    B["浏览器"]
-    V["Vite 开发服务器<br/>:3006"]
-    N["Nginx 镜像<br/>:8080"]
-    BOOT["mugsun-boot<br/>:8080"]
-
-    B -->|"开发时"| V
-    B -->|"部署后"| N
-    V -->|"/api"| BOOT
-    N -->|"/api"| BOOT
-```
-
-| 目录             | 内容                             |
-| ---------------- | -------------------------------- |
-| `src/`           | 登录鉴权、路由和系统管理页面     |
-| `modules/gis/`   | 可选，地图、图层和空间分析       |
-| `modules/track/` | 可选，埋点接入管理和分析看板     |
-| `modules/ai/`    | 可选，模型、知识库和对话等管理页 |
-| `e2e/` `e2e-ui/` | Playwright 测试                  |
-| `docker/`        | Nginx 配置和 Compose 文件        |
-
-前端不保存权限数据。侧边栏菜单和按钮权限都由后端的 `/auth/info` 接口返回。
-
-管理后台自己也接了埋点 SDK [@mugsun/track-web](https://github.com/mugsun/mugsun-track)，所以上面的概览页里有它自己的访问数据。
-
-## 常用命令
-
-| 命令                 | 作用                                        |
-| -------------------- | ------------------------------------------- |
-| `pnpm dev`           | 启动开发服务器                              |
-| `pnpm build`         | 类型检查并打包到 `dist/`                    |
-| `pnpm test`          | 单元测试，使用 Vitest                       |
-| `pnpm test:ui-check` | 界面自检，不需要启动后端                    |
-| `pnpm test:e2e`      | 端到端测试，使用 Playwright                 |
-| `pnpm lint`          | ESLint 检查                                 |
-| `pnpm gen:api`       | 按后端的 OpenAPI 生成接口类型，后端要在运行 |
-
-界面自检在 CI 里必须通过，检查内容见 [UI 自检](https://docs.mugsun.com/pc/ui-check)。
-
-## 目前的限制
-
-- 必须配合 mugsun-boot 使用，没有独立的 mock 后端。
-- 没有公网演示环境。
-
-## 相关仓库
-
-| 仓库 | 说明 |
+| 维度 | 工程守卫与量化基线 |
 | --- | --- |
-| [mugsun-boot](https://github.com/mugsun/mugsun-boot) | 后端，管理后台的所有接口都来自它 |
-| [mugsun-track](https://github.com/mugsun/mugsun-track) | 浏览器埋点 SDK，以 npm 包的形式引入 |
-| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | 文档站 [docs.mugsun.com](https://docs.mugsun.com/) 的源码 |
+| **国密传输与身份加固** | 登录/改密支持 **SM2** 公钥加密（失败即 fail-closed 拒降明文）；接口负载支持 **SM4-GCM** 加密（密钥由 `/api/crypto/bootstrap` 下发至纯内存，登出/切租户即焚）；内置 5 类行为验证码与全量 `DOMPurify` 富文本净化 |
+| **严格 CSP 与零 `eval` 守卫** | Nginx 支持 `report-only` / `enforce` CSP 与全套安全响应头（[CSP 文档](https://docs.mugsun.com/pc/csp)）；CI 运行 `scripts/ci/check-dist-no-eval.sh` 禁止入口及 `vue-i18n` chunk 含 `eval`/`new Function`/`Function(`（第三方白名单附内容指纹防假冒），并跑容器级 CSP E2E |
+| **单测、属性与变异测试** | **882** 条 Vitest 单元与 `fast-check` 属性测试（104 个测试文件）+ **StrykerJS** 增量变异测试（核心 HTTP 错误与语言处理模块断路阈值 `>= 90%`） |
+| **四态 Playwright UI 自检** | `pnpm test:ui-check` 无需后端即可离线巡检 **中文 / 英文 × 亮色 / 暗色** 四象限下的表单空提交、弹窗布局与可见性回归（[UI 自检文档](https://docs.mugsun.com/pc/ui-check)） |
+| **产物体积预算与供应链审计** | `scripts/ci/check-dist-budget.sh` 强制入口 JS `<= 260 KiB` gzip、首屏预加载总 JS `<= 380 KiB` gzip、禁止首屏拉入 `highlight.js`、禁止 CSS 泄露未编译 `:deep(`；CI 同步执行 AST 语义按钮巡检、跨仓图标/权限契约校验、Trivy 与 Semgrep SAST |
 
-## 致谢
+## 常用开发与验证命令
 
-界面在 [art-design-pro](https://github.com/Daymychen/art-design-pro)（MIT）的基础上修改，许可声明见 [NOTICE](./NOTICE)。
+| 命令 | 说明 |
+| --- | --- |
+| `pnpm dev` | 启动 Vite 开发服务器（`:3006`，自动打开浏览器） |
+| `pnpm build` | 执行 `vue-tsc --noEmit` 类型检查并构建生产产物到 `dist/` |
+| `pnpm typecheck` / `pnpm lint` | TypeScript 类型检查与 ESLint 架构/风格规则检查 |
+| `pnpm test` | 运行全部 882 条 Vitest 单元测试与属性测试 |
+| `pnpm test:mutation` | 对核心 HTTP 模块运行 StrykerJS 变异测试 |
+| `pnpm test:ui-check` | 运行无后端四态 Playwright 界面自检 |
+| `pnpm test:smoke` / `pnpm test:e2e` | 运行无头真链路黄金冒烟测试 / 全量 Playwright 端到端测试 |
+| `pnpm check:dist-eval` / `pnpm check:dist-budget` | 校验生产产物零 `eval` 与首屏体积预算（`<= 260 KiB` 入口 gzip） |
+| `pnpm gen:api` | 从运行中的 `mugsun-boot` OpenAPI 规范生成 `src/types/api/openapi.d.ts` |
 
-## 参与贡献
+> **使用前提**：本仓库为 `mugsun-boot` 配套管理后台，无独立 mock 后端，亦未提供公开在线演示环境。
 
-提交前请读[贡献指南](./CONTRIBUTING.md)。安全问题请按 [SECURITY.md](https://github.com/mugsun/.github/blob/main/SECURITY.md) 私下报告，不要开公开 Issue。
+## Mugsun 开源生态
 
-## 许可
+| 仓库 | 版本 | 定位 |
+| --- | --- | --- |
+| [mugsun-boot](https://github.com/mugsun/mugsun-boot) | `v1.0.0` | Spring Boot 4 模块化后端（权限、多租户、工作流、埋点、GIS、AI，六库方言） |
+| **[mugsun-pc](https://github.com/mugsun/mugsun-pc)** | **`v1.0.0`** | **Vue 3.5 + Vite 7 + Element Plus 管理后台，动态菜单权限与亮暗双主题** |
+| [mugsun-core](https://github.com/mugsun/mugsun-core) | `v1.0.0` | Maven Central 公共基座（BOM + 零 Spring 工具包 + 16 个 Spring Boot 4 Starter） |
+| [mugsun-track](https://github.com/mugsun/mugsun-track) | `v1.0.0` | 自托管浏览器埋点 SDK（`@mugsun/track-web`，行为、Web Vitals、错误与会话回放） |
+| [mugsun-uniappx-ui](https://github.com/mugsun/mugsun-uniappx-ui) | `v1.0.1` | 原生 uni-app x 蒸汽模式五端 UI 组件库（151 个组件 + 9 套场景模板） |
+| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | `v1.0.0` | 双语文档站 [docs.mugsun.com](https://docs.mugsun.com/) 与 `llms.txt` 源码 |
+| [mugsun-skills](https://github.com/mugsun/mugsun-skills) | `v1.0.0` | 11 套 Agent Skills 工程化协作技能包（规划、设计、多库迁移、TDD、巡检与审查） |
 
-MIT，见 [LICENSE](./LICENSE)。
+> ⭐ **100% MIT 开源，无加密包、无商业墙。** 如果这个项目帮你的团队省下了搭建与踩坑时间，欢迎点亮右上角的 **Star**，或在 [Issues](https://github.com/mugsun/mugsun-pc/issues) 提出建议与需求。
+
+## 致谢、贡献与许可
+
+- 本项目前端界面基座衍生自开源项目 [art-design-pro](https://github.com/Daymychen/art-design-pro)（MIT），完整第三方版权与字体/图标归属声明见 [NOTICE](./NOTICE)。
+- 提交 PR 前请阅读[贡献指南](./CONTRIBUTING.md)；安全漏洞请按 [SECURITY.md](https://github.com/mugsun/.github/blob/main/SECURITY.md) 私下报告，切勿开启公开 Issue。
+- 本项目采用 [MIT](./LICENSE) 协议开源。
+
+<!-- doc-rev: r1-221be161 -->
