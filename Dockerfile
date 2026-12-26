@@ -9,8 +9,8 @@
 # ============================================================
 
 # ---------- 阶段 1：构建 ----------
-# 基础镜像固定 digest（升级时同步更新 tag 与 digest）
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS build
+# 基础镜像固定 digest（升级时同步更新 tag 与 digest）；静态产物与架构无关，构建阶段固定跑在 $BUILDPLATFORM
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS build
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
 RUN corepack enable && corepack prepare pnpm@11.28.2 --activate
 WORKDIR /src
@@ -34,7 +34,8 @@ RUN NODE_OPTIONS=--max-old-space-size=$NODE_MAX_OLD_SPACE pnpm exec vite build
 FROM nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
 LABEL org.opencontainers.image.title="mugsun-pc" \
       org.opencontainers.image.description="Mugsun 管理台前端（nginx 托管）" \
-      org.opencontainers.image.source="https://github.com/mugsun/mugsun-pc"
+      org.opencontainers.image.source="https://github.com/mugsun/mugsun-pc" \
+      org.opencontainers.image.licenses="MIT"
 
 # 后端地址（不带 /api，nginx 会去掉 /api 前缀再转发，与 vite dev 代理行为一致）
 # MUGSUN_GATEWAY_CIDRS：前置网关（TLS 终端/负载均衡）所在网段，逗号或空格分隔；
