@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { test as base, type Page } from '@playwright/test'
 
 type Opts = { uiLang: 'zh' | 'en'; uiTheme: 'light' | 'dark' }
@@ -6,7 +8,10 @@ export const test = base.extend<Opts>({
   uiTheme: ['light', { option: true }]
 })
 
-const VERSION = '3.0.2'
+const VERSION =
+  readFileSync(resolve(process.cwd(), '.env'), 'utf-8')
+    .match(/^\s*VITE_VERSION\s*=\s*([^\s#]+)/m)?.[1]
+    ?.trim() || '1.0.0'
 const INFO = {
   userId: 1,
   userName: 'admin',
