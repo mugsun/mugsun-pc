@@ -46,7 +46,6 @@
  * ```
  *
  * @module useChart
- * @author Mugsun
  */
 
 import { echarts, type EChartsOption } from '@/plugins/echarts'

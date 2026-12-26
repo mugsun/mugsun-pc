@@ -20,7 +20,6 @@
  * - 类型提示和自动补全
  *
  * @module types/store/index
- * @author Mugsun
  */
 
 import { MenuThemeEnum, SystemThemeEnum } from '@/enums/appEnum'

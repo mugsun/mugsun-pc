@@ -24,7 +24,6 @@
  * - 减少重复类型定义
  *
  * @module types/common/index
- * @author Mugsun
  */
 
 // 导出响应类型

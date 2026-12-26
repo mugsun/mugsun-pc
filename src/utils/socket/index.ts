@@ -25,7 +25,6 @@
  * - 通过监听 accessToken 实现登出自动断开，无需在登出入口显式调用本模块
  *
  * @module utils/socket
- * @author Mugsun
  */
 import { readonly, ref, watch } from 'vue'
 import { useWebSocket } from '@vueuse/core'

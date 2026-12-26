@@ -4,7 +4,6 @@
  * 负责动态路由的注册、验证和管理
  *
  * @module router/core/RouteRegistry
- * @author Mugsun
  */
 
 import type { Router, RouteRecordRaw } from 'vue-router'

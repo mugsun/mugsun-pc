@@ -14,7 +14,6 @@ import type { ColumnOption } from '@/types/component'
  * - 默认 responseAdapter 兼容 mybatis-flex 分页体（records/totalRow）与纯数组
  *
  * @module hooks/core/useCrud
- * @author Mugsun
  */
 
 /** mybatis-flex 分页体 / 纯数组 通用适配 */

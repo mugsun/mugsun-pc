@@ -28,7 +28,6 @@
  * ```
  *
  * @module useTheme
- * @author Mugsun
  */
 
 import { useSettingStore } from '@/store/modules/setting'

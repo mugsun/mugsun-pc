@@ -27,7 +27,6 @@
  * ```
  *
  * @module useAuth
- * @author Mugsun
  */
 
 import { useRoute } from 'vue-router'

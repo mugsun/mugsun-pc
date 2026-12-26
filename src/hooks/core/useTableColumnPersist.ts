@@ -7,7 +7,6 @@
  * 列宽走 el-table 表头拖拽（header-dragend），顺序/显隐复用工具栏列设置面板。
  *
  * @module useTableColumnPersist
- * @author Mugsun
  */
 
 import { watch, nextTick, onUnmounted, type Ref } from 'vue'

@@ -29,7 +29,6 @@
  * ```
  *
  * @module types/api/api
- * @author Mugsun
  */
 
 declare namespace Api {

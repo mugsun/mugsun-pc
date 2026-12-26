@@ -49,4 +49,37 @@ describe('前端体验、安全与运行态守卫', () => {
     expect(delBlock).toContain('refreshRemove()')
     expect(delBlock).not.toContain('refreshData()')
   })
+
+  it('源码注释禁止包含 @author 署名或作者邮箱', () => {
+    const roots = ['src', 'modules']
+    const exts = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.vue', '.scss', '.css'])
+    const sigPattern = /@author\b|@email\b|(?:^|\s)(?:author|e-?mail|作者|邮箱)\s*[:：]\s*\S+@\S+/i
+    const violations: string[] = []
+
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) {
+          walk(full)
+        } else if (exts.has(path.extname(entry.name))) {
+          const lines = fs.readFileSync(full, 'utf8').split(/\r?\n/)
+          let inBlock = false
+          for (let i = 0; i < lines.length; i++) {
+            const trimmed = lines[i].trim()
+            const isComment = inBlock || /^(\/\/|\/\*|\*|<!--)/.test(trimmed)
+            if (trimmed.includes('/*') && !trimmed.includes('*/')) inBlock = true
+            if (trimmed.includes('*/')) inBlock = false
+            if (isComment && sigPattern.test(trimmed)) {
+              violations.push(`${path.relative(process.cwd(), full)}:${i + 1}`)
+            }
+          }
+        }
+      }
+    }
+
+    for (const r of roots) {
+      walk(path.resolve(process.cwd(), r))
+    }
+    expect(violations).toEqual([])
+  })
 })

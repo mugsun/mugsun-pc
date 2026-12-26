@@ -9,7 +9,6 @@
  * - 图片走 <img> 直链，不带 token
  *
  * @module utils/avatar
- * @author Mugsun
  */
 const ABSOLUTE_RE = /^(https?:)?\/\/|^(data|blob):/i
 /** 与 src/api 中各接口 url 的 /api 前缀保持一致 */

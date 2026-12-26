@@ -12,7 +12,6 @@
  * - 配置查询 - 提供工具函数快速查询组件配置
  *
  * @module config/component
- * @author Mugsun
  */
 
 import { defineAsyncComponent } from 'vue'

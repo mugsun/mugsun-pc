@@ -25,7 +25,6 @@
  * - 图表事件处理
  *
  * @module types/component/chart
- * @author Mugsun
  */
 import type { EChartsOption } from '@/plugins/echarts'
 

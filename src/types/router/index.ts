@@ -17,7 +17,6 @@
  * - 权限控制
  *
  * @module types/router/index
- * @author Mugsun
  */
 
 import { RouteRecordRaw } from 'vue-router'

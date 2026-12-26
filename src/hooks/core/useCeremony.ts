@@ -37,7 +37,6 @@
  * ```
  *
  * @module useCeremony
- * @author Mugsun
  */
 
 import { useTimeoutFn, useIntervalFn, useDateFormat } from '@vueuse/core'

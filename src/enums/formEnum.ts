@@ -7,7 +7,6 @@
  * - 表格尺寸枚举（默认、紧凑、宽松）
  *
  * @module enums/formEnum
- * @author Mugsun
  */
 
 // 页面类型

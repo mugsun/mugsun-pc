@@ -27,7 +27,6 @@
  * 4. 返回当前版本的存储键供使用
  *
  * @module utils/storage/storage-key-manager
- * @author Mugsun
  */
 import { StorageConfig } from '@/utils/storage'
 

@@ -24,7 +24,6 @@
  * 例如：sys-v1.0.0-user, sys-v1.0.0-setting
  *
  * @module utils/storage/storage-config
- * @author Mugsun
  */
 export class StorageConfig {
   /** 当前应用版本 */

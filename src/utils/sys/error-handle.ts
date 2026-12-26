@@ -27,7 +27,6 @@
  * - ResourceError: 静态资源加载失败
  *
  * @module utils/sys/error-handle
- * @author Mugsun
  */
 import type { App } from 'vue'
 import { HttpError } from '@/utils/http/error'

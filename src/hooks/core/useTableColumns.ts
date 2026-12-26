@@ -29,7 +29,6 @@
  * ```
  *
  * @module useTableColumns
- * @author Mugsun
  */
 
 import { ref, computed, watch } from 'vue'

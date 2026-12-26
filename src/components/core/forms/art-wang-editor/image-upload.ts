@@ -5,7 +5,6 @@
  * 所以检查放在这里；后端（/system/richtext/image/upload）按同样的口径再查一遍。
  *
  * @module components/core/forms/art-wang-editor/image-upload
- * @author Mugsun
  */
 import { resolveAvatarUrl } from '@/utils/avatar'
 

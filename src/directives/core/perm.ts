@@ -11,7 +11,6 @@
  * <el-button v-perm="['sys:user:edit', 'sys:user:remove']">编辑或删除</el-button>
  *
  * @module directives/perm
- * @author Mugsun
  */
 
 import { hasPerm } from '@/utils/permission'

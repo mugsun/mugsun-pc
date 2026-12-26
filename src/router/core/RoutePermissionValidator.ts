@@ -17,7 +17,6 @@
  * - 防止用户访问无权限的页面
  *
  * @module router/core/RoutePermissionValidator
- * @author Mugsun
  */
 
 import type { AppRouteRecord } from '@/types/router'

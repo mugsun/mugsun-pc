@@ -33,7 +33,6 @@
  * - 登出时自动清理
  *
  * @module store/modules/user
- * @author Mugsun
  */
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'

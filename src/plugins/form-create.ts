@@ -5,7 +5,6 @@
  * 不再进入 main 入口包。首次调用时向当前 app 全局注册（幂等）。
  *
  * @module plugins/form-create
- * @author Mugsun
  */
 import { getCurrentInstance, type App } from 'vue'
 import ElementPlus from 'element-plus'

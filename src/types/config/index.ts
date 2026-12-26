@@ -21,7 +21,6 @@
  * - 配置数据验证
  *
  * @module types/config/index
- * @author Mugsun
  */
 
 import { MenuTypeEnum, SystemThemeEnum } from '@/enums/appEnum'

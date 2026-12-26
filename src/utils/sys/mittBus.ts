@@ -39,7 +39,6 @@
  * - openLockScreen: 打开锁屏
  *
  * @module utils/sys/mittBus
- * @author Mugsun
  */
 import mitt, { type Emitter } from 'mitt'
 

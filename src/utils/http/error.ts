@@ -19,7 +19,6 @@
  * - 错误日志收集和上报
  *
  * @module utils/http/error
- * @author Mugsun
  */
 import { AxiosError } from 'axios'
 import { ApiStatus } from './status'

@@ -3,7 +3,6 @@
  * 表格时间列统一口径：后端 ISO 串（带 T 与微秒）/epoch 毫秒 → 'YYYY-MM-DD HH:mm:ss'
  *
  * @module utils/date
- * @author Mugsun
  */
 
 import { $t } from '@/locales'

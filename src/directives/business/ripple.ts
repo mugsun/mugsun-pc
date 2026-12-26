@@ -34,7 +34,6 @@
  * - 自定义：通过 color 参数指定任意颜色
  *
  * @module directives/ripple
- * @author Mugsun
  */
 
 import type { App, Directive, DirectiveBinding } from 'vue'

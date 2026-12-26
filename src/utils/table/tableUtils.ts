@@ -36,7 +36,6 @@
  * - createErrorHandler: 生成错误处理器
  *
  * @module utils/table/tableUtils
- * @author Mugsun
  */
 
 import type { ApiResponse } from './tableCache'

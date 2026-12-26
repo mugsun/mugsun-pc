@@ -5,7 +5,6 @@
  * 权限码取自 `/auth/info` 下发、存于用户信息的 buttons；角色取 roles。
  *
  * @module utils/permission
- * @author Mugsun
  */
 
 import { useUserStore } from '@/store/modules/user'

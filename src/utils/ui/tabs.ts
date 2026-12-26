@@ -31,7 +31,6 @@
  * - tab-google: 谷歌浏览器风格标签页
  *
  * @module utils/ui/tabs
- * @author Mugsun
  */
 export const TAB_CONFIG = {
   'tab-default': {

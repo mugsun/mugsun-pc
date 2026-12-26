@@ -4,7 +4,6 @@
  * 业务页统一从此引用字典码，杜绝魔法字符串散落各页。
  *
  * @module utils/constants/dict
- * @author Mugsun
  */
 
 /** 字典项（后端 sys_dict 精简投影，前端仅消费键/值/颜色） */

@@ -4,7 +4,6 @@
  * 负责验证路由配置的合法性
  *
  * @module router/core/RouteValidator
- * @author Mugsun
  */
 
 import type { AppRouteRecord } from '@/types/router'

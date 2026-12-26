@@ -26,7 +26,6 @@
  * - 提供便捷的显示/隐藏方法
  *
  * @module utils/ui/loading
- * @author Mugsun
  */
 import { fourDotsSpinnerSvg } from '@/assets/svg/loading'
 

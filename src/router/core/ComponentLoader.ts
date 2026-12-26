@@ -4,7 +4,6 @@
  * 负责动态加载 Vue 组件。核心页在 src/views；GIS / 埋点 / AI 页在 modules 下对应 views。
  *
  * @module router/core/ComponentLoader
- * @author Mugsun
  */
 
 import { h } from 'vue'

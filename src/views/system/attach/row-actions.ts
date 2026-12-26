@@ -5,7 +5,6 @@
  * 判断，没有权限时不渲染。
  *
  * @module views/system/attach/row-actions
- * @author Mugsun
  */
 
 import { h, type VNode } from 'vue'

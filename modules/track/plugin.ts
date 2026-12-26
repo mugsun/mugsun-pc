@@ -24,7 +24,6 @@
  * 精确位置：geo 插件显式注册；是否征求定位由 /track/config geoEnabled 自决（默认关，下次启动生效）。
  *
  * @module plugins/track
- * @author Mugsun
  */
 import type { App } from 'vue'
 import MugsunTrack from '@mugsun/track-web/vue'

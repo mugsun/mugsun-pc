@@ -19,7 +19,6 @@
  * - iframe 页面特殊处理
  *
  * @module utils/navigation/route
- * @author Mugsun
  */
 
 import { AppRouteRecord } from '@/types'

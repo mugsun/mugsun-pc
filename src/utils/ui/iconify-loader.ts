@@ -9,7 +9,6 @@
  * 后端菜单种子数据里的图标写进 scripts/offline-icons.extra.txt。未收录的图标显示为空白，不会外联。
  *
  * @module utils/ui/iconify-loader
- * @author Mugsun
  */
 import { addCollection, _api, type IconifyJSON } from '@iconify/vue'
 import offlineIcons from '@/assets/icons/offline-icons.json'
