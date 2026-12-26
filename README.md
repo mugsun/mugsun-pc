@@ -27,7 +27,7 @@
     &nbsp;&nbsp;|&nbsp;&nbsp;
     <a href="https://docs.mugsun.com/pc/">在线文档</a> ·
     <a href="#60-秒快速启动">快速开始</a> ·
-    <a href="#arch-b09af34b">架构设计</a> ·
+    <a href="#架构与目录结构">架构设计</a> ·
     <a href="./CHANGELOG.md">更新日志</a>
   </p>
 </div>
@@ -116,26 +116,25 @@ docker run -d -p 8088:8080 -e MUGSUN_API_UPSTREAM=http://<backend-host>:8080 mug
 
 ```bash
 pnpm link ../mugsun-track
-# 或在 .npmrc 中写入 @mugsun/track-web=link:../mugsun-track 后执行 pnpm install
 ```
 
-</details>
+> 或在 `pnpm-workspace.yaml` 的 `overrides` 中临时加入 `'@mugsun/track-web': 'link:../mugsun-track'` 后执行 `pnpm install`。
 
-<a id="arch-b09af34b"></a>
+</details>
 
 ## 架构与目录结构
 
 ```mermaid
 flowchart LR
-    n_da91c7["浏览器<br/>Vue 3.5 · Pinia · @mugsun/track-web"]
-    n_1e4ad0["Vite 开发服务器<br/>:3006 (/api 代理)"]
-    n_2a7bd5["非 Root Nginx 容器<br/>:8080 (CSP · 安全头)"]
-    n_052541["mugsun-boot API<br/>:8080 (/auth/info · RBAC · 业务接口)"]
+    browser["浏览器<br/>Vue 3.5 · Pinia · @mugsun/track-web"]
+    vite["Vite 开发服务器<br/>:3006 (/api 代理)"]
+    nginx["非 Root Nginx 容器<br/>:8080 (CSP · 安全头)"]
+    api["mugsun-boot API<br/>:8080 (/auth/info · RBAC · 业务接口)"]
 
-    n_da91c7 -->|"本地开发"| n_1e4ad0
-    n_da91c7 -->|"生产部署"| n_2a7bd5
-    n_1e4ad0 -->|"/api -> /"| n_052541
-    n_2a7bd5 -->|"/api -> /"| n_052541
+    browser -->|"本地开发"| vite
+    browser -->|"生产部署"| nginx
+    vite -->|"/api -> /"| api
+    nginx -->|"/api -> /"| api
 ```
 
 - **后端驱动零硬编码权限**：前端不存放静态权限树，侧边栏路由与按钮权限码均由后端 `/auth/info` 动态下发；登出或切换租户时自动清空字典、路由与内存态传输密钥，杜绝跨租户串态。
@@ -145,7 +144,7 @@ flowchart LR
 | --- | --- |
 | `src/` | 登录鉴权、动态路由、`useCrud` / `useTable` / `useDict` 组合式底座、国密加密与 99 个核心管理视图 |
 | `modules/ai/` | 可选 AI 智能中心（33 个视图）：模型、知识库、编排画布、MCP、配额账单与对话助手 |
-| `modules/gis/` | 可选地理信息工作台（15 个视图）：OpenLayers 二维 + Cesium 三维地图、图层与空间分析 |
+| `modules/gis/` | 可选地理信息工作台，含 8 个视图 + 7 个地图组件（15 个 SFC）：OpenLayers 二维 + Cesium 三维地图、图层与空间分析 |
 | `modules/track/` | 可选埋点分析看板（21 个视图）：概览、漏斗、留存、性能、错误堆栈还原、问数据与会话回放 |
 | `e2e/` `e2e-ui/` `e2e-smoke/` `e2e-csp/` | 42 套 Playwright 自动化测试（功能 E2E、四态 UI 自检、真链路黄金冒烟、严格 CSP 验证） |
 | `docker/` `scripts/ci/` | 非 root Nginx 模板、CSP 响应头生成器、产物体积预算与零 `eval` CI 守卫 |
@@ -176,7 +175,7 @@ VITE_ENABLE_AI = true
 | --- | --- |
 | **国密传输与身份加固** | 登录/改密支持 **SM2** 公钥加密（失败即 fail-closed 拒降明文）；接口负载支持 **SM4-GCM** 加密（密钥由 `/api/crypto/bootstrap` 下发至纯内存，登出/切租户即焚）；内置 5 类行为验证码与全量 `DOMPurify` 富文本净化 |
 | **严格 CSP 与零 `eval` 守卫** | Nginx 支持 `report-only` / `enforce` CSP 与全套安全响应头（[CSP 文档](https://docs.mugsun.com/pc/csp)）；CI 运行 `scripts/ci/check-dist-no-eval.sh` 禁止入口及 `vue-i18n` chunk 含 `eval`/`new Function`/`Function(`（第三方白名单附内容指纹防假冒），并跑容器级 CSP E2E |
-| **单测、属性与变异测试** | **882** 条 Vitest 单元与 `fast-check` 属性测试（104 个测试文件）+ **StrykerJS** 增量变异测试（核心 HTTP 错误与语言处理模块断路阈值 `>= 90%`） |
+| **单测、属性与变异测试** | **883** 条 Vitest 单元与 `fast-check` 属性测试（104 个测试文件）+ **StrykerJS** 增量变异测试（核心 HTTP 错误与语言处理模块断路阈值 `>= 90%`） |
 | **四态 Playwright UI 自检** | `pnpm test:ui-check` 无需后端即可离线巡检 **中文 / 英文 × 亮色 / 暗色** 四象限下的表单空提交、弹窗布局与可见性回归（[UI 自检文档](https://docs.mugsun.com/pc/ui-check)） |
 | **产物体积预算与供应链审计** | `scripts/ci/check-dist-budget.sh` 强制入口 JS `<= 260 KiB` gzip、首屏预加载总 JS `<= 380 KiB` gzip、禁止首屏拉入 `highlight.js`、禁止 CSS 泄露未编译 `:deep(`；CI 同步执行 AST 语义按钮巡检、跨仓图标/权限契约校验、Trivy 与 Semgrep SAST |
 
@@ -187,7 +186,7 @@ VITE_ENABLE_AI = true
 | `pnpm dev` | 启动 Vite 开发服务器（`:3006`，自动打开浏览器） |
 | `pnpm build` | 执行 `vue-tsc --noEmit` 类型检查并构建生产产物到 `dist/` |
 | `pnpm typecheck` / `pnpm lint` | TypeScript 类型检查与 ESLint 架构/风格规则检查 |
-| `pnpm test` | 运行全部 882 条 Vitest 单元测试与属性测试 |
+| `pnpm test` | 运行全部 883 条 Vitest 单元测试与属性测试 |
 | `pnpm test:mutation` | 对核心 HTTP 模块运行 StrykerJS 变异测试 |
 | `pnpm test:ui-check` | 运行无后端四态 Playwright 界面自检 |
 | `pnpm test:smoke` / `pnpm test:e2e` | 运行无头真链路黄金冒烟测试 / 全量 Playwright 端到端测试 |
@@ -215,5 +214,3 @@ VITE_ENABLE_AI = true
 - 本项目前端界面基座衍生自开源项目 [art-design-pro](https://github.com/Daymychen/art-design-pro)（MIT），完整第三方版权与字体/图标归属声明见 [NOTICE](./NOTICE)。
 - 提交 PR 前请阅读[贡献指南](./CONTRIBUTING.md)；安全漏洞请按 [SECURITY.md](https://github.com/mugsun/.github/blob/main/SECURITY.md) 私下报告，切勿开启公开 Issue。
 - 本项目采用 [MIT](./LICENSE) 协议开源。
-
-<!-- doc-rev: r1-221be161 -->

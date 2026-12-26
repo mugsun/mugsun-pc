@@ -74,13 +74,22 @@ describe('useTable', () => {
   })
 
   it('响应体的 totalRow/pageNumber 回填分页状态', async () => {
-    const sampleRows = [{ id: '541923348871978946', name: 'sample-row' }, ...rows(2)]
-    apiFn.mockResolvedValue(page(sampleRows, 57, 2, 10))
+    apiFn.mockResolvedValue(page(rows(3), 57, 2, 10))
     const { result, app } = setup()
     await vi.waitFor(() => expect(result.data.value).toHaveLength(3))
-    expect(result.data.value[0]).toEqual({ id: '541923348871978946', name: 'sample-row' })
     expect(result.pagination.total).toBe(57)
     expect(result.pagination.current).toBe(2)
+    app.unmount()
+  })
+
+  it('保留 64 位雪花字符串 ID 精度', async () => {
+    const snowflakeId = '541923348871978946'
+    apiFn.mockResolvedValue(page([{ id: snowflakeId, name: 'order-1' }], 1, 1, 10))
+    const { result, app } = setup()
+    await vi.waitFor(() => expect(result.data.value).toHaveLength(1))
+    const row = result.data.value[0] as { id: unknown; name: string }
+    expect(typeof row.id).toBe('string')
+    expect(row.id).toBe(snowflakeId)
     app.unmount()
   })
 

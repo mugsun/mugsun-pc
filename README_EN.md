@@ -27,7 +27,7 @@
     &nbsp;&nbsp;|&nbsp;&nbsp;
     <a href="https://docs.mugsun.com/en/pc/">Docs</a> ·
     <a href="#60-second-quick-start">Quick Start</a> ·
-    <a href="#arch-b09af34b">Architecture</a> ·
+    <a href="#architecture--layout">Architecture</a> ·
     <a href="./CHANGELOG.md">Changelog</a>
   </p>
 </div>
@@ -116,26 +116,25 @@ The container runs a non-root Nginx serving static assets and proxying `/api/xxx
 
 ```bash
 pnpm link ../mugsun-track
-# Or add @mugsun/track-web=link:../mugsun-track to .npmrc and run pnpm install
 ```
 
-</details>
+> Or temporarily add `'@mugsun/track-web': 'link:../mugsun-track'` under `overrides` in `pnpm-workspace.yaml` and run `pnpm install`.
 
-<a id="arch-b09af34b"></a>
+</details>
 
 ## Architecture & Layout
 
 ```mermaid
 flowchart LR
-    n_da91c7["Browser<br/>Vue 3.5 · Pinia · @mugsun/track-web"]
-    n_1e4ad0["Vite Dev Server<br/>:3006 (/api proxy)"]
-    n_2a7bd5["Non-Root Nginx Container<br/>:8080 (CSP · Security Headers)"]
-    n_052541["mugsun-boot API<br/>:8080 (/auth/info · RBAC · Domain APIs)"]
+    browser["Browser<br/>Vue 3.5 · Pinia · @mugsun/track-web"]
+    vite["Vite Dev Server<br/>:3006 (/api proxy)"]
+    nginx["Non-Root Nginx Container<br/>:8080 (CSP · Security Headers)"]
+    api["mugsun-boot API<br/>:8080 (/auth/info · RBAC · Domain APIs)"]
 
-    n_da91c7 -->|"development"| n_1e4ad0
-    n_da91c7 -->|"production"| n_2a7bd5
-    n_1e4ad0 -->|"/api -> /"| n_052541
-    n_2a7bd5 -->|"/api -> /"| n_052541
+    browser -->|"development"| vite
+    browser -->|"production"| nginx
+    vite -->|"/api -> /"| api
+    nginx -->|"/api -> /"| api
 ```
 
 - **Backend-driven RBAC**: Zero permission matrices live in client code. Sidebar routes and button permission codes are issued dynamically by `/auth/info`; signing out or switching tenants wipes dictionary caches, routes, and in-memory transport keys to prevent cross-tenant leakage.
@@ -145,7 +144,7 @@ flowchart LR
 | --- | --- |
 | `src/` | Auth & token lifecycle, dynamic router, `useCrud` / `useTable` / `useDict` composables, SM2/SM4 crypto & 99 core admin views |
 | `modules/ai/` | Optional AI Center (33 views): models, knowledge bases, orchestration canvas, MCP, quotas/billing & assistant drawer |
-| `modules/gis/` | Optional GIS Workspace (15 views): 2D OpenLayers + 3D Cesium viewer, layers, basemaps & spatial analysis |
+| `modules/gis/` | Optional GIS Workspace — 8 views + 7 map components (15 SFCs): 2D OpenLayers + 3D Cesium viewer, layers, basemaps & spatial analysis |
 | `modules/track/` | Optional Analytics Suite (21 views): overview, funnels, retention, performance, source-map error issues, Ask AI & replay |
 | `e2e/` `e2e-ui/` `e2e-smoke/` `e2e-csp/` | 42 Playwright specs covering full E2E, 4-matrix UI self-checks, zero-mock golden smoke & strict CSP verification |
 | `docker/` `scripts/ci/` | Non-root Nginx templates, CSP header generator, dist bundle budget & zero-`eval` CI guards |
@@ -176,7 +175,7 @@ VITE_ENABLE_AI = true
 | --- | --- |
 | **SM2 / SM4 Transport Crypto & XSS Defense** | **SM2** password encryption on sign-in/password change (fail-closed, never falls back to plaintext); **SM4-GCM** payload encryption bootstrapped into memory via `/api/crypto/bootstrap` and purged on logout/tenant switch; 5 behavioral captcha modes & `DOMPurify` on all `v-html` sinks |
 | **Strict CSP & Zero-`eval` Dist Guard** | Non-root Nginx with `report-only` / `enforce` CSP and full security headers ([CSP Guide](https://docs.mugsun.com/en/pc/csp)); `scripts/ci/check-dist-no-eval.sh` bans `eval`/`new Function`/`Function(` in entry & `vue-i18n` chunks (with library content fingerprinting for third-party allowlists) plus containerized CSP E2E |
-| **Unit, Property & Mutation Testing** | **882** Vitest unit & `fast-check` property-based tests across 104 suites + **StrykerJS** incremental mutation testing (`>= 90%` break threshold on HTTP error & locale utilities) |
+| **Unit, Property & Mutation Testing** | **883** Vitest unit & `fast-check` property-based tests across 104 suites + **StrykerJS** incremental mutation testing (`>= 90%` break threshold on HTTP error & locale utilities) |
 | **4-Matrix Playwright UI Self-Check** | Backend-free `pnpm test:ui-check` verifies dialogs, empty-submit validation & layout health across **ZH / EN × Light / Dark** combinations ([UI Self-Check](https://docs.mugsun.com/en/pc/ui-check)) |
 | **Bundle Budgets & Supply-Chain Audits** | `scripts/ci/check-dist-budget.sh` enforces entry chunk `<= 260 KiB` gzip, initial preloaded JS `<= 380 KiB` gzip, zero `highlight.js` in initial chunks & zero uncompiled `:deep(` CSS leaks; CI also enforces AST semantic button checks, cross-stack icon/permission CDC, Trivy & Semgrep SAST |
 
@@ -187,7 +186,7 @@ VITE_ENABLE_AI = true
 | `pnpm dev` | Start Vite dev server on `:3006` and open browser |
 | `pnpm build` | Run `vue-tsc --noEmit` and build production assets to `dist/` |
 | `pnpm typecheck` / `pnpm lint` | Run TypeScript type check and ESLint architecture/style rules |
-| `pnpm test` | Run all 882 Vitest unit & property-based tests |
+| `pnpm test` | Run all 883 Vitest unit & property-based tests |
 | `pnpm test:mutation` | Run StrykerJS mutation testing on core HTTP utilities |
 | `pnpm test:ui-check` | Run backend-free 4-matrix Playwright UI self-check |
 | `pnpm test:smoke` / `pnpm test:e2e` | Run zero-mock golden smoke / full Playwright end-to-end suites |
@@ -215,5 +214,3 @@ VITE_ENABLE_AI = true
 - The UI foundation is derived from [art-design-pro](https://github.com/Daymychen/art-design-pro) (MIT). Full third-party attributions, icon sets, and font notices are documented in [NOTICE](./NOTICE).
 - Please read the [Contributing Guide](https://github.com/mugsun/.github/blob/main/CONTRIBUTING_EN.md) before opening a PR. Report security vulnerabilities privately via [SECURITY.md](https://github.com/mugsun/.github/blob/main/SECURITY.md).
 - Released under the [MIT License](./LICENSE).
-
-<!-- doc-rev: r1-221be161 -->
