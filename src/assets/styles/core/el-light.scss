@@ -1,0 +1,45 @@
+// https://github.com/element-plus/element-plus/blob/dev/packages/theme-chalk/src/common/var.scss
+// 自定义 Element Plus 亮色主题（克制中性默认按钮 + WCAG 2.1 AA 语义色）
+
+@forward 'element-plus/theme-chalk/src/common/var.scss' with (
+  $colors: (
+    'white': #ffffff,
+    'black': #000000,
+    'primary': (
+      'base': #2b5ae0
+    ),
+    'success': (
+      'base': #0e7a56
+    ),
+    'warning': (
+      'base': #b25e09
+    ),
+    'danger': (
+      'base': #cb2634
+    ),
+    'error': (
+      'base': #cb2634
+    ),
+    'info': (
+      'base': #4e5969
+    )
+  ),
+  $text-color: (
+    'primary': #1d2129,
+    'regular': #3d4554,
+    'secondary': #5c667a,
+    'placeholder': #6b7485
+  ),
+  $border-color: (
+    '': #d8dee8,
+    'light': #e5e9f0,
+    'lighter': #eef1f6
+  ),
+  $messagebox: (
+    'border-radius': '10px'
+  ),
+  $popover: (
+    'padding': '12px',
+    'border-radius': '8px'
+  )
+);

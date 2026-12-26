@@ -1,0 +1,243 @@
+name: Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  full-stack-verify:
+    name: Full-Stack Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TZ: Asia/Shanghai
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_DB: mugsun
+          POSTGRES_USER: mugsun
+          POSTGRES_PASSWORD: mugsun
+        options: >-
+          --health-cmd="pg_isready -U mugsun" --health-interval=10s --health-timeout=5s --health-retries=5
+
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping || exit 1" --health-interval=10s --health-timeout=5s --health-retries=5
+
+
+    steps:
+      - name: Checkout mugsun-pc
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: mugsun-pc
+          persist-credentials: false
+
+      - name: Checkout mugsun-boot (main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: mugsun/mugsun-boot
+          ref: main
+          path: mugsun-boot
+          persist-credentials: false
+
+      - name: Checkout mugsun-core (main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: mugsun/mugsun-core
+          ref: main
+          path: mugsun-core
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          package_json_file: mugsun-pc/package.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: mugsun-pc/.nvmrc
+          cache: pnpm
+          cache-dependency-path: mugsun-pc/pnpm-lock.yaml
+
+      - name: Install frontend dependencies & Playwright Chromium
+        working-directory: mugsun-pc
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-noto-cjk
+
+      - name: Build mugsun-boot server jar
+        run: |
+          mvn -B -f mugsun-core/pom.xml install -DskipTests
+          mvn -B -f mugsun-boot/pom.xml -DskipTests package -pl mugsun-boot-server -am
+
+      - name: Start mugsun-boot backend on :8080
+        env:
+          MUGSUN_DB_HOST: 127.0.0.1
+          MUGSUN_DB_NAME: mugsun
+          MUGSUN_DB_USERNAME: mugsun
+          MUGSUN_DB_PASSWORD: mugsun
+          MUGSUN_REDIS_HOST: 127.0.0.1
+          MUGSUN_REDIS_PASSWORD: ''
+        run: |
+          nohup java -Djdk.tracePinnedThreads=full \
+            -jar mugsun-boot/mugsun-boot-server/target/mugsun-boot.jar \
+            --spring.profiles.active=dev --mugsun.captcha.enabled=false \
+            > /tmp/mugsun-boot.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/actuator/health/readiness >/dev/null 2>&1; then
+              echo "mugsun-boot READY ($i)"
+              # CI 临时库清除首登强改密标记，供自动化冒烟登录使用
+              PGPASSWORD=mugsun psql -h 127.0.0.1 -U mugsun -d mugsun \
+                -c "UPDATE sys_user SET must_change_password = 0 WHERE username = 'admin' AND tenant_id = '000000' AND is_deleted = 0;"
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -n 100 /tmp/mugsun-boot.log
+          exit 1
+
+      # 先跑 vite build 生成 gitignored 的 auto-imports.d.ts / components.d.ts，再跑 vue-tsc 与 eslint
+      - name: Build frontend, check dist budgets, typecheck, lint, Vitest & Stryker
+        working-directory: mugsun-pc
+        run: |
+          pnpm exec vite build
+          pnpm run check:dist-eval
+          pnpm run check:dist-budget
+          pnpm run typecheck
+          pnpm run lint
+          pnpm test
+          pnpm test:mutation
+
+      - name: Run live API security probes, OpenAPI CDC & golden smoke
+        working-directory: mugsun-pc
+        run: |
+          node scripts/gate/check-cross-stack-cdc.mjs --boot ../mugsun-boot
+          node scripts/api-probe.mjs sec
+          UI_CHECK=1 nohup pnpm exec vite --port 3006 --strictPort > /tmp/mugsun-pc.log 2>&1 &
+          READY=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3006/ >/dev/null 2>&1; then
+              echo "mugsun-pc READY ($i)"
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" != "1" ]; then
+            tail -n 80 /tmp/mugsun-pc.log
+            exit 1
+          fi
+          pnpm test:smoke
+
+  static-security-audit:
+    name: Static & Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout mugsun-pc
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: mugsun-pc
+          persist-credentials: false
+
+      - name: Checkout mugsun-boot (main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: mugsun/mugsun-boot
+          ref: main
+          path: mugsun-boot
+          persist-credentials: false
+
+      - name: Checkout mugsun-core (main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: mugsun/mugsun-core
+          ref: main
+          path: mugsun-core
+          persist-credentials: false
+
+      - name: Set up JDK 21 (Maven cache for offline Trivy POM resolution)
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Warm local ~/.m2 (mugsun-core + mugsun-boot)
+        run: |
+          mvn -B -q -f mugsun-core/pom.xml install -DskipTests
+          mvn -B -q -f mugsun-boot/pom.xml compile -DskipTests
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          package_json_file: mugsun-pc/package.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: mugsun-pc/.nvmrc
+          cache: pnpm
+          cache-dependency-path: mugsun-pc/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: mugsun-pc
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Python 3.12 (for Semgrep compatibility)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Install verified Trivy (SHA-256 pinned) & Semgrep (isolated venv)
+        env:
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          f="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$f" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$f"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" trivy
+          python3 -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet 'setuptools<81' semgrep==1.108.0
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" --version
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/semgrep-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Run static gates (AST button check, static CDC, Trivy + Semgrep SAST)
+        working-directory: mugsun-pc
+        run: |
+          node scripts/gate/check-wild-buttons-ast.mjs
+          node scripts/gate/check-cross-stack-cdc.mjs --boot ../mugsun-boot --skip-openapi
+          node scripts/gate/run-security-scans.mjs --boot ../mugsun-boot

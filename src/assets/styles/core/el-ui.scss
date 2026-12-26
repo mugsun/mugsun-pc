@@ -1,0 +1,831 @@
+// 优化 Element Plus 组件库默认样式
+
+:root {
+  // 系统主色
+  --main-color: var(--el-color-primary);
+  --el-color-white: #ffffff;
+  --el-color-black: #000000;
+  --el-font-weight-primary: 500;
+
+  // 企业级标准 32px 控件密度（兼顾 1366×768 信息密度与操作舒适度）
+  --el-component-custom-height: 32px !important;
+  --el-component-size: var(--el-component-custom-height) !important;
+
+  // 语义化圆角阶梯：small(4px) < base(6px) < popover(8px) < dialog(10px)
+  --el-border-radius-small: 4px !important;
+  --el-border-radius-base: 6px !important;
+  --el-messagebox-border-radius: 10px !important;
+  --el-popover-border-radius: 8px !important;
+
+  .region .el-radio-button__original-radio:checked + .el-radio-button__inner {
+    color: var(--theme-color);
+  }
+}
+
+// 亮色模式 WCAG 2.1 AA 语义色与文本对比度兜底（仅作用于非暗色模式，不覆盖 html.dark；
+// 特异性高于 :root，防止表单设计器等懒加载 element-plus/dist/index.css 后反向覆盖主题色）
+:root:not(.dark) {
+  --el-text-color-primary: #1d2129;
+  --el-text-color-regular: #3d4554;
+  --el-text-color-secondary: #5c667a;
+  --el-text-color-placeholder: #6b7485;
+  --el-border-color: #d8dee8;
+  --el-border-color-light: #e5e9f0;
+  --el-border-color-lighter: #eef1f6;
+  --el-color-success: #0e7a56;
+  --el-color-success-light-3: #56a289;
+  --el-color-success-light-5: #87bdab;
+  --el-color-success-light-7: #b7d7cc;
+  --el-color-success-light-8: #cfe4dd;
+  --el-color-success-light-9: #e7f2ee;
+  --el-color-success-dark-2: #0b6245;
+  --el-color-warning: #b25e09;
+  --el-color-warning-light-3: #c98e53;
+  --el-color-warning-light-5: #d9ae84;
+  --el-color-warning-light-7: #e8cfb5;
+  --el-color-warning-light-8: #f0dfcd;
+  --el-color-warning-light-9: #f8efe6;
+  --el-color-warning-dark-2: #8e4b07;
+  --el-color-danger: #cb2634;
+  --el-color-danger-light-3: #db6771;
+  --el-color-danger-light-5: #e5939a;
+  --el-color-danger-light-7: #f0bec2;
+  --el-color-danger-light-8: #f5d4d7;
+  --el-color-danger-light-9: #fae9eb;
+  --el-color-danger-dark-2: #a21e2a;
+  --el-color-error: #cb2634;
+  --el-color-error-light-3: #db6771;
+  --el-color-error-light-5: #e5939a;
+  --el-color-error-light-7: #f0bec2;
+  --el-color-error-light-8: #f5d4d7;
+  --el-color-error-light-9: #fae9eb;
+  --el-color-error-dark-2: #a21e2a;
+  --el-color-info: #4e5969;
+  --el-color-info-light-3: #838b96;
+  --el-color-info-light-5: #a7acb4;
+  --el-color-info-light-7: #cacdd2;
+  --el-color-info-light-8: #dcdee1;
+  --el-color-info-light-9: #f0f2f5;
+  --el-color-info-dark-2: #3e4754;
+}
+
+// 优化 el-form-item 标签高度
+.el-form-item__label {
+  height: var(--el-component-custom-height) !important;
+  line-height: var(--el-component-custom-height) !important;
+}
+
+// 校验提示参与文档流，避免被下一个表单项遮挡
+// Element Plus 默认把 .el-form-item__error 绝对定位在 margin-bottom(18px) 里，
+// 页面把 margin-bottom 压小、或英文长提示换行时就会压到下一个字段上。
+// 改成静态定位后，提示会把下一个字段往下推，长文案可以正常换行。
+// 行内表单（.el-form--inline，如搜索栏）不改：静态定位会把同一行的按钮/字段顶歪，
+// 仍保持 Element Plus 默认的绝对定位。
+.el-form:not(.el-form--inline) .el-form-item__error:not(.el-form-item__error--inline) {
+  position: static;
+  width: 100%;
+  padding-top: 2px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+// 出错时提示已占位，收回默认留白，避免出错时整体跳得太多。
+// Element Plus 不会给表单项加 .el-form-item--inline-message，原来的 :not() 不起作用；
+// 改成排除行内表单。
+.el-form:not(.el-form--inline) .el-form-item.is-error {
+  margin-bottom: 8px;
+}
+
+// 日期选择器
+.el-date-range-picker {
+  --el-datepicker-inrange-bg-color: var(--art-gray-200) !important;
+}
+
+// el-card 背景色跟系统背景色保持一致
+html.dark .el-card {
+  --el-card-bg-color: var(--default-box-color) !important;
+}
+
+// 修改 el-pagination 大小
+.el-pagination--default {
+  & {
+    --el-pagination-button-width: 32px !important;
+    --el-pagination-button-height: var(--el-pagination-button-width) !important;
+  }
+
+  @media (max-width: 1180px) {
+    & {
+      --el-pagination-button-width: 28px !important;
+    }
+  }
+
+  .el-select--default .el-select__wrapper {
+    min-height: var(--el-pagination-button-width) !important;
+  }
+
+  .el-pagination__jump .el-input {
+    height: var(--el-pagination-button-width) !important;
+  }
+}
+
+.el-pager li {
+  padding: 0 10px !important;
+  // border: 1px solid red !important;
+}
+
+// 优化菜单折叠展开动画（提升动画流畅度）
+.el-menu.el-menu--inline {
+  transition: max-height 0.26s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+// 优化菜单 item hover 动画（提升鼠标跟手感）
+.el-sub-menu__title,
+.el-menu-item {
+  transition: background-color 0s !important;
+}
+
+// -------------------------------- 修改 el-size=default 组件默认高度 start --------------------------------
+// 修改 el-button 高度
+.el-button--default {
+  height: var(--el-component-custom-height) !important;
+}
+
+// circle 按钮宽度优化
+.el-button--default.is-circle {
+  width: var(--el-component-custom-height) !important;
+}
+
+// 修改 el-select 高度
+.el-select--default {
+  .el-select__wrapper {
+    min-height: var(--el-component-custom-height) !important;
+  }
+}
+
+// 修改 el-checkbox-button 高度
+.el-checkbox-button--default .el-checkbox-button__inner,
+// 修改 el-radio-button 高度
+.el-radio-button--default .el-radio-button__inner {
+  padding: 8px 14px !important;
+}
+// -------------------------------- 修改 el-size=default 组件默认高度 end --------------------------------
+
+// 全局默认次要按钮保持克制中性灰框深字（突出唯一的 type="primary" 主操作）
+:root:not(.dark)
+  .el-button--default:not(.el-button--primary):not(.el-button--success):not(
+    .el-button--warning
+  ):not(.el-button--danger):not(.el-button--info):not(.is-link):not(.is-text) {
+  --el-button-bg-color: #ffffff;
+  --el-button-border-color: #d8dee8;
+  --el-button-text-color: #272e3b;
+  --el-button-hover-bg-color: #f4f6f9;
+  --el-button-hover-border-color: #bfc7d5;
+  --el-button-hover-text-color: #1d2129;
+  --el-button-active-border-color: var(--el-color-primary);
+  --el-button-active-text-color: var(--el-color-primary);
+}
+
+// 批量删除按钮在 0 选中禁用态时收敛为克制中性灰，避免未选中时大块淡红抢焦点
+:root:not(.dark) .el-button--danger.is-plain.is-disabled,
+:root:not(.dark) .el-button--danger.is-plain.is-disabled:hover {
+  --el-button-disabled-bg-color: var(--art-surface-subtle);
+  --el-button-disabled-border-color: var(--default-border);
+  --el-button-disabled-text-color: #9aa3b2;
+  background-color: var(--art-surface-subtle);
+  border-color: var(--default-border);
+  color: #9aa3b2;
+}
+
+.dark .el-button--danger.is-plain.is-disabled,
+.dark .el-button--danger.is-plain.is-disabled:hover {
+  background-color: #161923;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #64748b;
+}
+
+// 按钮前置图标与主按钮微质感动效（160ms 丝滑响应）
+.el-button {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.12s ease;
+
+  .btn-icon {
+    margin-right: 5px;
+    font-size: 14px;
+    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  &:not(.is-disabled):hover .btn-icon {
+    transform: translateY(-0.5px) scale(1.08);
+  }
+
+  &:not(.is-disabled):active {
+    transform: scale(0.985);
+  }
+}
+
+.el-button--primary:not(.is-link):not(.is-text):not(.is-plain):not(.is-disabled) {
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--el-color-primary) 28%, transparent);
+
+  &:hover {
+    box-shadow: 0 3px 10px -2px color-mix(in srgb, var(--el-color-primary) 40%, transparent);
+  }
+}
+
+// ================================================================
+// 全局企业级表格精密基线（1366×768 零表头换行 / 等宽数字 / 柔和表头 / 固定列阴影）
+// ================================================================
+:root .el-table {
+  --el-table-header-bg-color: var(--art-table-header-bg);
+  --el-table-row-hover-bg-color: var(--art-table-hover-bg);
+  --el-table-border-color: var(--default-border);
+  --el-table-header-text-color: var(--art-gray-700);
+
+  th.el-table__cell {
+    background-color: var(--art-table-header-bg);
+    height: 40px;
+    padding: 8px 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--art-gray-700);
+
+    .cell {
+      white-space: nowrap;
+      word-break: keep-all;
+      line-height: 20px;
+    }
+  }
+
+  td.el-table__cell {
+    padding: 8px 0;
+    font-size: 13px;
+    color: var(--art-gray-800);
+    font-variant-numeric: tabular-nums;
+
+    .cell {
+      line-height: 20px;
+
+      // 统一表格行操作列永不折行，且 ElButton(link) 与 ArtButtonTable 视觉 100% 同源
+      &:has(.art-table-action),
+      &:has(.el-button.is-link) {
+        white-space: nowrap;
+
+        > div {
+          display: inline-flex;
+          flex-wrap: nowrap;
+          gap: 2px;
+          align-items: center;
+          white-space: nowrap;
+        }
+
+        .el-button.is-link {
+          display: inline-flex;
+          gap: 3px;
+          align-items: center;
+          height: 26px;
+          padding: 0 6px;
+          margin-left: 0 !important;
+          margin-right: 2px;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1;
+          white-space: nowrap;
+          border-radius: 5px;
+          transition:
+            background-color 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+            color 0.16s ease;
+
+          &:last-child {
+            margin-right: 0;
+          }
+
+          .btn-icon {
+            margin-right: 0;
+            font-size: 14px;
+          }
+
+          &.el-button--primary:hover:not(.is-disabled) {
+            background-color: color-mix(in srgb, var(--theme-color) 11%, transparent);
+          }
+
+          &.el-button--danger:hover:not(.is-disabled) {
+            background-color: color-mix(in srgb, var(--el-color-danger) 11%, transparent);
+          }
+
+          &.el-button--warning:hover:not(.is-disabled) {
+            background-color: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+          }
+
+          &.el-button--success:hover:not(.is-disabled) {
+            background-color: color-mix(in srgb, var(--el-color-success) 12%, transparent);
+          }
+        }
+      }
+    }
+  }
+
+  &.el-table--small {
+    th.el-table__cell {
+      height: 36px;
+      padding: 6px 0;
+    }
+
+    td.el-table__cell {
+      padding: 6px 0;
+    }
+  }
+
+  // 固定列横向滚动时的柔和边界投影，并让横向滚动条在静息态轻微可见以便用户感知超宽列
+  .el-table__inner-wrapper {
+    .el-table-fixed-column--left.is-last-column::before {
+      box-shadow: inset 10px 0 10px -10px rgba(15, 23, 42, 0.14);
+    }
+
+    .el-table-fixed-column--right.is-first-column::before {
+      box-shadow: inset -10px 0 10px -10px rgba(15, 23, 42, 0.14);
+    }
+  }
+
+  .el-scrollbar__bar.is-horizontal {
+    height: 6px;
+    opacity: 0.65;
+  }
+}
+
+.dark .el-table {
+  .el-table__inner-wrapper {
+    .el-table-fixed-column--left.is-last-column::before {
+      box-shadow: inset 10px 0 10px -10px rgba(0, 0, 0, 0.55);
+    }
+
+    .el-table-fixed-column--right.is-first-column::before {
+      box-shadow: inset -10px 0 10px -10px rgba(0, 0, 0, 0.55);
+    }
+  }
+}
+
+.el-pagination.is-background .btn-next,
+.el-pagination.is-background .btn-prev,
+.el-pagination.is-background .el-pager li {
+  border-radius: 6px;
+}
+
+.el-popover {
+  min-width: 80px;
+  border-radius: var(--el-border-radius-small) !important;
+}
+
+.el-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);
+  border-radius: 10px !important;
+  overflow: hidden;
+  box-shadow:
+    0 12px 32px -4px rgba(15, 23, 42, 0.14),
+    0 4px 12px -2px rgba(15, 23, 42, 0.08) !important;
+}
+
+.el-dialog__header,
+.el-dialog__footer {
+  flex-shrink: 0;
+}
+
+.el-dialog__header {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--default-border);
+
+  .el-dialog__title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--art-gray-900);
+  }
+}
+
+.el-dialog__footer {
+  padding-top: 12px;
+  border-top: 1px solid var(--default-border);
+}
+
+.el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 0 !important;
+  overflow: auto;
+  position: relative;
+}
+
+.el-dialog.el-dialog-border {
+  .el-dialog__body {
+    // 上边框
+    &::before,
+    // 下边框
+    &::after {
+      content: '';
+      position: absolute;
+      left: -16px;
+      width: calc(100% + 32px);
+      height: 1px;
+      background-color: var(--art-gray-300);
+    }
+
+    &::before {
+      top: 0;
+    }
+
+    &::after {
+      bottom: 0;
+    }
+  }
+}
+
+// el-message 样式优化
+.el-message {
+  background-color: var(--default-box-color) !important;
+  border: 0 !important;
+  box-shadow:
+    0 6px 16px 0 rgba(0, 0, 0, 0.08),
+    0 3px 6px -4px rgba(0, 0, 0, 0.12),
+    0 9px 28px 8px rgba(0, 0, 0, 0.05) !important;
+
+  p {
+    font-size: 13px;
+  }
+}
+
+// 修改 el-dropdown 样式
+.el-dropdown-menu {
+  padding: 6px !important;
+  border-radius: 10px !important;
+  border: none !important;
+
+  .el-dropdown-menu__item {
+    padding: 6px 16px !important;
+    border-radius: 6px !important;
+
+    &:hover:not(.is-disabled) {
+      color: var(--art-gray-900) !important;
+      background-color: var(--art-el-active-color) !important;
+    }
+
+    &:focus:not(.is-disabled) {
+      color: var(--art-gray-900) !important;
+      background-color: var(--art-gray-200) !important;
+    }
+  }
+}
+
+// 隐藏 select、dropdown 的三角
+.el-select__popper,
+.el-dropdown__popper {
+  margin-top: -6px !important;
+
+  .el-popper__arrow {
+    display: none;
+  }
+}
+
+.el-dropdown-selfdefine:focus {
+  outline: none !important;
+}
+
+// 处理移动端组件兼容性
+@media screen and (max-width: 640px) {
+  .el-message-box,
+  .el-dialog {
+    width: calc(100% - 24px) !important;
+  }
+
+  .el-date-picker.has-sidebar.has-time {
+    width: calc(100% - 24px);
+    left: 12px !important;
+  }
+
+  .el-picker-panel *[slot='sidebar'],
+  .el-picker-panel__sidebar {
+    display: none;
+  }
+
+  .el-picker-panel *[slot='sidebar'] + .el-picker-panel__body,
+  .el-picker-panel__sidebar + .el-picker-panel__body {
+    margin-left: 0;
+  }
+}
+
+// 修改el-button样式
+.el-button {
+  &.el-button--text {
+    background-color: transparent !important;
+    padding: 0 !important;
+
+    span {
+      margin-left: 0 !important;
+    }
+  }
+}
+
+// 修改el-tag样式
+.el-tag {
+  font-weight: 500;
+  transition: all 0s !important;
+
+  &.el-tag--default {
+    height: 26px !important;
+  }
+}
+
+.el-checkbox-group {
+  &.el-table-filter__checkbox-group label.el-checkbox {
+    height: 17px !important;
+
+    .el-checkbox__label {
+      font-weight: 400 !important;
+    }
+  }
+}
+
+.el-radio--default {
+  // 优化单选按钮大小
+  .el-radio__input {
+    .el-radio__inner {
+      width: 16px;
+      height: 16px;
+
+      &::after {
+        width: 6px;
+        height: 6px;
+      }
+    }
+  }
+}
+
+.el-checkbox {
+  .el-checkbox__inner {
+    border-radius: 2px !important;
+  }
+}
+
+// 优化复选框样式
+.el-checkbox--default {
+  .el-checkbox__inner {
+    width: 16px !important;
+    height: 16px !important;
+    border-radius: 4px !important;
+
+    &::before {
+      content: '';
+      height: 4px !important;
+      top: 5px !important;
+      background-color: #fff !important;
+      transform: scale(0.6) !important;
+    }
+  }
+
+  .is-checked {
+    .el-checkbox__inner {
+      &::after {
+        width: 3px;
+        height: 8px;
+        margin: auto;
+        border: 2px solid var(--el-checkbox-checked-icon-color);
+        border-left: 0;
+        border-top: 0;
+        transform: translate(-45%, -60%) rotate(45deg) scale(0.86) !important;
+        transform-origin: center;
+      }
+    }
+  }
+}
+
+.el-notification .el-notification__icon {
+  font-size: 22px !important;
+}
+
+// 修改 el-message-box 样式
+.el-message-box__headerbtn .el-message-box__close,
+.el-dialog__headerbtn .el-dialog__close {
+  top: 7px;
+  right: 7px;
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  transition: all 0.3s;
+
+  &:hover {
+    background-color: var(--art-hover-color) !important;
+    color: var(--art-gray-900) !important;
+  }
+}
+
+.el-message-box {
+  padding: 25px 20px !important;
+}
+
+.el-message-box__title {
+  font-weight: 500 !important;
+}
+
+.el-table__column-filter-trigger i {
+  color: var(--theme-color) !important;
+  margin: -3px 0 0 2px;
+}
+
+// 普通 ElTable 的空状态向 ArtIllustration 视觉语言对齐：双色精致矢量文档插画 + 13px 克制说明
+// 已自带空状态组件的（ArtTable、ArtEmptyState、ElEmpty）不触发
+.el-table__empty-text:not(:has(.art-empty-state, .el-empty)) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  width: auto;
+  max-width: 460px;
+  padding: 28px 16px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--art-gray-500);
+
+  &::before {
+    width: 84px;
+    height: 64px;
+    content: '';
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 92' fill='none'%3E%3Cellipse cx='60' cy='82' rx='36' ry='5' fill='%2394A3B8' fill-opacity='.14'/%3E%3Crect x='24' y='14' width='72' height='58' rx='9' fill='%23F8FAFC' stroke='%23CBD5E1' stroke-width='1.5'/%3E%3Cpath d='M24 27h72' stroke='%23E2E8F0' stroke-width='1.5'/%3E%3Ccircle cx='33' cy='20.5' r='2' fill='%23CBD5E1'/%3E%3Ccircle cx='40' cy='20.5' r='2' fill='%23CBD5E1'/%3E%3Ccircle cx='47' cy='20.5' r='2' fill='%23CBD5E1'/%3E%3Crect x='34' y='36' width='22' height='5' rx='2.5' fill='%232B5AE0' fill-opacity='.24'/%3E%3Crect x='34' y='47' width='52' height='4.5' rx='2.25' fill='%23E2E8F0'/%3E%3Crect x='34' y='57' width='38' height='4.5' rx='2.25' fill='%23E2E8F0'/%3E%3Ccircle cx='88' cy='58' r='11' fill='%23FFFFFF' stroke='%232B5AE0' stroke-width='1.6'/%3E%3Cpath d='M84 58h8M88 54v8' stroke='%232B5AE0' stroke-width='1.6' stroke-linecap='round' opacity='.65'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+}
+
+.dark .el-table__empty-text:not(:has(.art-empty-state, .el-empty))::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 92' fill='none'%3E%3Cellipse cx='60' cy='82' rx='36' ry='5' fill='%23000000' fill-opacity='.35'/%3E%3Crect x='24' y='14' width='72' height='58' rx='9' fill='%231B1F2B' stroke='%23334155' stroke-width='1.5'/%3E%3Cpath d='M24 27h72' stroke='%232A3042' stroke-width='1.5'/%3E%3Ccircle cx='33' cy='20.5' r='2' fill='%23475569'/%3E%3Ccircle cx='40' cy='20.5' r='2' fill='%23475569'/%3E%3Ccircle cx='47' cy='20.5' r='2' fill='%23475569'/%3E%3Crect x='34' y='36' width='22' height='5' rx='2.5' fill='%2360A5FA' fill-opacity='.32'/%3E%3Crect x='34' y='47' width='52' height='4.5' rx='2.25' fill='%232A3042'/%3E%3Crect x='34' y='57' width='38' height='4.5' rx='2.25' fill='%232A3042'/%3E%3Ccircle cx='88' cy='58' r='11' fill='%23141720' stroke='%2360A5FA' stroke-width='1.6'/%3E%3Cpath d='M84 58h8M88 54v8' stroke='%2360A5FA' stroke-width='1.6' stroke-linecap='round' opacity='.75'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+// 去除 el-dropdown 鼠标放上去出现的边框
+.el-tooltip__trigger:focus-visible {
+  outline: unset;
+}
+
+// ipad 表单右侧按钮优化
+@media screen and (max-width: 1180px) {
+  .el-table-fixed-column--right {
+    padding-right: 0 !important;
+  }
+}
+
+.login-out-dialog {
+  padding: 30px 20px !important;
+  border-radius: 10px !important;
+}
+
+// 现代干脆的弹窗入场/退场动效（180ms 指数缓出，替换旧模板 scale(0.2) 气球弹跳）
+.dialog-fade-enter-active {
+  .el-dialog:not(.is-draggable) {
+    animation: dialog-open 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+
+    .el-select__selected-item {
+      display: inline-block;
+    }
+  }
+}
+
+.dialog-fade-leave-active {
+  animation: fade-out 0.14s ease-out;
+
+  .el-dialog:not(.is-draggable) {
+    animation: dialog-close 0.14s ease-out;
+  }
+}
+
+@keyframes dialog-open {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dialog-close {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+// 遮罩层动画
+@keyframes fade-out {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+// 修改 el-select 样式
+.el-select__popper:not(.el-tree-select__popper) {
+  .el-select-dropdown__list {
+    padding: 5px !important;
+
+    .el-select-dropdown__item {
+      height: 34px !important;
+      line-height: 34px !important;
+      border-radius: 6px !important;
+
+      &.is-selected {
+        color: var(--art-gray-900) !important;
+        font-weight: 400 !important;
+        background-color: var(--art-el-active-color) !important;
+        margin-bottom: 4px !important;
+      }
+
+      &:hover {
+        background-color: var(--art-hover-color) !important;
+      }
+    }
+
+    .el-select-dropdown__item:hover ~ .is-selected,
+    .el-select-dropdown__item.is-selected:has(~ .el-select-dropdown__item:hover) {
+      background-color: transparent !important;
+    }
+  }
+}
+
+// 修改 el-tree-select 样式
+.el-tree-select__popper {
+  .el-select-dropdown__list {
+    padding: 5px !important;
+
+    .el-tree-node {
+      .el-tree-node__content {
+        height: 36px !important;
+        border-radius: 6px !important;
+
+        &:hover {
+          background-color: var(--art-gray-200) !important;
+        }
+      }
+    }
+  }
+}
+
+// 实现水波纹在文字下面效果
+.el-button > span {
+  position: relative;
+  z-index: 10;
+}
+
+// 优化颜色选择器圆角
+.el-color-picker__color {
+  border-radius: 2px !important;
+}
+
+// 优化日期时间选择器底部圆角
+.el-picker-panel {
+  .el-picker-panel__footer {
+    border-radius: 0 0 var(--el-border-radius-base) var(--el-border-radius-base);
+  }
+}
+
+// 优化树型菜单样式
+.el-tree-node__content {
+  border-radius: 4px;
+  margin-bottom: 4px;
+  padding: 1px 0;
+
+  &:hover {
+    background-color: var(--art-hover-color) !important;
+  }
+}
+
+.dark {
+  .el-tree--highlight-current .el-tree-node.is-current > .el-tree-node__content {
+    background-color: var(--art-gray-300) !important;
+  }
+}
+
+// 隐藏折叠菜单弹窗 hover 出现的边框
+.menu-left-popper:focus-within,
+.horizontal-menu-popper:focus-within {
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+// 数字输入组件右侧按钮高度跟随自定义组件高度
+.el-input-number--default.is-controls-right {
+  .el-input-number__decrease,
+  .el-input-number__increase {
+    height: calc((var(--el-component-size) / 2)) !important;
+  }
+}

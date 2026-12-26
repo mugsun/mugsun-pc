@@ -1,0 +1,419 @@
+<!-- 用户新增/编辑弹窗（对接后端 /system/user/submit）：建档可挂 部门/岗位/角色/邮箱/档案/主管 -->
+<template>
+  <ElDialog
+    v-model="dialogVisible"
+    :title="type === 'add' ? $t('pages.system.user.addUser') : $t('pages.system.user.editUser')"
+    width="min(620px, 94vw)"
+    :close-on-click-modal="false"
+    align-center
+  >
+    <div style="max-height: 60vh; padding-right: 8px; overflow-y: auto">
+      <ElForm
+        ref="formRef"
+        :model="formData"
+        :rules="rules"
+        label-width="90px"
+        autocomplete="off"
+        scroll-to-error
+      >
+        <ElFormItem :label="$t('pages.system.user.fields.username')" prop="username">
+          <ElInput
+            v-model="formData.username"
+            :disabled="type === 'edit'"
+            autocomplete="off"
+            :placeholder="$t('pages.system.user.placeholder.username')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.nickname')" prop="nickname">
+          <ElInput
+            v-model="formData.nickname"
+            :placeholder="$t('pages.system.user.placeholder.nickname')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.realName')" prop="realName">
+          <ElInput
+            v-model="formData.realName"
+            :placeholder="$t('pages.system.user.placeholder.realName')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.code')" prop="code">
+          <ElInput
+            v-model="formData.code"
+            :placeholder="$t('pages.system.user.placeholder.code')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.sex')" prop="sex">
+          <ElSelect
+            v-model="formData.sex"
+            clearable
+            :placeholder="$t('pages.system.user.placeholder.sex')"
+            style="width: 100%"
+          >
+            <ElOption
+              v-for="opt in sexOptions"
+              :key="opt.dictKey"
+              :label="opt.dictValue"
+              :value="Number(opt.dictKey)"
+            />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.birthday')" prop="birthday">
+          <ElDatePicker
+            v-model="formData.birthday"
+            type="date"
+            value-format="YYYY-MM-DD"
+            :placeholder="$t('pages.system.user.placeholder.birthday')"
+            style="width: 100%"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.leader')" prop="leaderId">
+          <ElSelect
+            v-model="formData.leaderId"
+            filterable
+            remote
+            clearable
+            :remote-method="searchLeaders"
+            :loading="leaderSearching"
+            :placeholder="$t('pages.system.user.placeholder.leader')"
+            style="width: 100%"
+            @change="onLeaderChange"
+          >
+            <ElOption
+              v-for="opt in leaderOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.dept')" prop="deptId">
+          <ElTreeSelect
+            v-model="formData.deptId"
+            :data="deptTree"
+            :props="{ value: 'id', label: 'deptName', children: 'children' }"
+            check-strictly
+            filterable
+            clearable
+            :placeholder="$t('pages.system.user.placeholder.dept')"
+            style="width: 100%"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.post')" prop="postId">
+          <ElSelect
+            v-model="formData.postId"
+            clearable
+            :placeholder="$t('pages.system.user.placeholder.post')"
+            style="width: 100%"
+          >
+            <ElOption v-for="p in postOptions" :key="p.value" :label="p.label" :value="p.value" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.role')" prop="roleIds">
+          <ElSelect
+            v-model="formData.roleIds"
+            multiple
+            filterable
+            clearable
+            :placeholder="$t('pages.system.user.placeholder.role')"
+            style="width: 100%"
+          >
+            <ElOption v-for="r in roleOptions" :key="r.value" :label="r.label" :value="r.value" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.email')" prop="email">
+          <ElInput
+            v-model="formData.email"
+            autocomplete="off"
+            :placeholder="$t('pages.system.user.placeholder.email')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.phone')" prop="phone">
+          <ElInput
+            v-model="formData.phone"
+            autocomplete="off"
+            :placeholder="$t('pages.system.user.placeholder.phoneForm')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.idCard')" prop="idCard">
+          <ElInput
+            v-model="formData.idCard"
+            autocomplete="off"
+            :placeholder="$t('pages.system.user.placeholder.idCard')"
+          />
+        </ElFormItem>
+        <ElFormItem
+          v-if="type === 'add'"
+          :label="$t('pages.system.user.fields.password')"
+          prop="password"
+        >
+          <ElInput
+            v-model="formData.password"
+            type="password"
+            autocomplete="new-password"
+            :placeholder="$t('pages.system.user.placeholder.password')"
+            show-password
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.user.fields.status')">
+          <ElSwitch v-model="formData.status" :active-value="1" :inactive-value="0" />
+        </ElFormItem>
+      </ElForm>
+    </div>
+    <template #footer>
+      <div class="dialog-footer">
+        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+          $t('common.cancel')
+        }}</ElButton>
+        <ElButton
+          :data-gate-action="type === 'add' ? 'create' : 'edit'"
+          type="primary"
+          :loading="saving"
+          @click="handleSubmit"
+          >{{ $t('table.form.submit') }}</ElButton
+        >
+      </div>
+    </template>
+  </ElDialog>
+</template>
+
+<script setup lang="ts">
+  import { useI18n } from 'vue-i18n'
+  import type { FormInstance, FormRules } from 'element-plus'
+  import { fetchUserDetail, fetchLeaderList, fetchLeaderInfo } from '@/api/user'
+  import { fetchDeptOptions, fetchPostSelect } from '@/api/system-manage'
+  import { fetchRoleSelect } from '@/api/role'
+  import { useDict } from '@/hooks'
+  import { DICT_CODE } from '@/utils/constants'
+
+  interface Props {
+    visible: boolean
+    type: string
+    userData?: Record<string, any>
+    /** 父级保存进行中（防重复提交） */
+    saving?: boolean
+  }
+
+  interface Emits {
+    (e: 'update:visible', value: boolean): void
+    (e: 'submit', form: Record<string, any>): void
+  }
+
+  const props = defineProps<Props>()
+  const emit = defineEmits<Emits>()
+
+  const { t } = useI18n()
+  const { user_sex: sexOptions } = useDict(DICT_CODE.USER_SEX)
+
+  const dialogVisible = computed({
+    get: () => props.visible,
+    set: (value) => emit('update:visible', value)
+  })
+
+  const formRef = ref<FormInstance>()
+  const deptTree = ref<any[]>([])
+  const postOptions = ref<Array<{ label: string; value: number | string }>>([])
+  const roleOptions = ref<Array<{ label: string; value: number | string }>>([])
+  const leaderOptions = ref<Array<{ label: string; value: number | string }>>([])
+  const leaderSearching = ref(false)
+  const leaderCache = new Map<number | string, { label: string; value: number | string }>()
+  let leaderDebounce: ReturnType<typeof setTimeout> | undefined
+
+  const emptyForm = (): Record<string, any> => ({
+    id: undefined,
+    username: '',
+    nickname: '',
+    realName: '',
+    code: '',
+    sex: undefined,
+    birthday: undefined,
+    leaderId: undefined,
+    password: '',
+    deptId: undefined,
+    postId: undefined,
+    roleIds: [],
+    email: '',
+    phone: '',
+    idCard: '',
+    status: 1
+  })
+
+  const formData = reactive<Record<string, any>>(emptyForm())
+
+  const rules = computed<FormRules>(() => ({
+    username: [
+      { required: true, message: t('pages.system.user.placeholder.username'), trigger: 'blur' },
+      {
+        pattern: /^[A-Za-z][A-Za-z0-9_]{1,63}$/,
+        message: t('pages.system.user.rules.usernameFormat'),
+        trigger: ['blur', 'change']
+      }
+    ],
+    nickname: [{ max: 64, message: t('pages.system.user.rules.nicknameLen'), trigger: 'blur' }],
+    realName: [{ max: 64, message: t('pages.system.user.rules.realNameLen'), trigger: 'blur' }],
+    code: [{ max: 64, message: t('pages.system.user.rules.codeLen'), trigger: 'blur' }],
+    email: [
+      {
+        validator: (_rule, val, cb) => {
+          const text = String(val ?? '').trim()
+          if (!text || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text)) {
+            cb()
+            return
+          }
+          cb(new Error(t('pages.system.user.rules.emailFormat')))
+        },
+        trigger: ['blur', 'change']
+      }
+    ],
+    phone: [
+      {
+        validator: (_rule, val, cb) => {
+          const text = String(val ?? '').trim()
+          if (!text || text.includes('*') || /^1\d{10}$/.test(text)) {
+            cb()
+            return
+          }
+          cb(new Error(t('pages.system.user.rules.phoneFormat')))
+        },
+        trigger: ['blur', 'change']
+      }
+    ],
+    idCard: [
+      {
+        validator: (_rule, val, cb) => {
+          const text = String(val ?? '').trim()
+          if (!text || text.includes('*') || /(^\d{15}$)|(^\d{17}[\dXx]$)/.test(text)) {
+            cb()
+            return
+          }
+          cb(new Error(t('pages.system.user.rules.idCardFormat')))
+        },
+        trigger: ['blur', 'change']
+      }
+    ],
+    password: [
+      {
+        validator: (_rule, val, cb) => {
+          const text = String(val ?? '')
+          if (!text || text.length >= 8) {
+            cb()
+            return
+          }
+          cb(new Error(t('pages.system.user.rules.passwordMin')))
+        },
+        trigger: ['blur', 'change']
+      }
+    ]
+  }))
+
+  onBeforeUnmount(() => {
+    if (leaderDebounce) clearTimeout(leaderDebounce)
+  })
+
+  const rebuildLeaderOptions = (list: Array<{ label: string; value: number | string }>) => {
+    const merged = new Map<number | string, { label: string; value: number | string }>()
+    if (formData.leaderId != null) {
+      const hit = leaderCache.get(formData.leaderId)
+      if (hit) merged.set(hit.value, hit)
+    }
+    list.forEach((o) => merged.set(o.value, o))
+    leaderOptions.value = [...merged.values()]
+  }
+
+  const loadLeaders = async (keyword?: string) => {
+    leaderSearching.value = true
+    try {
+      const list = (await fetchLeaderList(keyword)) || []
+      list.forEach((o) => leaderCache.set(o.value, o))
+      rebuildLeaderOptions(list)
+    } finally {
+      leaderSearching.value = false
+    }
+  }
+
+  const searchLeaders = (keyword: string) => {
+    if (leaderDebounce) clearTimeout(leaderDebounce)
+    leaderDebounce = setTimeout(() => void loadLeaders(keyword.trim() || undefined), 300)
+  }
+
+  const onLeaderChange = (value: number | string | undefined) => {
+    if (value != null && leaderCache.has(value)) {
+      rebuildLeaderOptions(leaderOptions.value)
+    }
+  }
+
+  watch(
+    () => [props.visible, props.userData],
+    async ([visible]) => {
+      if (visible) {
+        Object.assign(formData, emptyForm(), props.userData || {})
+        // 组织选项（每次打开拉最新，单一选项失败不阻断详情回显）
+        const [treeRes, postsRes, rolesRes] = await Promise.allSettled([
+          fetchDeptOptions(),
+          fetchPostSelect(),
+          fetchRoleSelect(),
+          loadLeaders()
+        ])
+        deptTree.value = treeRes.status === 'fulfilled' ? treeRes.value || [] : []
+        postOptions.value = postsRes.status === 'fulfilled' ? postsRes.value || [] : []
+        roleOptions.value = rolesRes.status === 'fulfilled' ? rolesRes.value || [] : []
+        // 编辑态以 detail 回显（后端按角色裁决 明文/脱敏/不可见 + 角色 id 集合），分页行值可能是密文形态，直接回显回写会二次加密毁数据
+        if (props.type === 'edit' && props.userData?.id) {
+          try {
+            const detail = await fetchUserDetail(props.userData.id)
+            if (detail) {
+              formData.phone = detail.phone ?? ''
+              formData.idCard = detail.idCard ?? ''
+              formData.deptId = detail.deptId ?? undefined
+              formData.postId = detail.postId ?? undefined
+              formData.email = detail.email ?? ''
+              formData.roleIds = detail.roleIds || []
+              formData.realName = detail.realName ?? ''
+              formData.code = detail.code ?? ''
+              formData.sex = detail.sex ?? undefined
+              formData.birthday = detail.birthday ?? undefined
+              formData.leaderId = detail.leaderId ?? undefined
+              // 回显主管：优先用 detail 富化名；再拉 leader-info 补全标签
+              if (detail.leaderId != null) {
+                const fallback = detail.leaderName || String(detail.leaderId)
+                leaderCache.set(detail.leaderId, {
+                  value: detail.leaderId,
+                  label: fallback
+                })
+                try {
+                  const info = await fetchLeaderInfo(detail.id!)
+                  if (info?.[0]) {
+                    const l = info[0]
+                    const name = l.realName || l.nickname || l.username || String(l.id)
+                    leaderCache.set(l.id!, {
+                      value: l.id!,
+                      label: `${name}（${l.username}）`
+                    })
+                  }
+                } catch {
+                  /* ignore */
+                }
+                rebuildLeaderOptions(leaderOptions.value)
+              }
+            }
+          } catch (e) {
+            console.error('[UserDialog] fetch detail failed:', e)
+          }
+        }
+        nextTick(() => formRef.value?.clearValidate())
+      }
+    },
+    { immediate: true }
+  )
+
+  const handleSubmit = async () => {
+    if (!formRef.value) return
+    await formRef.value.validate((valid) => {
+      if (valid) {
+        const payload = { ...formData }
+        // 主管标记仅由行操作 set-leader 切换，建档弹窗勿携带 isLeader 以免编辑误覆盖
+        delete payload.isLeader
+        emit('submit', payload)
+      }
+    })
+  }
+</script>

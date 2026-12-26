@@ -1,0 +1,142 @@
+<!-- 用户菜单 -->
+<template>
+  <ElPopover
+    ref="userMenuPopover"
+    placement="bottom-end"
+    :width="240"
+    :hide-after="0"
+    :offset="10"
+    trigger="hover"
+    :show-arrow="false"
+    popper-class="user-menu-popover"
+    popper-style="padding: 5px 16px;"
+  >
+    <template #reference>
+      <div class="mr-5 max-sm:mr-[16px] flex-c">
+        <ArtAvatar :src="userInfo.avatar" :name="userInfo.userName" :size="32" clickable />
+      </div>
+    </template>
+    <template #default>
+      <div class="pt-3">
+        <div class="flex-c pb-1 px-0">
+          <ArtAvatar class="mr-3" :src="userInfo.avatar" :name="userInfo.userName" :size="40" />
+          <div class="w-[calc(100%-60px)] h-full">
+            <span class="block text-sm font-medium text-g-800 truncate">{{
+              userInfo.userName
+            }}</span>
+            <span class="block mt-0.5 text-xs text-g-500 truncate">{{ userInfo.email }}</span>
+          </div>
+        </div>
+        <ul class="py-4 mt-3 border-t border-g-300/80">
+          <li class="btn-item" @click="goPage('/system/user-center')">
+            <ArtSvgIcon icon="ri:user-3-line" />
+            <span>{{ $t('topBar.user.userCenter') }}</span>
+          </li>
+          <li class="btn-item" @click="openFeedback()">
+            <ArtSvgIcon icon="ri:feedback-line" />
+            <span>{{ $t('components.userMenu.feedback') }}</span>
+          </li>
+          <div class="w-full h-px my-2 bg-g-300/80"></div>
+          <div class="log-out c-p" @click="loginOut">
+            {{ $t('topBar.user.logout') }}
+          </div>
+        </ul>
+      </div>
+    </template>
+  </ElPopover>
+</template>
+
+<script setup lang="ts">
+  import ArtAvatar from '@/components/core/base/art-avatar/index.vue'
+  import { useI18n } from 'vue-i18n'
+  import { useRouter } from 'vue-router'
+  import { ElMessageBox } from 'element-plus'
+  import { useUserStore } from '@/store/modules/user'
+  import { mittBus } from '@/utils/sys'
+
+  defineOptions({ name: 'ArtUserMenu' })
+
+  const router = useRouter()
+  const { t } = useI18n()
+  const userStore = useUserStore()
+
+  const { getUserInfo: userInfo } = storeToRefs(userStore)
+  const userMenuPopover = ref()
+
+  /**
+   * 页面跳转
+   * @param {string} path - 目标路径
+   */
+  const goPage = (path: string): void => {
+    router.push(path)
+  }
+
+  /**
+   * 打开意见反馈弹窗
+   */
+  const openFeedback = (): void => {
+    mittBus.emit('openFeedback')
+  }
+
+  /**
+   * 用户登出确认
+   */
+  const loginOut = (): void => {
+    closeUserMenu()
+    setTimeout(() => {
+      ElMessageBox.confirm(t('common.logOutTips'), t('common.tips'), {
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+        customClass: 'login-out-dialog'
+      })
+        .then(() => {
+          userStore.logOut()
+        })
+        .catch(() => {})
+    }, 200)
+  }
+
+  /**
+   * 关闭用户菜单弹出层
+   */
+  const closeUserMenu = (): void => {
+    setTimeout(() => {
+      userMenuPopover.value.hide()
+    }, 100)
+  }
+</script>
+
+<style scoped>
+  @reference '@styles/core/tailwind.css';
+
+  @layer components {
+    .btn-item {
+      @apply flex items-center p-2 mb-3 select-none rounded-md cursor-pointer last:mb-0;
+
+      span {
+        @apply text-sm;
+      }
+
+      .art-svg-icon {
+        @apply mr-2 text-base;
+      }
+
+      &:hover {
+        background-color: var(--art-gray-200);
+      }
+    }
+  }
+
+  .log-out {
+    @apply py-1.5
+    mt-5
+    text-xs
+    text-center
+    border
+    border-g-400
+    rounded-md
+    transition-all
+    duration-200
+    hover:shadow-xl;
+  }
+</style>

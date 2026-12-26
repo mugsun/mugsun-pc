@@ -1,0 +1,704 @@
+<!-- API 密钥管理页（对接 /system/api-key） -->
+<template>
+  <div class="apikey-page art-full-height">
+    <ElCard class="art-table-card">
+      <div class="apikey-toolbar">
+        <ElInput
+          v-model="keyword"
+          clearable
+          class="apikey-search"
+          :placeholder="$t('pages.system.apiKey.searchPlaceholder')"
+          @keyup.enter="search"
+          @clear="resetSearch"
+        />
+        <ElButton data-gate-action="query" @click="search"
+          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+            $t('pages.system.apiKey.search')
+          }}</ElButton
+        >
+        <ElButton data-gate-action="query" @click="resetSearch">{{
+          $t('pages.system.apiKey.reset')
+        }}</ElButton>
+        <ElButton
+          data-gate-action="edit"
+          v-perm="'sys:api-key:generate'"
+          type="primary"
+          @click="showDialog"
+          ><ArtSvgIcon icon="ri:key-2-line" class="btn-icon" />{{
+            $t('pages.system.apiKey.generateBtn')
+          }}</ElButton
+        >
+        <ElButton
+          data-gate-action="delete"
+          v-perm="'sys:api-key:remove'"
+          type="danger"
+          :disabled="!selectedRows.length"
+          plain
+          @click="removeSelected"
+          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+            $t('pages.system.apiKey.deleteSelected')
+          }}</ElButton
+        >
+      </div>
+
+      <div class="apikey-table-scroll">
+        <ElTable
+          :data="tableData"
+          border
+          v-loading="loading"
+          :empty-text="emptyText"
+          @selection-change="onSelectionChange"
+        >
+          <ElTableColumn type="selection" width="44" />
+          <ElTableColumn type="index" :label="$t('pages.system.apiKey.colIndex')" width="64" />
+          <ElTableColumn
+            prop="name"
+            :label="$t('pages.system.apiKey.colName')"
+            min-width="100"
+            show-overflow-tooltip
+          />
+          <ElTableColumn prop="accessKey" label="AccessKey" min-width="125" show-overflow-tooltip />
+          <ElTableColumn prop="secretKey" label="SecretKey" min-width="100" show-overflow-tooltip />
+          <ElTableColumn
+            prop="scope"
+            :label="$t('pages.system.apiKey.colScope')"
+            min-width="85"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="apiPath"
+            :label="$t('pages.system.apiKey.colPath')"
+            min-width="95"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="expireTime"
+            :label="$t('pages.system.apiKey.colExpire')"
+            width="176"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ formatTableTime(row.expireTime) }}</template>
+          </ElTableColumn>
+          <ElTableColumn :label="$t('pages.system.apiKey.colStatus')" width="70">
+            <template #default="{ row }">
+              <ElTag :type="row.status === 1 ? 'success' : 'info'">
+                {{
+                  row.status === 1
+                    ? $t('pages.system.apiKey.statusEnabled')
+                    : $t('pages.system.apiKey.statusDisabled')
+                }}
+              </ElTag>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            :label="$t('pages.system.apiKey.colOperation')"
+            width="216"
+            :fixed="narrow ? false : 'right'"
+          >
+            <template #default="{ row }">
+              <!-- 语义配色：启用用主题色，停用才用 warning -->
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:api-key:edit'"
+                link
+                :type="row.status === 1 ? 'warning' : 'primary'"
+                @click="toggle(row)"
+                ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
+                  row.status === 1
+                    ? $t('pages.system.apiKey.statusDisabled')
+                    : $t('pages.system.apiKey.statusEnabled')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:api-key:remove'"
+                link
+                type="danger"
+                @click="remove(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.apiKey.deleteBtn')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="query"
+                v-perm="'sys:api-key:log'"
+                link
+                type="primary"
+                @click="openLogs(row)"
+                ><ArtSvgIcon icon="ri:file-list-3-line" class="btn-icon" />{{
+                  $t('pages.system.apiKey.callLog')
+                }}</ElButton
+              >
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </div>
+
+      <div class="apikey-pager">
+        <ElPagination
+          v-model:current-page="pageNum"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
+          background
+          @size-change="onSizeChange"
+          @current-change="loadData"
+        />
+      </div>
+    </ElCard>
+
+    <!-- 生成 -->
+    <ElDialog
+      v-model="dialogVisible"
+      :title="$t('pages.system.apiKey.generateBtn')"
+      width="min(500px, 94vw)"
+      align-center
+      destroy-on-close
+      :close-on-click-modal="false"
+    >
+      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
+        <ElFormItem :label="$t('pages.system.apiKey.colName')" prop="name">
+          <ElInput v-model="form.name" :placeholder="$t('pages.system.apiKey.namePlaceholder')" />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.apiKey.colScope')" prop="scope">
+          <ElInput
+            v-model="form.scope"
+            maxlength="255"
+            :placeholder="$t('pages.system.apiKey.scopePlaceholder')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.apiKey.colPath')" prop="apiPath">
+          <ElInput
+            v-model="form.apiPath"
+            maxlength="255"
+            :placeholder="$t('pages.system.apiKey.pathPlaceholder')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.apiKey.colExpire')">
+          <ElDatePicker
+            v-model="form.expireTime"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            :placeholder="$t('pages.system.apiKey.expirePlaceholder')"
+            style="width: 100%"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.apiKey.remarkLabel')" prop="remark">
+          <ElInput
+            v-model="form.remark"
+            type="textarea"
+            maxlength="255"
+            show-word-limit
+            :placeholder="$t('pages.system.apiKey.remarkLabel')"
+          />
+        </ElFormItem>
+      </ElForm>
+      <template #footer>
+        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+          $t('common.cancel')
+        }}</ElButton>
+        <ElButton data-gate-action="edit" type="primary" :loading="submitting" @click="submit">{{
+          $t('pages.system.apiKey.generateSubmitBtn')
+        }}</ElButton>
+      </template>
+    </ElDialog>
+
+    <!-- 生成结果（SK 仅此一次） -->
+    <ElDialog
+      v-model="resultVisible"
+      :title="$t('pages.system.apiKey.resultTitle')"
+      width="min(560px, 94vw)"
+      align-center
+      destroy-on-close
+      :close-on-click-modal="false"
+    >
+      <ElAlert type="warning" :closable="false" :title="$t('pages.system.apiKey.resultWarning')" />
+      <ElDescriptions :column="1" border class="apikey-result">
+        <ElDescriptionsItem label="AccessKey">
+          <div class="apikey-copy-row">
+            <span>{{ generated.accessKey }}</span>
+            <ElButton
+              data-gate-ignore="shell"
+              link
+              type="primary"
+              size="small"
+              @click="copyValue(generated.accessKey)"
+              >{{ $t('common.copy') }}</ElButton
+            >
+          </div>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem label="SecretKey">
+          <div class="apikey-copy-row">
+            <span>{{ generated.secretKey }}</span>
+            <ElButton
+              data-gate-ignore="shell"
+              link
+              type="primary"
+              size="small"
+              @click="copyValue(generated.secretKey)"
+              >{{ $t('common.copy') }}</ElButton
+            >
+          </div>
+        </ElDescriptionsItem>
+      </ElDescriptions>
+      <template #footer>
+        <ElButton data-gate-action="edit" type="primary" @click="resultVisible = false">{{
+          $t('pages.system.apiKey.savedBtn')
+        }}</ElButton>
+      </template>
+    </ElDialog>
+
+    <ElDrawer
+      v-model="logVisible"
+      :title="logTitle"
+      size="min(640px, 94vw)"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="apikey-log-bar">
+        <ElSelect
+          v-model="logStatus"
+          :placeholder="$t('pages.system.apiKey.resultAll')"
+          clearable
+          style="width: 140px"
+          @change="loadLogs"
+        >
+          <ElOption :label="$t('pages.system.apiKey.pass')" :value="1" />
+          <ElOption :label="$t('pages.system.apiKey.deny')" :value="0" />
+        </ElSelect>
+        <ElInput
+          v-model="logIp"
+          :placeholder="$t('pages.system.apiKey.ipPlaceholder')"
+          clearable
+          style="width: 180px"
+          @keyup.enter="loadLogs"
+          @clear="loadLogs"
+        />
+        <ElButton data-gate-action="query" type="primary" @click="loadLogs">{{
+          $t('pages.system.apiKey.search')
+        }}</ElButton>
+        <ElButton data-gate-action="query" @click="resetLogs">{{
+          $t('pages.system.apiKey.reset')
+        }}</ElButton>
+      </div>
+      <ElTable
+        :data="logRows"
+        border
+        v-loading="logLoading"
+        :empty-text="$t('pages.system.apiKey.empty')"
+      >
+        <ElTableColumn prop="method" :label="$t('pages.system.apiKey.method')" width="72" />
+        <ElTableColumn
+          prop="requestUri"
+          :label="$t('pages.system.apiKey.path')"
+          min-width="140"
+          show-overflow-tooltip
+        />
+        <ElTableColumn :label="$t('pages.system.apiKey.result')" width="72">
+          <template #default="{ row }">
+            <ElTag :type="row.status === 1 ? 'success' : 'danger'">
+              {{
+                row.status === 1 ? $t('pages.system.apiKey.pass') : $t('pages.system.apiKey.deny')
+              }}
+            </ElTag>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn prop="remoteIp" label="IP" width="120" show-overflow-tooltip />
+        <ElTableColumn :label="$t('pages.system.apiKey.cost')" width="80">
+          <template #default="{ row }">{{ row.costMs ?? 0 }} ms</template>
+        </ElTableColumn>
+        <ElTableColumn
+          :label="$t('pages.system.apiKey.colOperation')"
+          width="96"
+          :fixed="narrow ? false : 'right'"
+        >
+          <template #default="{ row }">
+            <ElButton data-gate-action="query" link type="primary" @click="openLogDetail(row)"
+              ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
+                $t('pages.system.apiKey.detail')
+              }}</ElButton
+            >
+          </template>
+        </ElTableColumn>
+      </ElTable>
+    </ElDrawer>
+
+    <ElDialog
+      v-model="logDetailVisible"
+      :title="$t('pages.system.apiKey.detailTitle')"
+      width="min(520px, 94vw)"
+      align-center
+      append-to-body
+      :close-on-click-modal="false"
+    >
+      <ElDescriptions v-if="logDetail" :column="1" border>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.method')">{{
+          logDetail.method || '—'
+        }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.path')">{{
+          logDetail.requestUri || '—'
+        }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.result')">
+          {{
+            logDetail.status === 1 ? $t('pages.system.apiKey.pass') : $t('pages.system.apiKey.deny')
+          }}
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.message')">{{
+          logDetail.msg || '—'
+        }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="IP">{{ logDetail.remoteIp || '—' }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.cost')"
+          >{{ logDetail.costMs ?? 0 }} ms</ElDescriptionsItem
+        >
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.time')">{{
+          formatTableTime(logDetail.createTime)
+        }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.userAgent')">{{
+          logDetail.userAgent || $t('pages.system.apiKey.userAgentEmpty')
+        }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.params')">{{
+          logDetail.params || '—'
+        }}</ElDescriptionsItem>
+      </ElDescriptions>
+    </ElDialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+  import { ref, reactive, computed, onDeactivated, onBeforeUnmount, onMounted } from 'vue'
+  import { useWindowSize } from '@vueuse/core'
+  import { onBeforeRouteLeave } from 'vue-router'
+  import type { FormInstance, FormRules } from 'element-plus'
+  import {
+    fetchApiKeyPage,
+    fetchGenerateApiKey,
+    fetchEnableApiKey,
+    fetchDisableApiKey,
+    fetchRemoveApiKey,
+    fetchRemoveApiKeys,
+    fetchApiKeyLogPage,
+    fetchApiKeyLogDetail
+  } from '@/api/system-manage'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { useI18n } from 'vue-i18n'
+  import { formatTableTime } from '@/utils/date'
+
+  defineOptions({ name: 'ApiKey' })
+
+  const { t } = useI18n()
+  const { width: viewportWidth } = useWindowSize()
+  const narrow = computed(() => viewportWidth.value <= 768)
+
+  const copyValue = async (val?: string): Promise<void> => {
+    if (!val) return
+    try {
+      await navigator.clipboard.writeText(val)
+      ElMessage.success(t('common.copySuccess'))
+    } catch {
+      ElMessage.warning(t('common.copy'))
+    }
+  }
+
+  const tableData = ref<any[]>([])
+  const loading = ref(false)
+  const pageNum = ref(1)
+  const pageSize = ref(10)
+  const total = ref(0)
+  const keyword = ref('')
+  const filtering = ref(false)
+  const selectedRows = ref<any[]>([])
+  const emptyText = computed(() =>
+    filtering.value ? t('pages.system.apiKey.emptySearch') : t('pages.system.apiKey.emptyList')
+  )
+  const submitting = ref(false)
+  const dialogVisible = ref(false)
+  const resultVisible = ref(false)
+  const generated = ref<Record<string, any>>({})
+  const formRef = ref<FormInstance>()
+
+  const form = reactive<Record<string, any>>({
+    name: '',
+    scope: '',
+    apiPath: '',
+    expireTime: '',
+    remark: ''
+  })
+  const logVisible = ref(false)
+  const logLoading = ref(false)
+  const logTitle = ref('')
+  const logKeyId = ref('')
+  const logStatus = ref<number | undefined>()
+  const logIp = ref('')
+  const logRows = ref<any[]>([])
+  const logDetailVisible = ref(false)
+  const logDetail = ref<Record<string, any> | null>(null)
+
+  const rules = computed<FormRules>(() => ({
+    name: [
+      { required: true, message: t('pages.system.apiKey.namePlaceholder'), trigger: 'blur' },
+      { max: 64, message: t('pages.system.apiKey.nameLen'), trigger: 'blur' }
+    ]
+  }))
+
+  const loadData = async (): Promise<void> => {
+    loading.value = true
+    try {
+      const resp = await fetchApiKeyPage({
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+        name: filtering.value ? keyword.value.trim() : undefined
+      })
+      tableData.value = resp?.records ?? []
+      total.value = Number(resp?.totalRow ?? 0)
+    } catch {
+      /* http 拦截器已弹错 */
+    } finally {
+      loading.value = false
+    }
+  }
+
+  const search = (): void => {
+    filtering.value = !!keyword.value.trim()
+    pageNum.value = 1
+    loadData()
+  }
+
+  const resetSearch = (): void => {
+    keyword.value = ''
+    filtering.value = false
+    pageNum.value = 1
+    loadData()
+  }
+
+  const onSizeChange = (): void => {
+    pageNum.value = 1
+    loadData()
+  }
+
+  const onSelectionChange = (rows: any[]): void => {
+    selectedRows.value = rows || []
+  }
+
+  onMounted(loadData)
+
+  const showDialog = (): void => {
+    Object.assign(form, { name: '', scope: '', apiPath: '', expireTime: '', remark: '' })
+    dialogVisible.value = true
+  }
+
+  const submit = async (): Promise<void> => {
+    if (!formRef.value || submitting.value) return
+    await formRef.value.validate(async (valid) => {
+      if (!valid) return
+      submitting.value = true
+      try {
+        generated.value = (await fetchGenerateApiKey({ ...form })) || {}
+        dialogVisible.value = false
+        resultVisible.value = true
+        loadData()
+      } catch {
+        /* http 拦截器已弹错 */
+      } finally {
+        submitting.value = false
+      }
+    })
+  }
+
+  const toggle = async (row: any): Promise<void> => {
+    // 启用无风险直接执行；停用会立即吊销该密钥的 API 访问，属危险操作须二次确认
+    if (row.status !== 1) {
+      try {
+        await fetchEnableApiKey(row.id)
+        loadData()
+      } catch {
+        /* http 拦截器已弹错 */
+      }
+      return
+    }
+    ElMessageBox.confirm(
+      t('pages.system.apiKey.disableConfirm', { name: row.name }),
+      t('pages.system.apiKey.disableTitle'),
+      {
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning'
+      }
+    )
+      .then(async () => {
+        await fetchDisableApiKey(row.id)
+        loadData()
+      })
+      .catch(() => {
+        /* cancel */
+      })
+  }
+
+  const remove = (row: any): void => {
+    ElMessageBox.confirm(
+      t('pages.system.apiKey.deleteConfirm', { name: row.name }),
+      t('pages.system.apiKey.deleteTitle'),
+      {
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning'
+      }
+    )
+      .then(async () => {
+        await fetchRemoveApiKey(row.id)
+        selectedRows.value = []
+        loadData()
+      })
+      .catch(() => {
+        /* cancel */
+      })
+  }
+
+  const removeSelected = (): void => {
+    if (!selectedRows.value.length) {
+      ElMessage.warning(t('pages.system.apiKey.deleteEmpty'))
+      return
+    }
+    ElMessageBox.confirm(
+      t('pages.system.apiKey.deleteBatchConfirm', { count: selectedRows.value.length }),
+      t('pages.system.apiKey.deleteTitle'),
+      {
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning'
+      }
+    )
+      .then(async () => {
+        await fetchRemoveApiKeys(selectedRows.value.map((row) => row.id))
+        selectedRows.value = []
+        loadData()
+      })
+      .catch(() => {
+        /* cancel */
+      })
+  }
+
+  const openLogs = (row: any): void => {
+    logKeyId.value = String(row.id)
+    logTitle.value = t('pages.system.apiKey.callLogTitle', { name: row.name || row.accessKey })
+    logStatus.value = undefined
+    logIp.value = ''
+    logRows.value = []
+    logVisible.value = true
+    loadLogs()
+  }
+
+  const loadLogs = async (): Promise<void> => {
+    if (!logKeyId.value) return
+    logLoading.value = true
+    try {
+      const resp = await fetchApiKeyLogPage({
+        apiKeyId: logKeyId.value,
+        pageNum: 1,
+        pageSize: 20,
+        status: logStatus.value,
+        ip: logIp.value || undefined
+      })
+      logRows.value = resp?.records ?? []
+    } catch {
+      /* http 拦截器已弹错 */
+    } finally {
+      logLoading.value = false
+    }
+  }
+
+  const resetLogs = (): void => {
+    logStatus.value = undefined
+    logIp.value = ''
+    loadLogs()
+  }
+
+  const openLogDetail = async (row: any): Promise<void> => {
+    try {
+      logDetail.value = await fetchApiKeyLogDetail(row.id)
+      logDetailVisible.value = true
+    } catch {
+      /* http 拦截器已弹错 */
+    }
+  }
+
+  const closeOverlays = (): void => {
+    dialogVisible.value = false
+    resultVisible.value = false
+    logVisible.value = false
+    logDetailVisible.value = false
+    ElMessageBox.close()
+  }
+
+  onDeactivated(closeOverlays)
+
+  onBeforeRouteLeave(() => {
+    closeOverlays()
+  })
+
+  onBeforeUnmount(closeOverlays)
+</script>
+
+<style scoped>
+  /* 表格为自由增长内容：.art-table-card 定高 + .el-card__body 裁剪，
+     须自备内部滚动，否则矮视口多行时底部行被切断不可达（范式同 monitor/track-user） */
+  .art-table-card :deep(.el-card__body) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .apikey-toolbar {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .apikey-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .apikey-search {
+    width: 220px;
+  }
+
+  .apikey-table-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .apikey-pager {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+
+  .apikey-result {
+    margin-top: 14px;
+  }
+
+  .apikey-result :deep(.el-descriptions__content) {
+    word-break: break-all;
+  }
+
+  .apikey-copy-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .apikey-log-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .apikey-log-bar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+</style>

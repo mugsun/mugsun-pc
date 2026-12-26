@@ -1,0 +1,617 @@
+<!-- 顶部栏 -->
+<template>
+  <div
+    class="w-full bg-[var(--default-bg-color)]"
+    :class="[
+      tabStyle === 'tab-card' || tabStyle === 'tab-google' ? 'mb-5 max-sm:mb-3 !bg-box' : ''
+    ]"
+  >
+    <div
+      class="relative box-border flex-b h-12 leading-12 select-none"
+      :class="[
+        tabStyle === 'tab-card' || tabStyle === 'tab-google'
+          ? 'border-b border-[var(--art-card-border)]'
+          : ''
+      ]"
+    >
+      <div class="flex-c flex-1 min-w-0 leading-12" style="display: flex">
+        <!-- 系统信息  -->
+        <div class="flex-c c-p" @click="toHome" v-if="isTopMenu">
+          <ArtLogo
+            class="pl-4.5"
+            :size="28"
+            wordmark
+            :word-size="16"
+            :word-color="getBrandTextColor"
+            :on-dark="isDark"
+          />
+        </div>
+
+        <ArtLogo
+          class="!hidden pl-3.5 overflow-hidden align-[-0.15em] fill-current"
+          @click="toHome"
+        />
+
+        <!-- 菜单按钮 -->
+        <ArtIconButton
+          v-if="isLeftMenu && shouldShowMenuButton"
+          icon="ri:menu-2-fill"
+          class="ml-3 max-sm:ml-[7px]"
+          @click="visibleMenu"
+        />
+
+        <!-- 刷新按钮 -->
+        <ArtIconButton
+          v-if="shouldShowRefreshButton"
+          icon="ri:refresh-line"
+          class="!ml-3 refresh-btn max-sm:!hidden"
+          :style="{ marginLeft: !isLeftMenu ? '10px' : '0' }"
+          @click="reload"
+        />
+
+        <!-- 快速入口 -->
+        <ArtFastEnter v-if="shouldShowFastEnter && width >= headerBarFastEnterMinWidth">
+          <ArtIconButton icon="ri:function-line" class="ml-3" />
+        </ArtFastEnter>
+
+        <!-- 面包屑 -->
+        <ArtBreadcrumb
+          v-if="(shouldShowBreadcrumb && isLeftMenu) || (shouldShowBreadcrumb && isDualMenu)"
+        />
+
+        <!-- 顶部菜单方案：有方案时才出现，用来切换侧栏 -->
+        <div v-if="topSchemes.length" class="top-schemes">
+          <button
+            v-for="item in topSchemes"
+            :key="item.id"
+            type="button"
+            class="top-scheme"
+            :class="{ 'is-active': topActiveId === item.id }"
+            :title="item.name"
+            @click="chooseScheme(item)"
+          >
+            <ArtSvgIcon v-if="item.icon" :icon="item.icon" class="top-scheme__icon" />
+            <span class="top-scheme__label">{{ item.name }}</span>
+          </button>
+        </div>
+
+        <!-- 顶部菜单 -->
+        <ArtHorizontalMenu v-if="isTopMenu" :list="displayMenuList" />
+
+        <!-- 混合菜单-顶部 -->
+        <ArtMixedMenu v-if="isTopLeftMenu" :list="displayMenuList" />
+      </div>
+
+      <div class="flex-c gap-2.5">
+        <!-- 搜索 -->
+        <div
+          v-if="shouldShowGlobalSearch"
+          class="flex-cb w-32 h-8 px-2 c-p border border-g-300 bg-box rounded-custom-sm max-md:!hidden hover:border-g-400 transition-colors"
+          @click="openSearchDialog"
+        >
+          <div class="flex-c">
+            <ArtSvgIcon icon="ri:search-line" class="text-sm text-g-500" />
+            <span class="ml-1 text-xs font-normal text-g-500">{{ $t('topBar.search.title') }}</span>
+          </div>
+          <div class="flex-c h-5 px-1.5 text-g-600 border border-g-300 rounded font-mono-code">
+            <ArtSvgIcon v-if="isMac" icon="ri:command-fill" class="text-xs" />
+            <span v-else class="text-[11px] leading-none">Ctrl</span>
+            <span class="ml-1 text-[11px] leading-none">K</span>
+          </div>
+        </div>
+
+        <!-- 全屏按钮 -->
+        <ArtIconButton
+          v-if="shouldShowFullscreen"
+          :icon="isFullscreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-fill'"
+          :class="[!isFullscreen ? 'full-screen-btn' : 'exit-full-screen-btn', 'ml-3']"
+          class="max-md:!hidden"
+          @click="toggleFullScreen"
+        />
+
+        <!-- 国际化按钮 -->
+        <ElDropdown
+          @command="changeLanguage"
+          popper-class="langDropDownStyle"
+          v-if="shouldShowLanguage"
+        >
+          <ArtIconButton icon="ri:translate-2" class="language-btn text-[19px]" />
+          <template #dropdown>
+            <ElDropdownMenu>
+              <div v-for="item in languageOptions" :key="item.value" class="lang-btn-item">
+                <ElDropdownItem
+                  :command="item.value"
+                  :class="{ 'is-selected': locale === item.value }"
+                >
+                  <span class="menu-txt">{{ item.label }}</span>
+                  <ArtSvgIcon icon="ri:check-fill" v-if="locale === item.value" />
+                </ElDropdownItem>
+              </div>
+            </ElDropdownMenu>
+          </template>
+        </ElDropdown>
+
+        <!-- 站内信通知铃铛（未读角标 + 下拉） -->
+        <ArtMessageBell v-if="shouldShowNotification" />
+
+        <!-- 聊天按钮 -->
+        <ArtIconButton
+          v-if="shouldShowChat"
+          icon="ri:message-3-line"
+          class="chat-button relative"
+          @click="openChat"
+        >
+          <span
+            class="breathing-dot absolute top-2 right-2 size-1.5 !bg-success rounded-full"
+          ></span>
+        </ArtIconButton>
+
+        <!-- 设置按钮 -->
+        <div v-if="shouldShowSettings">
+          <ElPopover
+            :visible="guideVisible"
+            placement="bottom-end"
+            :width="200"
+            :offset="10"
+            popper-class="setting-guide-popper"
+          >
+            <template #reference>
+              <div class="flex-cc">
+                <ArtIconButton icon="ri:settings-line" class="setting-btn" @click="openSetting" />
+              </div>
+            </template>
+            <template #default>
+              <!-- 整句一个 key + 具名插槽，避免模板里拼接文案和写死中文顿号 -->
+              <i18n-t keypath="topBar.guide.text" tag="p" scope="global">
+                <template #theme>
+                  <span :style="{ color: systemThemeColor }">{{ $t('topBar.guide.theme') }}</span>
+                </template>
+                <template #menu>
+                  <span :style="{ color: systemThemeColor }">{{ $t('topBar.guide.menu') }}</span>
+                </template>
+              </i18n-t>
+              <!-- 受控 visible 时点空白不关；提供显式关闭，避免气泡常驻挡视线 -->
+              <div class="mt-2 flex justify-end">
+                <ElButton link type="primary" size="small" @click="dismissSettingGuide">
+                  {{ $t('topBar.guide.gotIt') }}
+                </ElButton>
+              </div>
+            </template>
+          </ElPopover>
+        </div>
+
+        <!-- 主题切换按钮 -->
+        <ArtIconButton
+          v-if="shouldShowThemeToggle"
+          data-testid="theme-toggle"
+          @click="themeAnimation"
+          :icon="isDark ? 'ri:sun-fill' : 'ri:moon-line'"
+        />
+
+        <!-- 用户头像、菜单 -->
+        <ArtUserMenu />
+      </div>
+    </div>
+
+    <!-- 标签页 -->
+    <ArtWorkTab />
+  </div>
+</template>
+
+<script setup lang="ts">
+  import { useI18n } from 'vue-i18n'
+  import { useRouter } from 'vue-router'
+  import { useFullscreen, useWindowSize } from '@vueuse/core'
+  import { LanguageEnum, MenuTypeEnum } from '@/enums/appEnum'
+  import { useSettingStore } from '@/store/modules/setting'
+  import { useUserStore } from '@/store/modules/user'
+  import { useMenuStore } from '@/store/modules/menu'
+  import { useTopMenuStore } from '@/store/modules/topMenu'
+  import { filterMenusByScheme } from '@/utils/topMenuFilter'
+  import { languageOptions } from '@/locales'
+  import { mittBus } from '@/utils/sys'
+  import { themeAnimation } from '@/utils/ui/animation'
+  import { useCommon } from '@/hooks/core/useCommon'
+  import { useHeaderBar } from '@/hooks/core/useHeaderBar'
+  import ArtUserMenu from './widget/ArtUserMenu.vue'
+  import ArtMessageBell from './widget/ArtMessageBell.vue'
+
+  defineOptions({ name: 'ArtHeaderBar' })
+
+  // 仅 macOS/iOS 显示 ⌘，Windows 与 Linux 均显示 Ctrl
+  const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
+
+  const router = useRouter()
+  const { locale } = useI18n()
+  const { width } = useWindowSize()
+
+  const settingStore = useSettingStore()
+  const userStore = useUserStore()
+  const menuStore = useMenuStore()
+
+  // 顶部栏功能配置
+  const {
+    shouldShowMenuButton,
+    shouldShowRefreshButton,
+    shouldShowFastEnter,
+    shouldShowBreadcrumb,
+    shouldShowGlobalSearch,
+    shouldShowFullscreen,
+    shouldShowNotification,
+    shouldShowChat,
+    shouldShowLanguage,
+    shouldShowSettings,
+    shouldShowThemeToggle,
+    fastEnterMinWidth: headerBarFastEnterMinWidth
+  } = useHeaderBar()
+
+  const {
+    menuOpen,
+    systemThemeColor,
+    showSettingGuide,
+    menuType,
+    isDark,
+    tabStyle,
+    getBrandTextColor
+  } = storeToRefs(settingStore)
+
+  const { language } = storeToRefs(userStore)
+  const { menuList } = storeToRefs(menuStore)
+  const topMenuStore = useTopMenuStore()
+  const { schemes: topSchemes, activeId: topActiveId } = storeToRefs(topMenuStore)
+  const displayMenuList = computed(() => {
+    const current = topMenuStore.active
+    if (!current) return menuList.value
+    return filterMenusByScheme(menuList.value, current.menuIds)
+  })
+
+  const chooseScheme = (item: { id: string; path?: string }) => {
+    topMenuStore.select(item.id)
+    if (item.path) {
+      router.push(item.path)
+    }
+  }
+
+  // 菜单类型判断
+  const isLeftMenu = computed(() => menuType.value === MenuTypeEnum.LEFT)
+  const isDualMenu = computed(() => menuType.value === MenuTypeEnum.DUAL_MENU)
+  const isTopMenu = computed(() => menuType.value === MenuTypeEnum.TOP)
+  const isTopLeftMenu = computed(() => menuType.value === MenuTypeEnum.TOP_LEFT)
+
+  const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
+
+  /**
+   * 引导气泡：窄屏不弹（顶栏图标挤在一起，气泡必然压住）；
+   * 宽屏右对齐设置图标、与顶栏留 10px，不再压住通知/设置；无人理会 8 秒后自动收起并记住。
+   */
+  const GUIDE_AUTO_HIDE_MS = 8000
+  // 强制改密期间不弹顶栏新手引导（避免挡改密）
+  const guideVisible = computed(
+    () => showSettingGuide.value && width.value > 640 && !userStore.getUserInfo?.needChangePassword
+  )
+  let guideTimer: ReturnType<typeof setTimeout> | undefined
+  watch(
+    guideVisible,
+    (v) => {
+      clearTimeout(guideTimer)
+      if (v) guideTimer = setTimeout(() => settingStore.hideSettingGuide(), GUIDE_AUTO_HIDE_MS)
+    },
+    { immediate: true }
+  )
+
+  onMounted(() => {
+    initLanguage()
+    document.addEventListener('pointerdown', dismissGuideOnInteraction, true)
+    topMenuStore.load()
+  })
+
+  onBeforeUnmount(() => {
+    clearTimeout(guideTimer)
+    document.removeEventListener('pointerdown', dismissGuideOnInteraction, true)
+  })
+
+  /**
+   * 用户一开始操作页面就收起引导气泡。
+   * 气泡是受控 visible，点空白不会自动关，常驻时会盖住下方页面的查询等按钮。
+   */
+  const dismissGuideOnInteraction = (e: PointerEvent): void => {
+    if (!showSettingGuide.value) return
+    if ((e.target as HTMLElement | null)?.closest('.el-popover')) return
+    settingStore.hideSettingGuide()
+  }
+
+  /**
+   * 切换全屏状态
+   */
+  const toggleFullScreen = (): void => {
+    toggleFullscreen()
+  }
+
+  /**
+   * 切换菜单显示/隐藏状态
+   */
+  const visibleMenu = (): void => {
+    settingStore.setMenuOpen(!menuOpen.value)
+  }
+
+  const { homePath } = useCommon()
+  const { refresh } = useCommon()
+
+  /**
+   * 跳转到首页
+   */
+  const toHome = (): void => {
+    router.push(homePath.value)
+  }
+
+  /**
+   * 刷新页面
+   * @param {number} time - 延迟时间，默认为0毫秒
+   */
+  const reload = (time: number = 0): void => {
+    setTimeout(() => {
+      refresh()
+    }, time)
+  }
+
+  /**
+   * 初始化语言设置
+   */
+  const initLanguage = (): void => {
+    locale.value = language.value
+  }
+
+  /**
+   * 切换系统语言
+   * @param {LanguageEnum} lang - 目标语言类型
+   */
+  const changeLanguage = (lang: LanguageEnum): void => {
+    if (locale.value === lang) return
+    locale.value = lang
+    userStore.setLanguage(lang)
+    reload(50)
+  }
+
+  /**
+   * 打开设置面板
+   */
+  const openSetting = (): void => {
+    mittBus.emit('openSetting')
+
+    // 隐藏设置引导提示
+    if (showSettingGuide.value) {
+      settingStore.hideSettingGuide()
+    }
+  }
+
+  /** 仅关闭引导气泡（不打开设置面板），并持久化到 localStorage */
+  const dismissSettingGuide = (): void => {
+    settingStore.hideSettingGuide()
+  }
+
+  /**
+   * 打开全局搜索对话框
+   */
+  const openSearchDialog = (): void => {
+    mittBus.emit('openSearchDialog')
+  }
+
+  /**
+   * 打开聊天窗口
+   */
+  const openChat = (): void => {
+    mittBus.emit('openChat')
+  }
+</script>
+
+<style lang="scss" scoped>
+  .top-schemes {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+    max-width: 45%;
+    margin-right: 8px;
+    margin-left: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .top-schemes::-webkit-scrollbar {
+    display: none;
+  }
+
+  .top-scheme {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 4px;
+    align-items: center;
+    max-width: 220px;
+    height: 28px;
+    padding: 0 10px;
+    font-size: 13px;
+    line-height: 28px;
+    color: var(--el-text-color-regular);
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+  }
+
+  @media (width <= 768px) {
+    .top-schemes {
+      flex: 0 1 auto;
+      max-width: 100%;
+    }
+
+    .top-scheme {
+      flex-shrink: 1;
+      min-width: 0;
+      max-width: 100%;
+    }
+  }
+
+  .top-scheme__icon {
+    flex-shrink: 0;
+    font-size: 14px;
+  }
+
+  .top-scheme__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .top-scheme.is-active {
+    color: var(--theme-color, var(--el-color-primary));
+    background: var(--el-color-primary-light-9);
+  }
+
+  /* Custom animations */
+  @keyframes rotate180 {
+    0% {
+      transform: rotate(0);
+    }
+
+    100% {
+      transform: rotate(180deg);
+    }
+  }
+
+  @keyframes shake {
+    0% {
+      transform: rotate(0);
+    }
+
+    25% {
+      transform: rotate(-5deg);
+    }
+
+    50% {
+      transform: rotate(5deg);
+    }
+
+    75% {
+      transform: rotate(-5deg);
+    }
+
+    100% {
+      transform: rotate(0);
+    }
+  }
+
+  @keyframes expand {
+    0% {
+      transform: scale(1);
+    }
+
+    50% {
+      transform: scale(1.1);
+    }
+
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  @keyframes shrink {
+    0% {
+      transform: scale(1);
+    }
+
+    50% {
+      transform: scale(0.9);
+    }
+
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  @keyframes moveUp {
+    0% {
+      transform: translateY(0);
+    }
+
+    50% {
+      transform: translateY(-3px);
+    }
+
+    100% {
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes breathing {
+    0% {
+      opacity: 0.4;
+      transform: scale(0.9);
+    }
+
+    50% {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+
+    100% {
+      opacity: 0.4;
+      transform: scale(0.9);
+    }
+  }
+
+  /* Hover animation classes */
+  .refresh-btn:hover :deep(.art-svg-icon) {
+    animation: rotate180 0.5s;
+  }
+
+  .language-btn:hover :deep(.art-svg-icon) {
+    animation: moveUp 0.4s;
+  }
+
+  .setting-btn:hover :deep(.art-svg-icon) {
+    animation: rotate180 0.5s;
+  }
+
+  .full-screen-btn:hover :deep(.art-svg-icon) {
+    animation: expand 0.6s forwards;
+  }
+
+  .exit-full-screen-btn:hover :deep(.art-svg-icon) {
+    animation: shrink 0.6s forwards;
+  }
+
+  .chat-button:hover :deep(.art-svg-icon) {
+    animation: shake 0.5s ease-in-out;
+  }
+
+  /* Breathing animation for chat dot */
+  .breathing-dot {
+    animation: breathing 1.5s ease-in-out infinite;
+  }
+
+  /* iPad breakpoint adjustments */
+  @media screen and (width <= 768px) {
+    .logo2 {
+      display: block !important;
+    }
+  }
+
+  @media screen and (width <= 640px) {
+    .btn-box {
+      width: 40px;
+    }
+  }
+</style>
+
+<style lang="scss">
+  /* 引导气泡是受控常驻的，若吃掉指针事件会盖住下方页面的查询等按钮：整体穿透，只留「知道了」可点 */
+  .setting-guide-popper {
+    pointer-events: none;
+
+    .el-button {
+      pointer-events: auto;
+    }
+  }
+</style>

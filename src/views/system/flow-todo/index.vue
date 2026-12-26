@@ -1,0 +1,583 @@
+<!-- 待办工作台：我的待办（办理/退回/撤回/转办/委派/加减签/作废/抄送）+ 我的抄送 + 进度时间线 -->
+<template>
+  <div class="flow-todo-page art-full-height">
+    <ElCard class="art-table-card">
+      <ElTabs v-model="tab" @tab-change="onTabChange">
+        <ElTabPane :label="$t('pages.system.flowTodo.tabTodo')" name="todo">
+          <div class="flow-toolbar">
+            <ElButton data-gate-action="query" :loading="loading" @click="loadTodo"
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                $t('pages.system.flowTodo.refresh')
+              }}</ElButton
+            >
+          </div>
+          <ElTable :data="todo" border v-loading="loading">
+            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+            <ElTableColumn
+              prop="businessId"
+              :label="$t('pages.system.flowTodo.businessId')"
+              min-width="150"
+              show-overflow-tooltip
+            />
+            <ElTableColumn
+              prop="flowName"
+              :label="$t('pages.system.flowTodo.flow')"
+              min-width="120"
+              show-overflow-tooltip
+            />
+            <ElTableColumn
+              prop="nodeName"
+              :label="$t('pages.system.flowTodo.currentNode')"
+              min-width="120"
+              show-overflow-tooltip
+            />
+            <ElTableColumn
+              prop="createTime"
+              :label="$t('pages.system.flowTodo.arriveTime')"
+              width="176"
+            >
+              <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
+            </ElTableColumn>
+            <ElTableColumn
+              :label="$t('pages.system.flowTodo.actions')"
+              width="284"
+              :fixed="fixedRight"
+            >
+              <template #default="{ row }">
+                <ElButton
+                  data-gate-action="edit"
+                  v-if="can(row, 'pass')"
+                  link
+                  type="success"
+                  @click="open('pass', row)"
+                  ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+                    $t('pages.system.flowTodo.pass')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="delete"
+                  v-if="can(row, 'reject')"
+                  link
+                  type="warning"
+                  @click="open('reject', row)"
+                  ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
+                    $t('pages.system.flowTodo.reject')
+                  }}</ElButton
+                >
+                <ElButton data-gate-action="edit" link type="primary" @click="showHistory(row)"
+                  ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
+                    $t('pages.system.flowTodo.progress')
+                  }}</ElButton
+                >
+                <ElDropdown
+                  v-if="hasMore(row)"
+                  class="flow-more"
+                  @command="(c: string) => open(c, row)"
+                >
+                  <ElButton data-gate-ignore="shell" link type="info"
+                    >{{ $t('pages.system.flowTodo.more') }}<ElIcon><ArrowDown /></ElIcon
+                  ></ElButton>
+                  <template #dropdown>
+                    <ElDropdownMenu>
+                      <ElDropdownItem v-if="can(row, 'rejectNode')" command="rejectNode">{{
+                        $t('pages.system.flowTodo.rejectNode')
+                      }}</ElDropdownItem>
+                      <ElDropdownItem v-if="can(row, 'transfer')" command="transfer">{{
+                        $t('pages.system.flowTodo.transfer')
+                      }}</ElDropdownItem>
+                      <ElDropdownItem v-if="can(row, 'depute')" command="depute">{{
+                        $t('pages.system.flowTodo.depute')
+                      }}</ElDropdownItem>
+                      <ElDropdownItem v-if="can(row, 'addSignature')" command="addSignature">{{
+                        $t('pages.system.flowTodo.addSignature')
+                      }}</ElDropdownItem>
+                      <ElDropdownItem
+                        v-if="can(row, 'reductionSignature')"
+                        command="reductionSignature"
+                        >{{ $t('pages.system.flowTodo.reductionSignature') }}</ElDropdownItem
+                      >
+                      <ElDropdownItem v-if="can(row, 'copy')" command="copy">{{
+                        $t('pages.system.flowTodo.copy')
+                      }}</ElDropdownItem>
+                      <ElDropdownItem v-if="can(row, 'terminate')" command="terminate">{{
+                        $t('pages.system.flowTodo.terminate')
+                      }}</ElDropdownItem>
+                    </ElDropdownMenu>
+                  </template>
+                </ElDropdown>
+              </template>
+            </ElTableColumn>
+          </ElTable>
+        </ElTabPane>
+
+        <ElTabPane :label="$t('pages.system.flowTodo.tabCopy')" name="copy">
+          <div class="flow-toolbar">
+            <ElButton data-gate-action="query" :loading="loading" @click="loadCopy"
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                $t('pages.system.flowTodo.refresh')
+              }}</ElButton
+            >
+          </div>
+          <ElTable :data="copyList" border v-loading="loading">
+            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+            <ElTableColumn
+              prop="businessId"
+              :label="$t('pages.system.flowTodo.businessId')"
+              min-width="150"
+              show-overflow-tooltip
+            />
+            <ElTableColumn
+              prop="flowName"
+              :label="$t('pages.system.flowTodo.flow')"
+              min-width="120"
+              show-overflow-tooltip
+            />
+            <ElTableColumn prop="flowStatus" :label="$t('pages.system.flowTodo.status')" width="90">
+              <template #default="{ row }">
+                <ArtDictTag :code="DICT_CODE.FLOW_STATUS" :value="row.flowStatus" />
+              </template>
+            </ElTableColumn>
+            <ElTableColumn
+              prop="createTime"
+              :label="$t('pages.system.flowTodo.copyTime')"
+              width="176"
+            >
+              <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
+            </ElTableColumn>
+            <ElTableColumn
+              :label="$t('pages.system.flowTodo.actions')"
+              width="96"
+              :fixed="fixedRight"
+            >
+              <template #default="{ row }">
+                <ElButton data-gate-action="edit" link type="primary" @click="showHistory(row)"
+                  ><ArtSvgIcon icon="ri:file-list-3-line" class="btn-icon" />{{
+                    $t('pages.system.flowTodo.progress')
+                  }}</ElButton
+                >
+              </template>
+            </ElTableColumn>
+          </ElTable>
+        </ElTabPane>
+      </ElTabs>
+
+      <!-- 统一动作对话框 -->
+      <ElDialog
+        v-model="opVisible"
+        :title="opTitle"
+        width="min(480px, 94vw)"
+        align-center
+        destroy-on-close
+        :close-on-click-modal="false"
+      >
+        <ElForm label-width="72px">
+          <ElFormItem v-if="opKind === 'node'" :label="$t('pages.system.flowTodo.rejectNodeLabel')">
+            <ElSelect
+              v-model="opForm.nodeCode"
+              :placeholder="$t('pages.system.flowTodo.selectHistoryNode')"
+              style="width: 100%"
+            >
+              <ElOption
+                v-for="n in nodes"
+                :key="n.nodeCode"
+                :label="n.nodeName"
+                :value="n.nodeCode"
+              />
+            </ElSelect>
+          </ElFormItem>
+          <ElFormItem
+            v-if="opKind === 'user'"
+            :label="$t('pages.system.flowTodo.selectUser')"
+            :error="userLoadError"
+          >
+            <ElSelect
+              v-model="opForm.handlers"
+              multiple
+              filterable
+              remote
+              :remote-method="searchUsers"
+              :loading="userSearching"
+              :placeholder="$t('pages.system.flowTodo.userSearchPlaceholder')"
+              style="width: 100%"
+              @change="syncSelected"
+            >
+              <ElOption v-for="u in users" :key="u.value" :label="u.label" :value="u.value" />
+            </ElSelect>
+          </ElFormItem>
+          <ElFormItem v-if="opAction !== 'copy'" :label="$t('pages.system.flowTodo.opinion')">
+            <ElInput
+              v-model="opForm.message"
+              type="textarea"
+              :rows="2"
+              :placeholder="$t('pages.system.flowTodo.optional')"
+            />
+          </ElFormItem>
+        </ElForm>
+        <template #footer>
+          <ElButton data-gate-ignore="shell" @click="opVisible = false">{{
+            $t('common.cancel')
+          }}</ElButton>
+          <ElButton
+            data-gate-action="edit"
+            type="primary"
+            :loading="submitting"
+            @click="submitOp"
+            >{{ $t('common.confirm') }}</ElButton
+          >
+        </template>
+      </ElDialog>
+
+      <ElDialog
+        v-model="historyVisible"
+        :title="$t('pages.system.flowTodo.historyTitle')"
+        width="min(520px, 94vw)"
+        align-center
+        destroy-on-close
+        class="flow-history-dialog"
+        :close-on-click-modal="false"
+      >
+        <ElTimeline>
+          <ElTimelineItem
+            v-for="(h, i) in history"
+            :key="i"
+            :type="timelineType(h)"
+            :timestamp="formatTableTime(h.createTime)"
+          >
+            <div class="flow-his-node">{{ h.nodeName }}</div>
+            <div class="flow-his-meta">
+              {{ statusText(h) }}
+              <span v-if="h.approver">{{
+                $t('pages.system.flowTodo.handlerText', { name: h.approver })
+              }}</span>
+              <span v-if="h.message">· {{ h.message }}</span>
+            </div>
+          </ElTimelineItem>
+        </ElTimeline>
+      </ElDialog>
+    </ElCard>
+  </div>
+</template>
+
+<script setup lang="ts">
+  import { ref, reactive, computed, onMounted, onDeactivated } from 'vue'
+  import { useWindowSize } from '@vueuse/core'
+  import { useI18n } from 'vue-i18n'
+  import { ArrowDown } from '@element-plus/icons-vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
+  import { useDictStore } from '@/store/modules/dict'
+  import { DICT_CODE } from '@/utils/constants'
+  import { formatTableTime } from '@/utils/date'
+  import {
+    fetchFlowMyTodo,
+    fetchFlowMyCopy,
+    fetchFlowHandle,
+    fetchFlowReject,
+    fetchFlowRejectNode,
+    fetchFlowRevoke,
+    fetchFlowTerminate,
+    fetchFlowOperation,
+    fetchFlowCopy,
+    fetchFlowBackNodes,
+    fetchFlowHistory,
+    fetchFlowTaskButtons,
+    fetchFlowTaskUserSelect
+  } from '@/api/system-manage'
+  import { useUserSelectSearch } from '@/hooks'
+  import { isNoAnswerYet } from '@/utils/http/error'
+
+  defineOptions({ name: 'FlowTodo' })
+
+  const { t } = useI18n()
+  const { width: viewportWidth } = useWindowSize()
+  const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
+  let loadSeq = 0
+
+  const dictStore = useDictStore()
+
+  const tab = ref('todo')
+  const todo = ref<any[]>([])
+  const copyList = ref<any[]>([])
+  const loading = ref(false)
+  const historyVisible = ref(false)
+  const history = ref<any[]>([])
+
+  // 动作对话框
+  const opVisible = ref(false)
+  const opAction = ref('')
+  const opRow = ref<any>(null)
+  const nodes = ref<any[]>([])
+  const submitting = ref(false)
+  const opForm = reactive<{ message: string; handlers: any[]; nodeCode: string }>({
+    message: '',
+    handlers: [],
+    nodeCode: ''
+  })
+
+  // 目标人员远程搜索（默认 50 条 + 关键字防抖查询）：候选人按弹窗对应的那条待办去取，办理人不需要用户管理的权限；
+  // 打开弹窗时才请求，取不到时原因显示在选人框下方
+  const {
+    userOptions: users,
+    userSearching,
+    userLoadError,
+    searchUsers,
+    loadUsers,
+    syncSelected
+  } = useUserSelectSearch({
+    immediate: false,
+    fetcher: (keyword) => fetchFlowTaskUserSelect(opRow.value?.taskId, keyword)
+  })
+
+  // 动作元数据：kind 决定对话框字段，run 分派 API
+  const ACTIONS = computed<
+    Record<
+      string,
+      { title: string; kind: 'message' | 'node' | 'user'; run: (row: any) => Promise<any> }
+    >
+  >(() => ({
+    pass: {
+      title: t('pages.system.flowTodo.pass'),
+      kind: 'message',
+      run: (r) => fetchFlowHandle(r.taskId, opForm.message)
+    },
+    reject: {
+      title: t('pages.system.flowTodo.titleRejectPrev'),
+      kind: 'message',
+      run: (r) => fetchFlowReject(r.taskId, opForm.message)
+    },
+    rejectNode: {
+      title: t('pages.system.flowTodo.rejectNode'),
+      kind: 'node',
+      run: (r) => fetchFlowRejectNode(r.taskId, opForm.nodeCode, opForm.message)
+    },
+    revoke: {
+      title: t('pages.system.flowTodo.revoke'),
+      kind: 'message',
+      run: (r) => fetchFlowRevoke(r.instanceId, opForm.message)
+    },
+    terminate: {
+      title: t('pages.system.flowTodo.terminate'),
+      kind: 'message',
+      run: (r) => fetchFlowTerminate(r.taskId, opForm.message)
+    },
+    transfer: {
+      title: t('pages.system.flowTodo.transfer'),
+      kind: 'user',
+      run: (r) => fetchFlowOperation(r.taskId, 'transfer', opForm.handlers, opForm.message)
+    },
+    depute: {
+      title: t('pages.system.flowTodo.depute'),
+      kind: 'user',
+      run: (r) => fetchFlowOperation(r.taskId, 'depute', opForm.handlers, opForm.message)
+    },
+    addSignature: {
+      title: t('pages.system.flowTodo.addSignature'),
+      kind: 'user',
+      run: (r) => fetchFlowOperation(r.taskId, 'addSignature', opForm.handlers, opForm.message)
+    },
+    reductionSignature: {
+      title: t('pages.system.flowTodo.reductionSignature'),
+      kind: 'user',
+      run: (r) =>
+        fetchFlowOperation(r.taskId, 'reductionSignature', opForm.handlers, opForm.message)
+    },
+    copy: {
+      title: t('pages.system.flowTodo.copy'),
+      kind: 'user',
+      run: (r) => fetchFlowCopy(r.taskId, opForm.handlers)
+    }
+  }))
+
+  const opTitle = computed(
+    () => ACTIONS.value[opAction.value]?.title || t('pages.system.flowTodo.opFallback')
+  )
+  const opKind = computed(() => ACTIONS.value[opAction.value]?.kind)
+
+  const closeDialogs = (): void => {
+    opVisible.value = false
+    historyVisible.value = false
+    ElMessageBox.close()
+  }
+
+  /** 动作显隐与审批中心共用后端口径（taskButtons）：办理人不是发起人时撤回等动作不出现，点了也不会过 */
+  const can = (row: any, code: string): boolean =>
+    Array.isArray(row?.buttons) && row.buttons.includes(code)
+  const MORE_ACTIONS = [
+    'rejectNode',
+    'transfer',
+    'depute',
+    'addSignature',
+    'reductionSignature',
+    'copy',
+    'terminate'
+  ] as const
+  const hasMore = (row: any): boolean => MORE_ACTIONS.some((code) => can(row, code))
+
+  const loadTodo = async (): Promise<void> => {
+    const seq = ++loadSeq
+    loading.value = true
+    try {
+      const rows = (await fetchFlowMyTodo()) || []
+      await Promise.all(
+        rows.map(async (row: any) => {
+          try {
+            row.buttons = (await fetchFlowTaskButtons(row.taskId)) || []
+          } catch {
+            row.buttons = []
+          }
+        })
+      )
+      if (seq === loadSeq) todo.value = rows
+    } catch {
+      /* http 拦截器已弹错 */
+    } finally {
+      if (seq === loadSeq) loading.value = false
+    }
+  }
+  const loadCopy = async (): Promise<void> => {
+    const seq = ++loadSeq
+    loading.value = true
+    try {
+      const rows = (await fetchFlowMyCopy()) || []
+      if (seq === loadSeq) copyList.value = rows
+    } catch {
+      /* http 拦截器已弹错 */
+    } finally {
+      if (seq === loadSeq) loading.value = false
+    }
+  }
+  const onTabChange = (name: string | number): void => {
+    if (name === 'copy') loadCopy()
+    else loadTodo()
+  }
+
+  const open = async (action: string, row: any): Promise<void> => {
+    historyVisible.value = false
+    opAction.value = action
+    opRow.value = row
+    opForm.message = ''
+    opForm.handlers = []
+    opForm.nodeCode = ''
+    // 无预填值：清空已选缓存，防上次对话框的选择残留进选项（有预填时改为 ensureUsers + syncSelected）
+    syncSelected([])
+    if (ACTIONS.value[action]?.kind === 'node') {
+      try {
+        nodes.value = (await fetchFlowBackNodes(row.instanceId)) || []
+      } catch {
+        return
+      }
+    }
+    if (ACTIONS.value[action]?.kind === 'user') void loadUsers()
+    opVisible.value = true
+  }
+
+  const submitOp = async (): Promise<void> => {
+    if (submitting.value) return
+    if (opKind.value === 'user' && !opForm.handlers.length) {
+      ElMessage.warning(t('pages.system.flowTodo.selectUserWarn'))
+      return
+    }
+    if (opKind.value === 'node' && !opForm.nodeCode) {
+      ElMessage.warning(t('pages.system.flowTodo.selectHistoryNode'))
+      return
+    }
+    submitting.value = true
+    try {
+      await ACTIONS.value[opAction.value].run(opRow.value)
+      const serverToast = opKind.value === 'user'
+      if (!serverToast) ElMessage.success(t('pages.system.flowTodo.msgSuccess'))
+      opVisible.value = false
+      loadTodo()
+    } catch (e) {
+      // 只有「通过」会等很久（后面可能是 AI 预审），也只有它带着「还没答复」的专门提示
+      if (opAction.value === 'pass' && isNoAnswerYet(e)) {
+        // 服务端还没答复、多半还在处理（提示已经给过）：关掉窗口，免得留着表单让人再点一次
+        opVisible.value = false
+        loadTodo()
+      }
+    } finally {
+      submitting.value = false
+    }
+  }
+
+  const showHistory = async (row: any): Promise<void> => {
+    opVisible.value = false
+    try {
+      history.value = (await fetchFlowHistory(row.instanceId)) || []
+      historyVisible.value = true
+    } catch {
+      /* http 拦截器已弹错 */
+    }
+  }
+
+  // 字典运行时驱动：状态文案取 flow_status 字典（时间线纯文本场景用），不再手写 map
+  const statusText = (h: any): string =>
+    dictStore.getItem(DICT_CODE.FLOW_STATUS, h.flowStatus)?.dictValue ||
+    h.skipType ||
+    t('pages.system.flowTodo.statusFallback')
+
+  const timelineType = (h: any): 'primary' | 'success' | 'warning' | 'danger' => {
+    const s = String(h.flowStatus)
+    if (s === '9' || s === '11') return 'warning'
+    if (s === '4' || s === '5') return 'danger'
+    if (s === '2' || s === '8') return 'success'
+    return 'primary'
+  }
+
+  onMounted(() => {
+    dictStore.ensure([DICT_CODE.FLOW_STATUS])
+    loadTodo()
+  })
+
+  onDeactivated(closeDialogs)
+</script>
+
+<style scoped>
+  .flow-toolbar {
+    display: flex;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .flow-more {
+    margin-left: 12px;
+  }
+
+  .flow-his-node {
+    font-weight: 500;
+  }
+
+  .flow-his-meta {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--art-text-gray-600);
+  }
+
+  /* 页签内表格自由增长：卡片体与 tabs 改 flex 列布局，el-tabs__content 内部滚动，
+     防矮视口下表格行被 .el-card__body（height:100% + overflow:hidden）裁切不可达 */
+  .art-table-card :deep(.el-card__body) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .art-table-card :deep(.el-tabs) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .art-table-card :deep(.el-tabs__content) {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+</style>
+
+<!-- 进度弹窗内容 teleport 到 body，时间线条目数不定：非 scoped 类限定滚动（同 track-app-dialog 范式），防矮视口截断 -->
+<style>
+  .flow-history-dialog .el-dialog__body {
+    max-height: 72vh;
+    overflow-y: auto;
+  }
+</style>

@@ -1,0 +1,439 @@
+<!-- 租户套餐管理（对接 /system/tenant-package）：绑定该套餐可用功能菜单 -->
+<template>
+  <div class="tpkg-page art-full-height">
+    <!-- 查询栏：条件实时生效、重置回默认 -->
+    <ArtSearchBar
+      v-model="searchForm"
+      :items="searchItems"
+      :span="6"
+      @search="handleSearch"
+      @reset="handleResetSearch"
+    />
+    <ElCard class="art-table-card">
+      <div class="tpkg-toolbar">
+        <ElButton
+          data-gate-action="create"
+          v-perm="'sys:tenant-package:save'"
+          type="primary"
+          @click="showCreate"
+          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+            $t('pages.system.tenantPackage.create')
+          }}</ElButton
+        >
+        <ElButton
+          data-gate-action="delete"
+          v-perm="'sys:tenant-package:remove'"
+          type="danger"
+          :disabled="!selectedRows.length"
+          plain
+          @click="removeSelected"
+          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+            $t('pages.system.tenantPackage.deleteSelected')
+          }}</ElButton
+        >
+      </div>
+
+      <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
+           内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
+      <div v-loading="loading" class="tpkg-table-wrap">
+        <ElTable :data="tableData" border @selection-change="onSelectionChange">
+          <template #empty>
+            <span>{{ emptyText }}</span>
+          </template>
+          <ElTableColumn type="selection" width="48" />
+          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTableColumn
+            prop="name"
+            :label="$t('pages.system.tenantPackage.name')"
+            min-width="150"
+          />
+          <ElTableColumn :label="$t('pages.system.tenantPackage.menuCount')" width="110">
+            <template #default="{ row }">{{ keyCount(row.menuKeys) }}</template>
+          </ElTableColumn>
+          <ElTableColumn :label="$t('pages.system.tenantPackage.status')" width="90">
+            <template #default="{ row }">
+              <ElTag :type="row.status === 1 ? 'success' : 'info'">
+                {{
+                  row.status === 1
+                    ? $t('pages.system.tenantPackage.enabled')
+                    : $t('pages.system.tenantPackage.disabled')
+                }}
+              </ElTag>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            prop="remark"
+            :label="$t('pages.system.tenantPackage.remark')"
+            min-width="160"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            :label="$t('pages.system.tenantPackage.actions')"
+            width="164"
+            :fixed="narrow ? false : 'right'"
+          >
+            <template #default="{ row }">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:tenant-package:save'"
+                link
+                type="primary"
+                @click="showEdit(row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('pages.system.tenantPackage.edit')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:tenant-package:remove'"
+                link
+                type="danger"
+                @click="remove(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.tenantPackage.delete')
+                }}</ElButton
+              >
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </div>
+      <div class="tpkg-pager">
+        <ElPagination
+          v-model:current-page="pageNum"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
+          background
+          @current-change="loadData"
+          @size-change="handleSizeChange"
+        />
+      </div>
+    </ElCard>
+
+    <ElDialog
+      v-model="dialogVisible"
+      :title="
+        form.id
+          ? $t('pages.system.tenantPackage.editTitle')
+          : $t('pages.system.tenantPackage.create')
+      "
+      width="min(600px, 94vw)"
+      align-center
+      destroy-on-close
+      class="tpkg-dialog"
+      :close-on-click-modal="false"
+    >
+      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
+        <ElFormItem :label="$t('pages.system.tenantPackage.name')" prop="name">
+          <ElInput
+            v-model="form.name"
+            :placeholder="$t('pages.system.tenantPackage.namePlaceholder')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.tenantPackage.status')">
+          <ElSwitch v-model="form.status" :active-value="1" :inactive-value="0" />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.tenantPackage.menuLabel')">
+          <ElTree
+            ref="treeRef"
+            :data="menuTree"
+            show-checkbox
+            node-key="value"
+            :default-expand-all="true"
+            :props="{ label: 'label', children: 'children' }"
+            class="tpkg-tree"
+          />
+        </ElFormItem>
+        <ElFormItem :label="$t('pages.system.tenantPackage.remark')" prop="remark">
+          <ElInput
+            v-model="form.remark"
+            type="textarea"
+            :placeholder="$t('pages.system.tenantPackage.remarkPlaceholder')"
+          />
+        </ElFormItem>
+      </ElForm>
+      <template #footer>
+        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+          $t('common.cancel')
+        }}</ElButton>
+        <ElButton data-gate-action="edit" type="primary" :loading="dialogSaving" @click="submit">{{
+          $t('pages.system.tenantPackage.save')
+        }}</ElButton>
+      </template>
+    </ElDialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+  import { computed, ref, reactive, onMounted, nextTick, onDeactivated, onBeforeUnmount } from 'vue'
+  import { useWindowSize } from '@vueuse/core'
+  import { useI18n } from 'vue-i18n'
+  import { onBeforeRouteLeave } from 'vue-router'
+  import type { FormInstance, FormRules } from 'element-plus'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
+  import {
+    fetchTenantPackagePage,
+    fetchSubmitTenantPackage,
+    fetchRemoveTenantPackage
+  } from '@/api/system-manage'
+  import { asyncRoutes } from '@/router/routes/asyncRoutes'
+  import { formatMenuTitle } from '@/utils'
+  import type { AppRouteRecord } from '@/types/router'
+
+  defineOptions({ name: 'TenantPackage' })
+
+  const { t } = useI18n()
+  const { width: winWidth } = useWindowSize()
+  const narrow = computed(() => winWidth.value <= 768)
+
+  // ===== 查询栏 =====
+  const searchForm = ref({
+    name: '',
+    status: undefined as number | undefined
+  })
+  const searchItems = computed(() => [
+    {
+      key: 'name',
+      label: t('pages.system.tenantPackage.name'),
+      type: 'input',
+      props: { placeholder: t('pages.system.tenantPackage.namePlaceholder'), clearable: true }
+    },
+    {
+      key: 'status',
+      label: t('pages.system.tenantPackage.status'),
+      type: 'select',
+      props: {
+        placeholder: t('pages.system.tenantPackage.statusPlaceholder'),
+        clearable: true,
+        options: [
+          { label: t('pages.system.tenantPackage.enabled'), value: 1 },
+          { label: t('pages.system.tenantPackage.disabled'), value: 0 }
+        ]
+      }
+    }
+  ])
+
+  interface TreeNode {
+    value: string
+    label: string
+    children?: TreeNode[]
+  }
+
+  // 由前端路由构建可绑定菜单树（以路由 name 为键）
+  const buildTree = (routes: AppRouteRecord[]): TreeNode[] =>
+    routes
+      .filter((r) => r.name && r.meta?.title)
+      .map((r) => {
+        const node: TreeNode = { value: String(r.name), label: formatMenuTitle(r.meta!.title) }
+        const children = r.children?.length ? buildTree(r.children) : []
+        if (children.length) node.children = children
+        return node
+      })
+
+  const menuTree = computed(() => buildTree(asyncRoutes))
+
+  const tableData = ref<any[]>([])
+  const selectedRows = ref<any[]>([])
+  const filtering = ref(false)
+  const loading = ref(false)
+  const pageNum = ref(1)
+  const pageSize = ref(20)
+  const total = ref(0)
+  const dialogVisible = ref(false)
+  const dialogSaving = ref(false)
+  const formRef = ref<FormInstance>()
+  const treeRef = ref<any>()
+
+  const form = reactive<Record<string, any>>({ id: null, name: '', status: 1, remark: '' })
+
+  const rules = computed<FormRules>(() => ({
+    name: [
+      { required: true, message: t('pages.system.tenantPackage.namePlaceholder'), trigger: 'blur' },
+      { max: 64, message: t('pages.system.tenantPackage.nameTooLong'), trigger: 'blur' }
+    ],
+    remark: [{ max: 255, message: t('pages.system.tenantPackage.remarkTooLong'), trigger: 'blur' }]
+  }))
+
+  const keyCount = (keys: string): number => (keys ? keys.split(',').filter(Boolean).length : 0)
+
+  const emptyText = computed(() =>
+    filtering.value
+      ? t('pages.system.tenantPackage.emptySearch')
+      : t('pages.system.tenantPackage.empty')
+  )
+
+  const onSelectionChange = (rows: any[]): void => {
+    selectedRows.value = rows
+  }
+
+  // 查询条件以 searchForm 为唯一事实源（v-model 已同步），CRUD 刷新后过滤仍生效
+  const currentParams = (): Record<string, any> => ({
+    name: searchForm.value.name || undefined,
+    status: searchForm.value.status
+  })
+
+  const loadData = async (): Promise<void> => {
+    loading.value = true
+    filtering.value = Boolean(searchForm.value.name || searchForm.value.status !== undefined)
+    try {
+      selectedRows.value = []
+      const resp = await fetchTenantPackagePage({
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+        ...currentParams()
+      })
+      tableData.value = resp?.records ?? []
+      total.value = resp?.totalRow ?? 0
+    } finally {
+      loading.value = false
+    }
+  }
+
+  onMounted(loadData)
+
+  // ===== 查询栏联动 =====
+  const handleSearch = async (): Promise<void> => {
+    pageNum.value = 1
+    await loadData()
+  }
+
+  const handleResetSearch = async (): Promise<void> => {
+    searchForm.value = {
+      name: '',
+      status: undefined
+    }
+    pageNum.value = 1
+    await loadData()
+  }
+
+  const handleSizeChange = (): void => {
+    pageNum.value = 1
+    void loadData()
+  }
+
+  const showCreate = (): void => {
+    Object.assign(form, { id: null, name: '', status: 1, remark: '' })
+    dialogVisible.value = true
+    nextTick(() => treeRef.value?.setCheckedKeys([]))
+  }
+
+  const showEdit = (row: any): void => {
+    Object.assign(form, { id: row.id, name: row.name, status: row.status, remark: row.remark })
+    dialogVisible.value = true
+    const keys = (row.menuKeys || '').split(',').filter(Boolean)
+    nextTick(() => treeRef.value?.setCheckedKeys(keys))
+  }
+
+  const submit = async (): Promise<void> => {
+    if (!formRef.value) return
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) return
+    dialogSaving.value = true
+    try {
+      // 仅收集叶子（勾选）节点名作为菜单标识
+      const keys: string[] = treeRef.value?.getCheckedKeys(true) ?? []
+      await fetchSubmitTenantPackage({ ...form, menuKeys: keys.join(',') })
+      ElMessage.success(t('pages.system.tenantPackage.msgSaved'))
+      dialogVisible.value = false
+      loadData()
+    } catch {
+      /* 失败提示由请求层展示，弹窗保持打开方便修正 */
+    } finally {
+      dialogSaving.value = false
+    }
+  }
+
+  const confirmRemove = (message: string, ids: (number | string)[]): void => {
+    ElMessageBox.confirm(message, t('pages.system.tenantPackage.deleteTitle'), {
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
+      type: 'warning'
+    })
+      .then(async () => {
+        await fetchRemoveTenantPackage(ids)
+        ElMessage.success(t('pages.system.tenantPackage.msgDeleted'))
+        loadData()
+      })
+      .catch(() => {
+        /* cancel or request error toast */
+      })
+  }
+
+  const remove = (row: any): void => {
+    confirmRemove(t('pages.system.tenantPackage.confirmDelete', { name: row.name }), [row.id])
+  }
+
+  const removeSelected = (): void => {
+    if (!selectedRows.value.length) {
+      ElMessage.warning(t('pages.system.tenantPackage.selectFirst'))
+      return
+    }
+    confirmRemove(
+      t('pages.system.tenantPackage.confirmDeleteSelected', { count: selectedRows.value.length }),
+      selectedRows.value.map((row) => row.id)
+    )
+  }
+
+  const closeOverlays = (): void => {
+    dialogVisible.value = false
+    ElMessageBox.close()
+  }
+
+  onDeactivated(closeOverlays)
+  onBeforeRouteLeave(() => {
+    closeOverlays()
+  })
+  onBeforeUnmount(closeOverlays)
+</script>
+
+<style scoped>
+  /* 卡片体改为纵向 flex，表格滚动区占满剩余高度（滚动区见模板注释） */
+  .tpkg-page :deep(.art-table-card > .el-card__body) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tpkg-toolbar {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .tpkg-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .tpkg-table-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .tpkg-pager {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+
+  .tpkg-tree {
+    width: 100%;
+    max-height: 300px;
+    padding: 8px;
+    overflow-y: auto;
+    border: 1px solid var(--el-border-color);
+    border-radius: 6px;
+  }
+</style>
+
+<!-- 弹窗内容 teleport 到 body：菜单树+表单项叠加超高时需非 scoped 类限定内部滚动（同 notice-dialog 范式），防矮视口下保存按钮挤出视口 -->
+<style>
+  .tpkg-dialog .el-dialog__body {
+    max-height: 72vh;
+    overflow-y: auto;
+  }
+</style>

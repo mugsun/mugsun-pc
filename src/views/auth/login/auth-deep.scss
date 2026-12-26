@@ -1,0 +1,32 @@
+/* 授权页子组件深层样式（独立 scss，避免 @tailwindcss/vite 的 LightningCSS 误报 :deep 伪类警告） */
+.auth-right-wrap {
+  /* 「第三方登录」分隔线文字底色与页面背景一致（默认 --el-bg-color 在暗色/窄屏下会露出色块） */
+  :deep(.social-login .el-divider__text) {
+    background-color: var(--default-bg-color);
+  }
+}
+
+/* 矮视口：压缩 Element Plus 子组件间距使表单一屏可达 */
+@media (height <= 700px) {
+  .auth-right-wrap {
+    :deep(.el-form-item) {
+      margin-bottom: 14px;
+    }
+
+    :deep(.login-tabs) {
+      margin-top: 8px;
+    }
+
+    :deep(.login-tabs .el-tabs__header) {
+      margin-bottom: 8px;
+    }
+
+    :deep(.social-login) {
+      margin-top: 4px;
+    }
+
+    :deep(.social-login .el-divider) {
+      margin: 12px 0;
+    }
+  }
+}

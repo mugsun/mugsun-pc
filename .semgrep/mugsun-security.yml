@@ -1,0 +1,48 @@
+rules:
+  - id: mugsun-ts-no-eval-or-function-ctor
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+    paths:
+      include:
+        - 'src/**'
+        - 'modules/**'
+    message: '禁止在前端业务源码中使用 eval / new Function（违反严格 CSP 策略与安全门禁）。'
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: mugsun-ts-no-document-write
+    pattern: document.write(...)
+    paths:
+      include:
+        - 'src/**'
+        - 'modules/**'
+    message: '禁止使用 document.write，易引发 DOM XSS。'
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: mugsun-ts-no-raw-innerhtml
+    patterns:
+      - pattern: $EL.innerHTML = $VAL
+      - pattern-not: $EL.innerHTML = ''
+      - pattern-not: $EL.innerHTML = ""
+      - pattern-not: $EL.innerHTML = DOMPurify.sanitize(...)
+      - pattern-not: $EL.innerHTML = purifier.sanitize(...)
+    paths:
+      include:
+        - 'src/**'
+        - 'modules/**'
+    message: '禁止直接对 innerHTML 赋非空动态值，必须经 DOMPurify.sanitize 净化或改用 textContent。'
+    languages: [typescript, javascript]
+    severity: ERROR
+
+  - id: mugsun-ts-no-hardcoded-secret-token
+    pattern-regex: '(?i)(?:sk-[a-zA-Z0-9]{24,}|ghp_[a-zA-Z0-9]{30,}|AKIA[0-9A-Z]{16})'
+    paths:
+      include:
+        - 'src/**'
+        - 'modules/**'
+        - 'scripts/**'
+    message: '检测到疑似硬编码云密钥或 API Token，严禁入库。'
+    languages: [generic]
+    severity: ERROR

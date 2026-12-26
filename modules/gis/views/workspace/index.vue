@@ -1,0 +1,2671 @@
+<!-- 地图工作台：底图 + 二维标绘/量算（落场景 JSON）+ 三维只读回显。 -->
+<template>
+  <div class="gis-workspace art-full-height">
+    <div v-if="basemapState !== 'ready'" class="gis-map-shell">
+      <GisBasemapEmpty
+        controlled
+        :status="statusLoaded ? status : null"
+        :error="statusError"
+        :loading="statusLoading"
+        @retry="init"
+      />
+    </div>
+    <template v-else>
+      <div class="gis-map-shell">
+        <GisTileErrorHint :host="viewMode === '3d' ? cesiumHost : olHost" :top="64" />
+        <div v-show="viewMode === '2d'" ref="olHost" class="gis-map"></div>
+        <div v-show="viewMode === '3d'" ref="cesiumHost" class="gis-map">
+          <div v-if="loading3d" class="gis-loading">{{ $t('pages.gis.load3d') }}</div>
+        </div>
+
+        <div class="gis-hud-top">
+          <div class="gis-hud gis-hud-tl">
+            <ElSelect
+              v-model="sceneId"
+              clearable
+              filterable
+              :placeholder="$t('pages.gis.selectScene')"
+              class="gis-scene-select"
+              @change="onSelectScene"
+            >
+              <ElOption v-for="s in scenes" :key="s.id" :label="s.name" :value="s.id!" />
+            </ElSelect>
+            <ElInput
+              ref="sceneNameRef"
+              v-model="sceneName"
+              :placeholder="$t('pages.gis.sceneNamePlaceholder')"
+              class="gis-name-input"
+            />
+            <ElButton
+              data-gate-action="edit"
+              v-perm="'gis:scene:save'"
+              type="primary"
+              size="small"
+              :loading="saving"
+              @click="saveScene"
+            >
+              {{ $t('pages.gis.saveScene') }}
+            </ElButton>
+          </div>
+
+          <div class="gis-hud gis-hud-tc">
+            <ElTooltip
+              :disabled="searchAvailable"
+              :content="$t('pages.gis.searchXyzTip')"
+              placement="bottom"
+            >
+              <span class="gis-search-wrap">
+                <ElAutocomplete
+                  ref="searchRef"
+                  v-model="searchText"
+                  class="gis-search"
+                  clearable
+                  value-key="name"
+                  :disabled="!searchAvailable"
+                  :trigger-on-focus="false"
+                  :fetch-suggestions="queryPoi"
+                  :placeholder="
+                    searchAvailable
+                      ? $t('pages.gis.searchPlaceholder')
+                      : $t('pages.gis.searchXyzTip')
+                  "
+                  @select="onPoiSelect"
+                >
+                  <template #default="{ item }">
+                    <div class="gis-poi">
+                      <div>{{ item.name }}</div>
+                      <div class="gis-poi-addr">{{
+                        item.address || `${item.lon.toFixed(4)}, ${item.lat.toFixed(4)}`
+                      }}</div>
+                    </div>
+                  </template>
+                </ElAutocomplete>
+              </span>
+            </ElTooltip>
+            <ElButton data-gate-action="edit" text size="small" @click="gotoOpen = true">{{
+              $t('pages.gis.goto')
+            }}</ElButton>
+          </div>
+
+          <div class="gis-hud gis-hud-tr">
+            <ElRadioGroup v-model="viewMode" size="small" @change="onViewModeChange">
+              <ElRadioButton value="2d">{{ $t('pages.gis.mode2d') }}</ElRadioButton>
+              <ElRadioButton value="3d">{{ $t('pages.gis.mode3d') }}</ElRadioButton>
+            </ElRadioGroup>
+            <ElSelect v-model="baseProvider" class="gis-provider-select" @change="onBasemapChange">
+              <ElOption
+                v-for="p in readyProviders"
+                :key="p.provider"
+                :label="$t(`pages.gis.provider${cap(p.provider)}`)"
+                :value="p.provider"
+              />
+            </ElSelect>
+            <ElSelect v-model="baseStyle" class="gis-style-select" @change="onBasemapChange">
+              <ElOption value="vec" :label="$t('pages.gis.styleVec')" />
+              <ElOption value="img" :label="$t('pages.gis.styleImg')" />
+              <ElOption value="img_label" :label="$t('pages.gis.styleImgLabel')" />
+              <ElOption value="vec_label" :label="$t('pages.gis.styleVecLabel')" />
+            </ElSelect>
+            <ElTag
+              v-if="status.enabled && hasReadyProvider"
+              size="small"
+              class="gis-engine-tag"
+              :type="spatial.postgis ? 'success' : 'warning'"
+              :title="
+                spatial.postgis ? $t('pages.gis.enginePostgisTip') : $t('pages.gis.engineJavaTip')
+              "
+            >
+              {{ spatial.postgis ? $t('pages.gis.enginePostgis') : $t('pages.gis.engineJava') }}
+            </ElTag>
+          </div>
+        </div>
+
+        <div class="gis-hud gis-hud-rail">
+          <button
+            v-for="item in primaryTools"
+            :key="item"
+            type="button"
+            class="gis-tool"
+            :class="{ 'is-on': tool === item }"
+            :title="$t(`pages.gis.tool${capTool(item)}`)"
+            :aria-label="$t(`pages.gis.tool${capTool(item)}`)"
+            @click="onToolChange(item)"
+          >
+            <ArtSvgIcon :icon="toolIcons[item]" />
+          </button>
+          <ElDropdown trigger="click" placement="right-start" @command="onMoreTool">
+            <button
+              type="button"
+              class="gis-tool"
+              :class="{ 'is-on': moreToolsOn }"
+              :title="$t('pages.gis.more')"
+              :aria-label="$t('pages.gis.more')"
+            >
+              <ArtSvgIcon icon="ri:more-2-line" />
+            </button>
+            <template #dropdown>
+              <ElDropdownMenu>
+                <ElDropdownItem v-for="item in extraTools" :key="item" :command="`tool:${item}`">
+                  {{ $t(`pages.gis.tool${capTool(item)}`) }}
+                </ElDropdownItem>
+                <ElDropdownItem command="heatmap" divided>
+                  {{ heatmapOn ? '✓ ' : '' }}{{ $t('pages.gis.heatmap') }}
+                </ElDropdownItem>
+                <ElDropdownItem v-if="trackModuleOn" command="trackHeat">
+                  {{ trackHeatOn ? '✓ ' : '' }}{{ $t('pages.gis.trackHeat') }}
+                </ElDropdownItem>
+                <ElDropdownItem command="cluster">
+                  {{ clusterOn ? '✓ ' : '' }}{{ $t('pages.gis.cluster') }}
+                </ElDropdownItem>
+                <ElDropdownItem command="overview">
+                  {{ overviewOn ? '✓ ' : '' }}{{ $t('pages.gis.overview') }}
+                </ElDropdownItem>
+                <ElDropdownItem command="analyze">{{ $t('pages.gis.openAnalyze') }}</ElDropdownItem>
+                <ElDropdownItem command="undo" divided :disabled="!canUndo">{{
+                  $t('pages.gis.undo')
+                }}</ElDropdownItem>
+                <ElDropdownItem command="redo" :disabled="!canRedo">{{
+                  $t('pages.gis.redo')
+                }}</ElDropdownItem>
+                <ElDropdownItem command="locate">{{ $t('pages.gis.locateMe') }}</ElDropdownItem>
+                <ElDropdownItem
+                  command="fit"
+                  :disabled="!featureRows.length && !overlayRows.length"
+                >
+                  {{ $t('pages.gis.fitAll') }}
+                </ElDropdownItem>
+                <ElDropdownItem command="snapshot">{{ $t('pages.gis.snapshot') }}</ElDropdownItem>
+                <ElDropdownItem command="export">{{ $t('pages.gis.exportJson') }}</ElDropdownItem>
+                <ElDropdownItem command="import">{{ $t('pages.gis.importJson') }}</ElDropdownItem>
+                <ElDropdownItem command="buffer" :disabled="!selectedFeat">
+                  {{ $t('pages.gis.bufferSelected') }}
+                </ElDropdownItem>
+                <ElDropdownItem command="newScene">{{ $t('pages.gis.newScene') }}</ElDropdownItem>
+                <ElDropdownItem v-if="sceneId" v-perm="'gis:scene:remove'" command="removeScene">
+                  {{ $t('pages.gis.deleteScene') }}
+                </ElDropdownItem>
+                <ElDropdownItem command="clear" divided :disabled="!featureRows.length">
+                  {{ $t('pages.gis.featClear') }}
+                </ElDropdownItem>
+              </ElDropdownMenu>
+            </template>
+          </ElDropdown>
+          <button
+            type="button"
+            class="gis-tool"
+            :class="{ 'is-on': panelOpen }"
+            :title="$t('pages.gis.openLayers')"
+            :aria-label="$t('pages.gis.openLayers')"
+            @click="toggleLayerPanel"
+          >
+            <ArtSvgIcon icon="ri:stack-line" />
+          </button>
+        </div>
+
+        <aside v-if="panelOpen" class="gis-hud gis-hud-panel">
+          <ElTabs v-model="sideTab" class="gis-side-tabs">
+            <ElTabPane
+              :label="`${$t('pages.gis.wsSideOverlay')} (${overlayRows.length})`"
+              name="overlay"
+            >
+              <ul v-if="overlayRows.length" class="gis-ov-list">
+                <li v-for="row in overlayRows" :key="row.id" class="gis-ov-card">
+                  <div class="gis-ov-row">
+                    <ElCheckbox
+                      :model-value="row.visible"
+                      @update:model-value="
+                        (v: boolean | string | number) => setOverlayVisible(row.id, Boolean(v))
+                      "
+                    />
+                    <span class="gis-feat-kind">{{ overlayKindText(row.kind) }}</span>
+                    <span class="gis-ov-name" :title="row.name">{{ row.name }}</span>
+                    <span class="gis-ov-count">{{ row.count }}</span>
+                    <span
+                      v-if="row.tiled"
+                      class="gis-ov-tiled"
+                      :title="$t('pages.gis.wsTiledHint')"
+                      >{{ $t('pages.gis.wsTiled') }}</span
+                    >
+                    <ElButton
+                      data-gate-action="query"
+                      link
+                      type="primary"
+                      @click="fitOverlay(row)"
+                      >{{ $t('pages.gis.featLocate') }}</ElButton
+                    >
+                    <ElButton
+                      data-gate-action="delete"
+                      link
+                      type="danger"
+                      @click="dropOverlay(row.id)"
+                      >{{ $t('pages.gis.featDelete') }}</ElButton
+                    >
+                  </div>
+                  <div class="gis-opacity-wrap" @pointerdown.stop @mousedown.stop>
+                    <ElSlider
+                      :model-value="Math.round(row.opacity * 100)"
+                      :min="0"
+                      :max="100"
+                      :step="1"
+                      size="small"
+                      :show-tooltip="false"
+                      class="gis-opacity"
+                      @update:model-value="(v: number | number[]) => setOverlayOpacity(row.id, v)"
+                    />
+                  </div>
+                </li>
+              </ul>
+              <p v-else class="gis-feats-empty">{{ $t('pages.gis.overlayEmpty') }}</p>
+              <div class="gis-feats-head">{{ $t('pages.gis.overlayPick') }}</div>
+              <ul class="gis-ov-list">
+                <li
+                  v-for="row in catalogLayers"
+                  :key="String(row.id)"
+                  class="gis-feat-row"
+                  @click="addOverlay(row)"
+                >
+                  <span class="gis-feat-kind">{{ overlayKindText(overlayKindOf(row.kind)) }}</span>
+                  <span class="gis-ov-name" :title="row.name">{{ row.name }}</span>
+                  <span class="gis-ov-count">{{ row.featureCount ?? 0 }}</span>
+                </li>
+              </ul>
+            </ElTabPane>
+            <ElTabPane
+              :label="`${$t('pages.gis.wsSideSketch')} (${featureRows.length})`"
+              name="sketch"
+            >
+              <p v-if="!featureRows.length" class="gis-feats-empty">{{
+                $t('pages.gis.overlayDemoHint')
+              }}</p>
+              <ul v-else class="gis-feat-ul">
+                <li
+                  v-for="row in featureRows"
+                  :key="row.id"
+                  class="gis-feat-row"
+                  :class="{ 'is-active': row.id === selectedId }"
+                  @click="sketch?.selectById(row.id)"
+                >
+                  <ElCheckbox
+                    :model-value="row.properties.visible"
+                    @click.stop
+                    @update:model-value="
+                      (v: boolean | string | number) => sketch?.setVisible(row.id, Boolean(v))
+                    "
+                  />
+                  <i
+                    class="gis-feat-swatch"
+                    :style="{ background: row.properties.color || '#2563eb' }"
+                  />
+                  <span class="gis-feat-kind">{{
+                    $t(`pages.gis.kind${capKind(row.properties.kind)}`)
+                  }}</span>
+                  <span class="gis-ov-name" :title="row.properties.name">{{
+                    row.properties.name
+                  }}</span>
+                  <ElButton
+                    data-gate-action="query"
+                    link
+                    type="primary"
+                    @click.stop="sketch?.fit(row.id)"
+                  >
+                    {{ $t('pages.gis.featLocate') }}
+                  </ElButton>
+                  <ElButton
+                    data-gate-action="delete"
+                    link
+                    type="danger"
+                    @click.stop="sketch?.removeById(row.id)"
+                  >
+                    {{ $t('pages.gis.featDelete') }}
+                  </ElButton>
+                </li>
+              </ul>
+            </ElTabPane>
+            <div class="gis-query">
+              <div class="gis-feats-head">{{ $t('pages.gis.wsSideQuery') }}</div>
+              <ElSelect
+                v-model="queryLayerId"
+                size="small"
+                clearable
+                :placeholder="$t('pages.gis.wsQueryLayer')"
+                data-test="gis-query-layer"
+              >
+                <ElOption
+                  v-for="row in queryableLayers"
+                  :key="String(row.id)"
+                  :label="`${row.name} (${row.featureCount})`"
+                  :value="String(row.id)"
+                />
+              </ElSelect>
+              <div class="gis-query-row">
+                <ElButton
+                  data-gate-action="query"
+                  size="small"
+                  :loading="queryBusy"
+                  data-test="gis-query-bbox"
+                  @click="runQueryBbox"
+                >
+                  {{ $t('pages.gis.wsQueryView') }}
+                </ElButton>
+                <ElButton
+                  data-gate-action="query"
+                  size="small"
+                  :loading="queryBusy"
+                  data-test="gis-query-nearest"
+                  @click="runQueryNearest"
+                >
+                  {{ $t('pages.gis.wsQueryNearest') }}
+                </ElButton>
+              </div>
+              <div class="gis-query-row">
+                <ElInputNumber
+                  v-model="queryMeters"
+                  size="small"
+                  :min="10"
+                  :max="200000"
+                  :step="500"
+                  controls-position="right"
+                  data-test="gis-query-meters"
+                />
+                <ElButton
+                  data-gate-action="query"
+                  size="small"
+                  :loading="queryBusy"
+                  data-test="gis-query-radius"
+                  @click="runQueryRadius"
+                >
+                  {{ $t('pages.gis.wsQueryRadius') }}
+                </ElButton>
+              </div>
+              <p v-if="queryHint" class="gis-query-hint" data-test="gis-query-hint">
+                {{ queryHint }}
+              </p>
+              <GisSkippedHint :count="querySkipped" />
+            </div>
+            <ElTabPane
+              :label="`${$t('pages.gis.wsSide3d')} (${tilesetRows.length})`"
+              name="scene3d"
+            >
+              <p v-if="viewMode !== '3d'" class="gis-feats-empty">
+                {{ $t('pages.gis.tilesetNeed3d') }}
+              </p>
+              <div class="gis-3d-switches">
+                <label class="gis-3d-switch">
+                  <ElSwitch
+                    :model-value="terrainOn"
+                    :disabled="!terrainReady"
+                    size="small"
+                    data-test="gis-terrain-switch"
+                    @update:model-value="
+                      (v: boolean | string | number) => onTerrainChange(Boolean(v))
+                    "
+                  />
+                  <span>{{ $t('pages.gis.terrain') }}</span>
+                  <span v-if="!terrainReady" class="gis-3d-hint">{{
+                    $t('pages.gis.terrainUnset')
+                  }}</span>
+                </label>
+                <label class="gis-3d-switch">
+                  <ElSwitch
+                    :model-value="extrudeOn"
+                    size="small"
+                    data-test="gis-extrude-switch"
+                    @update:model-value="
+                      (v: boolean | string | number) => onExtrudeChange(Boolean(v))
+                    "
+                  />
+                  <span>{{ $t('pages.gis.extrude') }}</span>
+                </label>
+              </div>
+              <ul v-if="tilesetRows.length" class="gis-ov-list">
+                <li v-for="row in tilesetRows" :key="row.id" class="gis-ov-card">
+                  <div class="gis-ov-row">
+                    <ElCheckbox
+                      :model-value="row.visible"
+                      data-test="gis-tileset-visible"
+                      @update:model-value="
+                        (v: boolean | string | number) => setTilesetVisible(row.id, Boolean(v))
+                      "
+                    />
+                    <span class="gis-feat-kind">{{ $t('pages.gis.kind3dtiles') }}</span>
+                    <span class="gis-ov-name" :title="row.name">{{ row.name }}</span>
+                    <ElButton
+                      data-gate-action="query"
+                      link
+                      type="primary"
+                      @click="fitTileset(row.id)"
+                      >{{ $t('pages.gis.featLocate') }}</ElButton
+                    >
+                    <ElButton
+                      data-gate-action="delete"
+                      link
+                      type="danger"
+                      @click="dropTileset(row.id)"
+                      >{{ $t('pages.gis.featDelete') }}</ElButton
+                    >
+                  </div>
+                </li>
+              </ul>
+              <p v-else class="gis-feats-empty">{{ $t('pages.gis.tilesetEmpty') }}</p>
+              <template v-if="pick3d">
+                <div class="gis-feats-head">{{ $t('pages.gis.tilesetPick') }}</div>
+                <ul class="gis-pick-list" data-test="gis-tileset-pick">
+                  <li v-for="item in pick3d.properties" :key="item.key">
+                    <span class="gis-pick-key">{{ item.key }}</span>
+                    <span class="gis-pick-val">{{ item.value }}</span>
+                  </li>
+                </ul>
+              </template>
+            </ElTabPane>
+            <ElTabPane :label="$t('pages.gis.inspect')" name="inspect">
+              <template v-if="selectedFeat">
+                <ElForm label-position="top" size="small">
+                  <ElFormItem :label="$t('pages.gis.featName')">
+                    <ElInput
+                      :model-value="selectedFeat.properties.name"
+                      @change="
+                        (v: string) =>
+                          sketch?.setName(
+                            selectedFeat!.id,
+                            String(v).trim() || selectedFeat!.properties.name
+                          )
+                      "
+                    />
+                  </ElFormItem>
+                  <ElFormItem :label="$t('pages.gis.featColor')">
+                    <ElColorPicker
+                      :model-value="selectedFeat.properties.color || '#2563eb'"
+                      @change="(v: string | null) => v && sketch?.setColor(selectedFeat!.id, v)"
+                    />
+                  </ElFormItem>
+                  <ElFormItem :label="$t('pages.gis.featRemark')">
+                    <ElInput
+                      type="textarea"
+                      :rows="3"
+                      :model-value="selectedFeat.properties.remark"
+                      @change="(v: string) => sketch?.setRemark(selectedFeat!.id, v)"
+                    />
+                  </ElFormItem>
+                </ElForm>
+              </template>
+              <p v-else class="gis-feats-empty">{{ $t('pages.gis.inspectEmpty') }}</p>
+            </ElTabPane>
+          </ElTabs>
+        </aside>
+
+        <p v-if="!featureRows.length && !overlayRows.length && !panelOpen" class="gis-coach">
+          {{ $t('pages.gis.wsCoach') }}
+        </p>
+
+        <div class="gis-hud gis-hud-status">
+          <span class="gis-hud-hint">{{ drawHint }}</span>
+          <span v-if="cursorText">{{ cursorText }}</span>
+          <span v-if="placeText">{{ placeText }}</span>
+        </div>
+      </div>
+      <input
+        ref="fileRef"
+        class="gis-file"
+        type="file"
+        accept=".json,.geojson,application/geo+json"
+        @change="onImportFile"
+      />
+      <ElDialog
+        v-model="gotoOpen"
+        :title="$t('pages.gis.goto')"
+        width="420px"
+        destroy-on-close
+        :close-on-click-modal="false"
+      >
+        <ElInput
+          v-model="gotoText"
+          :placeholder="$t('pages.gis.gotoPlaceholder')"
+          @keyup.enter="applyGoto"
+        />
+        <template #footer>
+          <ElButton data-gate-ignore="shell" @click="gotoOpen = false">{{
+            $t('common.cancel')
+          }}</ElButton>
+          <ElButton data-gate-action="edit" type="primary" @click="applyGoto">{{
+            $t('pages.gis.goto')
+          }}</ElButton>
+        </template>
+      </ElDialog>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+  import GisBasemapEmpty from '../../components/GisBasemapEmpty.vue'
+  import GisTileErrorHint from '../../components/GisTileErrorHint.vue'
+  import { basemapStateOf, isCanceled } from '@/gis/basemapState'
+  import {
+    computed,
+    nextTick,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    ref,
+    watch
+  } from 'vue'
+  import { useI18n } from 'vue-i18n'
+  import GisSkippedHint from '../../components/GisSkippedHint.vue'
+  import { skippedCount } from '@/gis/skippedHint'
+  import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import type Map from 'ol/Map'
+  import {
+    fetchGisScenePage,
+    fetchGisSceneDetail,
+    fetchGisStatus,
+    fetchRemoveGisScene,
+    fetchSaveGisScene,
+    fetchGisSearch,
+    fetchGisReverse,
+    fetchGisLayerList,
+    fetchGisSpatialStatus,
+    fetchGisSpatialBbox,
+    fetchGisSpatialRadius,
+    fetchGisSpatialNearest,
+    gisMvtUrlTemplate,
+    fetchGisLayerDetail,
+    fetchGisAnalyze,
+    type GisId,
+    type GisLayerRow,
+    type GisSpatialResult,
+    type GisPoi,
+    type GisProviderStatus,
+    type GisScene
+  } from '@/api/gis'
+  import { enableTrack } from '@/modules/flags'
+  import { geoPointsToSketch } from '@/gis/trackHeat'
+  import { rememberGisProvider, rememberedOrFirst } from '@/gis/preferProvider'
+  import {
+    DEFAULT_SCENE,
+    featuresFromImportJson,
+    layersWithSketch,
+    parseSceneJson,
+    sketchFeaturesFromLayers,
+    type GisDrawTool,
+    type GisFeatureKind,
+    type GisOverlayRef,
+    type OverlayKind,
+    type GisProviderCode,
+    type GisSceneSpec,
+    type GisSketchFeature,
+    type GisStyleCode,
+    type GisViewMode
+  } from '@/gis/types'
+  import type { CesiumMod, CesiumTileset, CesiumViewer, TilesetPick } from '@/gis/cesiumMap'
+  import { parseTilesetSpec, type TilesetSpec } from '@/gis/raster'
+  import type { OlSketchHandle } from '@/gis/olSketch'
+  import {
+    attachOlOverlays,
+    collectionToSketch,
+    parseRasterSpec,
+    type OlOverlayHandle,
+    type OverlayEntry
+  } from '@/gis/olOverlay'
+  import { attachOverview, type OlOverviewHandle } from '@/gis/olOverview'
+  import { downloadDataUrl, snapshotOlMap } from '@/gis/olSnapshot'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+
+  defineOptions({ name: 'GisWorkspace' })
+
+  const { t } = useI18n()
+  const router = useRouter()
+  const route = useRoute()
+
+  const primaryTools: GisDrawTool[] = ['pan', 'select', 'point', 'line', 'polygon']
+  const extraTools: GisDrawTool[] = ['circle', 'rect', 'text', 'measureLength', 'measureArea']
+  const toolIcons: Record<string, string> = {
+    pan: 'ri:drag-move-line',
+    select: 'ri:cursor-line',
+    point: 'ri:map-pin-2-line',
+    line: 'ri:guide-line',
+    polygon: 'ri:shape-line'
+  }
+  const extraActiveLabel = computed(() => {
+    if (!extraTools.includes(tool.value)) {
+      return ''
+    }
+    return t(`pages.gis.tool${capTool(tool.value)}`)
+  })
+  const moreToolsOn = computed(
+    () =>
+      !!extraActiveLabel.value ||
+      heatmapOn.value ||
+      trackHeatOn.value ||
+      clusterOn.value ||
+      overviewOn.value
+  )
+  const sideTab = ref('overlay')
+  const panelOpen = ref(false)
+
+  const toggleLayerPanel = (): void => {
+    panelOpen.value = !panelOpen.value
+    if (panelOpen.value) {
+      sideTab.value = 'overlay'
+    }
+  }
+
+  const status = ref({
+    enabled: true,
+    providers: [] as GisProviderStatus[],
+    terrainUrl: '',
+    tilesets: [] as string[]
+  })
+
+  interface TilesetRow {
+    id: string
+    layerId: string | number
+    name: string
+    visible: boolean
+    spec: TilesetSpec
+  }
+
+  const tilesetRows = ref<TilesetRow[]>([])
+  const terrainOn = ref(false)
+  const extrudeOn = ref(false)
+  const pick3d = ref<TilesetPick | undefined>()
+  /** 地形要有服务地址才能开，否则开关置灰而不是点了没反应 */
+  const terrainReady = computed(() => Boolean(status.value.terrainUrl))
+  const scenes = ref<GisScene[]>([])
+  const sceneId = ref<GisId | undefined>()
+  const sceneName = ref('')
+  const viewMode = ref<GisViewMode>('2d')
+  const baseProvider = ref<GisProviderCode>('tianditu')
+  const lastProvider = ref<GisProviderCode>('tianditu')
+  const baseStyle = ref<GisStyleCode>('img_label')
+  const saving = ref(false)
+  const loading3d = ref(false)
+  const tool = ref<GisDrawTool>('pan')
+  const featureRows = ref<GisSketchFeature[]>([])
+  const selectedId = ref<string | undefined>()
+  const canUndo = ref(false)
+  const canRedo = ref(false)
+  const heatmapOn = ref(false)
+  const trackModuleOn = enableTrack
+  const trackHeatOn = ref(false)
+  const TRACK_HEAT_ID = 'track-heat'
+  const clusterOn = ref(false)
+  const overviewOn = ref(false)
+  const overlayRows = ref<OverlayEntry[]>([])
+  const catalogLayers = ref<GisLayerRow[]>([])
+  /** 要素超过这个数就改走矢量瓦片：再往上整层 GeoJSON 的解析与渲染会明显掉帧 */
+  const TILE_THRESHOLD = 2000
+  const spatial = ref({ postgis: false, mvt: false, limitMax: 5000 })
+  /**
+   * 高德 / 百度底图要逐点纠偏才对得上，而矢量瓦片是后端裁好的 WGS84 坐标没法逐点动，
+   * 所以这两家底图下即便图层很大也只能回落整层渲染。
+   */
+  const tileFriendlyProvider = computed(
+    () => baseProvider.value !== 'amap' && baseProvider.value !== 'baidu'
+  )
+  const searchText = ref('')
+  const searchRef = ref<{ blur?: () => void } | null>(null)
+  const sceneNameRef = ref<{ focus?: () => void } | null>(null)
+  /** xyz 自定义瓦片没有地名检索源（后端对 xyz 直接拒绝）：搜索框置灰说明原因，不让人对着死输入框打字 */
+  const searchAvailable = computed(() => baseProvider.value !== 'xyz')
+  const gotoOpen = ref(false)
+  const gotoText = ref('116.397428, 39.90923')
+  const placeText = ref('')
+  const fileRef = ref<HTMLInputElement>()
+  const cursorText = ref('')
+  const olHost = ref<HTMLElement>()
+  const cesiumHost = ref<HTMLElement>()
+
+  let olMap: Map | undefined
+  let sketch: OlSketchHandle | undefined
+  let overlays: OlOverlayHandle | undefined
+  let overview: OlOverviewHandle | undefined
+  let cesiumMod: CesiumMod | undefined
+  let cesiumViewer: CesiumViewer | undefined
+  let cesiumSketch: InstanceType<CesiumMod['DataSource']> | undefined
+  let cesiumApi: typeof import('@/gis/cesiumMap') | undefined
+  /** 已加载的三维切片，key 与 tilesetRows.id 一致 */
+  const loadedTilesets: globalThis.Map<string, CesiumTileset> = new globalThis.Map()
+  let cesiumClickHandler: InstanceType<CesiumMod['ScreenSpaceEventHandler']> | undefined
+  let olApi: typeof import('@/gis/olMap') | undefined
+  let pointerKey: unknown
+  let clickKey: unknown
+  let resizeObs: ResizeObserver | undefined
+
+  const readyProviders = computed(() =>
+    status.value.providers.filter((p) => p.configured && p.enabled)
+  )
+  const hasReadyProvider = computed(() => readyProviders.value.length > 0)
+  const statusLoaded = ref(false)
+  const statusLoading = ref(false)
+  const statusError = ref<unknown>(null)
+  /** 底图可用性以后端 status 为准；取不到状态时是 error，不当成未配置 */
+  const basemapState = computed(() => {
+    if (statusError.value) return 'error'
+    if (!statusLoaded.value) return 'loading'
+    return basemapStateOf(status.value)
+  })
+
+  const drawHint = computed(() => t(`pages.gis.hint${capTool(tool.value)}`))
+
+  const cap = (code: string): string => {
+    if (code === 'tianditu') return 'Tianditu'
+    if (code === 'amap') return 'Amap'
+    if (code === 'baidu') return 'Baidu'
+    if (code === 'xyz') return 'Xyz'
+    return 'Google'
+  }
+
+  const selectedFeat = computed(() => featureRows.value.find((f) => f.id === selectedId.value))
+  watch(selectedFeat, (feat) => {
+    if (feat) {
+      sideTab.value = 'inspect'
+      panelOpen.value = true
+    }
+  })
+
+  const capTool = (code: GisDrawTool): string => {
+    if (code === 'measureLength') return 'MeasureLength'
+    if (code === 'measureArea') return 'MeasureArea'
+    return `${code.charAt(0).toUpperCase()}${code.slice(1)}`
+  }
+
+  const capKind = (kind: GisFeatureKind): string => capTool(kind)
+
+  const captureSpec = (): GisSceneSpec => {
+    const spec: GisSceneSpec = {
+      viewMode: viewMode.value,
+      baseMap: { provider: baseProvider.value, style: baseStyle.value },
+      view2d: { ...DEFAULT_SCENE.view2d },
+      view3d: { ...DEFAULT_SCENE.view3d },
+      layers: layersWithSketch(sketch?.exportFeatures(baseProvider.value) ?? []),
+      overlayLayers: currentOverlayRefs(),
+      heatmap: heatmapOn.value,
+      terrain: terrainOn.value,
+      extrude: extrudeOn.value
+    }
+    if (olMap && olApi) {
+      spec.view2d = olApi.readOlView(olMap, baseProvider.value)
+    }
+    if (cesiumMod && cesiumViewer && cesiumApi) {
+      spec.view3d = cesiumApi.readCesiumView(cesiumMod, cesiumViewer, baseProvider.value)
+    }
+    return spec
+  }
+
+  const syncSketchState = (): void => {
+    featureRows.value = sketch?.exportFeatures(baseProvider.value) ?? []
+    selectedId.value = sketch?.selectedId()
+    canUndo.value = sketch?.canUndo() ?? false
+    canRedo.value = sketch?.canRedo() ?? false
+  }
+
+  const flyTo = (lon: number, lat: number, zoom = 15): void => {
+    if (olMap && olApi) {
+      olApi.setOlView(olMap, { center: [lon, lat], zoom, rotation: 0 }, baseProvider.value)
+    }
+    if (viewMode.value === '3d' && cesiumMod && cesiumViewer && cesiumApi) {
+      cesiumApi.flyCesiumTo(
+        cesiumMod,
+        cesiumViewer,
+        { lon, lat, height: Math.max(1200, 40000000 / Math.pow(2, zoom)), heading: 0, pitch: -45 },
+        baseProvider.value
+      )
+    }
+  }
+
+  const parseLonLatText = (raw: string): [number, number] | undefined => {
+    const parts = raw
+      .trim()
+      .split(/[,，\s]+/)
+      .filter(Boolean)
+    if (parts.length < 2) {
+      return undefined
+    }
+    const a = Number(parts[0])
+    const b = Number(parts[1])
+    if (!Number.isFinite(a) || !Number.isFinite(b)) {
+      return undefined
+    }
+    if (Math.abs(a) <= 180 && Math.abs(b) <= 90) {
+      return [a, b]
+    }
+    if (Math.abs(a) <= 90 && Math.abs(b) <= 180) {
+      return [b, a]
+    }
+    return undefined
+  }
+
+  const bindPointer = (): void => {
+    if (!olMap || !olApi || pointerKey) return
+    pointerKey = olMap.on('pointermove', (evt) => {
+      if (evt.dragging || !olMap || !olApi) return
+      const wgs = olApi.pointerWgs84(olMap, evt.pixel, baseProvider.value)
+      cursorText.value = wgs
+        ? `${t('pages.gis.cursorWgs84')} ${wgs[0].toFixed(6)}, ${wgs[1].toFixed(6)}`
+        : ''
+    })
+  }
+
+  const bindMapClick = (): void => {
+    if (!olMap || !olApi || clickKey) return
+    clickKey = olMap.on('singleclick', (evt) => {
+      if (!olMap || !olApi) return
+      if (tool.value !== 'pan' && tool.value !== 'select') return
+      let hit = ''
+      olMap.forEachFeatureAtPixel(evt.pixel, (feat) => {
+        const id = String(feat.getId() ?? feat.get('mugsunId') ?? '')
+        if (id) {
+          hit = id
+          return true
+        }
+        return undefined
+      })
+      if (hit) {
+        sketch?.selectById(hit)
+        return
+      }
+      if (tool.value !== 'pan') return
+      const wgs = olApi.pointerWgs84(olMap, evt.pixel, baseProvider.value)
+      if (!wgs) return
+      void fetchGisReverse(wgs[0], wgs[1], baseProvider.value)
+        .then((rev) => {
+          placeText.value = [rev.address, rev.poi].filter(Boolean).join(' · ')
+        })
+        .catch(() => {
+          placeText.value = ''
+        })
+    })
+  }
+
+  const bindResize = (): void => {
+    resizeObs?.disconnect()
+    const el = olHost.value?.parentElement
+    if (!el) return
+    resizeObs = new ResizeObserver(() => {
+      olMap?.updateSize()
+      cesiumViewer?.resize()
+    })
+    resizeObs.observe(el)
+  }
+
+  const ensureOl = async (): Promise<void> => {
+    if (olMap || !olHost.value) return
+    await import('ol/ol.css')
+    olApi = await import('@/gis/olMap')
+    const sketchApi = await import('@/gis/olSketch')
+    olMap = olApi.createOlMap(olHost.value, DEFAULT_SCENE.view2d, baseProvider.value)
+    sketch = sketchApi.attachOlSketch(olMap)
+    overlays = attachOlOverlays(olMap)
+    overview = attachOverview(olMap)
+    sketch.onChange(syncSketchState)
+    olApi.applyOlBasemap(olMap, baseProvider.value, baseStyle.value)
+    bindPointer()
+    bindMapClick()
+    bindResize()
+  }
+
+  const refreshCesiumSketch = async (): Promise<void> => {
+    if (!cesiumMod || !cesiumViewer || !cesiumApi) return
+    cesiumSketch = await cesiumApi.syncCesiumSketch(
+      cesiumMod,
+      cesiumViewer,
+      [
+        ...(sketch?.exportFeatures(baseProvider.value) ?? []),
+        ...(overlays?.exportAll(baseProvider.value) ?? [])
+      ],
+      baseProvider.value,
+      cesiumSketch
+    )
+    // 重建数据源会丢掉挤出高度，白模开着就重新应用一次
+    if (extrudeOn.value) {
+      cesiumApi.setCesiumExtrude(cesiumMod, cesiumSketch, true)
+    }
+  }
+
+  const ensureCesium = async (): Promise<void> => {
+    if (cesiumViewer || !cesiumHost.value) return
+    loading3d.value = true
+    try {
+      cesiumApi = await import('@/gis/cesiumMap')
+      cesiumMod = await cesiumApi.loadCesium()
+      cesiumViewer = cesiumApi.createCesiumViewer(cesiumHost.value, cesiumMod)
+      cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
+      cesiumApi.flyCesiumTo(cesiumMod, cesiumViewer, DEFAULT_SCENE.view3d, baseProvider.value)
+      bindCesiumPick(cesiumMod, cesiumViewer)
+      await refreshCesiumSketch()
+    } catch {
+      // 无 WebGL / GPU 禁用的环境自动回退 2D，清理残留节点避免黑屏卡死或未捕获异常
+      if (cesiumViewer) {
+        try {
+          cesiumViewer.destroy()
+        } catch {
+          // ignore
+        }
+        cesiumViewer = undefined
+      }
+      if (cesiumHost.value) {
+        cesiumHost.value.innerHTML = ''
+      }
+      viewMode.value = '2d'
+      ElMessage.warning(t('pages.gis.webglFallback', '当前环境不支持 3D WebGL，已自动切回 2D 地图'))
+    } finally {
+      loading3d.value = false
+    }
+  }
+
+  /** 三维点选：命中 3D Tiles 要素就把 Batch Table 属性摆到侧栏 */
+  const bindCesiumPick = (Cesium: CesiumMod, viewer: CesiumViewer): void => {
+    cesiumClickHandler?.destroy()
+    cesiumClickHandler = new Cesium.ScreenSpaceEventHandler(viewer.canvas)
+    cesiumClickHandler.setInputAction((movement: { position: unknown }) => {
+      const picked = viewer.scene.pick(movement.position as never)
+      const hit = cesiumApi?.readTilesetPick(Cesium, picked)
+      pick3d.value = hit
+      if (hit) {
+        sideTab.value = 'scene3d'
+        panelOpen.value = true
+      }
+    }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
+  }
+
+  const applyBasemap = (): void => {
+    if (olMap && olApi) {
+      olApi.applyOlBasemap(olMap, baseProvider.value, baseStyle.value)
+    }
+    if (cesiumMod && cesiumViewer && cesiumApi) {
+      cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
+    }
+  }
+
+  const applySpec = async (spec: GisSceneSpec): Promise<void> => {
+    viewMode.value = spec.viewMode
+    baseProvider.value = spec.baseMap.provider
+    lastProvider.value = spec.baseMap.provider
+    baseStyle.value = spec.baseMap.style
+    await nextTick()
+    await ensureOl()
+    if (olMap && olApi) {
+      olApi.applyOlBasemap(olMap, baseProvider.value, baseStyle.value)
+      olApi.setOlView(olMap, spec.view2d, baseProvider.value)
+      sketch?.importFeatures(sketchFeaturesFromLayers(spec.layers), baseProvider.value)
+      sketch?.setHeatmap(spec.heatmap === true)
+      heatmapOn.value = spec.heatmap === true
+      await applyOverlays(spec.overlayLayers ?? [])
+      olMap.updateSize()
+    }
+    if (viewMode.value === '3d') {
+      await ensureCesium()
+      if (cesiumMod && cesiumViewer && cesiumApi) {
+        cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
+        cesiumApi.flyCesiumTo(cesiumMod, cesiumViewer, spec.view3d, baseProvider.value)
+        cesiumViewer.resize()
+        await refreshCesiumSketch()
+        await syncCesiumTilesets()
+        // 恢复场景持久化保存的地形/白模开关（无地形服务时 onTerrainChange 会提示并保持关闭）
+        if (spec.terrain === true || terrainOn.value) {
+          await onTerrainChange(spec.terrain === true)
+        }
+        if (spec.extrude === true || extrudeOn.value) {
+          await onExtrudeChange(spec.extrude === true)
+        }
+      }
+    }
+    tool.value = 'pan'
+    sketch?.setTool('pan')
+  }
+
+  const pickDefaultProvider = (): void => {
+    const code = rememberedOrFirst(status.value.providers)
+    if (hasReadyProvider.value) {
+      baseProvider.value = code
+      lastProvider.value = code
+      rememberGisProvider(code)
+    }
+  }
+
+  const onBasemapChange = (): void => {
+    const feats = sketch?.exportFeatures(lastProvider.value) ?? []
+    const view2d =
+      olMap && olApi ? olApi.readOlView(olMap, lastProvider.value) : { ...DEFAULT_SCENE.view2d }
+    applyBasemap()
+    if (olMap && olApi) {
+      olApi.setOlView(olMap, view2d, baseProvider.value)
+    }
+    sketch?.importFeatures(feats, baseProvider.value)
+    lastProvider.value = baseProvider.value
+    rememberGisProvider(baseProvider.value)
+    void applyOverlays(currentOverlayRefs())
+    void refreshCesiumSketch()
+    syncSketchState()
+  }
+
+  const onViewModeChange = async (): Promise<void> => {
+    const spec = captureSpec()
+    spec.viewMode = viewMode.value
+    if (viewMode.value === '3d') {
+      sketch?.abort()
+      tool.value = 'pan'
+      spec.view3d = {
+        lon: spec.view2d.center[0],
+        lat: spec.view2d.center[1],
+        height: Math.max(2000, 40000000 / Math.pow(2, spec.view2d.zoom)),
+        heading: 0,
+        pitch: -45
+      }
+    } else {
+      spec.view2d.center = [spec.view3d.lon, spec.view3d.lat]
+    }
+    await applySpec(spec)
+  }
+
+  const onToolChange = async (val: string | number | boolean | undefined): Promise<void> => {
+    const next = String(val) as GisDrawTool
+    if (next !== 'pan' && next !== 'select' && viewMode.value === '3d') {
+      ElMessage.info(t('pages.gis.drawNeed2d'))
+      viewMode.value = '2d'
+      await onViewModeChange()
+    }
+    tool.value = next
+    sketch?.setTool(next)
+  }
+
+  const syncOverlayRows = (): void => {
+    overlayRows.value = overlays?.list() ?? []
+  }
+
+  const setOverlayVisible = (id: string, visible: boolean): void => {
+    overlays?.setVisible(id, visible)
+    const row = overlayRows.value.find((item) => item.id === id)
+    if (row) {
+      row.visible = visible
+    }
+  }
+
+  const setOverlayOpacity = (id: string, raw: number | number[]): void => {
+    const pct = Number(Array.isArray(raw) ? raw[0] : raw)
+    if (!Number.isFinite(pct)) {
+      return
+    }
+    overlays?.setOpacity(id, pct / 100)
+    const row = overlayRows.value.find((item) => item.id === id)
+    if (row) {
+      row.opacity = Math.min(1, Math.max(0, pct / 100))
+    }
+  }
+
+  // ==================== 空间查询 ====================
+
+  const queryLayerId = ref<string>('')
+  const queryMeters = ref(2000)
+  const queryBusy = ref(false)
+  const queryHint = ref('')
+  const querySkipped = ref(0)
+  const QUERY_OVERLAY_ID = 'ov-spatial-query'
+
+  /** 只有矢量 / 热力图层有几何可查，栅格与三维切片没有 */
+  const queryableLayers = computed(() =>
+    catalogLayers.value.filter((row) => row.kind === 'vector' || row.kind === 'heatmap')
+  )
+
+  // 目录到位后默认选要素最多的那层：多数情况就是用户想查的，省掉一次必然的下拉操作
+  watch(queryableLayers, (rows) => {
+    if (queryLayerId.value || !rows.length) {
+      return
+    }
+    const biggest = rows.reduce((a, b) => ((b.featureCount ?? 0) > (a.featureCount ?? 0) ? b : a))
+    queryLayerId.value = String(biggest.id)
+  })
+
+  /** 把命中要素画成一个临时叠加层，再查一次就整层替换 */
+  const showQueryResult = (result: GisSpatialResult): void => {
+    const feats = collectionToSketch(result)
+    overlays?.set(QUERY_OVERLAY_ID, feats, baseProvider.value, {
+      name: t('pages.gis.wsSideQuery'),
+      kind: 'vector',
+      visible: true,
+      color: '#f97316'
+    })
+    syncOverlayRows()
+    querySkipped.value = skippedCount(result)
+    queryHint.value = feats.length
+      ? `${t('pages.gis.wsQueryHitCount')} ${result.count} · ${t('pages.gis.wsQueryEngine')} ${result.engine}` +
+        (result.truncated ? ` · ${t('pages.gis.wsQueryTruncated')}` : '')
+      : t('pages.gis.wsQueryEmpty')
+    if (feats.length) {
+      overlays?.fit(QUERY_OVERLAY_ID)
+    }
+  }
+
+  /** 三个查询共用的前置检查与异常收口，避免各自重复 try/catch */
+  const runQuery = async (fn: (layerId: string) => Promise<GisSpatialResult>): Promise<void> => {
+    if (!queryLayerId.value) {
+      querySkipped.value = 0
+      queryHint.value = t('pages.gis.wsQueryNoLayer')
+      return
+    }
+    queryBusy.value = true
+    try {
+      showQueryResult(await fn(queryLayerId.value))
+    } catch (e) {
+      querySkipped.value = 0
+      queryHint.value = e instanceof Error ? e.message : String(e)
+    } finally {
+      queryBusy.value = false
+    }
+  }
+
+  const runQueryBbox = (): Promise<void> =>
+    runQuery(async (layerId) => {
+      if (!olMap || !olApi) {
+        throw new Error('map not ready')
+      }
+      const box = olApi.readOlExtentLonLat(olMap, baseProvider.value)
+      return fetchGisSpatialBbox({ layerId, ...box })
+    })
+
+  const runQueryRadius = (): Promise<void> =>
+    runQuery(async (layerId) => {
+      const center = currentCenter()
+      return fetchGisSpatialRadius({
+        layerId,
+        lon: center[0],
+        lat: center[1],
+        meters: queryMeters.value
+      })
+    })
+
+  const runQueryNearest = (): Promise<void> =>
+    runQuery(async (layerId) => {
+      const center = currentCenter()
+      return fetchGisSpatialNearest({ layerId, lon: center[0], lat: center[1], limit: 10 })
+    })
+
+  /** 半径与最近邻以当前地图中心为基准点，省掉一个额外的取点交互 */
+  const currentCenter = (): [number, number] => {
+    if (olMap && olApi) {
+      return olApi.readOlView(olMap, baseProvider.value).center
+    }
+    return [116.397428, 39.90923]
+  }
+
+  /**
+   * 定位到图层。瓦片图层前端手里没有要素，OpenLayers 算不出范围，
+   * 改用图层入库时算好的 bbox。
+   */
+  const fitOverlay = (row: OverlayEntry): void => {
+    if (!row.tiled) {
+      overlays?.fit(row.id)
+      return
+    }
+    const meta = catalogLayers.value.find((l) => String(l.id) === String(row.layerId))
+    let box: number[] | undefined
+    try {
+      const parsed = meta?.bbox ? JSON.parse(meta.bbox) : undefined
+      if (Array.isArray(parsed) && parsed.length === 4) {
+        box = parsed.map(Number)
+      }
+    } catch {
+      box = undefined
+    }
+    if (!box || box.some((n) => !Number.isFinite(n))) {
+      return
+    }
+    if (olMap && olApi) {
+      olApi.fitOlLonLatExtent(olMap, baseProvider.value, box[0], box[1], box[2], box[3])
+    }
+  }
+
+  /** 是否改用矢量瓦片渲染：能力在、底图不纠偏、要素够多、且是矢量图层 */
+  const shouldTile = (meta?: GisLayerRow): boolean =>
+    Boolean(
+      spatial.value.mvt &&
+        tileFriendlyProvider.value &&
+        meta &&
+        meta.kind === 'vector' &&
+        (meta.featureCount ?? 0) >= TILE_THRESHOLD
+    )
+
+  /** 当前全部叠加引用：二维图层 + 三维切片。重排 overlays 时必须带全，否则会丢层 */
+  const currentOverlayRefs = (): GisOverlayRef[] => [
+    ...(overlays?.list().map((row) => ({
+      id: row.id,
+      layerId: row.layerId,
+      name: row.name,
+      kind: row.kind,
+      visible: row.visible,
+      color: row.color,
+      opacity: row.opacity
+    })) ?? []),
+    ...tilesetRows.value.map((row) => ({
+      id: row.id,
+      layerId: row.layerId,
+      name: row.name,
+      kind: '3dtiles' as OverlayKind,
+      visible: row.visible
+    }))
+  ]
+
+  const applyOverlays = async (refs: GisOverlayRef[]): Promise<void> => {
+    overlays?.clear()
+    // 场景切换时三维切片也要重排，否则上个场景的模型会留在场里
+    tilesetRows.value = []
+    pick3d.value = undefined
+    for (const item of refs) {
+      if (!item.layerId) {
+        continue
+      }
+      // 够大且能走瓦片的图层不取整层 dataJson，省掉一次兆级传输与前端解析
+      const meta = catalogLayers.value.find((l) => String(l.id) === String(item.layerId))
+      if (shouldTile(meta)) {
+        overlays?.setTiles(
+          `ov-${item.layerId}`,
+          gisMvtUrlTemplate(item.layerId, meta?.updateTime),
+          {
+            layerId: item.layerId,
+            name: item.name || meta?.name || '',
+            count: meta?.featureCount ?? 0,
+            visible: item.visible,
+            color: item.color,
+            opacity: item.opacity
+          }
+        )
+        continue
+      }
+      const row = await fetchGisLayerDetail(item.layerId)
+      let parsed: unknown = {}
+      try {
+        parsed = row.dataJson ? JSON.parse(row.dataJson) : {}
+      } catch {
+        parsed = {}
+      }
+      if (row.kind === '3dtiles') {
+        registerTileset(item.layerId, item.name || row.name, parsed, item.visible)
+        continue
+      }
+      const raster = row.kind === 'xyz' || row.kind === 'wms' ? parseRasterSpec(parsed) : undefined
+      if (raster) {
+        overlays?.setRaster(`ov-${item.layerId}`, raster, {
+          layerId: item.layerId,
+          name: item.name || row.name,
+          kind: row.kind === 'wms' ? 'wms' : 'xyz',
+          visible: item.visible,
+          opacity: item.opacity
+        })
+        continue
+      }
+      const feats = collectionToSketch(parsed)
+      overlays?.set(`ov-${item.layerId}`, feats, baseProvider.value, {
+        layerId: item.layerId,
+        name: item.name || row.name,
+        kind: overlayKindOf(item.kind, row.kind),
+        visible: item.visible,
+        color: item.color,
+        opacity: item.opacity
+      })
+    }
+    syncOverlayRows()
+    void refreshCesiumSketch()
+    void syncCesiumTilesets()
+  }
+
+  const addOverlay = async (row: GisLayerRow): Promise<void> => {
+    if (row.id == null || row.id === '') {
+      return
+    }
+    if (row.kind === '3dtiles') {
+      await addTilesetLayer(row)
+      return
+    }
+    const already = overlayRows.value.some((o) => String(o.layerId) === String(row.id))
+    if (already) {
+      overlays?.fit(`ov-${row.id}`)
+      return
+    }
+    await applyOverlays([
+      ...currentOverlayRefs(),
+      {
+        id: `ov-${row.id}`,
+        layerId: row.id,
+        name: row.name,
+        kind: overlayKindOf(row.kind),
+        visible: true
+      }
+    ])
+    overlays?.fit(`ov-${row.id}`)
+  }
+
+  const dropOverlay = (id: string): void => {
+    if (id === TRACK_HEAT_ID) {
+      trackHeatOn.value = false
+    }
+    overlays?.remove(id)
+    syncOverlayRows()
+    void refreshCesiumSketch()
+  }
+
+  /** 把图层 dataJson 解析成三维切片行；同一图层重复加只更新可见性 */
+  const registerTileset = (
+    layerId: string | number,
+    name: string,
+    parsed: unknown,
+    visible: boolean
+  ): void => {
+    const spec = parseTilesetSpec(parsed)
+    if (!spec) {
+      return
+    }
+    const id = `ts-${layerId}`
+    const exist = tilesetRows.value.find((row) => row.id === id)
+    if (exist) {
+      exist.visible = visible
+      exist.spec = spec
+      return
+    }
+    tilesetRows.value.push({ id, layerId, name, visible, spec })
+  }
+
+  /** 让 Cesium 侧的切片与 tilesetRows 对齐：缺的加载、多的移除、显隐同步 */
+  const syncCesiumTilesets = async (): Promise<void> => {
+    if (!tilesetRows.value.length && !loadedTilesets.size) {
+      return
+    }
+    if (viewMode.value !== '3d') {
+      return
+    }
+    await ensureCesium()
+    if (!cesiumMod || !cesiumViewer || !cesiumApi) {
+      return
+    }
+    for (const [id, tileset] of [...loadedTilesets]) {
+      if (!tilesetRows.value.some((row) => row.id === id)) {
+        cesiumApi.removeCesiumTileset(cesiumViewer, tileset)
+        loadedTilesets.delete(id)
+      }
+    }
+    for (const row of tilesetRows.value) {
+      let tileset = loadedTilesets.get(row.id)
+      if (!tileset) {
+        try {
+          tileset = await cesiumApi.loadCesiumTileset(cesiumMod, cesiumViewer, row.spec)
+        } catch {
+          ElMessage.error(t('pages.gis.tilesetFailed', { name: row.name }))
+          continue
+        }
+        loadedTilesets.set(row.id, tileset)
+        cesiumApi.flyToCesiumTileset(cesiumMod, cesiumViewer, tileset)
+      }
+      tileset.show = row.visible
+    }
+  }
+
+  const addTilesetLayer = async (row: GisLayerRow): Promise<void> => {
+    const detail = await fetchGisLayerDetail(row.id as GisId)
+    let parsed: unknown = {}
+    try {
+      parsed = detail.dataJson ? JSON.parse(detail.dataJson) : {}
+    } catch {
+      parsed = {}
+    }
+    registerTileset(row.id as GisId, row.name, parsed, true)
+    if (viewMode.value !== '3d') {
+      viewMode.value = '3d'
+      await onViewModeChange()
+    }
+    sideTab.value = 'scene3d'
+    await syncCesiumTilesets()
+  }
+
+  const setTilesetVisible = (id: string, visible: boolean): void => {
+    const row = tilesetRows.value.find((item) => item.id === id)
+    if (!row) {
+      return
+    }
+    row.visible = visible
+    const tileset = loadedTilesets.get(id)
+    if (tileset) {
+      tileset.show = visible
+    }
+  }
+
+  const fitTileset = (id: string): void => {
+    const tileset = loadedTilesets.get(id)
+    if (tileset && cesiumViewer && cesiumApi && cesiumMod) {
+      cesiumApi.flyToCesiumTileset(cesiumMod, cesiumViewer, tileset)
+    }
+  }
+
+  const dropTileset = (id: string): void => {
+    const tileset = loadedTilesets.get(id)
+    if (tileset && cesiumViewer && cesiumApi) {
+      cesiumApi.removeCesiumTileset(cesiumViewer, tileset)
+    }
+    loadedTilesets.delete(id)
+    tilesetRows.value = tilesetRows.value.filter((row) => row.id !== id)
+    pick3d.value = undefined
+  }
+
+  const onTerrainChange = async (val: boolean): Promise<void> => {
+    if (val && !terrainReady.value) {
+      ElMessage.info(t('pages.gis.terrainUnsetTip'))
+      return
+    }
+    if (viewMode.value !== '3d') {
+      viewMode.value = '3d'
+      await onViewModeChange()
+    }
+    await ensureCesium()
+    if (!cesiumMod || !cesiumViewer || !cesiumApi) {
+      return
+    }
+    // 开关状态以实际生效结果为准，接地形服务失败就弹回关闭
+    terrainOn.value = await cesiumApi
+      .setCesiumTerrain(cesiumMod, cesiumViewer, val, status.value.terrainUrl)
+      .catch(() => {
+        ElMessage.error(t('pages.gis.terrainFailed'))
+        return false
+      })
+  }
+
+  const onExtrudeChange = async (val: boolean): Promise<void> => {
+    extrudeOn.value = val
+    if (viewMode.value !== '3d') {
+      viewMode.value = '3d'
+      await onViewModeChange()
+    }
+    await ensureCesium()
+    if (!cesiumMod || !cesiumApi) {
+      return
+    }
+    const count = cesiumApi.setCesiumExtrude(cesiumMod, cesiumSketch, val)
+    if (val && !count) {
+      ElMessage.info(t('pages.gis.extrudeEmpty'))
+    }
+    cesiumViewer?.scene.requestRender()
+  }
+
+  const toggleTrackHeat = async (): Promise<void> => {
+    if (!enableTrack) {
+      return
+    }
+    if (trackHeatOn.value) {
+      overlays?.remove(TRACK_HEAT_ID)
+      trackHeatOn.value = false
+      syncOverlayRows()
+      return
+    }
+    try {
+      const { fetchTrackAppPage, fetchTrackGeo } = await import('@/api/track')
+      const preferred = localStorage.getItem('track:appKey') || ''
+      const page = await fetchTrackAppPage({ pageNum: 1, pageSize: 20 })
+      const records = (page?.records || []) as { appKey?: string }[]
+      if (!records.length) {
+        ElMessage.info(t('pages.gis.trackHeatEmpty'))
+        return
+      }
+      const ordered = [...records]
+      if (preferred) {
+        ordered.sort((a, b) => {
+          if (a.appKey === preferred) return -1
+          if (b.appKey === preferred) return 1
+          return 0
+        })
+      }
+      let feats: ReturnType<typeof geoPointsToSketch> = []
+      for (const row of ordered) {
+        if (!row.appKey) continue
+        const geo = await fetchTrackGeo({ appKey: row.appKey, days: 7 })
+        feats = geoPointsToSketch(geo?.points || [])
+        if (feats.length) break
+      }
+      if (!feats.length) {
+        ElMessage.info(t('pages.gis.trackHeatEmpty'))
+        return
+      }
+      overlays?.set(TRACK_HEAT_ID, feats, baseProvider.value, {
+        name: t('pages.gis.trackHeat'),
+        kind: 'heatmap',
+        color: '#ef4444'
+      })
+      overlays?.fit(TRACK_HEAT_ID)
+      trackHeatOn.value = true
+      syncOverlayRows()
+    } catch {
+      ElMessage.info(t('pages.gis.trackHeatEmpty'))
+    }
+  }
+
+  const onMoreTool = (cmd: string | number): void => {
+    const key = String(cmd)
+    if (key.startsWith('tool:')) {
+      void onToolChange(key.slice(5))
+      return
+    }
+    if (key === 'heatmap') {
+      heatmapOn.value = !heatmapOn.value
+      onHeatmapChange(heatmapOn.value)
+      return
+    }
+    if (key === 'trackHeat') {
+      void toggleTrackHeat()
+      return
+    }
+    if (key === 'cluster') {
+      clusterOn.value = !clusterOn.value
+      onClusterChange(clusterOn.value)
+      return
+    }
+    if (key === 'overview') {
+      overviewOn.value = !overviewOn.value
+      onOverviewChange(overviewOn.value)
+      return
+    }
+    if (key === 'newScene') {
+      void newScene()
+      return
+    }
+    if (key === 'removeScene') {
+      void removeScene()
+      return
+    }
+    if (key === 'undo') {
+      sketch?.undo()
+      return
+    }
+    if (key === 'redo') {
+      sketch?.redo()
+      return
+    }
+    if (key === 'locate') {
+      locateMe()
+      return
+    }
+    if (key === 'fit') {
+      if (overlayRows.value.length) {
+        overlays?.fitAll()
+      } else {
+        sketch?.fitAll()
+      }
+      return
+    }
+    if (key === 'snapshot') {
+      void takeSnapshot()
+      return
+    }
+    if (key === 'export') {
+      exportGeoJson()
+      return
+    }
+    if (key === 'import') {
+      fileRef.value?.click()
+      return
+    }
+    if (key === 'buffer') {
+      void bufferSelected()
+      return
+    }
+    if (key === 'analyze') {
+      void router.push('/gis/analyze')
+      return
+    }
+    if (key === 'clear') {
+      void clearSketch()
+    }
+  }
+
+  const loadCatalog = async (): Promise<void> => {
+    catalogLayers.value = (await fetchGisLayerList()) ?? []
+    try {
+      const st = await fetchGisSpatialStatus()
+      if (st) {
+        spatial.value = st
+      }
+    } catch {
+      // 空间能力探测失败按不可用处理，整层渲染这条老路始终可用
+    }
+  }
+
+  const overlayKindOf = (kind?: string, fallback?: string): OverlayKind => {
+    const raw = kind || fallback
+    if (raw === 'heatmap' || raw === 'xyz' || raw === 'wms' || raw === '3dtiles') {
+      return raw
+    }
+    return 'vector'
+  }
+
+  const overlayKindText = (kind: OverlayKind): string => {
+    if (kind === 'heatmap') {
+      return t('pages.gis.heatmap')
+    }
+    if (kind === 'xyz') {
+      return t('pages.gis.kindXyz')
+    }
+    if (kind === 'wms') {
+      return t('pages.gis.kindWms')
+    }
+    if (kind === '3dtiles') {
+      return t('pages.gis.kind3dtiles')
+    }
+    return t('pages.gis.kindVector')
+  }
+
+  const onClusterChange = (val: string | number | boolean): void => {
+    overlays?.setCluster(Boolean(val))
+  }
+
+  const onHeatmapChange = (val: string | number | boolean): void => {
+    sketch?.setHeatmap(Boolean(val))
+  }
+
+  const onOverviewChange = (val: string | number | boolean): void => {
+    overview?.setEnabled(Boolean(val))
+  }
+
+  const takeSnapshot = async (): Promise<void> => {
+    if (!olMap) {
+      return
+    }
+    const url = await snapshotOlMap(olMap)
+    downloadDataUrl(url, `${(sceneName.value.trim() || 'map').replace(/[\\/:*?"<>|]/g, '_')}.png`)
+    ElMessage.success(t('pages.gis.snapshot'))
+  }
+
+  const bufferSelected = async (): Promise<void> => {
+    const feat = selectedFeat.value
+    if (!feat) {
+      return
+    }
+    const data = await fetchGisAnalyze({
+      op: 'buffer',
+      distance: 500,
+      payload: { type: 'FeatureCollection', features: [feat] }
+    })
+    overlays?.set('ov-buffer-tmp', collectionToSketch(data.collection), baseProvider.value, {
+      name: t('pages.gis.opBuffer'),
+      kind: 'vector',
+      color: '#db2777'
+    })
+    overlays?.fit('ov-buffer-tmp')
+    syncOverlayRows()
+  }
+
+  type GisPoiSuggest = GisPoi & { value: string }
+
+  const queryPoi = async (q: string): Promise<GisPoiSuggest[]> => {
+    const keyword = q.trim()
+    if (keyword.length < 2 || !searchAvailable.value) {
+      return []
+    }
+    try {
+      const center =
+        olMap && olApi
+          ? olApi.readOlView(olMap, baseProvider.value).center
+          : DEFAULT_SCENE.view2d.center
+      const list = await fetchGisSearch({
+        q: keyword,
+        lon: center[0],
+        lat: center[1],
+        provider: baseProvider.value
+      })
+      return (list ?? []).map((item) => ({
+        ...item,
+        value: item.name
+      }))
+    } catch (e) {
+      // 搜索失败要让用户看见（后端文案优先），不能静默空结果让人以为没这个地方；grouping 防逐字输入刷屏
+      ElMessage.error({
+        message: e instanceof Error && e.message ? e.message : t('pages.gis.searchFailed'),
+        duration: 5000,
+        grouping: true
+      })
+      return []
+    }
+  }
+
+  const onPoiSelect = (item: Record<string, unknown>): void => {
+    const name = String(item.name ?? '')
+    const lon = Number(item.lon)
+    const lat = Number(item.lat)
+    if (!name || !Number.isFinite(lon) || !Number.isFinite(lat)) {
+      return
+    }
+    searchText.value = name
+    flyTo(lon, lat, 16)
+    sketch?.addWgs84Point([lon, lat], baseProvider.value, name, String(item.address ?? ''))
+    placeText.value = [name, item.address].filter(Boolean).join(' · ')
+    ElMessage.success(t('pages.gis.located'))
+    // 选中后收起建议浮层，避免挡住地图点击（逆地理 / 标绘）
+    void nextTick(() => searchRef.value?.blur?.())
+  }
+
+  const applyGoto = (): void => {
+    const lonlat = parseLonLatText(gotoText.value)
+    if (!lonlat) {
+      ElMessage.warning(t('pages.gis.gotoInvalid'))
+      return
+    }
+    flyTo(lonlat[0], lonlat[1], 15)
+    sketch?.addWgs84Point(
+      lonlat,
+      baseProvider.value,
+      t('pages.gis.gotoPoint'),
+      `${lonlat[0]}, ${lonlat[1]}`
+    )
+    gotoOpen.value = false
+  }
+
+  const exportGeoJson = (): void => {
+    const features = sketch?.exportFeatures(baseProvider.value) ?? []
+    const body = JSON.stringify({ type: 'FeatureCollection', features }, null, 2)
+    const blob = new Blob([body], { type: 'application/geo+json' })
+    const href = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = href
+    link.download = `${(sceneName.value.trim() || 'scene').replace(/[\\/:*?"<>|]/g, '_')}.geojson`
+    link.click()
+    URL.revokeObjectURL(href)
+  }
+
+  const onImportFile = async (ev: Event): Promise<void> => {
+    const input = ev.target as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(await file.text())
+    } catch {
+      ElMessage.error(t('pages.gis.importFail'))
+      return
+    }
+    const features = featuresFromImportJson(parsed)
+    if (!features.length) {
+      ElMessage.warning(t('pages.gis.importEmpty'))
+      return
+    }
+    if (featureRows.value.length) {
+      try {
+        await ElMessageBox.confirm(t('pages.gis.importReplaceConfirm'), t('pages.gis.importJson'), {
+          type: 'warning'
+        })
+      } catch {
+        return
+      }
+    }
+    sketch?.importFeatures(features, baseProvider.value)
+    ElMessage.success(t('pages.gis.imported', { n: features.length }))
+  }
+
+  const onSketchKey = (ev: KeyboardEvent): void => {
+    const el = ev.target as HTMLElement | null
+    const tag = el?.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || el?.isContentEditable) {
+      return
+    }
+    const meta = ev.ctrlKey || ev.metaKey
+    if (meta && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
+      ev.preventDefault()
+      sketch?.undo()
+      return
+    }
+    if (meta && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase() === 'z' && ev.shiftKey))) {
+      ev.preventDefault()
+      sketch?.redo()
+    }
+  }
+
+  const loadScenes = async (): Promise<void> => {
+    const page = await fetchGisScenePage({ pageNum: 1, pageSize: 50 })
+    scenes.value = page?.records ?? []
+  }
+
+  const onSelectScene = async (id: GisId | undefined): Promise<void> => {
+    if (id == null || id === '') return
+    const row = await fetchGisSceneDetail(id)
+    sceneName.value = row.name
+    await applySpec(parseSceneJson(row.sceneJson))
+  }
+
+  const newScene = async (): Promise<void> => {
+    sceneId.value = undefined
+    sceneName.value = ''
+    pickDefaultProvider()
+    await applySpec({
+      ...DEFAULT_SCENE,
+      baseMap: { provider: baseProvider.value, style: 'img_label' },
+      layers: [],
+      heatmap: false
+    })
+  }
+
+  const saveScene = async (): Promise<void> => {
+    const name = sceneName.value.trim()
+    if (!name) {
+      ElMessage.warning(t('pages.gis.sceneNameRequired'))
+      sceneNameRef.value?.focus?.()
+      return
+    }
+    saving.value = true
+    try {
+      const saved = await fetchSaveGisScene({
+        id: sceneId.value,
+        name,
+        sceneJson: JSON.stringify(captureSpec())
+      })
+      sceneId.value = saved.id
+      await loadScenes()
+    } finally {
+      saving.value = false
+    }
+  }
+
+  const removeScene = async (): Promise<void> => {
+    if (!sceneId.value) return
+    try {
+      await ElMessageBox.confirm(
+        t('pages.gis.deleteSceneConfirm', { name: sceneName.value || '' }),
+        t('pages.gis.deleteScene'),
+        { type: 'warning' }
+      )
+    } catch {
+      return
+    }
+    await fetchRemoveGisScene([sceneId.value])
+    await newScene()
+    await loadScenes()
+  }
+
+  const clearSketch = async (): Promise<void> => {
+    try {
+      await ElMessageBox.confirm(t('pages.gis.featClearConfirm'), t('pages.gis.featClearTitle'), {
+        type: 'warning'
+      })
+    } catch {
+      return
+    }
+    sketch?.clear()
+  }
+
+  const locateMe = (): void => {
+    if (!navigator.geolocation) {
+      ElMessage.warning(t('pages.gis.locateDenied'))
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const center: [number, number] = [pos.coords.longitude, pos.coords.latitude]
+        if (olMap && olApi) {
+          olApi.setOlView(olMap, { center, zoom: 15, rotation: 0 }, baseProvider.value)
+        }
+        if (viewMode.value === '3d' && cesiumMod && cesiumViewer && cesiumApi) {
+          cesiumApi.flyCesiumTo(
+            cesiumMod,
+            cesiumViewer,
+            { lon: center[0], lat: center[1], height: 2500, heading: 0, pitch: -45 },
+            baseProvider.value
+          )
+        }
+      },
+      () => ElMessage.warning(t('pages.gis.locateDenied')),
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
+  }
+
+  const bootMap = async (): Promise<void> => {
+    pickDefaultProvider()
+    await nextTick()
+    await ensureOl()
+    applyBasemap()
+  }
+
+  const queryId = (raw: unknown): string => {
+    if (typeof raw === 'string' || typeof raw === 'number') {
+      const text = String(raw).trim()
+      return /^\d+$/.test(text) ? text : ''
+    }
+    return ''
+  }
+
+  const onWorkspacePage = (): boolean => {
+    const path = route.path.replace(/\/+$/, '')
+    return path === '/gis/workspace' || route.name === 'GisWorkspace'
+  }
+
+  const applyRouteQuery = async (): Promise<void> => {
+    if (!onWorkspacePage()) {
+      return
+    }
+    const sceneIdQ = queryId(route.query.sceneId)
+    const layerIdQ = queryId(route.query.layerId)
+    const demoQ = typeof route.query.demo === 'string' ? route.query.demo.trim() : ''
+    if (sceneIdQ) {
+      sceneId.value = sceneIdQ
+      await onSelectScene(sceneIdQ)
+      return
+    }
+    if (demoQ) {
+      await router.replace({ path: '/gis/lab', query: { code: demoQ } })
+      return
+    }
+    if (layerIdQ) {
+      const row = await fetchGisLayerDetail(layerIdQ)
+      await addOverlay(row)
+    }
+  }
+
+  watch(
+    () =>
+      `${queryId(route.query.sceneId)}:${queryId(route.query.layerId)}:${String(route.query.demo || '')}`,
+    () => {
+      if (!olMap) {
+        return
+      }
+      void applyRouteQuery()
+    }
+  )
+
+  onActivated(() => {
+    if (!olMap) {
+      return
+    }
+    olMap.updateSize()
+    void applyRouteQuery()
+  })
+
+  const closeOverlays = (): void => {
+    gotoOpen.value = false
+    panelOpen.value = false
+    searchRef.value?.blur?.()
+    ElMessageBox.close()
+  }
+
+  onDeactivated(closeOverlays)
+
+  onBeforeRouteLeave(() => {
+    closeOverlays()
+  })
+
+  watch(panelOpen, (open) => {
+    if (open) {
+      void loadCatalog()
+    }
+  })
+
+  async function init(): Promise<void> {
+    statusLoading.value = true
+    statusError.value = null
+    let next: Awaited<ReturnType<typeof fetchGisStatus>>
+    try {
+      next = await fetchGisStatus({ silent: true })
+    } catch (e) {
+      if (!isCanceled(e)) statusError.value = e
+      return
+    } finally {
+      statusLoading.value = false
+    }
+    statusLoaded.value = true
+    status.value = {
+      enabled: next.enabled,
+      providers: next.providers,
+      terrainUrl: next.terrainUrl ?? '',
+      tilesets: next.tilesets ?? []
+    }
+    if (!status.value.enabled || !hasReadyProvider.value) return
+    // 地图容器在状态就绪后才渲染
+    await nextTick()
+    // 引擎标签与大图层是否走瓦片都依赖这条探测，不能等打开图层面板才拉
+    void loadCatalog()
+    await loadScenes()
+    await bootMap()
+    await applyRouteQuery()
+    document.addEventListener('keydown', onSketchKey)
+  }
+
+  onMounted(init)
+
+  onBeforeUnmount(() => {
+    closeOverlays()
+    document.removeEventListener('keydown', onSketchKey)
+    resizeObs?.disconnect()
+    overlays?.destroy()
+    overlays = undefined
+    overview?.destroy()
+    overview = undefined
+    sketch?.destroy()
+    sketch = undefined
+    olMap?.setTarget(undefined)
+    olMap = undefined
+    cesiumClickHandler?.destroy()
+    cesiumClickHandler = undefined
+    loadedTilesets.clear()
+    cesiumViewer?.destroy()
+    cesiumViewer = undefined
+  })
+</script>
+
+<style scoped>
+  .gis-workspace {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .gis-map-shell {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--el-fill-color-darker);
+    border-radius: 8px;
+  }
+
+  .gis-map {
+    position: absolute;
+    inset: 0;
+  }
+
+  .gis-map :deep(.ol-zoom) {
+    top: auto;
+    bottom: 52px;
+    left: 12px;
+  }
+
+  .gis-hud {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--el-border-color-extra-light);
+    border-radius: 10px;
+    box-shadow: var(--el-box-shadow-light);
+  }
+
+  /* 顶部三组工具条排进同一行，中间的搜索条夹在左右两组之间自己伸缩。
+     原先搜索条按「居中 + 固定 360px」摆，1366 宽时会和左右两组叠在一起，「跳转坐标」被盖住点不到。
+     容器本身不接鼠标，空隙处的拖动和点击照常落到地图上 */
+  .gis-hud-top {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    left: 12px;
+    z-index: 5;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .gis-hud-top > .gis-hud {
+    position: static;
+    flex-shrink: 0;
+    pointer-events: auto;
+  }
+
+  .gis-hud-top > .gis-hud-tc {
+    flex: 0 1 360px;
+    min-width: 0;
+  }
+
+  .gis-hud-tc > .el-button {
+    flex-shrink: 0;
+  }
+
+  .gis-hud-rail {
+    top: 72px;
+    left: 12px;
+    flex-direction: column;
+    padding: 6px;
+  }
+
+  .gis-hud-panel {
+    top: 72px;
+    bottom: 52px;
+    left: 64px;
+    flex-direction: column;
+    align-items: stretch;
+    width: 280px;
+    padding: 8px 10px;
+    overflow: hidden;
+  }
+
+  .gis-hud-status {
+    right: 12px;
+    bottom: 12px;
+    max-width: min(520px, calc(100% - 160px));
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+  }
+
+  /* 窄屏：长操作提示收起，状态条让开左下缩放/比例尺和右下 AI 浮钮 */
+  @media screen and (width <= 640px) {
+    .gis-hud-status {
+      right: 60px;
+      left: 52px;
+      max-width: none;
+    }
+
+    .gis-hud-status:not(:has(span + span)) {
+      display: none;
+    }
+
+    .gis-hud-hint {
+      display: none;
+    }
+  }
+
+  .gis-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    color: var(--el-text-color-regular);
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+  }
+
+  .gis-tool:hover,
+  .gis-tool.is-on {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+  }
+
+  .gis-coach {
+    position: absolute;
+    top: 72px;
+    left: 50%;
+    z-index: 4;
+    max-width: 420px;
+    padding: 8px 12px;
+    margin: 0;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+    pointer-events: none;
+    background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
+    border-radius: 8px;
+    box-shadow: var(--el-box-shadow-light);
+    transform: translateX(-50%);
+  }
+
+  .gis-side-tabs {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .gis-side-tabs :deep(.el-tabs__header) {
+    margin: 0 0 8px;
+  }
+
+  /* 四个页签要在固定宽度的 HUD 面板里排下，默认 padding 会把最后一个挤出面板点不到 */
+  .gis-side-tabs :deep(.el-tabs__item) {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .gis-side-tabs :deep(.el-tabs__content),
+  .gis-side-tabs :deep(.el-tab-pane) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .gis-scene-select,
+  .gis-name-input {
+    flex-shrink: 0;
+    width: 132px;
+  }
+
+  .gis-provider-select,
+  .gis-style-select {
+    flex-shrink: 0;
+    width: 108px;
+  }
+
+  /* 「自定义瓦片」五个字在 108px 里显示不全 */
+  .gis-provider-select {
+    width: 124px;
+  }
+
+  .gis-engine-tag {
+    flex-shrink: 0;
+    cursor: default;
+  }
+
+  .gis-search {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* tooltip 包裹层吃下搜索条的伸缩：置灰时禁用控件不冒 hover，靠这层冒泡出提示 */
+  .gis-search-wrap {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .gis-heat {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    cursor: pointer;
+  }
+
+  .gis-file {
+    display: none;
+  }
+
+  .gis-hint {
+    flex-shrink: 0;
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-body {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    min-height: 0;
+  }
+
+  .gis-feats {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    width: 280px;
+    min-height: 0;
+    padding: 8px;
+    overflow: hidden;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+  }
+
+  .gis-inspect {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    width: 220px;
+    min-height: 0;
+    padding: 8px;
+    overflow: auto;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+  }
+
+  .gis-feats-head {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .gis-feats-empty {
+    margin: 12px 4px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-feat-ul {
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    overflow: auto;
+    list-style: none;
+  }
+
+  .gis-ov-list {
+    flex: 0 1 auto;
+    max-height: 42%;
+    padding: 0;
+    margin: 0 0 8px;
+    overflow: auto;
+    list-style: none;
+  }
+
+  .gis-ov-card {
+    padding: 6px 2px 4px;
+    border-bottom: 1px solid var(--el-border-color-extra-light);
+  }
+
+  .gis-3d-switches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-bottom: 8px;
+  }
+
+  .gis-3d-switch {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .gis-3d-hint {
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-pick-list {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .gis-pick-list li {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 3px 2px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--el-border-color-extra-light);
+  }
+
+  .gis-pick-key {
+    flex: 0 0 88px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-pick-val {
+    flex: 1;
+    min-width: 0;
+    word-break: break-all;
+  }
+
+  .gis-ov-row {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .gis-ov-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .gis-ov-count {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-ov-tiled {
+    flex-shrink: 0;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    border-radius: 3px;
+  }
+
+  .gis-query {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    margin-top: 8px;
+    border-top: 1px solid var(--el-border-color-lighter);
+  }
+
+  .gis-query-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+
+    .el-input-number {
+      width: 108px;
+    }
+  }
+
+  .gis-query-hint {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-feat-ul-short {
+    flex: 0 0 auto;
+    max-height: 28%;
+  }
+
+  .gis-feat-row {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    padding: 4px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--el-border-color-extra-light);
+    border-radius: 4px;
+  }
+
+  .gis-feat-row.is-active {
+    background: var(--el-color-primary-light-9);
+  }
+
+  .gis-feat-swatch {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .gis-feat-kind {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-feat-name {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .gis-feat-label {
+    flex-shrink: 0;
+    max-width: 72px;
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .gis-place {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--el-text-color-regular);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .gis-poi-addr {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-opacity-wrap {
+    width: 100%;
+    padding: 8px 4px 2px;
+  }
+
+  .gis-opacity {
+    width: 100%;
+    margin: 0;
+  }
+
+  .gis-opacity :deep(.el-slider__runway) {
+    height: 6px;
+  }
+
+  .gis-attrs {
+    margin: 0 0 8px;
+    font-size: 12px;
+  }
+
+  .gis-attrs dt {
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-attrs dd {
+    margin: 0 0 6px;
+    word-break: break-all;
+  }
+
+  .gis-inspect-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .gis-empty {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .gis-empty-desc {
+    max-width: 480px;
+    margin: 0 0 16px;
+    line-height: 1.6;
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--el-text-color-regular);
+    background: color-mix(in srgb, var(--el-bg-color) 70%, transparent);
+  }
+
+  .gis-map :deep(.cesium-viewer),
+  .gis-map :deep(.cesium-widget),
+  .gis-map :deep(.cesium-widget canvas) {
+    width: 100%;
+    height: 100%;
+  }
+
+  .gis-map :deep(.gis-measure-tip) {
+    padding: 2px 8px;
+    font-size: 12px;
+    color: var(--el-text-color-primary);
+    white-space: nowrap;
+    pointer-events: none;
+    background: var(--el-bg-color-overlay);
+    border-radius: 4px;
+    box-shadow: var(--el-box-shadow-light);
+  }
+
+  /* 窄屏：顶部三组工具条改为整行堆叠，二维/三维始终在最左；底部提示改为横条 */
+  @media (width <= 768px) {
+    /* 堆叠时三组各自按固定位置摆：取消同行容器，让它们直接相对地图定位 */
+    .gis-hud-top {
+      display: contents;
+    }
+
+    .gis-hud-top > .gis-hud {
+      position: absolute;
+    }
+
+    .gis-hud-tr,
+    .gis-hud-tl,
+    .gis-hud-tc {
+      right: 12px;
+      left: 12px;
+      width: auto;
+    }
+
+    .gis-hud-tr {
+      top: 12px;
+      overflow-x: auto;
+    }
+
+    .gis-hud-tl {
+      top: 56px;
+    }
+
+    .gis-hud-tc {
+      top: 100px;
+    }
+
+    .gis-hud-rail {
+      top: 144px;
+    }
+
+    .gis-hud-panel {
+      top: 144px;
+      right: 12px;
+      width: auto;
+    }
+
+    .gis-hud-tr :deep(.el-radio-group) {
+      flex-shrink: 0;
+    }
+
+    .gis-provider-select,
+    .gis-style-select,
+    .gis-scene-select,
+    .gis-name-input {
+      flex: 1;
+      width: auto;
+      min-width: 0;
+    }
+
+    .gis-engine-tag {
+      display: none;
+    }
+
+    .gis-coach {
+      top: 144px;
+      right: 52px;
+      left: 64px;
+      max-width: none;
+      transform: none;
+    }
+
+    .gis-hud-status {
+      right: 72px;
+      bottom: 40px;
+      left: 12px;
+      max-width: none;
+    }
+
+    .gis-map :deep(.ol-zoom) {
+      inset: 144px 12px auto auto;
+    }
+  }
+</style>

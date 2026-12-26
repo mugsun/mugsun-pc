@@ -1,0 +1,46 @@
+node_modules
+.DS_Store
+dist
+dist-ssr
+*.local
+.cursorrules
+
+# Auto-generated files
+src/types/import/auto-imports.d.ts
+src/types/import/components.d.ts
+.auto-import.json
+
+# Dev server log
+dev.log
+
+# E2E artifacts
+dev-e2e.log
+e2e-report/
+test-results/
+
+# 运行日志
+preview.log
+vite-e2e.log
+dev.log
+
+# compose 口令文件（docker/compose.pc.yml）
+docker/.env
+
+e2e-ui-report/
+
+# 本地 UI 截图产物（不入库）
+artifacts/
+
+# CSP e2e 编排脚本生成的一次性密钥（勿提交）
+docker/.env.csp-e2e
+
+# StrykerJS 变异测试临时目录与报告
+.stryker-tmp/
+reports/
+e2e-smoke/.patrol-report.json
+
+# Local AI assistant configs
+.impeccable/
+.gemini/
+.agents/
+.codex/

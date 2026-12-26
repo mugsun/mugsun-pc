@@ -1,0 +1,194 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==================== Light Mode Variables ==================== */
+:root {
+  /* Base Colors */
+  --art-color: #ffffff;
+  --theme-color: var(--main-color);
+
+  /* Unified Semantic Theme Colors (single source of truth bound to Element Plus WCAG AA tokens) */
+  --art-primary: var(--el-color-primary);
+  --art-secondary: var(--el-color-primary);
+  --art-error: var(--el-color-danger);
+  --art-info: var(--el-color-info);
+  --art-success: var(--el-color-success);
+  --art-warning: var(--el-color-warning);
+  --art-danger: var(--el-color-danger);
+
+  /* Cool Slate Neutral Scale - Light Mode (500/600 calibrated for WCAG 2.1 AA >= 4.5:1) */
+  --art-gray-100: #f7f8fa;
+  --art-gray-200: #f0f2f5;
+  --art-gray-300: #e5e9f0;
+  --art-gray-400: #cfd6e1;
+  --art-gray-500: #5c667a;
+  --art-gray-600: #4e5969;
+  --art-gray-700: #3d4554;
+  --art-gray-800: #272e3b;
+  --art-gray-900: #1d2129;
+
+  /* 3-Tier Surface Hierarchy: Canvas (#f4f6f9) -> Card (#ffffff) -> Subtle/Header (#f7f8fa) */
+  --default-bg-color: #f4f6f9;
+  --default-box-color: #ffffff;
+  --art-surface-subtle: #f7f8fa;
+  --art-table-header-bg: #f7f8fa;
+  --art-table-hover-bg: #f4f7ff;
+
+  /* Border & Elevation Colors */
+  --art-card-border: #e5e9f0;
+  --art-card-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+  --art-card-shadow-hover: 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+  --default-border: #e5e9f0;
+  --default-border-dashed: #d8dee8;
+
+  /* Hover & Active Colors */
+  --art-hover-color: #eef1f6;
+  --art-active-color: #e8eefc;
+  --art-el-active-color: #edf2ff;
+}
+
+/* ==================== Dark Mode Variables ==================== */
+.dark {
+  /* Base Colors */
+  --art-color: #0b0d12;
+
+  /* Cool Slate Neutral Scale - Dark Mode */
+  --art-gray-100: #11141c;
+  --art-gray-200: #181c26;
+  --art-gray-300: #282e3d;
+  --art-gray-400: #3d4559;
+  --art-gray-500: #7e8ca0;
+  --art-gray-600: #94a3b8;
+  --art-gray-700: #cbd5e1;
+  --art-gray-800: #e2e8f0;
+  --art-gray-900: #f1f5f9;
+
+  /* 3-Tier Surface Hierarchy - Dark Mode */
+  --default-bg-color: #0b0d12;
+  --default-box-color: #141720;
+  --art-surface-subtle: #1b1f2b;
+  --art-table-header-bg: #1b1f2b;
+  --art-table-hover-bg: rgba(255, 255, 255, 0.035);
+
+  /* Border & Elevation Colors */
+  --art-card-border: rgba(255, 255, 255, 0.09);
+  --art-card-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+  --art-card-shadow-hover: 0 6px 16px -4px rgba(0, 0, 0, 0.45);
+  --default-border: rgba(255, 255, 255, 0.09);
+  --default-border-dashed: #2e3445;
+
+  /* Hover & Active Colors */
+  --art-hover-color: #1f2433;
+  --art-active-color: rgba(22, 93, 255, 0.18);
+  --art-el-active-color: #22283a;
+}
+
+/* ==================== Tailwind Theme Configuration ==================== */
+@theme {
+  --color-box: var(--default-box-color);
+  --color-theme: var(--theme-color);
+  --color-hover-color: var(--art-hover-color);
+  --color-active-color: var(--art-active-color);
+  --color-el-active-color: var(--art-el-active-color);
+
+  /* Semantic Colors */
+  --color-primary: var(--art-primary);
+  --color-secondary: var(--art-secondary);
+  --color-error: var(--art-error);
+  --color-info: var(--art-info);
+  --color-success: var(--art-success);
+  --color-warning: var(--art-warning);
+  --color-danger: var(--art-danger);
+
+  /* Gray Scale Colors (Auto-adapts to dark mode) */
+  --color-g-100: var(--art-gray-100);
+  --color-g-200: var(--art-gray-200);
+  --color-g-300: var(--art-gray-300);
+  --color-g-400: var(--art-gray-400);
+  --color-g-500: var(--art-gray-500);
+  --color-g-600: var(--art-gray-600);
+  --color-g-700: var(--art-gray-700);
+  --color-g-800: var(--art-gray-800);
+  --color-g-900: var(--art-gray-900);
+}
+
+/* ==================== Custom Border Radius Utilities ==================== */
+@utility rounded-custom-xs {
+  border-radius: calc(var(--custom-radius) / 2);
+}
+
+@utility rounded-custom-sm {
+  border-radius: calc(var(--custom-radius) / 2 + 2px);
+}
+
+/* ==================== Custom Utility Classes ==================== */
+@layer utilities {
+  .flex-c {
+    @apply flex items-center;
+  }
+
+  .flex-b {
+    @apply flex justify-between;
+  }
+
+  .flex-cc {
+    @apply flex items-center justify-center;
+  }
+
+  .flex-cb {
+    @apply flex items-center justify-between;
+  }
+
+  .tad-200 {
+    @apply transition-all duration-200;
+  }
+
+  .tad-300 {
+    @apply transition-all duration-300;
+  }
+
+  .border-full-d {
+    @apply border border-[var(--default-border)];
+  }
+
+  .border-b-d {
+    @apply border-b border-[var(--default-border)];
+  }
+
+  .border-t-d {
+    @apply border-t border-[var(--default-border)];
+  }
+
+  .border-l-d {
+    @apply border-l border-[var(--default-border)];
+  }
+
+  .border-r-d {
+    @apply border-r border-[var(--default-border)];
+  }
+
+  .c-p {
+    @apply cursor-pointer;
+  }
+}
+
+/* ==================== Custom Component Classes ==================== */
+@layer components {
+  .art-card-header {
+    @apply flex justify-between pr-6 pb-1;
+
+    .title {
+      h4 {
+        @apply text-base font-semibold text-g-900;
+      }
+
+      p {
+        @apply mt-1 text-xs text-g-500;
+
+        span {
+          @apply ml-2 font-medium;
+        }
+      }
+    }
+  }
+}

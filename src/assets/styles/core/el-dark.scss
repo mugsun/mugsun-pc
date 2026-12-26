@@ -1,0 +1,23 @@
+// 暗黑模式独立 WCAG 2.1 AA 语义色（防止 Vite additionalData 注入的 el-light.scss 亮色深阶色穿透至 html.dark）
+@use 'element-plus/theme-chalk/src/dark/var.scss' with (
+  $colors: (
+    'success': (
+      'base': #2dd4a8
+    ),
+    'warning': (
+      'base': #f5b433
+    ),
+    'danger': (
+      'base': #ff6b6d
+    ),
+    'error': (
+      'base': #ff6b6d
+    ),
+    'info': (
+      'base': #9aa4b6
+    )
+  )
+);
+
+// 导入暗黑主题
+@use 'element-plus/theme-chalk/src/dark/css-vars.scss' as *;

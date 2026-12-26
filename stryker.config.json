@@ -1,0 +1,29 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "testRunner": "vitest",
+  "coverageAnalysis": "perTest",
+  "concurrency": 4,
+  "reporters": ["clear-text", "progress"],
+  "thresholds": {
+    "high": 95,
+    "low": 90,
+    "break": 90
+  },
+  "ignorePatterns": [
+    "dist",
+    "e2e-ui",
+    "e2e-csp",
+    "e2e-smoke",
+    "e2e-report",
+    "e2e-ui-report",
+    "test-results",
+    "reports",
+    ".stryker-tmp",
+    "artifacts"
+  ],
+  "vitest": {
+    "related": true
+  },
+  "mutate": ["src/utils/http/error.ts", "src/utils/http/lang.ts"]
+}

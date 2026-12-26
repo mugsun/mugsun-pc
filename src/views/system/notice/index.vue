@@ -1,0 +1,368 @@
+<!-- 通知公告管理页面：CRUD + 可见范围 + 阅读记录/UV -->
+<template>
+  <div class="notice-page art-full-height">
+    <ArtSearchBar
+      v-model="searchForm"
+      :items="searchItems"
+      @search="handleSearch"
+      @reset="handleResetSearch"
+    />
+    <ElCard class="art-table-card">
+      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
+        <template #left>
+          <ElButton
+            data-gate-action="create"
+            type="primary"
+            v-perm="'sys:notice:manage'"
+            @click="showDialog('add')"
+            v-ripple
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.notice.addBtn')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:notice:manage'"
+            type="danger"
+            :disabled="!selectedRows.length"
+            plain
+            @click="deleteSelected"
+            v-ripple
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.notice.deleteSelectedBtn')
+            }}</ElButton
+          >
+        </template>
+      </ArtTableHeader>
+
+      <ArtTable
+        ref="tableRef"
+        :loading="loading"
+        :data="data as any[]"
+        :columns="columns"
+        :pagination="pagination"
+        :empty-text="emptyText"
+        @selection-change="onSelectionChange"
+        @pagination:size-change="handleSizeChange"
+        @pagination:current-change="handleCurrentChange"
+      >
+      </ArtTable>
+
+      <NoticeDialog
+        v-if="dialogVisible"
+        v-model:visible="dialogVisible"
+        :type="dialogType"
+        :notice-data="currentData"
+        :saving="dialogSaving"
+        @submit="onDialogSubmit"
+      />
+
+      <ReadRecordDialog v-model:visible="readVisible" :notice="currentData" />
+    </ElCard>
+  </div>
+</template>
+
+<script setup lang="ts">
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import { h, ref, nextTick } from 'vue'
+  import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
+  import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
+  import { useTable } from '@/hooks/core/useTable'
+  import { fetchNoticePage, fetchSaveNotice, fetchRemoveNotice } from '@/api/system-manage'
+  import NoticeDialog from './modules/notice-dialog.vue'
+  import ReadRecordDialog from './modules/read-record-dialog.vue'
+  import { ElButton, ElTag, ElMessageBox, ElMessage } from 'element-plus'
+  import { DICT_CODE } from '@/utils/constants'
+  import { formatTableTime } from '@/utils/date'
+  import { hasPerm } from '@/utils/permission'
+  import { DialogType } from '@/types'
+  import { useI18n } from 'vue-i18n'
+
+  defineOptions({ name: 'Notice' })
+
+  const { t } = useI18n()
+
+  const dialogType = ref<DialogType>('add')
+  const dialogVisible = ref(false)
+  const dialogSaving = ref(false)
+  const readVisible = ref(false)
+  const currentData = ref<Record<string, any>>({})
+  const tableRef = ref<{ elTableRef?: { clearSelection: () => void } }>()
+  const selectedRows = ref<any[]>([])
+  const searchForm = ref({
+    title: '',
+    category: undefined as string | undefined,
+    timeRange: undefined as string[] | undefined
+  })
+  const searchItems = computed(() => [
+    {
+      key: 'title',
+      label: t('pages.system.notice.colTitle'),
+      type: 'input',
+      props: { placeholder: t('pages.system.notice.searchTitlePlaceholder'), clearable: true }
+    },
+    {
+      key: 'category',
+      label: t('pages.system.notice.colCategory'),
+      type: 'select',
+      props: {
+        placeholder: t('pages.system.notice.formCategoryPlaceholder'),
+        clearable: true,
+        options: [
+          { label: t('pages.system.notice.categoryNotice'), value: 'notice' },
+          { label: t('pages.system.notice.categoryAnnouncement'), value: 'announcement' },
+          { label: t('pages.system.notice.categoryWarning'), value: 'warning' }
+        ]
+      }
+    },
+    {
+      key: 'timeRange',
+      label: t('pages.system.notice.colReleaseTime'),
+      type: 'datetimerange',
+      span: 8,
+      props: {
+        type: 'datetimerange',
+        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        startPlaceholder: t('pages.system.notice.beginTime'),
+        endPlaceholder: t('pages.system.notice.endTime'),
+        clearable: true
+      }
+    }
+  ])
+  const searched = computed(
+    () =>
+      !!searchForm.value.title ||
+      !!searchForm.value.category ||
+      (Array.isArray(searchForm.value.timeRange) && searchForm.value.timeRange.length === 2)
+  )
+  const emptyText = computed(() =>
+    searched.value ? t('pages.system.notice.emptySearch') : t('pages.system.notice.emptyList')
+  )
+
+  const {
+    columns,
+    columnChecks,
+    data,
+    loading,
+    pagination,
+    handleSizeChange,
+    handleCurrentChange,
+    refreshData,
+    fetchData,
+    replaceSearchParams,
+    resetSearchParams
+  } = useTable({
+    core: {
+      apiFn: fetchNoticePage,
+      apiParams: { pageNum: 1, pageSize: 20 },
+      paginationKey: { current: 'pageNum', size: 'pageSize' },
+      columnsFactory: () => [
+        { type: 'selection', width: 44, fixed: 'left' },
+        { type: 'index', width: 64, label: t('pages.system.notice.colIndex') },
+        { prop: 'title', label: t('pages.system.notice.colTitle'), minWidth: 160 },
+        {
+          prop: 'category',
+          label: t('pages.system.notice.colCategory'),
+          width: 82,
+          // 字典运行时驱动标签渲染
+          formatter: (row: any) =>
+            h(ArtDictTag, { code: DICT_CODE.NOTICE_CATEGORY, value: row.category })
+        },
+        {
+          prop: 'isTop',
+          label: t('pages.system.notice.colTop'),
+          width: 72,
+          formatter: (row: any) =>
+            row.isTop === 1
+              ? h(ElTag, { type: 'danger' }, () => t('pages.system.notice.colTop'))
+              : h(ElTag, { type: 'info' }, () => t('pages.system.notice.tagNormal'))
+        },
+        {
+          prop: 'allVisible',
+          label: t('pages.system.notice.colScope'),
+          width: 84,
+          formatter: (row: any) =>
+            row.allVisible === 0
+              ? h(ElTag, { type: 'warning' }, () => t('pages.system.notice.scopeCustom'))
+              : h(ElTag, { type: 'success' }, () => t('pages.system.notice.scopeAll'))
+        },
+        { prop: 'viewUv', label: t('pages.system.notice.colViewUv'), width: 78 },
+        { prop: 'viewPv', label: t('pages.system.notice.colViewPv'), width: 78 },
+        {
+          prop: 'releaseTime',
+          label: t('pages.system.notice.colReleaseTime'),
+          width: 176,
+          formatter: (row: any) => formatTableTime(row.releaseTime)
+        },
+        {
+          prop: 'operation',
+          label: t('pages.system.notice.colOperation'),
+          width: 228,
+          fixed: 'right',
+          // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
+          formatter: (row: any) =>
+            h('div', [
+              hasPerm('sys:notice:manage')
+                ? h(
+                    ElButton,
+                    {
+                      'data-gate-action': 'edit',
+                      size: 'small',
+                      link: true,
+                      type: 'primary',
+                      onClick: () => showDialog('edit', row)
+                    },
+                    () => [
+                      h(ArtSvgIcon, { icon: 'ri:edit-line', class: 'btn-icon' }),
+                      t('common.edit')
+                    ]
+                  )
+                : null,
+              hasPerm('sys:notice:manage')
+                ? h(
+                    ElButton,
+                    {
+                      'data-gate-action': 'query',
+                      size: 'small',
+                      link: true,
+                      type: 'primary',
+                      onClick: () => showRead(row)
+                    },
+                    () => [
+                      h(ArtSvgIcon, { icon: 'ri:eye-line', class: 'btn-icon' }),
+                      t('pages.system.notice.readRecord')
+                    ]
+                  )
+                : null,
+              hasPerm('sys:notice:manage')
+                ? h(
+                    ElButton,
+                    {
+                      'data-gate-action': 'delete',
+                      size: 'small',
+                      link: true,
+                      type: 'danger',
+                      onClick: () => deleteRow(row)
+                    },
+                    () => [
+                      h(ArtSvgIcon, { icon: 'ri:delete-bin-line', class: 'btn-icon' }),
+                      t('common.delete')
+                    ]
+                  )
+                : null
+            ])
+        }
+      ]
+    },
+    transform: {
+      responseAdapter: (resp: any) => ({
+        records: resp?.records ?? [],
+        total: resp?.totalRow ?? 0,
+        current: resp?.pageNumber ?? 1,
+        size: resp?.pageSize ?? 20
+      })
+    }
+  })
+
+  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+    dialogType.value = type
+    currentData.value = row ? { ...row } : {}
+    nextTick(() => {
+      dialogVisible.value = true
+    })
+  }
+
+  const showRead = (row: Record<string, any>): void => {
+    currentData.value = { ...row }
+    nextTick(() => {
+      readVisible.value = true
+    })
+  }
+
+  const onSelectionChange = (rows: any[]): void => {
+    selectedRows.value = rows || []
+  }
+
+  const handleSearch = async (params: Record<string, any>): Promise<void> => {
+    const { timeRange, ...rest } = params
+    const query: Record<string, any> = { ...rest, pageNum: 1, pageSize: pagination.size || 20 }
+    if (Array.isArray(timeRange) && timeRange.length === 2) {
+      query.beginTime = timeRange[0]
+      query.endTime = timeRange[1]
+    }
+    replaceSearchParams(query)
+    await fetchData()
+  }
+
+  const handleResetSearch = async (): Promise<void> => {
+    searchForm.value = { title: '', category: undefined, timeRange: undefined }
+    await resetSearchParams()
+  }
+
+  const deleteRow = (row: any): void => {
+    ElMessageBox.confirm(
+      t('pages.system.notice.deleteConfirm', { name: row.title }),
+      t('pages.system.notice.deleteTitle'),
+      {
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning'
+      }
+    )
+      .then(async () => {
+        await fetchRemoveNotice(row.id)
+        ElMessage.success(t('pages.system.notice.deleteSuccess'))
+        selectedRows.value = []
+        tableRef.value?.elTableRef?.clearSelection()
+        refreshData()
+      })
+      .catch(() => {})
+  }
+
+  const deleteSelected = (): void => {
+    if (!selectedRows.value.length) {
+      ElMessage.warning(t('pages.system.notice.deleteEmpty'))
+      return
+    }
+    ElMessageBox.confirm(
+      t('pages.system.notice.deleteBatchConfirm', { count: selectedRows.value.length }),
+      t('pages.system.notice.deleteTitle'),
+      {
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning'
+      }
+    )
+      .then(async () => {
+        await fetchRemoveNotice(selectedRows.value.map((row) => row.id))
+        ElMessage.success(t('pages.system.notice.deleteSuccess'))
+        selectedRows.value = []
+        tableRef.value?.elTableRef?.clearSelection()
+        refreshData()
+      })
+      .catch(() => {})
+  }
+
+  const onDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+    dialogSaving.value = true
+    try {
+      await fetchSaveNotice(form)
+      dialogVisible.value = false
+      ElMessage.success(t('pages.system.notice.saveSuccess'))
+      await refreshData()
+    } catch {
+      /* 失败提示由请求层展示，弹窗保持打开方便修正 */
+    } finally {
+      dialogSaving.value = false
+    }
+  }
+
+  let seenNotice = false
+  onActivated(() => {
+    if (!seenNotice) {
+      seenNotice = true
+      return
+    }
+    refreshData()
+  })
+</script>

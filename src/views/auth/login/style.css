@@ -1,0 +1,77 @@
+@reference '@styles/core/tailwind.css';
+
+/*
+ * 授权页右侧表单区：
+ * - 高度跟内容走，勿写死（字段一多就会溢出出现多余滚动条）；
+ * - 仅用 max-h 限制矮视口，溢出时由本层滚动（勿再套一层 .form overflow）。
+ */
+.auth-right-wrap {
+  @apply relative w-[440px] max-h-[calc(100vh-32px)] py-[5px] overflow-y-auto
+    max-sm:px-7 max-sm:w-full
+    animate-[slideInRight_0.6s_cubic-bezier(0.25,0.46,0.45,0.94)_forwards]
+    max-md:animate-none;
+
+  .form {
+    @apply py-[40px];
+  }
+
+  .title {
+    @apply text-g-900 text-4xl font-semibold max-md:text-3xl max-sm:pt-10;
+  }
+
+  .sub-title {
+    @apply mt-[10px] text-g-600 text-sm;
+  }
+
+  .custom-height {
+    @apply !h-[40px];
+  }
+}
+
+/* 矮视口：压缩间距使表单一屏可达，避免 auth-right-wrap 出现多余滚动条 */
+@media (height <= 700px) {
+  .auth-right-wrap {
+    @apply py-0;
+
+    .form {
+      @apply py-3;
+    }
+
+    .title {
+      @apply text-2xl max-sm:pt-0;
+    }
+
+    .sub-title {
+      @apply mt-1 text-xs;
+    }
+
+    .custom-height {
+      @apply !h-[36px];
+    }
+
+    .login-submit-wrap {
+      margin-top: 12px;
+    }
+
+    .register-hint {
+      @apply mt-2;
+    }
+  }
+}
+
+.login-submit-wrap {
+  margin-top: 30px;
+}
+
+/* 滑入动画 */
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}

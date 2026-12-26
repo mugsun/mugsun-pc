@@ -1,0 +1,86 @@
+<svg viewBox="0 0 460 340" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Subtle architectural backdrop ring -->
+  <circle cx="230" cy="172" r="132" fill="#DEEBFC" fill-opacity="0.55"/>
+  <circle cx="230" cy="172" r="96" stroke="#C7DEFF" stroke-width="1.2" stroke-dasharray="4 6"/>
+  <ellipse cx="230" cy="296" rx="164" ry="14" fill="#DEEBFC" fill-opacity="0.7"/>
+
+  <!-- Main Enterprise Console Shell -->
+  <rect x="74" y="54" width="312" height="218" rx="14" fill="#FFFFFF" stroke="#071F4D" stroke-width="1.6"/>
+  <!-- Console Top Chrome -->
+  <path d="M74 68C74 60.268 80.268 54 88 54H372C379.732 54 386 60.268 386 68V84H74V68Z" fill="#DEEBFC" fill-opacity="0.65"/>
+  <line x1="74" y1="84" x2="386" y2="84" stroke="#C7DEFF" stroke-width="1.2"/>
+  <circle cx="92" cy="69" r="3.5" fill="#006EFF"/>
+  <circle cx="104" cy="69" r="3.5" fill="#C7DEFF"/>
+  <circle cx="116" cy="69" r="3.5" fill="#C7DEFF"/>
+  <rect x="148" y="63" width="128" height="12" rx="6" fill="#FFFFFF" stroke="#C7DEFF" stroke-width="1"/>
+
+  <!-- Left Navigation Rail -->
+  <rect x="84" y="94" width="58" height="168" rx="8" fill="#DEEBFC" fill-opacity="0.45"/>
+  <rect x="92" y="104" width="42" height="10" rx="4" fill="#006EFF"/>
+  <rect x="92" y="122" width="36" height="7" rx="3.5" fill="#C7DEFF"/>
+  <rect x="92" y="136" width="40" height="7" rx="3.5" fill="#C7DEFF"/>
+  <rect x="92" y="150" width="32" height="7" rx="3.5" fill="#C7DEFF"/>
+  <rect x="92" y="164" width="38" height="7" rx="3.5" fill="#C7DEFF"/>
+  <rect x="92" y="236" width="42" height="16" rx="5" fill="#FFFFFF" stroke="#C7DEFF" stroke-width="1"/>
+  <circle cx="102" cy="244" r="3.5" fill="#006EFF"/>
+  <rect x="109" y="242" width="18" height="4" rx="2" fill="#C7DEFF"/>
+
+  <!-- Top KPI Strip (3 cards) -->
+  <rect x="152" y="94" width="70" height="44" rx="8" fill="#FFFFFF" stroke="#C7DEFF" stroke-width="1.2"/>
+  <rect x="160" y="102" width="20" height="5" rx="2.5" fill="#C7DEFF"/>
+  <rect x="160" y="114" width="34" height="10" rx="3" fill="#006EFF"/>
+  <circle cx="208" cy="110" r="6" fill="#DEEBFC"/>
+
+  <rect x="230" y="94" width="70" height="44" rx="8" fill="#FFFFFF" stroke="#C7DEFF" stroke-width="1.2"/>
+  <rect x="238" y="102" width="24" height="5" rx="2.5" fill="#C7DEFF"/>
+  <rect x="238" y="114" width="28" height="10" rx="3" fill="#071F4D" fill-opacity="0.82"/>
+  <circle cx="286" cy="110" r="6" fill="#DEEBFC"/>
+
+  <rect x="308" y="94" width="68" height="44" rx="8" fill="#FFFFFF" stroke="#C7DEFF" stroke-width="1.2"/>
+  <rect x="316" y="102" width="22" height="5" rx="2.5" fill="#C7DEFF"/>
+  <rect x="316" y="114" width="32" height="10" rx="3" fill="#006EFF" fill-opacity="0.72"/>
+
+  <!-- Structured Enterprise Data Table Preview -->
+  <rect x="152" y="146" width="224" height="116" rx="8" fill="#FFFFFF" stroke="#C7DEFF" stroke-width="1.2"/>
+  <path d="M152 154C152 149.582 155.582 146 160 146H368C372.418 146 376 149.582 376 154V168H152V154Z" fill="#DEEBFC" fill-opacity="0.7"/>
+  <rect x="162" y="154" width="28" height="6" rx="3" fill="#071F4D" fill-opacity="0.45"/>
+  <rect x="208" y="154" width="44" height="6" rx="3" fill="#071F4D" fill-opacity="0.45"/>
+  <rect x="272" y="154" width="32" height="6" rx="3" fill="#071F4D" fill-opacity="0.45"/>
+  <rect x="328" y="154" width="34" height="6" rx="3" fill="#071F4D" fill-opacity="0.45"/>
+
+  <!-- Table Rows -->
+  <line x1="152" y1="191" x2="376" y2="191" stroke="#DEEBFC" stroke-width="1"/>
+  <line x1="152" y1="214" x2="376" y2="214" stroke="#DEEBFC" stroke-width="1"/>
+  <line x1="152" y1="237" x2="376" y2="237" stroke="#DEEBFC" stroke-width="1"/>
+
+  <rect x="162" y="177" width="32" height="6" rx="3" fill="#C7DEFF"/>
+  <rect x="208" y="177" width="52" height="6" rx="3" fill="#DEEBFC"/>
+  <rect x="272" y="175" width="34" height="10" rx="5" fill="#DEEBFC"/>
+  <circle cx="280" cy="180" r="2.5" fill="#006EFF"/>
+  <rect x="330" y="177" width="30" height="6" rx="3" fill="#C7DEFF"/>
+
+  <rect x="162" y="200" width="26" height="6" rx="3" fill="#C7DEFF"/>
+  <rect x="208" y="200" width="46" height="6" rx="3" fill="#DEEBFC"/>
+  <rect x="272" y="198" width="34" height="10" rx="5" fill="#DEEBFC"/>
+  <circle cx="280" cy="203" r="2.5" fill="#00E4E5"/>
+  <rect x="330" y="200" width="26" height="6" rx="3" fill="#C7DEFF"/>
+
+  <rect x="162" y="223" width="36" height="6" rx="3" fill="#C7DEFF"/>
+  <rect x="208" y="223" width="56" height="6" rx="3" fill="#DEEBFC"/>
+  <rect x="272" y="221" width="34" height="10" rx="5" fill="#DEEBFC"/>
+  <circle cx="280" cy="226" r="2.5" fill="#006EFF"/>
+  <rect x="330" y="223" width="32" height="6" rx="3" fill="#C7DEFF"/>
+
+  <!-- Floating Security / Cryptography Shield Badge (SM2/SM3/SM4) -->
+  <rect x="32" y="188" width="84" height="72" rx="12" fill="#FFFFFF" stroke="#071F4D" stroke-width="1.5"/>
+  <path d="M74 202L92 209.5V222.5C92 234.2 84.3 242.8 74 246C63.7 242.8 56 234.2 56 222.5V209.5L74 202Z" fill="#DEEBFC" stroke="#006EFF" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M67.5 223.5L72 228L81 218.5" stroke="#006EFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Floating Analytics & AI Spark Card -->
+  <rect x="342" y="26" width="90" height="74" rx="12" fill="#FFFFFF" stroke="#071F4D" stroke-width="1.5"/>
+  <path d="M358 80L372 66L384 72L400 52L416 58" stroke="#006EFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="400" cy="52" r="3.5" fill="#006EFF"/>
+  <circle cx="416" cy="58" r="3.5" fill="#00E4E5"/>
+  <rect x="356" y="38" width="34" height="6" rx="3" fill="#C7DEFF"/>
+  <path d="M412 36L414.2 41.8L420 44L414.2 46.2L412 52L409.8 46.2L404 44L409.8 41.8L412 36Z" fill="#006EFF"/>
+</svg>
