@@ -1,68 +1,37 @@
-<!-- 工作台：Option A 非对称 2:1 现代编辑式工作台（顶部身份语境条 + 左主画布 4 语义 KPI / 7日活跃趋势 / 用户状态环+租户部门排行 / 待办与操作标签卡 + 右 360px 实用轨道：首屏快捷入口 / 通知公告 / 更新日志） -->
+<!-- 工作台：非对称 2:1 现代编辑式工作台（去重语境条 + 左主画布 4 语义 KPI / 7日活跃趋势 / 用户状态环+租户部门排行 / 待办与操作标签卡 + 右侧实用轨道：首屏快捷入口 / 通知公告 / 更新日志） -->
 <template>
   <div ref="pageRef" class="console-page">
-    <!-- 顶部身份与上下文条（~68px，冷蓝微晕轻质感） -->
+    <!-- 顶部语境条：只承载顶栏没有的问候、账号/租户上下文、上次登录与日期模块 -->
     <section class="art-card hero-strip" data-test="console-hero">
       <div class="hero-identity">
-        <ArtAvatar :src="userInfo.avatar" :name="displayName" :size="40" />
         <div class="hero-copy">
           <div class="hero-greeting-row">
             <h1 class="hero-greeting">{{ greetingText }}</h1>
-            <span class="role-badge" :class="`role-badge--${roleBadge.tone}`">
+            <span v-if="userHandle" class="hero-handle font-mono-code">{{ userHandle }}</span>
+            <span v-if="showRoleBadge" class="role-badge" :class="`role-badge--${roleBadge.tone}`">
               {{ $t(roleBadge.labelKey) }}
             </span>
-            <div v-if="enabledModules.length" class="module-pills">
-              <span v-for="mod in enabledModules" :key="mod.key" class="module-pill">
-                <ArtSvgIcon :icon="mod.icon" class="module-pill__icon" />
-                {{ mod.label }}
-              </span>
-            </div>
+            <span v-if="tenantBadgeText" class="tenant-badge" data-test="hero-tenant-badge">
+              <ArtSvgIcon icon="ri:community-line" class="tenant-badge__icon" />
+              <span>{{ tenantBadgeText }}</span>
+            </span>
           </div>
           <p class="hero-meta tabular-nums">{{ heroSubline }}</p>
         </div>
       </div>
 
-      <div class="hero-actions">
-        <button
-          type="button"
-          class="status-pill"
-          :class="{ 'is-alert': Number(overview.todoCount || 0) > 0 }"
-          data-test="hero-todo-pill"
-          @click="go('/system/flow-todo')"
-        >
-          <span class="status-pill__dot" aria-hidden="true"></span>
-          <span class="tabular-nums">{{
-            $t('pages.dashboard.console.heroTodoPill', { count: Number(overview.todoCount || 0) })
-          }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="status-pill"
-          :class="{ 'is-info': totalUnreadCount > 0 }"
-          data-test="hero-unread-pill"
-          @click="go(unreadTargetPath)"
-        >
-          <span class="status-pill__dot" aria-hidden="true"></span>
-          <span class="tabular-nums">{{
-            $t('pages.dashboard.console.heroUnreadPill', { count: totalUnreadCount })
-          }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="hero-search-btn"
-          data-test="hero-search-btn"
-          @click="openGlobalSearch"
-        >
-          <ArtSvgIcon icon="ri:search-line" class="hero-search-btn__icon" />
-          <span class="hero-search-btn__text">{{ $t('pages.dashboard.console.quickSearch') }}</span>
-          <kbd class="hero-search-btn__kbd">⌘K</kbd>
-        </button>
+      <div class="hero-aside">
+        <span v-if="showHeroDate" class="hero-date tabular-nums">{{ todayDateText }}</span>
+        <div v-if="enabledModules.length" class="module-pills">
+          <span v-for="mod in enabledModules" :key="mod.key" class="module-pill">
+            <ArtSvgIcon :icon="mod.icon" class="module-pill__icon" />
+            {{ mod.label }}
+          </span>
+        </div>
       </div>
     </section>
 
-    <!-- 2:1 非对称主网格：左主画布（fluid）+ 右侧实用轨道（360px） -->
+    <!-- 2:1 非对称主网格：左主画布（fluid）+ 右侧实用轨道 -->
     <div class="console-grid">
       <!-- 左侧主画布 (~68%) -->
       <div class="console-main">
@@ -282,7 +251,7 @@
                 :class="{ 'is-active': queueTab === 'todo' }"
                 :aria-selected="queueTab === 'todo'"
                 data-test="queue-tab-todo"
-                @click="queueTab = 'todo'"
+                @click="selectQueueTab('todo')"
               >
                 <span>{{ $t('pages.dashboard.console.myTodo') }}</span>
                 <span class="seg-count tabular-nums">{{ todoList.length }}</span>
@@ -294,7 +263,7 @@
                 :class="{ 'is-active': queueTab === 'ops' }"
                 :aria-selected="queueTab === 'ops'"
                 data-test="queue-tab-ops"
-                @click="queueTab = 'ops'"
+                @click="selectQueueTab('ops')"
               >
                 <span>{{ $t('pages.dashboard.console.recentOps') }}</span>
                 <span class="seg-count tabular-nums">{{ recentOpsList.length }}</span>
@@ -521,7 +490,6 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import ArtAvatar from '@/components/core/base/art-avatar/index.vue'
   import ArtCountTo from '@/components/core/text-effect/art-count-to/index.vue'
   import ArtKpiIcon, { type KpiIconName } from '@/components/core/base/art-kpi-icon/index.vue'
   import { echarts } from '@/plugins/echarts'
@@ -537,9 +505,7 @@
   } from '@/api/workbench'
   import { useSettingStore } from '@/store/modules/setting'
   import { useUserStore } from '@/store/modules/user'
-  import { useMessageStore } from '@/store/modules/message'
   import { isAiRuntimeOn, isGisRuntimeOn, isTrackRuntimeOn } from '@/modules/flags'
-  import mittBus from '@/utils/sys/mittBus'
   import { useI18n } from 'vue-i18n'
   import ChangelogCard from './ChangelogCard.vue'
   import {
@@ -547,13 +513,15 @@
     calcAvgUsersPerDept,
     formatLastLoginMeta,
     formatRelativeTime,
+    formatTenantBadge,
     formatTodayDate,
     getGreetingKey,
     getHttpMethodTone,
     getUserStatusColor,
     isOperLogSuccess,
     normalizeUserStatus,
-    resolveRoleBadge
+    resolveRoleBadge,
+    shouldShowRoleBadge
   } from './workbenchUtils'
 
   defineOptions({ name: 'Console' })
@@ -564,18 +532,25 @@
 
   const { isDark } = storeToRefs(useSettingStore())
   const userStore = useUserStore()
-  const messageStore = useMessageStore()
   const userInfo = computed(() => userStore.info || {})
 
-  // ===== 顶部身份语境条 =====
+  // ===== 顶部语境条 =====
   const displayName = computed(
     () =>
       userInfo.value.nickName || userInfo.value.userName || t('pages.dashboard.console.defaultUser')
+  )
+  const userHandle = computed(() =>
+    userInfo.value.userName && userInfo.value.userName !== displayName.value
+      ? `@${userInfo.value.userName}`
+      : ''
   )
   const greetingText = computed(() =>
     t(getGreetingKey(new Date().getHours()), { name: displayName.value })
   )
   const roleBadge = computed(() => resolveRoleBadge(userInfo.value.roles))
+  const showRoleBadge = computed(() =>
+    shouldShowRoleBadge(displayName.value, t(roleBadge.value.labelKey))
+  )
   const enabledModules = computed(() => {
     const mods: Array<{ key: string; label: string; icon: string }> = []
     if (isAiRuntimeOn(userInfo.value)) {
@@ -601,10 +576,6 @@
     }
     return mods
   })
-
-  const openGlobalSearch = () => {
-    mittBus.emit('openSearchDialog')
-  }
 
   // ===== 路由可达性检查 =====
   const canOpen = (path: string) =>
@@ -682,6 +653,9 @@
     noticeUnread: number
     todayLoginCount: number | null
     todayOperCount: number | null
+    currentTenantId: string | null
+    currentTenantName: string | null
+    tenantViewAll: boolean
     myLastLogin: WorkbenchLastLogin | null
   }>({
     userCount: 0,
@@ -691,6 +665,9 @@
     noticeUnread: 0,
     todayLoginCount: null,
     todayOperCount: null,
+    currentTenantId: null,
+    currentTenantName: null,
+    tenantViewAll: false,
     myLastLogin: null
   })
 
@@ -702,24 +679,31 @@
   const activityData = ref<WorkbenchActivityDay[]>([])
   const recentOpsList = ref<WorkbenchRecentOp[]>([])
 
-  const heroSubline = computed(() => {
-    const loginLine = formatLastLoginMeta(
+  const todayDateText = computed(() => formatTodayDate(locale.value))
+  const lastLoginLine = computed(() =>
+    formatLastLoginMeta(
       overview.myLastLogin,
-      t('pages.dashboard.console.lastLoginPrefix')
+      t('pages.dashboard.console.lastLoginPrefix'),
+      t('pages.dashboard.console.localhost')
     )
-    return loginLine || formatTodayDate(locale.value)
-  })
-
-  const totalUnreadCount = computed(
-    () => Number(overview.noticeUnread || 0) + Number(messageStore.unreadCount || 0)
   )
+  const heroSubline = computed(() => lastLoginLine.value || todayDateText.value)
+  const showHeroDate = computed(() => Boolean(lastLoginLine.value))
 
-  const unreadTargetPath = computed(() => {
-    if (Number(overview.noticeUnread || 0) > 0) return '/system/my-notice'
-    if (Number(messageStore.unreadCount || 0) > 0 && canOpen('/system/message')) {
-      return '/system/message'
-    }
-    return '/system/my-notice'
+  const tenantBadgeText = computed(() => {
+    const roles = Array.isArray(userInfo.value.roles) ? userInfo.value.roles : []
+    const isSuper = roles.includes('R_SUPER')
+    const tenantId =
+      overview.currentTenantId || userInfo.value.tenantId || (isSuper ? '000000' : null)
+    const tenantName = overview.currentTenantName || userInfo.value.tenantName || null
+    const tenantViewAll = Boolean(overview.tenantViewAll || userInfo.value.tenantViewAll)
+    return formatTenantBadge(
+      { tenantId, tenantName, tenantViewAll },
+      {
+        platformTenant: t('pages.dashboard.console.platformTenant'),
+        allTenants: t('pages.dashboard.console.tenantViewAll')
+      }
+    )
   })
 
   // ===== 用户状态语义规范化（KPI 启用率条 + 中空环形图 + 右侧明细共源）=====
@@ -1049,11 +1033,25 @@
 
   // ===== 工作事务标签卡（待办 / 最近操作）=====
   const queueTab = ref<'todo' | 'ops'>('todo')
+  const userTouchedQueueTab = ref(false)
   const todoList = ref<any[]>([])
   const todoLoading = ref(false)
   const noticeList = ref<any[]>([])
   const noticeLoading = ref(false)
   const overviewLoading = ref(true)
+
+  const selectQueueTab = (tab: 'todo' | 'ops') => {
+    userTouchedQueueTab.value = true
+    queueTab.value = tab
+  }
+
+  // 若无待办且存在个人最近操作，自动切到「最近操作」避免首页底部空置
+  watch([todoLoading, overviewLoading], ([tLoading, oLoading]) => {
+    if (tLoading || oLoading || userTouchedQueueTab.value) return
+    if (todoList.value.length === 0 && recentOpsList.value.length > 0) {
+      queueTab.value = 'ops'
+    }
+  })
 
   const queueViewAllPath = computed(() => {
     if (queueTab.value === 'todo') return '/system/flow-todo'
@@ -1115,6 +1113,9 @@
       overview.noticeUnread = Number(d.noticeUnread ?? 0)
       overview.todayLoginCount = d.todayLoginCount != null ? Number(d.todayLoginCount) : null
       overview.todayOperCount = d.todayOperCount != null ? Number(d.todayOperCount) : null
+      overview.currentTenantId = d.currentTenantId ?? null
+      overview.currentTenantName = d.currentTenantName ?? null
+      overview.tenantViewAll = Boolean(d.tenantViewAll)
       overview.myLastLogin = d.myLastLogin ?? null
 
       const charts = d.charts || {}
@@ -1266,8 +1267,6 @@
     flex-direction: column;
     gap: 16px;
     width: 100%;
-    max-width: 1560px;
-    margin-inline: auto;
 
     // 卡片公共头部与标题节奏
     .card-title {
@@ -1346,11 +1345,38 @@
 
     .hero-greeting {
       margin: 0;
-      font-size: 15.5px;
+      font-size: 16px;
       font-weight: 600;
       line-height: 1.3;
       color: var(--art-gray-900);
       letter-spacing: -0.015em;
+    }
+
+    .hero-handle {
+      font-size: 12.5px;
+      line-height: 1;
+      color: var(--art-gray-500);
+    }
+
+    .tenant-badge {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+      height: 20px;
+      padding: 0 8px;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1;
+      color: var(--art-gray-700);
+      background: var(--art-surface-subtle);
+      border: 1px solid var(--default-border);
+      border-radius: 999px;
+
+      &__icon {
+        flex-shrink: 0;
+        font-size: 12px;
+        color: var(--art-primary-text);
+      }
     }
 
     .role-badge {
@@ -1418,121 +1444,23 @@
       white-space: nowrap;
     }
 
-    .hero-actions {
+    .hero-aside {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 8px 12px;
       align-items: center;
     }
 
-    .status-pill {
-      display: inline-flex;
-      gap: 6px;
-      align-items: center;
-      height: 30px;
-      padding: 0 10px;
-      font-size: 12.5px;
-      font-weight: 500;
-      color: var(--art-gray-600);
-      cursor: pointer;
-      background: var(--art-surface-subtle);
-      border: 1px solid var(--default-border);
-      border-radius: 999px;
-      transition:
-        border-color 0.15s ease,
-        background-color 0.15s ease,
-        color 0.15s ease;
-
-      &:hover {
-        color: var(--art-gray-900);
-        border-color: color-mix(in srgb, var(--el-color-primary) 34%, var(--default-border));
-      }
-
-      &:focus-visible {
-        outline: 2px solid var(--el-color-primary);
-        outline-offset: 2px;
-      }
-
-      &__dot {
-        width: 6px;
-        height: 6px;
-        background: var(--art-gray-400);
-        border-radius: 999px;
-      }
-
-      &.is-alert {
-        color: var(--el-color-warning);
-        background: color-mix(in srgb, var(--el-color-warning) 9%, var(--default-box-color));
-        border-color: color-mix(in srgb, var(--el-color-warning) 28%, transparent);
-
-        .status-pill__dot {
-          background: var(--el-color-warning);
-        }
-      }
-
-      &.is-info {
-        color: var(--art-primary-text);
-        background: color-mix(in srgb, var(--el-color-primary) 9%, var(--default-box-color));
-        border-color: color-mix(in srgb, var(--el-color-primary) 26%, transparent);
-
-        .status-pill__dot {
-          background: var(--el-color-primary);
-        }
-      }
-    }
-
-    .hero-search-btn {
-      display: inline-flex;
-      gap: 7px;
-      align-items: center;
-      height: 30px;
-      padding: 0 10px;
-      font-size: 12.5px;
-      font-weight: 500;
-      color: var(--art-gray-600);
-      cursor: pointer;
-      background: var(--default-box-color);
-      border: 1px solid var(--default-border);
-      border-radius: 7px;
-      box-shadow: var(--art-shadow-xs);
-      transition:
-        border-color 0.15s ease,
-        color 0.15s ease,
-        background-color 0.15s ease;
-
-      &:hover {
-        color: var(--art-gray-900);
-        background: var(--art-surface-subtle);
-        border-color: color-mix(in srgb, var(--el-color-primary) 36%, var(--default-border));
-      }
-
-      &:focus-visible {
-        outline: 2px solid var(--el-color-primary);
-        outline-offset: 2px;
-      }
-
-      &__icon {
-        font-size: 14px;
-        color: var(--art-gray-500);
-      }
-
-      &__kbd {
-        padding: 1px 5px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 11px;
-        font-weight: 600;
-        line-height: 1.3;
-        color: var(--art-gray-500);
-        background: var(--art-surface-subtle);
-        border: 1px solid var(--default-border);
-        border-radius: 4px;
-      }
+    .hero-date {
+      font-size: 12px;
+      color: var(--art-gray-500);
+      white-space: nowrap;
     }
 
     // ===== 2:1 非对称主网格 =====
     .console-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 360px;
+      grid-template-columns: minmax(0, 1fr) clamp(340px, 27%, 460px);
       gap: 16px;
       align-items: start;
 
@@ -2417,16 +2345,8 @@
         padding: 12px 14px;
       }
 
-      .hero-actions {
+      .hero-aside {
         width: 100%;
-      }
-
-      .hero-search-btn {
-        margin-left: auto;
-
-        &__kbd {
-          display: none;
-        }
       }
 
       .stat-tile .stat-count {

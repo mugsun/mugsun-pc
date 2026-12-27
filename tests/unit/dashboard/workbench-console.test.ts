@@ -9,13 +9,16 @@ import {
   classifyUserStatus,
   formatLastLoginMeta,
   formatRelativeTime,
+  formatTenantBadge,
   formatTodayDate,
   getGreetingKey,
   getHttpMethodTone,
   getUserStatusColor,
   isOperLogSuccess,
+  normalizeIpLabel,
   normalizeUserStatus,
-  resolveRoleBadge
+  resolveRoleBadge,
+  shouldShowRoleBadge
 } from '@/views/dashboard/console/workbenchUtils'
 
 const root = resolve(__dirname, '../../../')
@@ -137,13 +140,14 @@ describe('工作台 Option A 工具函数与语义守卫', () => {
     expect(calcAvgUsersPerDept(10, 0)).toBe('')
   })
 
-  it('formatLastLoginMeta 与 formatTodayDate 兼容 Tier-2 与 Day-Zero 降级', () => {
+  it('formatLastLoginMeta、回环 IP、角色去重与租户徽章格式化', () => {
     const now = new Date('2026-12-27T14:00:00')
-    expect(formatLastLoginMeta(null, '上次登录', now)).toBe('')
+    expect(formatLastLoginMeta(null, '上次登录', '本机', now)).toBe('')
     expect(
       formatLastLoginMeta(
         { loginTime: '2026-12-27 09:15:22', loginLocation: '内网IP', ip: '127.0.0.1' },
         '上次登录',
+        '本机',
         now
       )
     ).toBe('上次登录 · 12-27 09:15 · 内网IP')
@@ -151,9 +155,44 @@ describe('工作台 Option A 工具函数与语义守卫', () => {
       formatLastLoginMeta(
         { loginTime: '2025-11-01 08:30:00', loginLocation: 'XX', ip: '10.0.0.5' },
         'Last sign-in',
+        'Localhost',
         now
       )
     ).toBe('Last sign-in · 2025-11-01 08:30 · 10.0.0.5')
+    expect(
+      formatLastLoginMeta(
+        { loginTime: '2026-12-27 15:41:00', loginLocation: 'XX XX', ip: '0:0:0:0:0:0:0:1' },
+        '上次登录',
+        '本机',
+        now
+      )
+    ).toBe('上次登录 · 12-27 15:41 · 本机')
+    expect(normalizeIpLabel('::1', '本机')).toBe('本机')
+    expect(normalizeIpLabel('127.0.0.1', 'Localhost')).toBe('Localhost')
+    expect(normalizeIpLabel('192.168.56.104', '本机')).toBe('192.168.56.104')
+
+    expect(shouldShowRoleBadge('超级管理员', '超级管理员')).toBe(false)
+    expect(shouldShowRoleBadge('张三', '超级管理员')).toBe(true)
+    expect(shouldShowRoleBadge('admin', 'Super Admin')).toBe(true)
+
+    expect(
+      formatTenantBadge(
+        { tenantId: '000000', tenantName: null, tenantViewAll: false },
+        { platformTenant: '平台', allTenants: '全部租户视图' }
+      )
+    ).toBe('平台 · 000000')
+    expect(
+      formatTenantBadge(
+        { tenantId: '100001', tenantName: '华东智造', tenantViewAll: false },
+        { platformTenant: '平台', allTenants: '全部租户视图' }
+      )
+    ).toBe('华东智造 · 100001')
+    expect(
+      formatTenantBadge(
+        { tenantId: '000000', tenantName: '平台租户', tenantViewAll: true },
+        { platformTenant: '平台', allTenants: '全部租户视图' }
+      )
+    ).toBe('全部租户视图')
 
     expect(formatTodayDate('zh', now)).toContain('2026')
     expect(formatTodayDate('en', now)).toContain('2026')
@@ -202,6 +241,9 @@ describe('工作台 Option A 国际化与结构不变量', () => {
     'moduleGis',
     'moduleTrack',
     'lastLoginPrefix',
+    'localhost',
+    'tenantViewAll',
+    'tenantLabel',
     'heroTodoPill',
     'heroUnreadPill',
     'quickSearch',
@@ -254,13 +296,20 @@ describe('工作台 Option A 国际化与结构不变量', () => {
     }
   })
 
-  it('工作台布局契约：max-width 1560px、360px 右轨、全局搜索事件、顶齐 [顶] 标签与 empty-data 更新日志空态', () => {
+  it('工作台布局契约：全宽对齐、零顶部重复、统一身份与租户展示、顶齐 [顶] 标签与 empty-data 更新日志空态', () => {
     const consoleVue = read('src/views/dashboard/console/index.vue')
     const changelogVue = read('src/views/dashboard/console/ChangelogCard.vue')
+    const userMenuVue = read('src/components/core/layouts/art-header-bar/widget/ArtUserMenu.vue')
 
-    expect(consoleVue).toContain('max-width: 1560px;')
-    expect(consoleVue).toContain('grid-template-columns: minmax(0, 1fr) 360px;')
-    expect(consoleVue).toContain("mittBus.emit('openSearchDialog')")
+    expect(consoleVue).not.toContain('max-width: 1560px;')
+    expect(consoleVue).toContain('grid-template-columns: minmax(0, 1fr) clamp(340px, 27%, 460px);')
+    expect(consoleVue).not.toContain('<ArtAvatar')
+    expect(consoleVue).not.toContain('hero-search-btn')
+    expect(consoleVue).not.toContain('hero-todo-pill')
+    expect(consoleVue).not.toContain('hero-unread-pill')
+    expect(consoleVue).toContain('data-test="hero-tenant-badge"')
+    expect(consoleVue).toContain('shouldShowRoleBadge')
+    expect(userMenuVue).toContain('userInfo.value.nickName || userInfo.value.userName')
     expect(consoleVue).toContain('align-items: flex-start;')
     expect(consoleVue).toContain('ResizeObserver')
     expect(consoleVue).toContain("canOpen('/system/log')")

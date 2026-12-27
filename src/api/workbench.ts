@@ -36,6 +36,9 @@ export interface WorkbenchOverview {
   noticeUnread?: number
   todayLoginCount?: number
   todayOperCount?: number
+  currentTenantId?: string | null
+  currentTenantName?: string | null
+  tenantViewAll?: boolean
   myLastLogin?: WorkbenchLastLogin | null
   myRecentOps?: WorkbenchRecentOp[]
   charts?: {

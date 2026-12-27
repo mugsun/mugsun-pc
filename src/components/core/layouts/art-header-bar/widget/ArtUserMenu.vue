@@ -16,25 +16,28 @@
       <div
         class="size-8 shrink-0 flex-cc rounded-full c-p transition-colors duration-150 hover:bg-hover-color"
       >
-        <ArtAvatar :src="userInfo.avatar" :name="userInfo.userName" :size="28" clickable />
+        <ArtAvatar :src="userInfo.avatar" :name="displayName" :size="28" clickable />
       </div>
     </template>
     <template #default>
       <div class="pt-2.5 pb-1">
         <div class="flex-c pb-1 px-0">
-          <ArtAvatar
-            class="mr-3 shrink-0"
-            :src="userInfo.avatar"
-            :name="userInfo.userName"
-            :size="38"
-          />
+          <ArtAvatar class="mr-3 shrink-0" :src="userInfo.avatar" :name="displayName" :size="38" />
           <div class="min-w-0 flex-1 flex flex-col justify-center">
-            <span class="block text-sm font-semibold text-g-900 truncate">{{
-              userInfo.userName
+            <span class="block text-sm font-semibold text-g-900 truncate">{{ displayName }}</span>
+            <span v-if="accountHandle" class="block mt-0.5 text-xs text-g-500 truncate">{{
+              accountHandle
             }}</span>
             <span v-if="userInfo.email" class="block mt-0.5 text-xs text-g-500 truncate">{{
               userInfo.email
             }}</span>
+            <span
+              v-if="tenantBadge"
+              class="inline-flex items-center gap-1 self-start mt-1.5 px-1.5 py-0.5 text-[11px] leading-tight rounded bg-[var(--art-surface-subtle)] border border-[var(--default-border)] text-g-600 max-w-full truncate"
+            >
+              <ArtSvgIcon icon="ri:community-line" class="shrink-0 text-[11px]" />
+              <span class="truncate">{{ tenantBadge }}</span>
+            </span>
           </div>
         </div>
         <ul class="py-2.5 mt-2.5 border-t border-[var(--default-border)]">
@@ -63,6 +66,7 @@
   import { ElMessageBox } from 'element-plus'
   import { useUserStore } from '@/store/modules/user'
   import { mittBus } from '@/utils/sys'
+  import { formatTenantBadge } from '@/views/dashboard/console/workbenchUtils'
 
   defineOptions({ name: 'ArtUserMenu' })
 
@@ -71,6 +75,25 @@
   const userStore = useUserStore()
 
   const { getUserInfo: userInfo } = storeToRefs(userStore)
+  const displayName = computed(() => userInfo.value.nickName || userInfo.value.userName || '')
+  const accountHandle = computed(() =>
+    userInfo.value.userName && userInfo.value.userName !== displayName.value
+      ? `@${userInfo.value.userName}`
+      : ''
+  )
+  const tenantBadge = computed(() =>
+    formatTenantBadge(
+      {
+        tenantId: userInfo.value.tenantId,
+        tenantName: userInfo.value.tenantName,
+        tenantViewAll: userInfo.value.tenantViewAll
+      },
+      {
+        platformTenant: t('pages.dashboard.console.platformTenant'),
+        allTenants: t('pages.dashboard.console.tenantViewAll')
+      }
+    )
+  )
   const userMenuPopover = ref()
 
   /**

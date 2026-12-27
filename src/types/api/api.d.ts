@@ -105,6 +105,12 @@ declare namespace Api {
       trackEnabled?: boolean
       /** AI 模块开关（默认开） */
       aiEnabled?: boolean
+      /** 当前会话租户编号 */
+      tenantId?: string | null
+      /** 当前会话租户名称 */
+      tenantName?: string | null
+      /** 是否处于平台超管「查看全部租户」视图 */
+      tenantViewAll?: boolean
     }
   }
 

@@ -212,7 +212,8 @@ describe('路由容器原地更新、全局空态居中、资源卡片体系与�
     expect(consoleVue).toMatch(
       /\.chart-card\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*height:\s*100%;/s
     )
-    expect(consoleVue).toMatch(/\.console-page\s*\{[^}]*max-width:\s*1560px;/s)
+    expect(consoleVue).not.toContain('max-width: 1560px;')
+    expect(consoleVue).toContain('data-test="hero-tenant-badge"')
     expect(consoleVue).toMatch(
       /\.notice-title-row\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*flex-start;/s
     )

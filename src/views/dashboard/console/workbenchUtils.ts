@@ -243,10 +243,61 @@ export function formatTodayDate(locale: string, now: Date = new Date()): string 
   }
 }
 
+const LOOPBACK_HOSTS = new Set([
+  '0:0:0:0:0:0:0:1',
+  '0000:0000:0000:0000:0000:0000:0000:0001',
+  '::1',
+  '127.0.0.1',
+  '::ffff:127.0.0.1',
+  'localhost'
+])
+
+/** 规范化回环地址显示，避免裸露 IPv6 0:0:0:0:0:0:0:1 */
+export function normalizeIpLabel(ip?: string | null, localhostLabel = '本机'): string {
+  const trimmed = String(ip ?? '').trim()
+  if (!trimmed) return ''
+  return LOOPBACK_HOSTS.has(trimmed.toLowerCase()) ? localhostLabel : trimmed
+}
+
+/** 仅当角色标签与展示名不相同时才显示角色徽章，避免「超级管理员 [超级管理员]」重复 */
+export function shouldShowRoleBadge(displayName: string, roleLabel: string): boolean {
+  const name = String(displayName ?? '')
+    .trim()
+    .toLowerCase()
+  const role = String(roleLabel ?? '')
+    .trim()
+    .toLowerCase()
+  if (!role) return false
+  if (!name) return true
+  return name !== role
+}
+
+/** 格式化当前租户上下文徽章 */
+export function formatTenantBadge(
+  input: {
+    tenantId?: string | null
+    tenantName?: string | null
+    tenantViewAll?: boolean
+  },
+  labels: { platformTenant: string; allTenants: string }
+): string {
+  if (input.tenantViewAll) {
+    return labels.allTenants
+  }
+  const id = String(input.tenantId ?? '').trim()
+  const rawName = String(input.tenantName ?? '').trim()
+  const resolvedName = rawName || (id === '000000' ? labels.platformTenant : '')
+  if (resolvedName && id) {
+    return `${resolvedName} · ${id}`
+  }
+  return resolvedName || id
+}
+
 /** 格式化 Hero Strip 上次登录元信息 */
 export function formatLastLoginMeta(
   lastLogin: WorkbenchLastLogin | null | undefined,
   prefixLabel: string,
+  localhostLabel = '本机',
   now: Date = new Date()
 ): string {
   if (!lastLogin?.loginTime) return ''
@@ -258,7 +309,7 @@ export function formatLastLoginMeta(
   const rawLoc = String(lastLogin.loginLocation ?? '').trim()
   const validLoc =
     rawLoc && rawLoc !== 'XX' && rawLoc !== 'XX XX' && rawLoc !== '未知' ? rawLoc : ''
-  const placePart = validLoc || String(lastLogin.ip ?? '').trim()
+  const placePart = validLoc || normalizeIpLabel(lastLogin.ip, localhostLabel)
 
   return [prefixLabel, timePart, placePart].filter(Boolean).join(' · ')
 }
