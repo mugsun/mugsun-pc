@@ -80,14 +80,16 @@
             <CaptchaConfigError :gate="captchaGate" scene="register" />
 
             <ElFormItem prop="agreement">
-              <ElCheckbox v-model="formData.agreement">
-                {{ $t('register.agreeText') }}
+              <div class="inline-flex flex-wrap items-center gap-1 text-[13px] leading-snug">
+                <ElCheckbox v-model="formData.agreement">
+                  {{ $t('register.agreeText') }}
+                </ElCheckbox>
                 <RouterLink
                   class="font-medium text-theme hover:underline underline-offset-2"
                   to="/privacy-policy"
                   >{{ $t('register.privacyPolicy') }}</RouterLink
                 >
-              </ElCheckbox>
+              </div>
             </ElFormItem>
 
             <div style="margin-top: 15px">

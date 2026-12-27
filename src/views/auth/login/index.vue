@@ -209,10 +209,11 @@
           <div class="login-submit-wrap">
             <ElButton
               v-show="loginType === 'account'"
+              native-type="submit"
               data-gate-action="edit"
               class="w-full custom-height login-submit-btn"
               type="primary"
-              @click="handleSubmit"
+              @click.prevent="handleSubmit"
               :loading="loading"
               :disabled="!captchaGate.ready.value"
               v-ripple
@@ -221,10 +222,11 @@
             </ElButton>
             <ElButton
               v-show="loginType === 'sms'"
+              native-type="submit"
               data-gate-action="edit"
               class="w-full custom-height login-submit-btn"
               type="primary"
-              @click="handleSmsSubmit"
+              @click.prevent="handleSmsSubmit"
               :loading="loading"
               v-ripple
             >
@@ -663,6 +665,7 @@
         title: t('login.success.title'),
         type: 'success',
         duration: 2500,
+        offset: 56,
         zIndex: 10000,
         message: `${t('login.success.message')}, ${systemName}!`
       })

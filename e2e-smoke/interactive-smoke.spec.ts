@@ -20,10 +20,7 @@ async function loginReal(page: Page) {
     .first()
     .fill(USERNAME)
   await page.locator('input[type="password"]').first().fill(PASSWORD)
-  await page
-    .locator('button[type="submit"], button:has-text("登录"), button:has-text("Login")')
-    .first()
-    .click()
+  await page.locator('.login-submit-btn:visible, button[type="submit"]:visible').first().click()
   await expect(page).not.toHaveURL(/#\/auth\/login/, { timeout: 15_000 })
   await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {})
 }

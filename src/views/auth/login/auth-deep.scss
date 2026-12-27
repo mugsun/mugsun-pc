@@ -37,7 +37,12 @@
   }
 
   :deep(.el-form-item) {
-    margin-bottom: 16px;
+    margin-bottom: 20px;
+  }
+
+  :deep(.el-form-item__error) {
+    padding-top: 3px;
+    line-height: 1.25;
   }
 
   :deep(.el-checkbox__label) {
@@ -83,7 +88,7 @@
     }
 
     :deep(.el-form-item) {
-      margin-bottom: 12px;
+      margin-bottom: 16px;
     }
 
     :deep(.social-login) {

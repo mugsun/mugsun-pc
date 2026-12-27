@@ -375,4 +375,19 @@ describe('CSS3 兼容、Anti-AI-Slop 色板与菜单方案空值守卫', () => {
       '/system/top-menu'
     ])
   })
+
+  it('新手关键路径防回退守卫：登录 submit 语义、注册协议链接外置、个人中心按权查角色、全局搜索序号防竞态', () => {
+    const login = fs.readFileSync(path.join(root, 'src/views/auth/login/index.vue'), 'utf8')
+    const register = fs.readFileSync(path.join(root, 'src/views/auth/register/index.vue'), 'utf8')
+    const uc = fs.readFileSync(path.join(root, 'src/views/system/user-center/index.vue'), 'utf8')
+    const gs = fs.readFileSync(
+      path.join(root, 'src/components/core/layouts/art-global-search/index.vue'),
+      'utf8'
+    )
+    expect((login.match(/native-type="submit"/g) || []).length).toBeGreaterThanOrEqual(2)
+    expect(login).toContain('offset: 56')
+    expect(register).not.toMatch(/<ElCheckbox\b[\s\S]*?<RouterLink\b[\s\S]*?<\/ElCheckbox>/)
+    expect(uc).toContain('ROLE_LIST_ROLES')
+    expect(gs).toContain('suggestSeq')
+  })
 })

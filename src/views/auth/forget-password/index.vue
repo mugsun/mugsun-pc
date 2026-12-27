@@ -251,20 +251,18 @@
   }
 
   const rules = computed<FormRules<ForgetForm>>(() => ({
-    username: [
-      { required: true, message: t('pages.auth.forgetPassword.resetRequired'), trigger: 'blur' }
-    ],
+    username: [{ required: true, message: t('login.placeholder.username'), trigger: 'blur' }],
     code: [
       {
         required: true,
-        message: t('pages.auth.forgetPassword.resetRequired'),
+        message: t('pages.auth.forgetPassword.emailCodePlaceholder'),
         trigger: 'blur'
       }
     ],
     newPassword: [
       {
         required: true,
-        message: t('pages.auth.forgetPassword.resetRequired'),
+        message: t('pages.auth.forgetPassword.newPasswordPlaceholder'),
         trigger: 'blur'
       },
       {

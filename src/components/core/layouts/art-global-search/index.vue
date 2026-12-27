@@ -220,19 +220,26 @@
     } else {
       searchResult.value = []
     }
-    fetchBackendSuggest(val)
+    // 输入变化立即清掉上一次的业务联想，避免显示与当前关键词无关的旧结果
+    dataResult.value = []
+    suggestSeq++
+    fetchBackendSuggest(val, suggestSeq)
   }
 
-  // 后端业务数据联想（防抖，避免逐字符打接口）
-  const fetchBackendSuggest = useDebounceFn(async (val: string) => {
+  let suggestSeq = 0
+
+  // 后端业务数据联想（防抖 + 序号防竞态，避免逐字符打接口与旧响应回写）
+  const fetchBackendSuggest = useDebounceFn(async (val: string, seq: number) => {
     if (!val) {
       dataResult.value = []
       return
     }
     try {
-      dataResult.value = (await fetchSearchSuggest(val)) || []
+      const rows = (await fetchSearchSuggest(val)) || []
+      if (seq !== suggestSeq || searchVal.value.trim() !== val) return
+      dataResult.value = rows
     } catch {
-      dataResult.value = []
+      if (seq === suggestSeq) dataResult.value = []
     }
   }, 300)
 

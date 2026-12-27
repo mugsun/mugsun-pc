@@ -249,11 +249,14 @@
     else if (input?.focus) input.focus()
   }
 
-  // 角色码 → 角色名映射：/auth/info 只返回角色码（admin/R_SUPER…），按角色码下拉翻译为中文名；
-  // 无角色列表权限时接口被拒，降级原样显示角色码
+  // 角色码 → 角色名映射：/auth/info 只返回角色码（admin/user/R_SUPER…）；
+  // 仅在具备管理员/角色管理身份时拉取 /system/role/code-select，杜绝普通新用户进入个人中心触发 403 红框报错
   const roleNameMap = ref<Record<string, string>>({})
+  const ROLE_LIST_ROLES = ['R_SUPER', 'R_ADMIN', 'admin']
   onMounted(async () => {
-    if (!needChangePassword.value) {
+    const roles: string[] = info.value.roles || []
+    const canFetchRoles = roles.some((r) => ROLE_LIST_ROLES.includes(r))
+    if (!needChangePassword.value && canFetchRoles) {
       try {
         const options = (await fetchRoleCodeSelect()) || []
         roleNameMap.value = Object.fromEntries(options.map((o: any) => [String(o.value), o.label]))
@@ -271,10 +274,15 @@
   const PSEUDO_ROLES = ['R_SUPER', 'R_ADMIN']
   const roleNames = computed(() => {
     const roles: string[] = info.value.roles || []
+    const builtinRoleLabel = (code: string) => {
+      if (code === 'admin') return t('login.roles.admin')
+      if (code === 'user') return t('login.roles.user')
+      return code
+    }
     const names = roles
       .filter((r) => !PSEUDO_ROLES.includes(r))
-      .map((r) => roleNameMap.value[r] || r)
-    return names.length ? names.join(', ') : roles.join(', ')
+      .map((r) => roleNameMap.value[r] || builtinRoleLabel(r))
+    return names.length ? names.join(', ') : roles.map(builtinRoleLabel).join(', ')
   })
 
   const infoRef = ref<FormInstance>()

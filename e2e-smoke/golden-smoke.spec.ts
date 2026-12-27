@@ -152,7 +152,7 @@ test.describe('Golden Smoke（真实前后端全链路冒烟）', () => {
     const pwdInput = page.locator('input[type="password"]').first()
     await userInput.fill(USERNAME)
     await pwdInput.fill(PASSWORD)
-    await page.locator('button[type="submit"], button:has-text("登录")').first().click()
+    await page.locator('.login-submit-btn:visible, button[type="submit"]:visible').first().click()
 
     // 2. 等待工作台就绪 & 验证 /api/auth/ws-ticket 与 /api/ws/message 真实进入 OPEN 态
     await page.waitForURL(/#\/dashboard/, { timeout: 15_000 })
