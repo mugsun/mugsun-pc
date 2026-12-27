@@ -7,8 +7,8 @@
         <ElCard class="art-table-card" shadow="never">
           <div class="panel-toolbar">
             <span class="panel-title">{{ $t('pages.system.cache.groupTitle') }}</span>
-            <ElButton data-gate-action="query" size="small" @click="loadGroups"
-              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+            <ElButton data-gate-action="query" @click="loadGroups"
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('pages.system.cache.refreshBtn')
               }}</ElButton
             >
@@ -18,13 +18,24 @@
             v-loading="groupLoading"
             :data="groups"
             max-height="calc(100vh - 220px)"
-            border
             row-key="name"
             highlight-current-row
             @row-click="onGroupSelect"
           >
-            <ElTableColumn prop="name" :label="$t('pages.system.cache.colName')" min-width="160" />
-            <ElTableColumn prop="count" :label="$t('pages.system.cache.colCount')" width="90">
+            <ElTableColumn
+              prop="name"
+              :label="$t('pages.system.cache.colName')"
+              min-width="160"
+              class-name="font-mono-code"
+              show-overflow-tooltip
+            />
+            <ElTableColumn
+              prop="count"
+              :label="$t('pages.system.cache.colCount')"
+              width="90"
+              align="right"
+              class-name="tabular-nums"
+            >
               <template #default="{ row }">{{ Number(row.count ?? 0).toLocaleString() }}</template>
             </ElTableColumn>
           </ElTable>
@@ -48,20 +59,25 @@
             <ElButton
               data-gate-action="delete"
               v-perm="'sys:cache:manage'"
-              size="small"
               type="danger"
+              plain
               :disabled="!keys.length"
               @click="clearGroup"
               ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />
               {{ $t('pages.system.cache.clearGroupBtn') }}
             </ElButton>
           </div>
-          <ElTable v-loading="keyLoading" :data="keys" max-height="calc(100vh - 220px)" border>
-            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
-            <ElTableColumn :label="$t('pages.system.cache.colKey')" min-width="260">
+          <ElTable v-loading="keyLoading" :data="keys" max-height="calc(100vh - 220px)">
+            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" fixed="left" />
+            <ElTableColumn
+              :label="$t('pages.system.cache.colKey')"
+              min-width="260"
+              class-name="font-mono-code"
+              show-overflow-tooltip
+            >
               <template #default="{ row }">{{ row }}</template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.cache.colOperation')" width="156">
+            <ElTableColumn :label="$t('pages.system.cache.colOperation')" width="164" fixed="right">
               <template #default="{ row }">
                 <ElButton
                   data-gate-action="query"

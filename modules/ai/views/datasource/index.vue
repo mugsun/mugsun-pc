@@ -14,9 +14,11 @@
           $t('aiDatasourceList.search')
         }}</ElButton>
         <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()">{{
-          $t('aiDatasourceList.add')
-        }}</ElButton>
+        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+            $t('aiDatasourceList.add')
+          }}</ElButton
+        >
       </div>
       <ArtTable
         :loading="loading"
@@ -131,8 +133,8 @@
     searched.value ? t('aiDatasourceList.emptySearched') : t('aiDatasourceList.empty')
   )
   const columns = computed<ColumnOption[]>(() => [
-    { type: 'index', width: 64, label: t('table.column.index') },
-    { prop: 'name', label: t('aiDatasourceList.colName'), minWidth: 140 },
+    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+    { prop: 'name', label: t('aiDatasourceList.colName'), minWidth: 140, fixed: 'left' },
     {
       prop: 'dbType',
       label: t('aiDatasourceList.colType'),
@@ -142,11 +144,17 @@
           ? t(DB_LABEL_KEYS[row.dbType])
           : TYPE_LABEL[row.dbType] || row.dbType || ''
     },
-    { prop: 'jdbcUrl', label: 'JDBC', minWidth: 220, showOverflowTooltip: true },
+    {
+      prop: 'jdbcUrl',
+      label: 'JDBC',
+      minWidth: 220,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
     {
       prop: 'operation',
       label: t('aiDatasourceList.colOps'),
-      width: 228,
+      width: 244,
       fixed: 'right',
       formatter: (row: any) =>
         h('div', { class: 'ops' }, [
@@ -280,8 +288,14 @@
     margin-left: 0;
   }
 
-  .ops {
+  :deep(.ops) {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 4px;
+    align-items: center;
+  }
+
+  :deep(.ops .el-button + .el-button) {
+    margin-left: 0;
   }
 </style>

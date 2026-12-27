@@ -4,28 +4,74 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="load"
       @reset="resetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="toolbar">
-        <ElButton
-          data-gate-action="edit"
-          v-perm="'sys:top-menu:save'"
-          type="primary"
-          @click="openEdit()"
-          >{{ $t('pages.system.topMenu.add') }}</ElButton
+      <ArtTableHeader
+        :loading="loading"
+        layout="refresh,size,fullscreen,settings"
+        class="tm-header"
+        @refresh="load"
+      >
+        <template #left>
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:top-menu:save'"
+            type="primary"
+            @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.topMenu.add')
+            }}</ElButton
+          >
+        </template>
+      </ArtTableHeader>
+      <ElTable
+        v-loading="loading"
+        :data="rows"
+        :border="isBorder"
+        :stripe="isZebra"
+        :size="tableSize"
+        :header-cell-style="headerCellStyle"
+      >
+        <ElTableColumn
+          type="index"
+          width="64"
+          :fixed="narrow ? false : 'left'"
+          :label="$t('table.column.index')"
+        />
+        <ElTableColumn
+          prop="name"
+          :label="$t('pages.system.topMenu.name')"
+          min-width="150"
+          :fixed="narrow ? false : 'left'"
+          show-overflow-tooltip
+        />
+        <ElTableColumn
+          prop="code"
+          :label="$t('pages.system.topMenu.code')"
+          min-width="148"
+          class-name="font-mono-code"
+          show-overflow-tooltip
+        />
+        <ElTableColumn
+          prop="path"
+          :label="$t('pages.system.topMenu.path')"
+          min-width="200"
+          class-name="font-mono-code"
+          show-overflow-tooltip
         >
-      </div>
-      <ElTable v-loading="loading" :data="rows" border>
-        <ElTableColumn type="index" width="64" :label="$t('table.column.index')" />
-        <ElTableColumn prop="name" :label="$t('pages.system.topMenu.name')" min-width="140" />
-        <ElTableColumn prop="code" :label="$t('pages.system.topMenu.code')" min-width="120" />
-        <ElTableColumn prop="path" :label="$t('pages.system.topMenu.path')" min-width="160">
           <template #default="{ row }">{{ row.path || '—' }}</template>
         </ElTableColumn>
-        <ElTableColumn prop="sort" :label="$t('pages.system.topMenu.sort')" width="80" />
-        <ElTableColumn :label="$t('pages.system.topMenu.home')" width="90">
+        <ElTableColumn
+          prop="sort"
+          :label="$t('pages.system.topMenu.sort')"
+          width="84"
+          align="right"
+          class-name="tabular-nums"
+        />
+        <ElTableColumn :label="$t('pages.system.topMenu.home')" width="96" align="center">
           <template #default="{ row }">
             <ElSwitch
               :model-value="row.isMain === 1"
@@ -36,7 +82,7 @@
         </ElTableColumn>
         <ElTableColumn
           :label="$t('table.column.operation')"
-          width="216"
+          width="248"
           :fixed="narrow ? false : 'right'"
         >
           <template #default="{ row }">
@@ -185,9 +231,12 @@
 <script setup lang="ts">
   import type { FormInstance } from 'element-plus'
   import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox } from 'element-plus'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { useTableStore } from '@/store/modules/table'
   import IconSelector from '@/views/system/menu/modules/icon-selector.vue'
   import {
     fetchGrantTopMenu,
@@ -205,6 +254,10 @@
   const { t } = useI18n()
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
   const topMenuStore = useTopMenuStore()
   const canSave = computed(() => hasPerm('sys:top-menu:save'))
   const loading = ref(false)
@@ -372,12 +425,13 @@
 </script>
 
 <style scoped>
-  .toolbar {
+  .tm-header {
     margin-bottom: 12px;
   }
 
   .grant-tools {
     display: flex;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 8px;

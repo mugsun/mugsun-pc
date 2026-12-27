@@ -87,7 +87,7 @@
       />
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，分页器固定在壳外，防矮视口裁切 -->
       <div v-else class="online-table-wrap">
-        <ElTable :data="rows" border height="100%" v-loading="loading">
+        <ElTable :data="rows" height="100%" v-loading="loading">
           <template #empty>
             <span>{{
               searching
@@ -95,13 +95,20 @@
                 : $t('pages.system.onlineForm.emptyList')
             }}</span>
           </template>
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
           <ElTableColumn
-            v-for="col in listColumns"
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="fixedLeft"
+          />
+          <ElTableColumn
+            v-for="(col, idx) in listColumns"
             :key="col.columnName"
             :prop="col.columnName"
             :label="col.columnComment || col.javaField"
-            min-width="140"
+            :min-width="colMinWidth(col)"
+            :class-name="colClassName(col)"
+            :fixed="idx === 0 ? fixedLeft : false"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ formatCell(row, col) }}</template>
@@ -109,7 +116,7 @@
           <ElTableColumn
             v-if="tableId"
             :label="$t('pages.system.onlineForm.colOperation')"
-            width="156"
+            width="168"
             :fixed="fixedRight"
           >
             <template #default="{ row }">
@@ -254,6 +261,7 @@
 
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   let selectSeq = 0
   let loadSeq = 0
@@ -299,6 +307,25 @@
     dictType
       ? dictStore.getItems(dictType).map((it: any) => ({ label: it.dictValue, value: it.dictKey }))
       : []
+
+  const isDateCol = (col: any): boolean =>
+    col.htmlType === 'datetime' || /(time|date|at)$/i.test(String(col.columnName || ''))
+
+  const isCodeCol = (col: any): boolean =>
+    /(code|key|path|url|uri|id)$/i.test(String(col.columnName || ''))
+
+  const colMinWidth = (col: any): number => {
+    if (isDateCol(col)) return 176
+    if (isCodeCol(col)) return 150
+    return 140
+  }
+
+  const colClassName = (col: any): string => {
+    if (isDateCol(col)) return 'tabular-nums'
+    if (isCodeCol(col)) return 'font-mono-code'
+    if (col.htmlType === 'number') return 'tabular-nums'
+    return ''
+  }
 
   const formatCell = (row: Record<string, any>, col: any): string => {
     const v = row[col.columnName]

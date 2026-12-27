@@ -18,7 +18,9 @@
             :loading="verifyLoading"
             @click="verify"
             v-ripple
-            >{{ $t('pages.system.log.verifyBtn') }}</ElButton
+            ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
+              $t('pages.system.log.verifyBtn')
+            }}</ElButton
           >
         </template>
       </ArtTableHeader>
@@ -226,13 +228,15 @@
         {
           prop: 'title',
           label: t('pages.system.log.fieldTitle'),
-          minWidth: 136,
+          minWidth: 144,
+          fixed: 'left',
           showOverflowTooltip: true
         },
         {
           prop: 'requestMethod',
           label: t('pages.system.log.colRequestMethod'),
           width: 96,
+          showOverflowTooltip: false,
           formatter: (row: any) => h(ArtHttpMethodTag, { method: row.requestMethod })
         },
         {
@@ -260,7 +264,8 @@
         {
           prop: 'status',
           label: t('pages.system.log.status'),
-          width: 88,
+          width: 92,
+          showOverflowTooltip: false,
           formatter: (row: any) =>
             row.status === 1
               ? h(ElTag, { type: 'success', size: 'small' }, () =>

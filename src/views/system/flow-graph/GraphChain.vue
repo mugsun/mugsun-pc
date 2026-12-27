@@ -414,7 +414,7 @@
 
   .g-node--ai {
     width: 320px;
-    border-left-color: var(--el-color-primary-dark-2, #337ecc);
+    border-left-color: var(--el-color-primary-dark-2);
   }
 
   .g-node-hd {

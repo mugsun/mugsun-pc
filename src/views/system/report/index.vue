@@ -52,33 +52,39 @@
 
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，防矮视口裁切 -->
       <div class="report-table-wrap">
-        <ElTable
-          :data="tableData"
-          border
-          height="100%"
-          v-loading="loading"
-          @selection-change="onSelect"
-        >
-          <ElTableColumn type="selection" width="48" />
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+        <ElTable :data="tableData" height="100%" v-loading="loading" @selection-change="onSelect">
+          <ElTableColumn type="selection" width="48" :fixed="fixedLeft" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="fixedLeft"
+          />
           <ElTableColumn
             prop="reportName"
             :label="$t('pages.system.report.reportName')"
-            min-width="160"
+            min-width="180"
+            show-overflow-tooltip
+            :fixed="fixedLeft"
           />
-          <ElTableColumn :label="$t('pages.system.report.chartCount')" width="90">
+          <ElTableColumn
+            :label="$t('pages.system.report.chartCount')"
+            width="104"
+            align="center"
+            class-name="tabular-nums"
+          >
             <template #default="{ row }">{{ chartCount(row) }}</template>
           </ElTableColumn>
           <ElTableColumn
             prop="remark"
             :label="$t('pages.system.report.remark')"
-            min-width="140"
+            min-width="160"
             show-overflow-tooltip
           />
           <ElTableColumn
             :label="$t('pages.system.report.colOperation')"
-            width="216"
-            :fixed="narrow ? false : 'right'"
+            width="240"
+            :fixed="fixedRight"
           >
             <template #default="{ row }">
               <ElButton data-gate-action="query" link type="success" @click="preview(row)"
@@ -237,7 +243,8 @@
 
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
-  const narrow = computed(() => viewportWidth.value <= 768)
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
+  const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
 
   interface ChartCfg {
     title: string

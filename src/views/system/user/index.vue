@@ -6,6 +6,7 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="handleResetSearch"
     />
@@ -157,7 +158,7 @@
         :title="$t('pages.system.user.lockList')"
         size="min(560px, 100vw)"
       >
-        <ElTable :data="lockRows" border>
+        <ElTable :data="lockRows">
           <ElTableColumn
             prop="username"
             :label="$t('pages.system.user.fields.username')"
@@ -179,7 +180,7 @@
               }}
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.user.fields.operation')" width="96">
+          <ElTableColumn :label="$t('pages.system.user.fields.operation')" width="112">
             <template #default="{ row }">
               <ElButton link type="primary" data-gate-action="toggle" @click="unlockRow(row)"
                 ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
@@ -428,7 +429,7 @@
     {
       prop: 'code',
       label: t('pages.system.user.fields.code'),
-      minWidth: 104,
+      minWidth: 140,
       className: 'font-mono-code',
       showOverflowTooltip: true,
       formatter: (row: any) => row.code || '—'
@@ -436,7 +437,9 @@
     {
       prop: 'sex',
       label: t('pages.system.user.fields.sex'),
-      width: 88,
+      width: 96,
+      align: 'center',
+      showOverflowTooltip: false,
       formatter: (row: any) => h(ArtDictTag, { code: DICT_CODE.USER_SEX, value: row.sex })
     },
     {
@@ -486,6 +489,8 @@
       prop: 'status',
       label: t('pages.system.user.fields.status'),
       width: 100,
+      align: 'center',
+      showOverflowTooltip: false,
       // 字典运行时驱动状态标签（状态切换归编辑弹窗）
       formatter: (row: any) => h(ArtDictTag, { code: DICT_CODE.USER_STATUS, value: row.status })
     },
@@ -493,12 +498,13 @@
       prop: 'createTime',
       label: t('pages.system.user.fields.createTime'),
       width: 176,
+      className: 'tabular-nums',
       formatter: (row: any) => formatTableTime(row.createTime)
     },
     {
       prop: 'operation',
       label: t('pages.system.user.fields.operation'),
-      width: 208,
+      width: 220,
       fixed: 'right',
       // 操作列由 h() 渲染（指令够不到），高频操作外露、低频收进「更多」下拉，释放桌面列宽并避免移动端挤压
       formatter: (row: any) => {

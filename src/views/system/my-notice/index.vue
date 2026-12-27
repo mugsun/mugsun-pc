@@ -80,7 +80,9 @@
         {
           prop: 'title',
           label: t('pages.system.myNotice.colTitle'),
-          minWidth: 180,
+          minWidth: 200,
+          fixed: 'left',
+          showOverflowTooltip: false,
           formatter: (row: any) =>
             h('div', { style: 'display:flex;align-items:center;gap:6px' }, [
               row.isTop === 1
@@ -94,7 +96,8 @@
         {
           prop: 'category',
           label: t('pages.system.myNotice.colCategory'),
-          width: 90,
+          width: 96,
+          showOverflowTooltip: false,
           // 字典运行时驱动：与通知公告管理页一致走 ArtDictTag，不再手写 CATEGORY_MAP
           formatter: (row: any) =>
             h(ArtDictTag, { code: DICT_CODE.NOTICE_CATEGORY, value: row.category })
@@ -102,7 +105,8 @@
         {
           prop: 'readFlag',
           label: t('pages.system.myNotice.colStatus'),
-          width: 90,
+          width: 96,
+          showOverflowTooltip: false,
           formatter: (row: any) =>
             h(ElTag, { type: row.readFlag ? 'info' : 'danger', size: 'small' }, () =>
               row.readFlag
@@ -114,6 +118,7 @@
           prop: 'releaseTime',
           label: t('pages.system.myNotice.colReleaseTime'),
           width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.releaseTime)
         },
         {

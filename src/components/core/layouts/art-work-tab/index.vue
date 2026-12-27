@@ -10,7 +10,7 @@
     ]"
   >
     <div
-      class="w-full overflow-hidden worktab-scroll-shell"
+      class="flex-1 min-w-0 overflow-hidden worktab-scroll-shell"
       :class="{
         'fade-left': canScrollLeft,
         'fade-right': canScrollRight
@@ -18,7 +18,7 @@
       ref="scrollRef"
     >
       <ul
-        class="float-left whitespace-nowrap !bg-transparent flex items-center"
+        class="whitespace-nowrap !bg-transparent inline-flex items-center w-max"
         :class="[tabStyle === 'tab-google' ? 'pl-1' : '']"
         ref="tabsRef"
         :style="{
@@ -27,7 +27,7 @@
         }"
       >
         <li
-          class="worktab-item inline-flex flex-cc h-7 mr-1.5 text-[12.5px] leading-none c-p rounded-md group"
+          class="worktab-item inline-flex flex-cc h-7 mr-1.5 last:mr-0 text-[12.5px] leading-none c-p rounded-md group"
           :class="[
             item.path === activeTab ? 'activ-tab' : '',
             tabStyle === 'tab-google' ? 'google-tab relative !h-7 !leading-7 !border-none' : ''
@@ -57,7 +57,7 @@
           </span>
           <div
             v-if="tabStyle === 'tab-google'"
-            class="line absolute top-0 bottom-0 left-0 w-px h-4 my-auto bg-g-400 transition-opacity duration-150"
+            class="line absolute top-0 bottom-0 -left-[3px] w-px h-3.5 my-auto bg-[var(--default-border)] transition-opacity duration-150 pointer-events-none"
           />
         </li>
       </ul>
@@ -107,6 +107,7 @@
   import { LocationQueryRaw, useRoute, useRouter } from 'vue-router'
   import { useI18n } from 'vue-i18n'
   import { storeToRefs } from 'pinia'
+  import { useResizeObserver } from '@vueuse/core'
 
   import { useWorktabStore } from '@/store/modules/worktab'
   import { useUserStore } from '@/store/modules/user'
@@ -142,6 +143,13 @@
   const scrollRef = ref<HTMLElement | null>(null)
   const tabsRef = ref<HTMLElement | null>(null)
   const menuRef = ref()
+  const scrollViewportWidth = ref(0)
+  const tabsContentWidth = ref(0)
+
+  const syncScrollMetrics = () => {
+    scrollViewportWidth.value = scrollRef.value?.offsetWidth ?? 0
+    tabsContentWidth.value = tabsRef.value?.offsetWidth ?? 0
+  }
 
   const scrollState = ref<ScrollState>({
     translateX: 0,
@@ -245,8 +253,8 @@
 
     const getScrollBounds = () => {
       if (!scrollRef.value || !tabsRef.value) return null
-      const scrollWidth = scrollRef.value.offsetWidth
-      const ulWidth = tabsRef.value.offsetWidth
+      const scrollWidth = scrollViewportWidth.value || scrollRef.value.offsetWidth
+      const ulWidth = tabsContentWidth.value || tabsRef.value.offsetWidth
       const xMin = Math.min(0, scrollWidth - ulWidth)
       return { scrollWidth, ulWidth, xMin }
     }
@@ -533,13 +541,29 @@
 
   const canScrollLeft = computed(() => scrollState.value.translateX < -1)
   const canScrollRight = computed(() => {
+    // 读取响应式尺寸，确保新增/关闭页签或窗口缩放后立即同步右侧渐隐与滚动按钮状态
+    void scrollViewportWidth.value
+    void tabsContentWidth.value
     const bounds = getScrollBounds()
     if (!bounds || bounds.xMin >= 0) return false
     return scrollState.value.translateX > bounds.xMin + 1
   })
 
+  const { clampAndSnapLeft } = useScrolling()
+
+  useResizeObserver(scrollRef, () => {
+    syncScrollMetrics()
+    scrollState.value.translateX = clampAndSnapLeft(scrollState.value.translateX)
+  })
+
+  useResizeObserver(tabsRef, () => {
+    syncScrollMetrics()
+    scrollState.value.translateX = clampAndSnapLeft(scrollState.value.translateX)
+  })
+
   onMounted(() => {
     setupEventListeners()
+    syncScrollMetrics()
     autoPositionTab()
   })
 
@@ -548,10 +572,23 @@
   })
 
   watch(
+    () => list.value.length,
+    () => {
+      nextTick(() => {
+        syncScrollMetrics()
+        autoPositionTab()
+      })
+    }
+  )
+
+  watch(
     () => currentRoute.value,
     () => {
       setTransition()
-      autoPositionTab()
+      nextTick(() => {
+        syncScrollMetrics()
+        autoPositionTab()
+      })
     }
   )
 
@@ -751,28 +788,56 @@
   }
 
   .worktab-scroll-shell.fade-left:not(.fade-right) {
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 100%);
-    mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 100%);
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      rgb(0 0 0 / 35%) 16px,
+      #000 36px,
+      #000 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      rgb(0 0 0 / 35%) 16px,
+      #000 36px,
+      #000 100%
+    );
   }
 
   .worktab-scroll-shell.fade-right:not(.fade-left) {
-    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
-    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 0,
+      #000 calc(100% - 44px),
+      rgb(0 0 0 / 35%) calc(100% - 18px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      #000 0,
+      #000 calc(100% - 44px),
+      rgb(0 0 0 / 35%) calc(100% - 18px),
+      transparent 100%
+    );
   }
 
   .worktab-scroll-shell.fade-left.fade-right {
     -webkit-mask-image: linear-gradient(
       to right,
       transparent 0,
-      #000 22px,
-      #000 calc(100% - 22px),
+      rgb(0 0 0 / 35%) 16px,
+      #000 36px,
+      #000 calc(100% - 44px),
+      rgb(0 0 0 / 35%) calc(100% - 18px),
       transparent 100%
     );
     mask-image: linear-gradient(
       to right,
       transparent 0,
-      #000 22px,
-      #000 calc(100% - 22px),
+      rgb(0 0 0 / 35%) 16px,
+      #000 36px,
+      #000 calc(100% - 44px),
+      rgb(0 0 0 / 35%) calc(100% - 18px),
       transparent 100%
     );
   }

@@ -4,60 +4,94 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="resetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="toolbar">
-        <ElButton
-          data-gate-action="edit"
-          v-perm="'sys:api-scope:save'"
-          type="primary"
-          @click="openEdit()"
-          >{{ $t('pages.system.apiScope.add') }}</ElButton
-        >
-      </div>
+      <ArtTableHeader
+        :loading="loading"
+        layout="refresh,size,fullscreen,settings"
+        class="as-header"
+        @refresh="load"
+      >
+        <template #left>
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:api-scope:save'"
+            type="primary"
+            @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.apiScope.add')
+            }}</ElButton
+          >
+        </template>
+      </ArtTableHeader>
       <div class="as-table-scroll">
-        <ElTable v-loading="loading" :data="rows" border>
-          <ElTableColumn type="index" width="64" :label="$t('table.column.index')" />
+        <ElTable
+          v-loading="loading"
+          :data="rows"
+          :border="isBorder"
+          :stripe="isZebra"
+          :size="tableSize"
+          :header-cell-style="headerCellStyle"
+        >
+          <ElTableColumn
+            type="index"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+            :label="$t('table.column.index')"
+          />
           <ElTableColumn
             prop="scopeName"
             :label="$t('pages.system.apiScope.name')"
-            min-width="130"
+            min-width="150"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="resourceCode"
             :label="$t('pages.system.apiScope.code')"
-            min-width="115"
+            min-width="148"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="scopePath"
             :label="$t('pages.system.apiScope.path')"
-            min-width="150"
+            min-width="200"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.apiScope.scopeType')" width="100">
+          <ElTableColumn :label="$t('pages.system.apiScope.scopeType')" width="110">
             <template #default="{ row }">{{
               row.scopeType === 2
                 ? $t('pages.system.apiScope.typeBiz')
                 : $t('pages.system.apiScope.typeSystem')
             }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.apiScope.status')" width="84">
-            <template #default="{ row }">{{
-              row.status === 1
-                ? $t('pages.system.apiScope.enabled')
-                : $t('pages.system.apiScope.disabled')
-            }}</template>
+          <ElTableColumn :label="$t('pages.system.apiScope.status')" width="92" align="center">
+            <template #default="{ row }">
+              <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small">
+                {{
+                  row.status === 1
+                    ? $t('pages.system.apiScope.enabled')
+                    : $t('pages.system.apiScope.disabled')
+                }}
+              </ElTag>
+            </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.apiScope.granted')" width="84">
+          <ElTableColumn
+            :label="$t('pages.system.apiScope.granted')"
+            width="92"
+            align="right"
+            class-name="tabular-nums"
+          >
             <template #default="{ row }">{{ row.grantCount || 0 }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('table.column.operation')"
-            width="216"
+            width="248"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -232,9 +266,12 @@
 <script setup lang="ts">
   import type { FormInstance } from 'element-plus'
   import { computed, onDeactivated, onMounted, reactive, ref, nextTick } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ElMessageBox } from 'element-plus'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { useTableStore } from '@/store/modules/table'
   import {
     fetchApiScopePage,
     fetchApiScopeRoles,
@@ -248,6 +285,10 @@
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
   const loading = ref(false)
   const saving = ref(false)
   const granting = ref(false)
@@ -409,12 +450,8 @@
     flex-direction: column;
   }
 
-  .toolbar {
-    display: flex;
+  .as-header {
     flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
     margin-bottom: 12px;
   }
 

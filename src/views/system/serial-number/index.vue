@@ -3,117 +3,135 @@
   <div class="serial-number-page art-full-height">
     <ElCard class="art-table-card">
       <div class="sn-body">
-        <div class="sn-toolbar">
-          <ElInput
-            v-model="keyword"
-            clearable
-            class="sn-search"
-            :placeholder="$t('pages.system.serialNumber.searchPlaceholder')"
-            @keyup.enter="search"
-            @clear="resetSearch"
-          />
-          <ElButton data-gate-action="query" type="primary" @click="search">{{
-            $t('pages.system.serialNumber.search')
-          }}</ElButton>
-          <ElButton data-gate-action="query" @click="resetSearch">{{
-            $t('pages.system.serialNumber.reset')
-          }}</ElButton>
-          <ElButton
-            data-gate-action="create"
-            v-perm="'sys:serial:save'"
-            type="primary"
-            @click="showDialog('add')"
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-              $t('pages.system.serialNumber.addBtn')
-            }}</ElButton
-          >
-          <ElButton
-            data-gate-action="delete"
-            v-perm="'sys:serial:remove'"
-            type="danger"
-            :disabled="!selectedRows.length"
-            plain
-            @click="deleteSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.serialNumber.deleteSelected')
-            }}</ElButton
-          >
-        </div>
+        <ArtTableHeader
+          :loading="loading"
+          layout="refresh,size,fullscreen,settings"
+          class="sn-header"
+          @refresh="loadData"
+        >
+          <template #left>
+            <ElInput
+              v-model="keyword"
+              clearable
+              class="sn-search"
+              :placeholder="$t('pages.system.serialNumber.searchPlaceholder')"
+              @keyup.enter="search"
+              @clear="resetSearch"
+            />
+            <ElButton data-gate-action="query" type="primary" plain @click="search"
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.system.serialNumber.search')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" @click="resetSearch">{{
+              $t('pages.system.serialNumber.reset')
+            }}</ElButton>
+            <ElButton
+              data-gate-action="create"
+              v-perm="'sys:serial:save'"
+              type="primary"
+              @click="showDialog('add')"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('pages.system.serialNumber.addBtn')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              v-perm="'sys:serial:remove'"
+              type="danger"
+              :disabled="!selectedRows.length"
+              plain
+              @click="deleteSelected"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.serialNumber.deleteSelected')
+              }}</ElButton
+            >
+          </template>
+        </ArtTableHeader>
 
         <div class="sn-table-wrap">
           <ElTable
             v-loading="loading"
             :data="tableData"
-            border
+            :border="isBorder"
+            :stripe="isZebra"
+            :size="tableSize"
+            :header-cell-style="headerCellStyle"
             height="100%"
             :empty-text="emptyText"
             @selection-change="onSelectionChange"
           >
-            <ElTableColumn type="selection" width="48" />
+            <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
             <ElTableColumn
               prop="code"
               :label="$t('pages.system.serialNumber.colCode')"
-              width="120"
+              min-width="148"
+              :fixed="narrow ? false : 'left'"
+              class-name="font-mono-code"
+              show-overflow-tooltip
             />
             <ElTableColumn
               prop="businessName"
               :label="$t('pages.system.serialNumber.colName')"
-              min-width="140"
+              min-width="160"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="format"
               :label="$t('pages.system.serialNumber.colFormat')"
-              min-width="210"
+              min-width="220"
+              class-name="font-mono-code"
               show-overflow-tooltip
             />
-            <ElTableColumn :label="$t('pages.system.serialNumber.colRule')" width="84">
+            <ElTableColumn
+              :label="$t('pages.system.serialNumber.colRule')"
+              width="100"
+              align="center"
+            >
               <template #default="{ row }">{{ ruleLabel(row.ruleType) }}</template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.serialNumber.colLast')" width="100">
+            <ElTableColumn
+              :label="$t('pages.system.serialNumber.colLast')"
+              width="112"
+              align="right"
+              class-name="tabular-nums"
+            >
               <template #default="{ row }">{{ row.lastNumber ?? '—' }}</template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.serialNumber.colOperation')" width="268">
+            <ElTableColumn
+              :label="$t('pages.system.serialNumber.colOperation')"
+              width="212"
+              :fixed="narrow ? false : 'right'"
+            >
               <template #default="{ row }">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:serial:save'"
-                  link
-                  type="primary"
-                  @click="showDialog('edit', row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('pages.system.serialNumber.editBtn')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:serial:generate'"
-                  link
-                  type="success"
-                  @click="generate(row)"
-                  ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
-                    $t('pages.system.serialNumber.generateBtn')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="query"
-                  v-perm="'sys:serial:list'"
-                  link
-                  @click="openRecords(row)"
-                  ><ArtSvgIcon icon="ri:file-list-3-line" class="btn-icon" />{{
-                    $t('pages.system.serialNumber.recordBtn')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="delete"
-                  v-perm="'sys:serial:remove'"
-                  link
-                  type="danger"
-                  @click="deleteRow(row)"
-                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('pages.system.serialNumber.deleteBtn')
-                  }}</ElButton
-                >
+                <div class="sn-row-actions">
+                  <ElButton
+                    data-gate-action="edit"
+                    v-perm="'sys:serial:save'"
+                    link
+                    type="primary"
+                    @click="showDialog('edit', row)"
+                    ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                      $t('pages.system.serialNumber.editBtn')
+                    }}</ElButton
+                  >
+                  <ElButton
+                    data-gate-action="edit"
+                    v-perm="'sys:serial:generate'"
+                    link
+                    type="success"
+                    @click="generate(row)"
+                    ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
+                      $t('pages.system.serialNumber.generateBtn')
+                    }}</ElButton
+                  >
+                  <ArtButtonMore
+                    v-if="moreActionItems.length"
+                    :list="moreActionItems"
+                    :text="$t('common.more')"
+                    @click="(item) => handleMoreAction(item, row)"
+                  />
+                </div>
               </template>
             </ElTableColumn>
           </ElTable>
@@ -148,14 +166,22 @@
           prop="recordDate"
           :label="$t('pages.system.serialNumber.colDate')"
           min-width="120"
+          class-name="tabular-nums"
         />
-        <ElTableColumn :label="$t('pages.system.serialNumber.colCount')" width="100">
+        <ElTableColumn
+          :label="$t('pages.system.serialNumber.colCount')"
+          width="100"
+          align="right"
+          class-name="tabular-nums"
+        >
           <template #default="{ row }">{{ row.count ?? row.genCount ?? 0 }}</template>
         </ElTableColumn>
         <ElTableColumn
           prop="lastNumber"
           :label="$t('pages.system.serialNumber.colLast')"
           width="120"
+          align="right"
+          class-name="tabular-nums"
         />
       </ElTable>
     </ElDrawer>
@@ -164,9 +190,16 @@
 
 <script setup lang="ts">
   import { computed, onDeactivated, onMounted, ref } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
+  import { useTableStore } from '@/store/modules/table'
+  import { hasPerm } from '@/utils/permission'
   import {
     fetchGenerateSerialNumber,
     fetchRemoveSerialNumber,
@@ -181,6 +214,35 @@
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
+
+  const moreActionItems = computed<ButtonMoreItem[]>(() => {
+    const items: ButtonMoreItem[] = []
+    if (hasPerm('sys:serial:list')) {
+      items.push({
+        key: 'records',
+        label: t('pages.system.serialNumber.recordBtn'),
+        icon: 'ri:file-list-3-line'
+      })
+    }
+    if (hasPerm('sys:serial:remove')) {
+      items.push({
+        key: 'delete',
+        label: t('pages.system.serialNumber.deleteBtn'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  })
+
+  const handleMoreAction = (item: ButtonMoreItem, row: any) => {
+    if (item.key === 'records') void openRecords(row)
+    else if (item.key === 'delete') void deleteRow(row)
+  }
   const tableData = ref<any[]>([])
   const loading = ref(false)
   const keyword = ref('')
@@ -368,15 +430,16 @@
     min-height: 0;
   }
 
-  .sn-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  .sn-header {
+    flex-shrink: 0;
     margin-bottom: 12px;
+  }
 
-    :deep(.el-button + .el-button) {
-      margin-left: 0;
-    }
+  .sn-row-actions {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    white-space: nowrap;
   }
 
   .sn-search {

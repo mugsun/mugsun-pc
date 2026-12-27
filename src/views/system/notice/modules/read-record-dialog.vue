@@ -16,20 +16,39 @@
         >{{ $t('pages.system.notice.readPvTag') }}{{ notice?.viewPv ?? 0 }}</ElTag
       >
     </div>
-    <ElTable :data="records" v-loading="loading" border height="360" style="margin-top: 12px">
+    <ElTable :data="records" v-loading="loading" height="360" style="margin-top: 12px">
       <ElTableColumn type="index" :label="$t('pages.system.notice.colIndex')" width="64" />
-      <ElTableColumn prop="nickname" :label="$t('pages.system.notice.colReader')" min-width="100" />
-      <ElTableColumn prop="deptName" :label="$t('pages.system.notice.colDept')" min-width="100" />
+      <ElTableColumn
+        prop="nickname"
+        :label="$t('pages.system.notice.colReader')"
+        min-width="110"
+        show-overflow-tooltip
+      />
+      <ElTableColumn
+        prop="deptName"
+        :label="$t('pages.system.notice.colDept')"
+        min-width="110"
+        show-overflow-tooltip
+      />
       <ElTableColumn
         prop="readCount"
         :label="$t('pages.system.notice.colReadCount')"
-        width="76"
+        width="88"
         align="center"
+        class-name="tabular-nums"
       />
-      <ElTableColumn :label="$t('pages.system.notice.colFirstTime')" min-width="154">
+      <ElTableColumn
+        :label="$t('pages.system.notice.colFirstTime')"
+        width="176"
+        class-name="tabular-nums"
+      >
         <template #default="{ row }">{{ formatTableTime(row.firstTime) }}</template>
       </ElTableColumn>
-      <ElTableColumn :label="$t('pages.system.notice.colLastTime')" min-width="154">
+      <ElTableColumn
+        :label="$t('pages.system.notice.colLastTime')"
+        width="176"
+        class-name="tabular-nums"
+      >
         <template #default="{ row }">{{ formatTableTime(row.lastTime) }}</template>
       </ElTableColumn>
     </ElTable>

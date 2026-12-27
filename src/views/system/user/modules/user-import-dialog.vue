@@ -68,11 +68,12 @@
           :title="$t('pages.system.user.importDialog.createdTip')"
           style="margin-bottom: 8px"
         />
-        <ElTable :data="result.createdList" border size="small" max-height="240">
+        <ElTable :data="result.createdList" size="small" max-height="240">
           <ElTableColumn
             prop="rowIndex"
             :label="$t('pages.system.user.importDialog.rowIndex')"
             width="80"
+            align="center"
           />
           <ElTableColumn
             prop="username"
@@ -84,6 +85,7 @@
             prop="initialPassword"
             :label="$t('pages.system.user.initialPassword')"
             min-width="160"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
         </ElTable>
@@ -95,11 +97,12 @@
             $t('pages.system.user.importDialog.downloadFailList')
           }}</ElButton>
         </div>
-        <ElTable :data="result.failList" border size="small" max-height="240">
+        <ElTable :data="result.failList" size="small" max-height="240">
           <ElTableColumn
             prop="rowIndex"
             :label="$t('pages.system.user.importDialog.rowIndex')"
             width="80"
+            align="center"
           />
           <ElTableColumn
             prop="username"

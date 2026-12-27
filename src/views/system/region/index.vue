@@ -2,45 +2,58 @@
 <template>
   <div class="region-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="region-toolbar">
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:region:save'"
-          type="primary"
-          @click="showDialog(null)"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.region.addProvince')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="export"
-          v-perm="'sys:region:export'"
-          :loading="exporting"
-          @click="doExport"
-          ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
-            $t('pages.system.region.export')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="import"
-          v-perm="'sys:region:import'"
-          :loading="templating"
-          @click="doTemplate"
-          ><ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
-            $t('pages.system.region.template')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="import"
-          v-perm="'sys:region:import'"
-          :loading="importing"
-          @click="triggerImport"
-          ><ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
-            $t('pages.system.region.import')
-          }}</ElButton
-        >
-        <input ref="fileInput" type="file" accept=".xlsx" style="display: none" @change="onFile" />
-      </div>
+      <ArtTableHeader
+        :loading="loading"
+        layout="refresh,size,fullscreen,settings"
+        class="region-header"
+        @refresh="loadRoot"
+      >
+        <template #left>
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:region:save'"
+            type="primary"
+            @click="showDialog(null)"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.region.addProvince')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="export"
+            v-perm="'sys:region:export'"
+            :loading="exporting"
+            @click="doExport"
+            ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
+              $t('pages.system.region.export')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="import"
+            v-perm="'sys:region:import'"
+            :loading="templating"
+            @click="doTemplate"
+            ><ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
+              $t('pages.system.region.template')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="import"
+            v-perm="'sys:region:import'"
+            :loading="importing"
+            @click="triggerImport"
+            ><ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
+              $t('pages.system.region.import')
+            }}</ElButton
+          >
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".xlsx"
+            style="display: none"
+            @change="onFile"
+          />
+        </template>
+      </ArtTableHeader>
       <ElAlert
         v-if="!loading && tableData.length === 0"
         :title="$t('pages.system.region.empty')"
@@ -55,19 +68,34 @@
         :key="tableKey"
         :data="tableData"
         row-key="code"
-        border
+        :border="isBorder"
+        :stripe="isZebra"
+        :size="tableSize"
+        :header-cell-style="headerCellStyle"
         lazy
         :load="loadChildren"
         :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
       >
-        <ElTableColumn prop="name" :label="$t('pages.system.region.fields.name')" min-width="220" />
-        <ElTableColumn prop="code" :label="$t('pages.system.region.fields.code')" min-width="140" />
-        <ElTableColumn :label="$t('pages.system.region.fields.level')" width="100">
+        <ElTableColumn
+          prop="name"
+          :label="$t('pages.system.region.fields.name')"
+          min-width="240"
+          :fixed="narrow ? false : 'left'"
+          show-overflow-tooltip
+        />
+        <ElTableColumn
+          prop="code"
+          :label="$t('pages.system.region.fields.code')"
+          min-width="160"
+          class-name="font-mono-code"
+          show-overflow-tooltip
+        />
+        <ElTableColumn :label="$t('pages.system.region.fields.level')" width="104" align="center">
           <template #default="{ row }">{{ levelText(row.regionLevel) }}</template>
         </ElTableColumn>
         <ElTableColumn
           :label="$t('pages.system.region.fields.operation')"
-          width="220"
+          width="248"
           :fixed="narrow ? false : 'right'"
         >
           <template #default="{ row }">
@@ -153,9 +181,12 @@
 
 <script setup lang="ts">
   import { ref, reactive, computed, onMounted, onDeactivated } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { useTableStore } from '@/store/modules/table'
   import {
     fetchRegionLazyTree,
     fetchSaveRegion,
@@ -171,6 +202,10 @@
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
 
   const tableData = ref<any[]>([])
   const tableKey = ref(0)
@@ -368,14 +403,7 @@
     flex: none;
   }
 
-  .region-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  .region-header {
     margin-bottom: 12px;
-  }
-
-  .region-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
   }
 </style>

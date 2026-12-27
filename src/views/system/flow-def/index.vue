@@ -21,13 +21,20 @@
 
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，防矮视口裁切 -->
       <div class="flow-table-wrap">
-        <ElTable v-loading="loading" :data="tableData" border height="100%">
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+        <ElTable v-loading="loading" :data="tableData" height="100%">
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="fixedLeft"
+          />
           <ElTableColumn
             prop="flowCode"
             :label="$t('pages.system.flowDef.flowCode')"
-            min-width="140"
+            min-width="150"
+            class-name="font-mono-code"
             show-overflow-tooltip
+            :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="flowName"
@@ -35,7 +42,12 @@
             min-width="160"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="version" :label="$t('pages.system.flowDef.version')" width="90" />
+          <ElTableColumn
+            prop="version"
+            :label="$t('pages.system.flowDef.version')"
+            width="90"
+            class-name="tabular-nums"
+          />
           <ElTableColumn :label="$t('pages.system.flowDef.status')" width="110">
             <template #default="{ row }">
               <ElTag :type="row.isPublish === 1 ? 'success' : 'info'">
@@ -51,17 +63,18 @@
             prop="createTime"
             :label="$t('pages.system.flowDef.createTime')"
             width="176"
+            class-name="tabular-nums"
           >
             <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.flowDef.actions')"
-            width="100"
+            width="108"
             :fixed="fixedRight"
           >
             <template #default="{ row }">
               <ElButton data-gate-action="edit" link type="primary" @click="start(row)"
-                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
                   $t('pages.system.flowDef.start')
                 }}</ElButton
               >
@@ -261,9 +274,20 @@
         :title="$t('pages.system.flowDef.fieldPermsTip')"
         style="margin-bottom: 12px"
       />
-      <ElTable :data="fields" border max-height="360">
-        <ElTableColumn prop="title" :label="$t('pages.system.flowDef.field')" min-width="140" />
-        <ElTableColumn prop="field" :label="$t('pages.system.flowDef.fieldKey')" min-width="120" />
+      <ElTable :data="fields" max-height="360">
+        <ElTableColumn
+          prop="title"
+          :label="$t('pages.system.flowDef.field')"
+          min-width="140"
+          show-overflow-tooltip
+        />
+        <ElTableColumn
+          prop="field"
+          :label="$t('pages.system.flowDef.fieldKey')"
+          min-width="140"
+          class-name="font-mono-code"
+          show-overflow-tooltip
+        />
         <ElTableColumn :label="$t('pages.system.flowDef.perm')" width="140">
           <template #default="{ row }">
             <ElSelect v-model="permDraft[row.field]" size="small" style="width: 100%">
@@ -383,6 +407,7 @@
 
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
 
   interface Candidate {
@@ -688,7 +713,15 @@
 
 <style scoped>
   .flow-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
     margin-bottom: 12px;
+  }
+
+  .flow-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .flow-diagram {

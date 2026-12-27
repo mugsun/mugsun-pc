@@ -565,25 +565,29 @@ html.dark .el-card {
 }
 
 // ================================================================
-// 全局企业级表格精密基线（1366×768 零表头换行 / 等宽数字 / 柔和表头 / 清晰固定列投影）
+// 全局企业级表格精密基线（1366×768 零表头换行 / 等宽数字 / 柔和表头 / 羽化固定列投影）
 // ================================================================
 :root .el-table {
   --el-table-header-bg-color: var(--art-table-header-bg);
   --el-table-row-hover-bg-color: var(--art-table-hover-bg);
   --el-table-border-color: var(--default-border);
-  --el-table-header-text-color: var(--art-gray-700);
-  --el-table-fixed-left-column:
-    inset 12px 0 12px -6px rgb(15 23 42 / 18%), inset 1px 0 0 0 rgb(15 23 42 / 8%);
-  --el-table-fixed-right-column:
-    inset -12px 0 12px -6px rgb(15 23 42 / 18%), inset -1px 0 0 0 rgb(15 23 42 / 8%);
+  --el-table-header-text-color: var(--art-gray-600);
+  --el-table-fixed-left-column: none;
+  --el-table-fixed-right-column: none;
+  --art-table-row-border: #eef1f6;
+  --art-table-stripe-bg: #fafbfd;
+  --art-fixed-shadow-start: rgb(15 23 42 / 8%);
+  --art-fixed-shadow-mid: rgb(15 23 42 / 3%);
+  --art-fixed-hairline: rgb(15 23 42 / 6%);
 
   th.el-table__cell {
-    height: 40px;
-    padding: 8px 0;
+    height: 38px;
+    padding: 7px 0;
     font-size: 13px;
     font-weight: 600;
-    color: var(--art-gray-700);
+    color: var(--art-gray-600);
     background-color: var(--art-table-header-bg);
+    border-bottom: 1px solid var(--default-border);
 
     .cell {
       line-height: 20px;
@@ -593,16 +597,43 @@ html.dark .el-card {
   }
 
   td.el-table__cell {
-    padding: 8px 0;
+    height: 42px;
+    padding: 7px 0;
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     color: var(--art-gray-800);
+    border-bottom-color: var(--art-table-row-border);
+
+    &.font-mono-code .cell {
+      font-family: var(--art-font-mono);
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }
 
     .cell {
       line-height: 20px;
 
+      // 永久防省略号守卫：标签、开关、徽章与行操作按钮单元格绝不绘制幽灵 `..` 省略号，
+      // 同时保持 overflow: hidden 防止含内联按钮的宽单元格横向溢出遮挡相邻列
+      &:has(
+        > .el-tag,
+        > .art-dict-tag,
+        > .art-status-tag,
+        > .art-http-method,
+        > .el-switch,
+        > .el-button,
+        .art-table-action,
+        .art-button-table,
+        .el-button.is-link
+      ) {
+        overflow: hidden;
+        text-overflow: clip;
+        white-space: nowrap;
+      }
+
       // 统一表格行操作列永不折行，且 ElButton(link) 与 ArtButtonTable 视觉 100% 同源
       &:has(.art-table-action),
+      &:has(.art-button-table),
       &:has(.el-button.is-link) {
         white-space: nowrap;
 
@@ -660,27 +691,50 @@ html.dark .el-card {
     }
   }
 
+  // 表格内 ElTag 统一 22px 精致高度，与 ArtDictTag / ArtStatusTag 视觉同源
+  .el-tag {
+    height: 22px !important;
+    padding: 0 7px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 20px;
+    vertical-align: middle;
+    border-radius: 5px;
+  }
+
   &.el-table--small {
     th.el-table__cell {
       height: 36px;
-      padding: 6px 0;
+      padding: 5px 0;
     }
 
     td.el-table__cell {
-      padding: 6px 0;
+      height: 36px;
+      padding: 5px 0;
     }
   }
 
-  // 固定列加宽渐变羽化区并配细分隔边，防止宽表横向滚动时操作列边缘被生硬截断
+  &.el-table--large {
+    th.el-table__cell {
+      height: 44px;
+      padding: 9px 0;
+    }
+
+    td.el-table__cell {
+      height: 48px;
+      padding: 9px 0;
+    }
+  }
+
+  // 固定列背景同步（正常行 / 斑马纹 / 悬停 / 选中行完全无缝）+ 10px 柔和羽化梯度阴影
   .el-table__inner-wrapper {
+    &::before {
+      background-color: var(--art-table-row-border);
+    }
+
     tr td.el-table-fixed-column--left,
     tr td.el-table-fixed-column--right {
       background-color: var(--default-box-color);
-    }
-
-    tr:hover > td.el-table-fixed-column--left,
-    tr:hover > td.el-table-fixed-column--right {
-      background-color: var(--art-table-hover-bg);
     }
 
     tr th.el-table-fixed-column--left,
@@ -690,16 +744,40 @@ html.dark .el-card {
 
     .el-table-fixed-column--left.is-last-column::before,
     .el-table-fixed-column--right.is-first-column::before {
-      width: 14px;
+      width: 10px;
+      background: none;
+      box-shadow: none;
     }
 
     .el-table-fixed-column--left.is-last-column::before {
-      right: -14px;
+      right: -10px;
     }
 
     .el-table-fixed-column--right.is-first-column::before {
-      left: -14px;
+      left: -10px;
     }
+  }
+
+  &.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell,
+  &.el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--left,
+  &.el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--right {
+    background-color: var(--art-table-stripe-bg);
+  }
+
+  .el-table__body tr:hover > td.el-table__cell,
+  .el-table__body tr.hover-row > td.el-table__cell,
+  .el-table__body tr.hover-row.el-table__row--striped > td.el-table__cell,
+  .el-table__body tr:hover > td.el-table-fixed-column--left,
+  .el-table__body tr:hover > td.el-table-fixed-column--right,
+  .el-table__body tr.hover-row > td.el-table-fixed-column--left,
+  .el-table__body tr.hover-row > td.el-table-fixed-column--right {
+    background-color: var(--art-table-hover-bg);
+  }
+
+  .el-table__body tr.current-row > td.el-table__cell,
+  .el-table__body tr.current-row > td.el-table-fixed-column--left,
+  .el-table__body tr.current-row > td.el-table-fixed-column--right {
+    background-color: var(--art-el-active-color);
   }
 
   &.is-scrolling-left
@@ -708,14 +786,26 @@ html.dark .el-card {
   &.is-scrolling-middle
     .el-table__inner-wrapper
     .el-table-fixed-column--right.is-first-column::before {
-    box-shadow: var(--el-table-fixed-right-column);
+    background: linear-gradient(
+      to left,
+      var(--art-fixed-shadow-start) 0%,
+      var(--art-fixed-shadow-mid) 40%,
+      transparent 100%
+    );
+    box-shadow: inset -1px 0 0 0 var(--art-fixed-hairline);
   }
 
   &.is-scrolling-right .el-table__inner-wrapper .el-table-fixed-column--left.is-last-column::before,
   &.is-scrolling-middle
     .el-table__inner-wrapper
     .el-table-fixed-column--left.is-last-column::before {
-    box-shadow: var(--el-table-fixed-left-column);
+    background: linear-gradient(
+      to right,
+      var(--art-fixed-shadow-start) 0%,
+      var(--art-fixed-shadow-mid) 40%,
+      transparent 100%
+    );
+    box-shadow: inset 1px 0 0 0 var(--art-fixed-hairline);
   }
 
   .el-scrollbar__bar.is-horizontal {
@@ -725,10 +815,11 @@ html.dark .el-card {
 }
 
 html.dark .el-table {
-  --el-table-fixed-left-column:
-    inset 14px 0 14px -6px rgb(0 0 0 / 78%), inset 1px 0 0 0 rgb(255 255 255 / 11%);
-  --el-table-fixed-right-column:
-    inset -14px 0 14px -6px rgb(0 0 0 / 78%), inset -1px 0 0 0 rgb(255 255 255 / 11%);
+  --art-table-row-border: rgb(255 255 255 / 6%);
+  --art-table-stripe-bg: #171b26;
+  --art-fixed-shadow-start: rgb(0 0 0 / 36%);
+  --art-fixed-shadow-mid: rgb(0 0 0 / 14%);
+  --art-fixed-hairline: rgb(255 255 255 / 9%);
 }
 
 .el-pagination.is-background .btn-next,
@@ -920,7 +1011,7 @@ html.dark .el-table {
   }
 }
 
-// 修改 el-tag 样式
+// 修改 el-tag 样式（亮色浅底克制通透 + 清晰边界 + WCAG AA 对比度，与 ArtDictTag 同源）
 .el-tag {
   font-size: 12px;
   font-weight: 500;
@@ -929,6 +1020,36 @@ html.dark .el-table {
 
   &.el-tag--default {
     height: 24px !important;
+  }
+}
+
+:root:not(.dark) .el-tag:not(.el-tag--dark, .el-tag--plain) {
+  --el-tag-text-color: var(--el-color-primary);
+  --el-tag-bg-color: color-mix(in srgb, var(--el-color-primary) 9%, #fff);
+  --el-tag-border-color: color-mix(in srgb, var(--el-color-primary) 22%, transparent);
+
+  &.el-tag--success {
+    --el-tag-text-color: var(--el-color-success);
+    --el-tag-bg-color: color-mix(in srgb, var(--el-color-success) 9%, #fff);
+    --el-tag-border-color: color-mix(in srgb, var(--el-color-success) 24%, transparent);
+  }
+
+  &.el-tag--warning {
+    --el-tag-text-color: var(--el-color-warning);
+    --el-tag-bg-color: color-mix(in srgb, var(--el-color-warning) 10%, #fff);
+    --el-tag-border-color: color-mix(in srgb, var(--el-color-warning) 26%, transparent);
+  }
+
+  &.el-tag--danger {
+    --el-tag-text-color: var(--el-color-danger);
+    --el-tag-bg-color: color-mix(in srgb, var(--el-color-danger) 9%, #fff);
+    --el-tag-border-color: color-mix(in srgb, var(--el-color-danger) 24%, transparent);
+  }
+
+  &.el-tag--info {
+    --el-tag-text-color: #475569;
+    --el-tag-bg-color: #f4f6f9;
+    --el-tag-border-color: #dce2ec;
   }
 }
 

@@ -4,56 +4,69 @@
     <ElCard class="art-table-card">
       <div class="mt-body">
         <div class="mt-toolbar">
-          <ElInput
-            v-model="keyword"
-            clearable
-            class="mt-search"
-            :placeholder="$t('pages.system.messageTemplate.searchPlaceholder')"
-            @keyup.enter="search"
-            @clear="resetSearch"
-          />
-          <ElButton data-gate-action="query" type="primary" @click="search">{{
-            $t('pages.system.messageTemplate.search')
-          }}</ElButton>
-          <ElButton data-gate-action="query" @click="resetSearch">{{
-            $t('pages.system.messageTemplate.reset')
-          }}</ElButton>
-          <ElButton
-            data-gate-action="create"
-            v-perm="'sys:message:manage'"
-            type="primary"
-            @click="showDialog('add')"
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-              $t('pages.system.messageTemplate.addBtn')
-            }}</ElButton
-          >
-          <ElButton
-            data-gate-action="delete"
-            v-perm="'sys:message:manage'"
-            type="danger"
-            :disabled="!selectedRows.length"
-            plain
-            @click="deleteSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.messageTemplate.deleteSelected')
-            }}</ElButton
-          >
+          <div class="mt-filters">
+            <ElInput
+              v-model="keyword"
+              clearable
+              class="mt-search"
+              :placeholder="$t('pages.system.messageTemplate.searchPlaceholder')"
+              @keyup.enter="search"
+              @clear="resetSearch"
+            />
+            <ElButton data-gate-action="query" type="primary" plain @click="search"
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.system.messageTemplate.search')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" @click="resetSearch">{{
+              $t('pages.system.messageTemplate.reset')
+            }}</ElButton>
+          </div>
+          <div class="mt-actions">
+            <ElButton
+              data-gate-action="create"
+              v-perm="'sys:message:manage'"
+              type="primary"
+              @click="showDialog('add')"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('pages.system.messageTemplate.addBtn')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              v-perm="'sys:message:manage'"
+              type="danger"
+              :disabled="!selectedRows.length"
+              plain
+              @click="deleteSelected"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.messageTemplate.deleteSelected')
+              }}</ElButton
+            >
+          </div>
         </div>
 
         <div class="mt-table-wrap">
           <ElTable
             v-loading="loading"
             :data="tableData"
-            border
             height="100%"
             :empty-text="emptyText"
             @selection-change="onSelectionChange"
           >
-            <ElTableColumn type="selection" width="48" :selectable="canSelect" />
+            <ElTableColumn
+              type="selection"
+              width="48"
+              :fixed="narrow ? false : 'left'"
+              :selectable="canSelect"
+            />
             <ElTableColumn
               prop="code"
               :label="$t('pages.system.messageTemplate.colCode')"
-              width="140"
+              width="156"
+              :fixed="narrow ? false : 'left'"
+              class-name="font-mono-code"
+              show-overflow-tooltip
             />
             <ElTableColumn
               prop="title"
@@ -61,7 +74,11 @@
               min-width="220"
               show-overflow-tooltip
             />
-            <ElTableColumn :label="$t('pages.system.messageTemplate.colOperation')" width="156">
+            <ElTableColumn
+              :label="$t('pages.system.messageTemplate.colOperation')"
+              width="164"
+              :fixed="narrow ? false : 'right'"
+            >
               <template #default="{ row }">
                 <ElButton
                   data-gate-action="edit"
@@ -334,8 +351,18 @@
   .mt-toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
+  }
+
+  .mt-filters,
+  .mt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
   }
 
   .mt-toolbar :deep(.el-button + .el-button) {

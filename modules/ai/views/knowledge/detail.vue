@@ -171,7 +171,12 @@
             max-height="420"
             :empty-text="$t('aiKbDetail.hitEmpty')"
           >
-            <ElTableColumn :label="$t('aiKbDetail.score')" width="100">
+            <ElTableColumn
+              :label="$t('aiKbDetail.score')"
+              width="100"
+              align="right"
+              class-name="tabular-nums"
+            >
               <template #default="{ row }">{{ formatScore(row.score) }}</template>
             </ElTableColumn>
             <ElTableColumn
@@ -373,13 +378,27 @@
   }
 
   const assetCols = computed<ColumnOption[]>(() => [
-    { prop: 'fileName', label: t('aiKbDetail.colFileName'), minWidth: 180 },
+    {
+      prop: 'fileName',
+      label: t('aiKbDetail.colFileName'),
+      minWidth: 180,
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
     { prop: 'fileType', label: t('aiKbDetail.colType'), width: 90 },
-    { prop: 'segmentCount', label: t('aiKbDetail.colSegments'), width: 90 },
+    {
+      prop: 'segmentCount',
+      label: t('aiKbDetail.colSegments'),
+      width: 96,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums'
+    },
     {
       prop: 'vectorStatus',
       label: t('aiKbDetail.colVectorStatus'),
       width: 110,
+      showOverflowTooltip: false,
       formatter: (row: any) => {
         const tag = statusTag(row.vectorStatus)
         return h(ElTag, { type: tag.type, size: 'small' }, () => tag.label)
@@ -389,6 +408,7 @@
       prop: 'progress',
       label: t('aiKbDetail.colProgress'),
       width: 120,
+      showOverflowTooltip: false,
       formatter: (row: any) => {
         const pct = Number(row.progress ?? 0)
         const pending = assetNeedsPoll(row.vectorStatus)
@@ -418,14 +438,16 @@
     {
       prop: 'operation',
       label: t('aiKbDetail.colActions'),
-      width: 228,
+      width: 244,
+      fixed: 'right',
       formatter: (row: any) =>
-        h('div', [
+        h('div', { class: 'ops' }, [
           h(
             ElButton,
             {
               'data-gate-action': 'query',
               link: true,
+              type: 'primary',
               size: 'small',
               onClick: () => viewSegs(row)
             },
@@ -436,7 +458,13 @@
           ),
           h(
             ElButton,
-            { 'data-gate-action': 'edit', link: true, size: 'small', onClick: () => reseg(row) },
+            {
+              'data-gate-action': 'edit',
+              link: true,
+              type: 'primary',
+              size: 'small',
+              onClick: () => reseg(row)
+            },
             () => [
               h(ArtSvgIcon, { icon: 'ri:edit-line', class: 'btn-icon' }),
               t('aiKbDetail.reseg')
@@ -920,9 +948,22 @@
 
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
     margin-bottom: 12px;
+  }
+
+  .toolbar :deep(.el-button + .el-button),
+  :deep(.ops .el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  :deep(.ops) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    align-items: center;
   }
 
   .hint {

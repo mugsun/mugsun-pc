@@ -26,9 +26,9 @@
             }}</ElButton
           >
           <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-          <ElButton data-gate-action="edit" type="primary" @click="openEdit()">{{
-            $t('aiMcpList.add')
-          }}</ElButton>
+          <ElButton data-gate-action="edit" type="primary" @click="openEdit()">
+            <ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiMcpList.add') }}
+          </ElButton>
         </div>
         <div v-loading="loading && !loadError" class="card-grid">
           <ElCard v-for="row in records" :key="row.id" shadow="hover" data-test="mcp-card">
@@ -120,7 +120,7 @@
       v-model="visible"
       class="ai-mcp-dialog"
       :title="form.id ? $t('aiForm.editMcp') : $t('aiForm.addMcp')"
-      width="min(640px, 94vw)"
+      width="min(680px, 94vw)"
       :top="narrowDialog ? '12px' : '15vh'"
       :close-on-click-modal="false"
     >
@@ -129,106 +129,131 @@
         ref="formRef"
         :model="form"
         :label-position="narrowForm ? 'top' : 'right'"
-        label-width="auto"
+        :label-width="narrowForm ? 'auto' : formLabelWidth"
         autocomplete="off"
       >
-        <ElFormItem
-          :label="$t('aiForm.protocolName')"
-          prop="name"
-          :rules="mcpRequired('aiMcpList.requiredName')"
-        >
-          <ElInput
-            v-model="form.name"
-            maxlength="64"
-            show-word-limit
-            :placeholder="$t('aiForm.phListName')"
-          />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('aiForm.protocolDesc')"
-          prop="description"
-          :rules="mcpRequired('aiMcpList.requiredDesc')"
-        >
-          <ElInput
-            v-model="form.description"
-            maxlength="255"
-            show-word-limit
-            :placeholder="$t('aiForm.phProtocolDesc')"
-          />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('aiForm.category')"
-          prop="category"
-          :rules="requiredRule($t('aiForm.category'), true)"
-        >
-          <ElSelect v-model="form.category" style="width: 100%">
-            <ElOption :label="$t('aiForm.optMapTool')" value="map" /><ElOption
-              :label="$t('aiForm.optChatTool')"
-              value="chat"
-            />
-            <ElOption :label="$t('aiForm.optBrowserTool')" value="browser" /><ElOption
-              :label="$t('aiForm.optFileTool')"
-              value="file"
-            />
-            <ElOption :label="$t('aiForm.optCustom')" value="custom" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('aiForm.protocolType')"
-          prop="protocolType"
-          :rules="requiredRule($t('aiForm.protocolType'), true)"
-        >
-          <ElRadioGroup v-model="form.protocolType">
-            <ElRadio label="SSE">SSE</ElRadio>
-            <ElRadio label="STDIO">STDIO</ElRadio>
-            <ElRadio label="HTTP">Streamable HTTP</ElRadio>
-          </ElRadioGroup>
-        </ElFormItem>
-        <ElFormItem
-          v-if="form.protocolType !== 'STDIO'"
-          :label="form.protocolType === 'HTTP' ? $t('aiForm.httpUrl') : $t('aiForm.sseUrl')"
-          prop="sseUrl"
-          :rules="mcpRequired('aiMcpList.requiredSseUrl')"
-        >
-          <ElInput v-model="form.sseUrl" placeholder="https://" />
-        </ElFormItem>
-        <ElFormItem
-          v-if="form.protocolType === 'STDIO'"
-          :label="$t('aiForm.command')"
-          prop="command"
-          :rules="mcpRequired('aiMcpList.requiredCommand')"
-        >
-          <ElInput v-model="form.command" type="textarea" :rows="3" />
-        </ElFormItem>
-        <ElFormItem label="API Key"
-          ><ElInput
-            v-model="form.apiKey"
-            type="password"
-            autocomplete="new-password"
-            show-password
-            :placeholder="form.id ? $t('aiForm.phKeepUnchanged') : ''"
-        /></ElFormItem>
-        <ElFormItem :label="$t('aiForm.envVars')"
-          ><ElInput
-            v-model="form.envJson"
-            type="textarea"
-            :rows="2"
-            :placeholder="$t('aiForm.phEnvVars')"
-        /></ElFormItem>
-        <ElFormItem :label="$t('aiForm.status')"
-          ><ElSwitch v-model="form.status" :active-value="1" :inactive-value="0"
-        /></ElFormItem>
-        <ElFormItem>
-          <ElButton data-gate-action="edit" @click="parseTools">{{
-            $t('aiForm.parseTools')
-          }}</ElButton>
-        </ElFormItem>
-        <ElFormItem v-if="parsedTools.length" :label="$t('aiForm.toolList')">
-          <ElTable :data="parsedTools" size="small" max-height="200">
-            <ElTableColumn prop="name" :label="$t('aiForm.name')" />
-            <ElTableColumn prop="description" :label="$t('aiForm.description')" />
-          </ElTable>
-        </ElFormItem>
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('aiForm.protocolName')"
+              prop="name"
+              :rules="mcpRequired('aiMcpList.requiredName')"
+            >
+              <ElInput
+                v-model="form.name"
+                maxlength="64"
+                show-word-limit
+                :placeholder="$t('aiForm.phListName')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('aiForm.category')"
+              prop="category"
+              :rules="requiredRule($t('aiForm.category'), true)"
+            >
+              <ElSelect v-model="form.category" style="width: 100%">
+                <ElOption :label="$t('aiForm.optMapTool')" value="map" /><ElOption
+                  :label="$t('aiForm.optChatTool')"
+                  value="chat"
+                />
+                <ElOption :label="$t('aiForm.optBrowserTool')" value="browser" /><ElOption
+                  :label="$t('aiForm.optFileTool')"
+                  value="file"
+                />
+                <ElOption :label="$t('aiForm.optCustom')" value="custom" />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem
+              :label="$t('aiForm.protocolDesc')"
+              prop="description"
+              :rules="mcpRequired('aiMcpList.requiredDesc')"
+            >
+              <ElInput
+                v-model="form.description"
+                maxlength="255"
+                show-word-limit
+                :placeholder="$t('aiForm.phProtocolDesc')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem
+              :label="$t('aiForm.protocolType')"
+              prop="protocolType"
+              :rules="requiredRule($t('aiForm.protocolType'), true)"
+            >
+              <ElRadioGroup v-model="form.protocolType">
+                <ElRadio label="SSE">SSE</ElRadio>
+                <ElRadio label="STDIO">STDIO</ElRadio>
+                <ElRadio label="HTTP">Streamable HTTP</ElRadio>
+              </ElRadioGroup>
+            </ElFormItem>
+          </ElCol>
+          <ElCol v-if="form.protocolType !== 'STDIO'" :span="24">
+            <ElFormItem
+              :label="form.protocolType === 'HTTP' ? $t('aiForm.httpUrl') : $t('aiForm.sseUrl')"
+              :label-width="
+                !narrowForm && form.protocolType === 'HTTP' ? httpUrlLabelWidth : undefined
+              "
+              prop="sseUrl"
+              :rules="mcpRequired('aiMcpList.requiredSseUrl')"
+            >
+              <ElInput v-model="form.sseUrl" placeholder="https://" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol v-if="form.protocolType === 'STDIO'" :span="24">
+            <ElFormItem
+              :label="$t('aiForm.command')"
+              prop="command"
+              :rules="mcpRequired('aiMcpList.requiredCommand')"
+            >
+              <ElInput v-model="form.command" type="textarea" :rows="3" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="14">
+            <ElFormItem label="API Key"
+              ><ElInput
+                v-model="form.apiKey"
+                type="password"
+                autocomplete="new-password"
+                show-password
+                :placeholder="form.id ? $t('aiForm.phKeepUnchanged') : ''"
+            /></ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="10">
+            <ElFormItem :label="$t('aiForm.status')"
+              ><ElSwitch v-model="form.status" :active-value="1" :inactive-value="0"
+            /></ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem :label="$t('aiForm.envVars')"
+              ><ElInput
+                v-model="form.envJson"
+                type="textarea"
+                :rows="2"
+                :placeholder="$t('aiForm.phEnvVars')"
+            /></ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem>
+              <ElButton data-gate-action="edit" @click="parseTools">{{
+                $t('aiForm.parseTools')
+              }}</ElButton>
+            </ElFormItem>
+          </ElCol>
+          <ElCol v-if="parsedTools.length" :span="24">
+            <ElFormItem :label="$t('aiForm.toolList')">
+              <ElTable :data="parsedTools" size="small" max-height="200">
+                <ElTableColumn prop="name" :label="$t('aiForm.name')" />
+                <ElTableColumn prop="description" :label="$t('aiForm.description')" />
+              </ElTable>
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
       </ElForm>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="visible = false">{{
@@ -281,7 +306,9 @@
     fetchToggleAiMcpServer
   } from '../../api'
   defineOptions({ name: 'AiMcp' })
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '156px' : '96px'))
+  const httpUrlLabelWidth = computed(() => (locale.value === 'en' ? '176px' : '160px'))
   const formRef = ref<FormInstance>()
   const category = ref('')
   const keyword = ref('')
@@ -325,6 +352,7 @@
       prop: 'enabled',
       label: t('aiMcpList.colEnabled'),
       width: 100,
+      showOverflowTooltip: false,
       formatter: (row: any) =>
         h(ElSwitch, {
           modelValue: row.status === 1,
@@ -564,7 +592,7 @@
   .ops {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 8px;
     margin-top: 10px;
   }
 

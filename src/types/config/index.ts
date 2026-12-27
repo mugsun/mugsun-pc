@@ -203,6 +203,8 @@ export interface HeaderBarFeatureConfig {
   chat: FeatureConfigItem
   /** 多语言切换 */
   language: FeatureConfigItem
+  /** 在线帮助 */
+  help: FeatureConfigItem
   /** 设置面板 */
   settings: FeatureConfigItem
   /** 主题切换 */

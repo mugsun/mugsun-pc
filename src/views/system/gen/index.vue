@@ -115,24 +115,33 @@
 
       <!-- 列表自由增长：包一层 flex:1 定高壳，表格 height="100%" 内部滚动，防矮视口裁切 -->
       <div class="gen-list-wrap">
-        <ElTable v-loading="listLoading" :data="genList" border size="small" height="100%">
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+        <ElTable v-loading="listLoading" :data="genList" size="small" height="100%">
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="fixedLeft"
+          />
           <ElTableColumn
             prop="tableName"
             :label="$t('pages.system.gen.colTableName')"
-            min-width="150"
+            min-width="160"
+            class-name="font-mono-code"
             show-overflow-tooltip
+            :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="entityName"
             :label="$t('pages.system.gen.colEntity')"
-            min-width="120"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="moduleName"
             :label="$t('pages.system.gen.module')"
-            min-width="90"
+            min-width="100"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
@@ -150,56 +159,58 @@
           </template>
           <ElTableColumn
             :label="$t('pages.system.gen.colOperation')"
-            width="216"
+            width="236"
             :fixed="fixedRight"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:gen:edit'"
-                link
-                type="primary"
-                size="small"
-                @click="openConfig(row)"
-                ><ArtSvgIcon icon="ri:settings-3-line" class="btn-icon" />{{
-                  $t('pages.system.gen.config')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="query"
-                v-perm="'sys:gen:preview'"
-                link
-                type="primary"
-                size="small"
-                @click="openPreview(row)"
-                ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
-                  $t('pages.system.gen.preview')
-                }}</ElButton
-              >
-              <ElDropdown trigger="click">
-                <ElButton data-gate-action="query" link type="primary" size="small" class="ml-1">
-                  {{ $t('common.more') }}
-                  <ArtSvgIcon icon="ri:arrow-down-wide-fill" class="ml-0.5 text-xs" />
-                </ElButton>
-                <template #dropdown>
-                  <ElDropdownMenu>
-                    <ElDropdownItem v-perm="'sys:gen:preview'" @click="doDownload(row)">
-                      {{ $t('pages.system.gen.download') }}
-                    </ElDropdownItem>
-                    <ElDropdownItem v-perm="'sys:gen:edit'" @click="doSync(row)">
-                      {{ $t('pages.system.gen.sync') }}
-                    </ElDropdownItem>
-                    <ElDropdownItem
-                      v-perm="'sys:gen:edit'"
-                      divided
-                      class="!text-danger"
-                      @click="doRemove(row)"
-                    >
-                      {{ $t('pages.system.gen.delete') }}
-                    </ElDropdownItem>
-                  </ElDropdownMenu>
-                </template>
-              </ElDropdown>
+              <div class="op-actions">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:gen:edit'"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="openConfig(row)"
+                  ><ArtSvgIcon icon="ri:settings-3-line" class="btn-icon" />{{
+                    $t('pages.system.gen.config')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="query"
+                  v-perm="'sys:gen:preview'"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="openPreview(row)"
+                  ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
+                    $t('pages.system.gen.preview')
+                  }}</ElButton
+                >
+                <ElDropdown trigger="click">
+                  <ElButton data-gate-action="query" link type="primary" size="small">
+                    {{ $t('common.more') }}
+                    <ArtSvgIcon icon="ri:arrow-down-wide-fill" class="ml-0.5 text-xs" />
+                  </ElButton>
+                  <template #dropdown>
+                    <ElDropdownMenu>
+                      <ElDropdownItem v-perm="'sys:gen:preview'" @click="doDownload(row)">
+                        {{ $t('pages.system.gen.download') }}
+                      </ElDropdownItem>
+                      <ElDropdownItem v-perm="'sys:gen:edit'" @click="doSync(row)">
+                        {{ $t('pages.system.gen.sync') }}
+                      </ElDropdownItem>
+                      <ElDropdownItem
+                        v-perm="'sys:gen:edit'"
+                        divided
+                        class="!text-danger"
+                        @click="doRemove(row)"
+                      >
+                        {{ $t('pages.system.gen.delete') }}
+                      </ElDropdownItem>
+                    </ElDropdownMenu>
+                  </template>
+                </ElDropdown>
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -217,7 +228,7 @@
       @closed="configVisible = false"
       :close-on-click-modal="false"
     >
-      <div v-if="configTable" class="gen-form" style="margin-bottom: 12px">
+      <div v-if="configTable" class="gen-config-bar">
         <span class="gen-label">{{ $t('pages.system.gen.tpl') }}</span>
         <ElSelect v-model="configTable.tplCategory" style="width: 120px">
           <ElOption :label="$t('pages.system.gen.tplCrud')" value="crud" />
@@ -247,9 +258,22 @@
           />
         </template>
       </div>
-      <ElTable :data="configColumns" border size="small" max-height="420">
-        <ElTableColumn prop="javaField" :label="$t('pages.system.gen.colField')" min-width="120" />
-        <ElTableColumn prop="javaType" :label="$t('pages.system.gen.colType')" min-width="90" />
+      <ElTable :data="configColumns" size="small" max-height="420">
+        <ElTableColumn
+          prop="javaField"
+          :label="$t('pages.system.gen.colField')"
+          min-width="140"
+          class-name="font-mono-code"
+          show-overflow-tooltip
+          :fixed="fixedLeft"
+        />
+        <ElTableColumn
+          prop="javaType"
+          :label="$t('pages.system.gen.colType')"
+          min-width="100"
+          class-name="font-mono-code"
+          show-overflow-tooltip
+        />
         <ElTableColumn :label="$t('pages.system.gen.colComment')" min-width="130">
           <template #default="{ row }">
             <ElInput v-model="row.columnComment" size="small" />
@@ -262,7 +286,7 @@
             </ElSelect>
           </template>
         </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.gen.colDict')" width="120">
+        <ElTableColumn :label="$t('pages.system.gen.colDict')" width="130">
           <template #default="{ row }">
             <ElInput
               v-model="row.dictType"
@@ -271,17 +295,17 @@
             />
           </template>
         </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.gen.colList')" width="60" align="center">
+        <ElTableColumn :label="$t('pages.system.gen.colList')" width="84" align="center">
           <template #default="{ row }">
             <ElSwitch v-model="row.isList" :active-value="1" :inactive-value="0" />
           </template>
         </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.gen.colForm')" width="60" align="center">
+        <ElTableColumn :label="$t('pages.system.gen.colForm')" width="84" align="center">
           <template #default="{ row }">
             <ElSwitch v-model="row.isEdit" :active-value="1" :inactive-value="0" />
           </template>
         </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.gen.colQuery')" width="60" align="center">
+        <ElTableColumn :label="$t('pages.system.gen.colQuery')" width="84" align="center">
           <template #default="{ row }">
             <ElSwitch v-model="row.isQuery" :active-value="1" :inactive-value="0" />
           </template>
@@ -360,6 +384,7 @@
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
 
   const datasource = ref<Record<string, any>>({})
@@ -660,6 +685,28 @@
     flex-direction: column;
   }
 
+  .gen-config-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--default-border);
+    border-radius: 8px;
+  }
+
+  .op-actions {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .op-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
   .gen-list-wrap {
     flex: 1;
     min-height: 0;
@@ -670,7 +717,7 @@
     padding: 12px;
     margin: 0;
     overflow: auto;
-    font-family: 'JetBrains Mono', Menlo, Consolas, monospace;
+    font-family: var(--art-font-mono);
     font-size: 12px;
     line-height: 1.6;
     white-space: pre;

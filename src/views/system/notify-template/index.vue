@@ -4,55 +4,68 @@
     <ElCard class="art-table-card">
       <div class="nt-body">
         <div class="nt-toolbar">
-          <ElInput
-            v-model="keyword"
-            clearable
-            class="nt-search"
-            :placeholder="$t('pages.system.notifyTemplate.searchPlaceholder')"
-            @keyup.enter="search"
-            @clear="resetSearch"
-          />
-          <ElButton data-gate-action="query" type="primary" @click="search">{{
-            $t('pages.system.notifyTemplate.search')
-          }}</ElButton>
-          <ElButton data-gate-action="query" @click="resetSearch">{{
-            $t('pages.system.notifyTemplate.reset')
-          }}</ElButton>
-          <ElButton
-            data-gate-action="create"
-            v-perm="'sys:notify:save'"
-            type="primary"
-            @click="showDialog('add')"
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-              $t('pages.system.notifyTemplate.addBtn')
-            }}</ElButton
-          >
-          <ElButton
-            data-gate-action="delete"
-            v-perm="'sys:notify:remove'"
-            type="danger"
-            :disabled="!selectedRows.length"
-            plain
-            @click="deleteSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.notifyTemplate.deleteSelected')
-            }}</ElButton
-          >
+          <div class="nt-filters">
+            <ElInput
+              v-model="keyword"
+              clearable
+              class="nt-search"
+              :placeholder="$t('pages.system.notifyTemplate.searchPlaceholder')"
+              @keyup.enter="search"
+              @clear="resetSearch"
+            />
+            <ElButton data-gate-action="query" type="primary" plain @click="search"
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.system.notifyTemplate.search')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" @click="resetSearch">{{
+              $t('pages.system.notifyTemplate.reset')
+            }}</ElButton>
+          </div>
+          <div class="nt-actions">
+            <ElButton
+              data-gate-action="create"
+              v-perm="'sys:notify:save'"
+              type="primary"
+              @click="showDialog('add')"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('pages.system.notifyTemplate.addBtn')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              v-perm="'sys:notify:remove'"
+              type="danger"
+              :disabled="!selectedRows.length"
+              plain
+              @click="deleteSelected"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.notifyTemplate.deleteSelected')
+              }}</ElButton
+            >
+          </div>
         </div>
         <div class="nt-table-wrap">
           <ElTable
             v-loading="loading"
             :data="tableData"
-            border
             height="100%"
             :empty-text="emptyText"
             @selection-change="onSelectionChange"
           >
-            <ElTableColumn type="selection" width="48" :selectable="canSelect" />
+            <ElTableColumn
+              type="selection"
+              width="48"
+              :fixed="narrow ? false : 'left'"
+              :selectable="canSelect"
+            />
             <ElTableColumn
               prop="code"
               :label="$t('pages.system.notifyTemplate.colCode')"
-              width="140"
+              width="150"
+              :fixed="narrow ? false : 'left'"
+              class-name="font-mono-code"
+              show-overflow-tooltip
             />
             <ElTableColumn
               prop="name"
@@ -69,7 +82,7 @@
             <ElTableColumn
               prop="channels"
               :label="$t('pages.system.notifyTemplate.colChannels')"
-              width="160"
+              width="172"
             >
               <template #default="{ row }">
                 <div class="nt-channel-tags">
@@ -85,7 +98,7 @@
                 </div>
               </template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.notifyTemplate.colStatus')" width="90">
+            <ElTableColumn :label="$t('pages.system.notifyTemplate.colStatus')" width="92">
               <template #default="{ row }">
                 <ElTag :type="row.status === 1 ? 'success' : 'info'">
                   {{
@@ -96,7 +109,11 @@
                 </ElTag>
               </template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.notifyTemplate.colOperation')" width="156">
+            <ElTableColumn
+              :label="$t('pages.system.notifyTemplate.colOperation')"
+              width="164"
+              :fixed="narrow ? false : 'right'"
+            >
               <template #default="{ row }">
                 <ElButton
                   data-gate-action="edit"
@@ -423,12 +440,22 @@
   .nt-toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
 
     :deep(.el-button + .el-button) {
       margin-left: 0;
     }
+  }
+
+  .nt-filters,
+  .nt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
   }
 
   .nt-channel-tags {

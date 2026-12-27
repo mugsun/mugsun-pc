@@ -67,7 +67,7 @@
         <span class="track-card-title">{{ $t('pages.track.perf.quantileDetail') }}</span>
       </div>
       <ElTable :data="detailRows" v-loading="loading">
-        <ElTableColumn :label="$t('pages.track.perf.metric')" width="200">
+        <ElTableColumn :label="$t('pages.track.perf.metric')" width="200" fixed="left">
           <template #default="{ row }">
             <span class="track-detail-metric">{{ row.label }}</span>
             <span class="track-detail-name">{{ row.name }}</span>
@@ -79,24 +79,44 @@
           width="110"
           align="right"
           header-align="right"
+          class-name="tabular-nums"
         />
         <ElTableColumn
           :label="$t('pages.track.perf.avg')"
           min-width="120"
           align="right"
           header-align="right"
+          class-name="tabular-nums"
         >
           <template #default="{ row }">{{ row.avgText }}</template>
         </ElTableColumn>
-        <ElTableColumn label="P50" min-width="120" align="right" header-align="right">
+        <ElTableColumn
+          label="P50"
+          min-width="120"
+          align="right"
+          header-align="right"
+          class-name="tabular-nums"
+        >
           <template #default="{ row }">{{ row.p50Text }}</template>
         </ElTableColumn>
-        <ElTableColumn label="P75" min-width="120" align="right" header-align="right">
+        <ElTableColumn
+          label="P75"
+          min-width="120"
+          align="right"
+          header-align="right"
+          class-name="tabular-nums"
+        >
           <template #default="{ row }">
             <span :class="`is-${row.level}`">{{ row.p75Text }}</span>
           </template>
         </ElTableColumn>
-        <ElTableColumn label="P95" min-width="120" align="right" header-align="right">
+        <ElTableColumn
+          label="P95"
+          min-width="120"
+          align="right"
+          header-align="right"
+          class-name="tabular-nums"
+        >
           <template #default="{ row }">
             <span :class="`is-${row.p95Level}`">{{ row.p95Text }}</span>
           </template>
@@ -298,9 +318,13 @@
       display: flex;
       flex-shrink: 0;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 8px;
       align-items: center;
       margin-bottom: 16px;
+
+      :deep(.el-button + .el-button) {
+        margin-left: 0;
+      }
 
       .track-app-select {
         width: 220px;

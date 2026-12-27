@@ -28,12 +28,18 @@
       </div>
 
       <div class="online-table-scroll">
-        <ElTable :data="tableData" border v-loading="loading">
-          <ElTableColumn type="index" :label="$t('pages.system.online.colIndex')" width="64" />
+        <ElTable :data="tableData" v-loading="loading">
+          <ElTableColumn
+            type="index"
+            :label="$t('pages.system.online.colIndex')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="username"
             :label="$t('pages.system.online.colUsername')"
-            min-width="110"
+            min-width="128"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           >
             <template #default="{ row }">
@@ -46,42 +52,45 @@
           <ElTableColumn
             prop="nickname"
             :label="$t('pages.system.online.colNickname')"
-            min-width="100"
+            min-width="110"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="deviceType"
             :label="$t('pages.system.online.colDevice')"
-            width="76"
+            width="88"
           />
           <ElTableColumn
             prop="ip"
             :label="$t('pages.system.online.colIp')"
-            min-width="105"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="userAgent"
             :label="$t('pages.system.online.colUa')"
-            min-width="150"
+            min-width="180"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="tokenMask"
             :label="$t('pages.system.online.colToken')"
-            min-width="120"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="loginTime"
             :label="$t('pages.system.online.colLoginTime')"
             width="176"
+            class-name="tabular-nums"
           >
             <template #default="{ row }">{{ formatTableTime(row.loginTime) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.online.colOperation')"
-            width="96"
+            width="120"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">

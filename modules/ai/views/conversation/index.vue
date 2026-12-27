@@ -78,13 +78,31 @@
     total: total.value
   }))
   const columns = computed<ColumnOption[]>(() => [
-    { type: 'index', width: 64, label: t('table.column.index') },
-    { prop: 'title', label: t('aiConversation.colTitle'), minWidth: 160 },
+    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+    {
+      prop: 'title',
+      label: t('aiConversation.colTitle'),
+      minWidth: 160,
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
     { prop: 'source', label: t('aiConversation.colSource'), width: 100 },
     { prop: 'userName', label: t('aiConversation.colUser'), width: 120 },
     { prop: 'modelName', label: t('aiConversation.colModel'), width: 140 },
-    { prop: 'totalTokens', label: 'Tokens', width: 100 },
-    { prop: 'lastTime', label: t('aiConversation.colTime'), width: 170 },
+    {
+      prop: 'totalTokens',
+      label: 'Tokens',
+      width: 100,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums'
+    },
+    {
+      prop: 'lastTime',
+      label: t('aiConversation.colTime'),
+      width: 176,
+      className: 'tabular-nums'
+    },
     {
       prop: 'operation',
       label: t('aiConversation.colActions'),

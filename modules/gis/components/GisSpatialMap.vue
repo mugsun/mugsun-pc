@@ -330,10 +330,10 @@
     padding: 2px 8px;
     font-size: 12px;
     line-height: 18px;
-    color: var(--el-color-warning-dark-2, #b88230);
+    color: var(--el-color-warning);
     pointer-events: none;
-    background: var(--el-bg-color, #fff);
-    border: 1px solid var(--el-color-warning-light-5, #f3d19e);
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-color-warning-light-7);
     border-radius: 4px;
   }
 

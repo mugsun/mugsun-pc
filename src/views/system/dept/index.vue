@@ -6,34 +6,42 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="dept-toolbar">
-        <ElButton
-          data-gate-action="create"
-          type="primary"
-          v-perm="'sys:dept:save'"
-          @click="showDialog('add')"
-          v-ripple
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.dept.addDept')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:dept:remove'"
-          type="danger"
-          :disabled="!selectedRows.length"
-          plain
-          @click="deleteSelected"
-          v-ripple
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.dept.deleteSelectedBtn')
-          }}</ElButton
-        >
-      </div>
+      <ArtTableHeader
+        :loading="loading"
+        layout="refresh,size,fullscreen,settings"
+        class="dept-header"
+        @refresh="reloadAll"
+      >
+        <template #left>
+          <ElButton
+            data-gate-action="create"
+            type="primary"
+            v-perm="'sys:dept:save'"
+            @click="showDialog('add')"
+            v-ripple
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.dept.addDept')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:dept:remove'"
+            type="danger"
+            :disabled="!selectedRows.length"
+            plain
+            @click="deleteSelected"
+            v-ripple
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.dept.deleteSelectedBtn')
+            }}</ElButton
+          >
+        </template>
+      </ArtTableHeader>
 
       <!-- 树表为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下深层节点被切断且不可达（同 track/user 修法） -->
@@ -43,38 +51,54 @@
           :data="treeData"
           row-key="id"
           default-expand-all
-          border
+          :border="isBorder"
+          :stripe="isZebra"
+          :size="tableSize"
+          :header-cell-style="headerCellStyle"
           :empty-text="emptyText"
           @selection-change="onSelectionChange"
         >
-          <ElTableColumn type="selection" width="48" />
+          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
             prop="deptName"
             :label="$t('pages.system.dept.fields.deptName')"
-            min-width="150"
+            min-width="200"
+            :fixed="narrow ? false : 'left'"
+            show-overflow-tooltip
           />
           <ElTableColumn
             prop="fullName"
             :label="$t('pages.system.dept.fields.fullName')"
-            min-width="140"
+            min-width="160"
+            show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.dept.fields.category')" width="88">
+          <ElTableColumn :label="$t('pages.system.dept.fields.category')" width="100">
             <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.dept.fields.leader')" min-width="100">
+          <ElTableColumn
+            :label="$t('pages.system.dept.fields.leader')"
+            min-width="110"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">{{ row.leaderName || '—' }}</template>
           </ElTableColumn>
-          <ElTableColumn prop="sort" :label="$t('pages.system.dept.fields.sort')" width="70" />
+          <ElTableColumn
+            prop="sort"
+            :label="$t('pages.system.dept.fields.sort')"
+            width="76"
+            align="right"
+          />
           <ElTableColumn
             prop="createTime"
             :label="$t('pages.system.dept.fields.createTime')"
             width="176"
+            class-name="tabular-nums"
           >
             <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.dept.fields.operation')"
-            width="216"
+            width="248"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -128,9 +152,12 @@
 
 <script setup lang="ts">
   import { computed, ref, onMounted } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { useTableStore } from '@/store/modules/table'
   import {
     fetchDeptTree,
     fetchDeptSelect,
@@ -148,6 +175,10 @@
   const { t } = useI18n()
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
 
   // ===== 查询栏 =====
   const tableRef = ref()
@@ -307,16 +338,9 @@
     flex-direction: column;
   }
 
-  .dept-toolbar {
-    display: flex;
+  .dept-header {
     flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
     margin-bottom: 12px;
-  }
-
-  .dept-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
   }
 
   .dept-table-wrap {

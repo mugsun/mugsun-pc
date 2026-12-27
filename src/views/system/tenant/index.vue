@@ -38,30 +38,38 @@
       <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
       <div v-loading="loading" class="tenant-table-wrap">
-        <ElTable
-          :data="tableData"
-          border
-          class="tenant-table"
-          @selection-change="onSelectionChange"
-        >
+        <ElTable :data="tableData" class="tenant-table" @selection-change="onSelectionChange">
           <template #empty>
             <span>{{ emptyText }}</span>
           </template>
-          <ElTableColumn type="selection" width="40" :selectable="canSelect" />
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTableColumn
+            type="selection"
+            width="44"
+            :fixed="narrow ? false : 'left'"
+            :selectable="canSelect"
+          />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="tenantCode"
             :label="$t('pages.system.tenant.tenantCode')"
-            min-width="102"
+            min-width="112"
+            :fixed="narrow ? false : 'left'"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="tenantName"
             :label="$t('pages.system.tenant.tenantName')"
-            min-width="106"
+            min-width="124"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.tenant.package')" min-width="108">
+          <ElTableColumn :label="$t('pages.system.tenant.package')" min-width="116">
             <template #default="{ row }">
               <ElTag v-if="row.packageId" type="success">{{ packageName(row.packageId) }}</ElTag>
               <ElTag v-else type="info">{{ $t('pages.system.tenant.noLimitFeature') }}</ElTag>
@@ -69,23 +77,25 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.contactUser')"
-            min-width="72"
+            min-width="88"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.contactUser || '—' }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.contactPhone')"
-            min-width="106"
+            min-width="136"
+            class-name="font-mono-code tabular-nums"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.contactPhone || '—' }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.accountLimit')"
-            min-width="86"
+            min-width="92"
             align="center"
             header-align="center"
+            class-name="tabular-nums"
           >
             <template #default="{ row }">
               {{
@@ -97,7 +107,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.status')"
-            width="74"
+            width="92"
             align="center"
             header-align="center"
           >
@@ -110,8 +120,8 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.expireTime')"
-            min-width="96"
-            class-name="tenant-expire-col"
+            min-width="120"
+            class-name="tenant-expire-col tabular-nums"
           >
             <template #default="{ row }">
               {{
@@ -123,7 +133,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.actions')"
-            width="228"
+            width="244"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">

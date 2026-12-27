@@ -3,68 +3,117 @@
   <ElDialog
     v-model="dialogVisible"
     :title="type === 'add' ? $t('pages.system.menu.addMenu') : $t('pages.system.menu.editMenu')"
-    width="min(560px, 94vw)"
+    width="min(680px, 94vw)"
     align-center
     :close-on-click-modal="false"
   >
-    <ElForm ref="formRef" :model="formData" :rules="rules" label-width="auto">
-      <ElFormItem :label="$t('pages.system.menu.fields.parent')" prop="parentId">
-        <ElSelect v-model="formData.parentId" style="width: 100%">
-          <ElOption :label="$t('pages.system.menu.topMenu')" :value="0" />
-          <ElOption
-            v-for="opt in menuOptions"
-            :key="opt.value"
-            :label="opt.label"
-            :value="opt.value"
-          />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.menuName')" prop="menuName">
-        <ElInput
-          v-model="formData.menuName"
-          :placeholder="$t('pages.system.menu.placeholder.menuName')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.menuType')" prop="menuType">
-        <ElSelect v-model="formData.menuType" style="width: 100%">
-          <ElOption :label="$t('pages.system.menu.type.directory')" value="M" />
-          <ElOption :label="$t('pages.system.menu.type.menu')" value="C" />
-          <ElOption :label="$t('pages.system.menu.type.button')" value="F" />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.icon')" prop="icon">
-        <IconSelector v-model="formData.icon" style="width: 100%" />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.path')" prop="path">
-        <ElInput v-model="formData.path" :placeholder="$t('pages.system.menu.placeholder.path')" />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.component')" prop="component">
-        <ElInput
-          v-model="formData.component"
-          :placeholder="$t('pages.system.menu.placeholder.path')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.permission')" prop="permission">
-        <ElInput
-          v-model="formData.permission"
-          :placeholder="$t('pages.system.menu.placeholder.permission')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.sort')" prop="sort">
-        <ElInputNumber v-model="formData.sort" :min="0" />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.isHideForm')" prop="isHide">
-        <ElSwitch v-model="formData.isHide" :active-value="1" :inactive-value="0" />
-        <span class="switch-tip">{{ $t('pages.system.menu.tips.hide') }}</span>
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.pageCache')" prop="isKeepAlive">
-        <ElSwitch v-model="formData.isKeepAlive" :active-value="1" :inactive-value="0" />
-        <span class="switch-tip">{{ $t('pages.system.menu.tips.keepAlive') }}</span>
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.menu.fields.isExternalForm')" prop="isExternal">
-        <ElSwitch v-model="formData.isExternal" :active-value="1" :inactive-value="0" />
-        <span class="switch-tip">{{ $t('pages.system.menu.tips.external') }}</span>
-      </ElFormItem>
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      :label-width="formLabelWidth"
+      class="menu-dialog-form"
+    >
+      <ElRow :gutter="16">
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.parent')" prop="parentId">
+            <ElSelect v-model="formData.parentId" style="width: 100%">
+              <ElOption :label="$t('pages.system.menu.topMenu')" :value="0" />
+              <ElOption
+                v-for="opt in menuOptions"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.menuName')" prop="menuName">
+            <ElInput
+              v-model="formData.menuName"
+              :placeholder="$t('pages.system.menu.placeholder.menuName')"
+            />
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.menuType')" prop="menuType">
+            <ElSelect v-model="formData.menuType" style="width: 100%">
+              <ElOption :label="$t('pages.system.menu.type.directory')" value="M" />
+              <ElOption :label="$t('pages.system.menu.type.menu')" value="C" />
+              <ElOption :label="$t('pages.system.menu.type.button')" value="F" />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.icon')" prop="icon">
+            <IconSelector v-model="formData.icon" style="width: 100%" />
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.path')" prop="path">
+            <ElInput
+              v-model="formData.path"
+              :placeholder="$t('pages.system.menu.placeholder.path')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.component')" prop="component">
+            <ElInput
+              v-model="formData.component"
+              :placeholder="$t('pages.system.menu.placeholder.path')"
+            />
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.permission')" prop="permission">
+            <ElInput
+              v-model="formData.permission"
+              :placeholder="$t('pages.system.menu.placeholder.permission')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.sort')" prop="sort">
+            <ElInputNumber
+              v-model="formData.sort"
+              :min="0"
+              controls-position="right"
+              style="width: 100%"
+            />
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.isHideForm')" prop="isHide">
+            <div class="switch-field">
+              <ElSwitch v-model="formData.isHide" :active-value="1" :inactive-value="0" />
+              <span class="switch-tip">{{ $t('pages.system.menu.tips.hide') }}</span>
+            </div>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.pageCache')" prop="isKeepAlive">
+            <div class="switch-field">
+              <ElSwitch v-model="formData.isKeepAlive" :active-value="1" :inactive-value="0" />
+              <span class="switch-tip">{{ $t('pages.system.menu.tips.keepAlive') }}</span>
+            </div>
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.menu.fields.isExternalForm')" prop="isExternal">
+            <div class="switch-field">
+              <ElSwitch v-model="formData.isExternal" :active-value="1" :inactive-value="0" />
+              <span class="switch-tip">{{ $t('pages.system.menu.tips.external') }}</span>
+            </div>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
@@ -101,7 +150,9 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '84px'))
 
   const dialogVisible = computed({
     get: () => props.visible,
@@ -206,9 +257,20 @@
 </script>
 
 <style scoped>
+  .menu-dialog-form :deep(.el-form-item) {
+    margin-bottom: 16px;
+  }
+
+  .switch-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    align-items: flex-start;
+  }
+
   .switch-tip {
-    margin-left: 8px;
     font-size: 12px;
+    line-height: 1.4;
     color: var(--el-text-color-secondary);
   }
 </style>

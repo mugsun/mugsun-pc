@@ -41,29 +41,39 @@
       <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
       <div v-loading="loading" class="tds-table-wrap">
-        <ElTable :data="tableData" border @selection-change="onSelectionChange">
+        <ElTable :data="tableData" @selection-change="onSelectionChange">
           <template #empty>
             <span>{{ emptyText }}</span>
           </template>
-          <ElTableColumn type="selection" width="44" />
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="tenantCode"
             :label="$t('pages.system.tenantDatasource.tenantCode')"
-            width="104"
+            width="112"
+            :fixed="narrow ? false : 'left'"
+            class-name="font-mono-code"
           />
           <ElTableColumn
             prop="dsUrl"
             :label="$t('pages.system.tenantDatasource.dsUrl')"
-            min-width="200"
+            min-width="220"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="dsUsername"
             :label="$t('pages.system.tenantDatasource.username')"
-            width="104"
+            width="116"
+            class-name="font-mono-code"
+            show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.tenantDatasource.isolation')" width="136">
+          <ElTableColumn :label="$t('pages.system.tenantDatasource.isolation')" width="144">
             <template #default="{ row }">
               <!-- schema 策略展示「Schema + schema 名」，列宽按内容预留，避免溢出被裁 -->
               <ElTag :type="row.isolationType === 2 ? 'warning' : 'primary'">
@@ -75,7 +85,7 @@
               </ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.tenantDatasource.status')" width="80">
+          <ElTableColumn :label="$t('pages.system.tenantDatasource.status')" width="92">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -94,7 +104,7 @@
           />
           <ElTableColumn
             :label="$t('pages.system.tenantDatasource.actions')"
-            width="228"
+            width="268"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -151,79 +161,101 @@
           ? $t('pages.system.tenantDatasource.editTitle')
           : $t('pages.system.tenantDatasource.create')
       "
-      width="min(560px, 94vw)"
+      width="min(680px, 94vw)"
       align-center
       destroy-on-close
       class="tds-dialog"
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto" autocomplete="off">
-        <ElFormItem :label="$t('pages.system.tenantDatasource.tenantCode')" prop="tenantCode">
-          <ElSelect
-            v-model="form.tenantCode"
-            filterable
-            allow-create
-            default-first-option
-            :placeholder="$t('pages.system.tenantDatasource.tenantCodePlaceholder')"
-            :disabled="!!form.id"
-            style="width: 100%"
-          >
-            <ElOption
-              v-for="item in tenantOptions"
-              :key="item.tenantCode"
-              :label="`${item.tenantCode} · ${item.tenantName}`"
-              :value="item.tenantCode"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.tenantDatasource.isolation')" prop="isolationType">
-          <ElSelect v-model="form.isolationType" style="width: 100%">
-            <ElOption :label="$t('pages.system.tenantDatasource.isolationDb')" :value="1" />
-            <ElOption :label="$t('pages.system.tenantDatasource.isolationSchema')" :value="2" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem
-          v-if="form.isolationType === 2"
-          :label="$t('pages.system.tenantDatasource.schemaName')"
-          prop="schemaName"
-        >
-          <ElInput
-            v-model="form.schemaName"
-            :placeholder="$t('pages.system.tenantDatasource.schemaNamePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.tenantDatasource.dsUrl')" prop="dsUrl">
-          <ElInput v-model="form.dsUrl" placeholder="jdbc:postgresql://host:5432/db" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.tenantDatasource.username')" prop="dsUsername">
-          <ElInput
-            v-model="form.dsUsername"
-            :placeholder="$t('pages.system.tenantDatasource.usernamePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.tenantDatasource.password')" prop="dsPassword">
-          <ElInput
-            v-model="form.dsPassword"
-            type="password"
-            autocomplete="new-password"
-            show-password
-            :placeholder="
-              form.id
-                ? $t('pages.system.tenantDatasource.passwordEditPlaceholder')
-                : $t('pages.system.tenantDatasource.passwordPlaceholder')
-            "
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.tenantDatasource.status')">
-          <ElSwitch v-model="form.status" :active-value="1" :inactive-value="0" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.tenantDatasource.remark')">
-          <ElInput
-            v-model="form.remark"
-            type="textarea"
-            :placeholder="$t('pages.system.tenantDatasource.remarkPlaceholder')"
-          />
-        </ElFormItem>
+      <ElForm
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        :label-width="formLabelWidth"
+        class="tds-dialog-form"
+        autocomplete="off"
+      >
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.tenantDatasource.tenantCode')" prop="tenantCode">
+              <ElSelect
+                v-model="form.tenantCode"
+                filterable
+                allow-create
+                default-first-option
+                :placeholder="$t('pages.system.tenantDatasource.tenantCodePlaceholder')"
+                :disabled="!!form.id"
+                style="width: 100%"
+              >
+                <ElOption
+                  v-for="item in tenantOptions"
+                  :key="item.tenantCode"
+                  :label="`${item.tenantCode} · ${item.tenantName}`"
+                  :value="item.tenantCode"
+                />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.tenantDatasource.isolation')" prop="isolationType">
+              <ElSelect v-model="form.isolationType" style="width: 100%">
+                <ElOption :label="$t('pages.system.tenantDatasource.isolationDb')" :value="1" />
+                <ElOption :label="$t('pages.system.tenantDatasource.isolationSchema')" :value="2" />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
+          <ElCol v-if="form.isolationType === 2" :span="24">
+            <ElFormItem :label="$t('pages.system.tenantDatasource.schemaName')" prop="schemaName">
+              <ElInput
+                v-model="form.schemaName"
+                :placeholder="$t('pages.system.tenantDatasource.schemaNamePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem :label="$t('pages.system.tenantDatasource.dsUrl')" prop="dsUrl">
+              <ElInput v-model="form.dsUrl" placeholder="jdbc:postgresql://host:5432/db" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.tenantDatasource.username')" prop="dsUsername">
+              <ElInput
+                v-model="form.dsUsername"
+                :placeholder="$t('pages.system.tenantDatasource.usernamePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.tenantDatasource.password')" prop="dsPassword">
+              <ElInput
+                v-model="form.dsPassword"
+                type="password"
+                autocomplete="new-password"
+                show-password
+                :placeholder="
+                  form.id
+                    ? $t('pages.system.tenantDatasource.passwordEditPlaceholder')
+                    : $t('pages.system.tenantDatasource.passwordPlaceholder')
+                "
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.tenantDatasource.status')">
+              <ElSwitch v-model="form.status" :active-value="1" :inactive-value="0" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem :label="$t('pages.system.tenantDatasource.remark')">
+              <ElInput
+                v-model="form.remark"
+                type="textarea"
+                :rows="2"
+                :placeholder="$t('pages.system.tenantDatasource.remarkPlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
       </ElForm>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
@@ -258,7 +290,8 @@
 
   defineOptions({ name: 'TenantDatasource' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '90px'))
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
 
@@ -579,6 +612,10 @@
     flex-shrink: 0;
     justify-content: flex-end;
     margin-top: 12px;
+  }
+
+  .tds-dialog-form :deep(.el-form-item) {
+    margin-bottom: 20px;
   }
 </style>
 

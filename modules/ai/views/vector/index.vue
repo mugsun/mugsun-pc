@@ -12,9 +12,9 @@
         />
         <ElButton data-gate-action="query" @click="onSearch">{{ $t('aiVector.search') }}</ElButton>
         <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()">{{
-          $t('aiVector.create')
-        }}</ElButton>
+        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiVector.create') }}</ElButton
+        >
       </div>
       <div v-loading="loading" class="card-grid">
         <ElCard v-for="row in records" :key="row.id" shadow="hover">
@@ -258,6 +258,8 @@
   .ops {
     display: flex;
     flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
     margin-top: 10px;
   }
 

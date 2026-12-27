@@ -2,9 +2,9 @@
   <div class="art-full-height">
     <ElCard class="art-table-card" shadow="never">
       <div class="toolbar"
-        ><ElButton data-gate-action="edit" type="primary" @click="openEdit()">{{
-          $t('aiQuota.configure')
-        }}</ElButton></div
+        ><ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiQuota.configure') }}</ElButton
+        ></div
       >
       <ArtTable
         :loading="loading"
@@ -107,11 +107,12 @@
     return 'reject'
   }
   const columns = computed<ColumnOption[]>(() => [
-    { type: 'index', width: 64, label: t('table.column.index') },
+    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
     {
       prop: 'scopeType',
       label: t('aiQuota.colScope'),
-      width: 90,
+      width: 96,
+      fixed: 'left',
       formatter: (row: any) => scopeLabel(row.scopeType)
     },
     {
@@ -124,26 +125,49 @@
       prop: 'tokenLimit',
       label: t('aiQuota.colTokenLimit'),
       width: 120,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums',
       formatter: (row: any) =>
         row.tokenLimit != null && Number(row.tokenLimit) > 0
           ? row.tokenLimit
           : t('aiQuota.unlimited')
     },
-    { prop: 'usedTokens', label: t('aiQuota.colUsedTokens'), width: 110 },
+    {
+      prop: 'usedTokens',
+      label: t('aiQuota.colUsedTokens'),
+      width: 110,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums'
+    },
     {
       prop: 'amountLimit',
       label: t('aiQuota.colAmountLimit'),
       width: 110,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums',
       formatter: (row: any) =>
         row.amountLimit != null && Number(row.amountLimit) > 0
           ? row.amountLimit
           : t('aiQuota.unlimited')
     },
-    { prop: 'usedAmount', label: t('aiQuota.colUsedAmount'), width: 110 },
+    {
+      prop: 'usedAmount',
+      label: t('aiQuota.colUsedAmount'),
+      width: 110,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums'
+    },
     {
       prop: 'warnPercent',
       label: t('aiQuota.colWarnPercent'),
-      width: 90,
+      width: 96,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums',
       formatter: (row: any) => (row.warnPercent != null ? `${row.warnPercent}%` : '-')
     },
     {

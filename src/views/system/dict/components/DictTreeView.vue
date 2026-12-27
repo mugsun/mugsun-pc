@@ -6,35 +6,43 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="dict-toolbar">
-        <ElButton
-          data-gate-action="create"
-          type="primary"
-          v-perm="permPrefix + ':save'"
-          @click="showDialog('add')"
-          v-ripple
-        >
-          <ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.dict.addDict')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="permPrefix + ':remove'"
-          type="danger"
-          plain
-          :disabled="selectedCount === 0"
-          @click="deleteSelected"
-        >
-          <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.dict.deleteSelectedBtn')
-          }}</ElButton
-        >
-      </div>
+      <ArtTableHeader
+        :loading="loading"
+        layout="refresh,size,fullscreen,settings"
+        class="dict-header"
+        @refresh="loadData"
+      >
+        <template #left>
+          <ElButton
+            data-gate-action="create"
+            type="primary"
+            v-perm="permPrefix + ':save'"
+            @click="showDialog('add')"
+            v-ripple
+          >
+            <ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.dict.addDict')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="permPrefix + ':remove'"
+            type="danger"
+            plain
+            :disabled="selectedCount === 0"
+            @click="deleteSelected"
+          >
+            <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.dict.deleteSelectedBtn')
+            }}</ElButton
+          >
+        </template>
+      </ArtTableHeader>
 
       <ElTable
         ref="tableRef"
@@ -42,30 +50,34 @@
         :data="treeData"
         row-key="id"
         default-expand-all
-        border
+        :border="isBorder"
+        :stripe="isZebra"
+        :size="tableSize"
+        :header-cell-style="headerCellStyle"
         @selection-change="(rows: any[]) => (selectedCount = rows.length)"
       >
         <template #empty>
           <span>{{ emptyText }}</span>
         </template>
-        <ElTableColumn type="selection" width="48" />
+        <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
         <ElTableColumn
           prop="dictValue"
           :label="$t('pages.system.dict.fields.dictValue')"
-          min-width="150"
+          min-width="200"
+          :fixed="narrow ? false : 'left'"
           show-overflow-tooltip
         />
         <ElTableColumn
           prop="code"
           :label="$t('pages.system.dict.fields.code')"
-          min-width="140"
+          min-width="148"
           class-name="font-mono-code"
           show-overflow-tooltip
         />
         <ElTableColumn
           prop="dictKey"
           :label="$t('pages.system.dict.fields.dictKey')"
-          min-width="136"
+          min-width="140"
           class-name="font-mono-code"
           show-overflow-tooltip
         />
@@ -75,7 +87,7 @@
           width="76"
           align="right"
         />
-        <ElTableColumn :label="$t('pages.system.dict.fields.sealed')" width="92">
+        <ElTableColumn :label="$t('pages.system.dict.fields.sealed')" width="96" align="center">
           <template #default="{ row }">
             <ElTag v-if="row.isSealed === 1" type="info" size="small">{{
               $t('pages.system.dict.sealedYes')
@@ -83,7 +95,7 @@
             <span v-else>{{ $t('pages.system.dict.sealedNo') }}</span>
           </template>
         </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.dict.fields.tag')" width="116">
+        <ElTableColumn :label="$t('pages.system.dict.fields.tag')" width="124">
           <template #default="{ row }">
             <span
               v-if="row.color"
@@ -99,14 +111,14 @@
         <ElTableColumn
           prop="remark"
           :label="$t('pages.system.dict.fields.remark')"
-          min-width="100"
+          min-width="140"
           show-overflow-tooltip
         >
           <template #default="{ row }">{{ row.remark || '—' }}</template>
         </ElTableColumn>
         <ElTableColumn
           :label="$t('pages.system.dict.fields.operation')"
-          width="216"
+          width="248"
           :fixed="narrow ? false : 'right'"
         >
           <template #default="{ row }">
@@ -149,66 +161,98 @@
         :title="
           dialogType === 'add' ? $t('pages.system.dict.addDict') : $t('pages.system.dict.editDict')
         "
-        width="min(500px, 94vw)"
+        width="min(640px, 94vw)"
         align-center
         :close-on-click-modal="false"
       >
-        <ElForm ref="formRef" :model="formData" :rules="rules" label-width="auto">
-          <ElFormItem :label="$t('pages.system.dict.fields.parent')" prop="parentId">
-            <ElSelect v-model="formData.parentId" style="width: 100%">
-              <ElOption :label="$t('pages.system.dict.topDict')" :value="0" />
-              <ElOption
-                v-for="opt in topOptions"
-                :key="opt.value"
-                :label="opt.label"
-                :value="opt.value"
-              />
-            </ElSelect>
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.dict.fields.code')" prop="code">
-            <ElInput
-              v-model="formData.code"
-              :disabled="dialogType === 'edit'"
-              :placeholder="$t('pages.system.dict.placeholder.codeExample')"
-            />
-            <div v-if="dialogType === 'edit'" class="field-hint">{{
-              $t('pages.system.dict.codeLocked')
-            }}</div>
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.dict.fields.dictValue')" prop="dictValue">
-            <ElInput
-              v-model="formData.dictValue"
-              :placeholder="$t('pages.system.dict.placeholder.valueExample')"
-            />
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.dict.fields.dictKey')" prop="dictKey">
-            <ElInput
-              v-model="formData.dictKey"
-              :disabled="dialogType === 'edit'"
-              :placeholder="$t('pages.system.dict.placeholder.keyExample')"
-            />
-            <div v-if="dialogType === 'edit'" class="field-hint">{{
-              $t('pages.system.dict.keyLocked')
-            }}</div>
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.dict.fields.sealed')">
-            <ElSwitch v-model="formData.isSealed" :active-value="1" :inactive-value="0" />
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.dict.fields.sort')" prop="sort">
-            <ElInputNumber v-model="formData.sort" :min="0" />
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.dict.fields.color')" prop="color">
-            <ElColorPicker
-              v-model="formData.color"
-              :predefine="['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399']"
-            />
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.dict.fields.remark')" prop="remark">
-            <ElInput
-              v-model="formData.remark"
-              :placeholder="$t('pages.system.dict.placeholder.remark')"
-            />
-          </ElFormItem>
+        <ElForm
+          ref="formRef"
+          :model="formData"
+          :rules="rules"
+          :label-width="formLabelWidth"
+          class="dict-dialog-form"
+        >
+          <ElRow :gutter="16">
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.system.dict.fields.parent')" prop="parentId">
+                <ElSelect v-model="formData.parentId" style="width: 100%">
+                  <ElOption :label="$t('pages.system.dict.topDict')" :value="0" />
+                  <ElOption
+                    v-for="opt in topOptions"
+                    :key="opt.value"
+                    :label="opt.label"
+                    :value="opt.value"
+                  />
+                </ElSelect>
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.system.dict.fields.code')" prop="code">
+                <ElInput
+                  v-model="formData.code"
+                  :disabled="dialogType === 'edit'"
+                  :placeholder="$t('pages.system.dict.placeholder.codeExample')"
+                />
+                <div v-if="dialogType === 'edit'" class="field-hint">{{
+                  $t('pages.system.dict.codeLocked')
+                }}</div>
+              </ElFormItem>
+            </ElCol>
+
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.system.dict.fields.dictValue')" prop="dictValue">
+                <ElInput
+                  v-model="formData.dictValue"
+                  :placeholder="$t('pages.system.dict.placeholder.valueExample')"
+                />
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.system.dict.fields.dictKey')" prop="dictKey">
+                <ElInput
+                  v-model="formData.dictKey"
+                  :disabled="dialogType === 'edit'"
+                  :placeholder="$t('pages.system.dict.placeholder.keyExample')"
+                />
+                <div v-if="dialogType === 'edit'" class="field-hint">{{
+                  $t('pages.system.dict.keyLocked')
+                }}</div>
+              </ElFormItem>
+            </ElCol>
+
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.system.dict.fields.sort')" prop="sort">
+                <ElInputNumber
+                  v-model="formData.sort"
+                  :min="0"
+                  controls-position="right"
+                  style="width: 100%"
+                />
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.system.dict.fields.sealed')">
+                <ElSwitch v-model="formData.isSealed" :active-value="1" :inactive-value="0" />
+              </ElFormItem>
+            </ElCol>
+
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.system.dict.fields.color')" prop="color">
+                <ElColorPicker
+                  v-model="formData.color"
+                  :predefine="['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399']"
+                />
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.system.dict.fields.remark')" prop="remark">
+                <ElInput
+                  v-model="formData.remark"
+                  :placeholder="$t('pages.system.dict.placeholder.remark')"
+                />
+              </ElFormItem>
+            </ElCol>
+          </ElRow>
         </ElForm>
         <template #footer>
           <div class="dialog-footer">
@@ -234,12 +278,15 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessageBox, ElMessage } from 'element-plus'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import { useDictStore } from '@/store/modules/dict'
+  import { useTableStore } from '@/store/modules/table'
   import type { ElTable } from 'element-plus'
 
   interface Props {
@@ -252,9 +299,14 @@
 
   const props = withDefaults(defineProps<Props>(), { permPrefix: 'sys:dict' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '140px' : '84px'))
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
 
   const dictStore = useDictStore()
   const selectedCount = ref(0)
@@ -473,15 +525,12 @@
     flex: none;
   }
 
-  .dict-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  .dict-header {
     margin-bottom: 12px;
   }
 
-  .dict-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
+  .dict-dialog-form :deep(.el-form-item) {
+    margin-bottom: 16px;
   }
 
   .field-hint {

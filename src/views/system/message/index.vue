@@ -3,43 +3,51 @@
   <div class="my-message-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
       <div class="toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('pages.system.message.searchPlaceholder')"
-          style="width: 240px"
-          @keyup.enter="search"
-          @clear="search"
-        />
-        <ElSelect
-          v-model="readFilter"
-          clearable
-          :placeholder="$t('pages.system.message.statusPlaceholder')"
-          style="width: 140px"
-          @change="search"
-        >
-          <ElOption :label="$t('pages.system.message.statusUnread')" :value="0" />
-          <ElOption :label="$t('pages.system.message.statusRead')" :value="1" />
-        </ElSelect>
-        <ElButton data-gate-action="query" type="primary" @click="search">{{
-          $t('pages.system.message.search')
-        }}</ElButton>
-        <ElButton data-gate-action="query" @click="reset">{{
-          $t('pages.system.message.reset')
-        }}</ElButton>
-        <ElButton data-gate-action="edit" @click="readAll">{{
-          $t('pages.system.message.readAllBtn')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="delete"
-          type="danger"
-          :disabled="!selected.length"
-          plain
-          @click="removeSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.message.deleteSelected')
-          }}</ElButton
-        >
+        <div class="toolbar-filters">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('pages.system.message.searchPlaceholder')"
+            style="width: 240px"
+            @keyup.enter="search"
+            @clear="search"
+          />
+          <ElSelect
+            v-model="readFilter"
+            clearable
+            :placeholder="$t('pages.system.message.statusPlaceholder')"
+            style="width: 140px"
+            @change="search"
+          >
+            <ElOption :label="$t('pages.system.message.statusUnread')" :value="0" />
+            <ElOption :label="$t('pages.system.message.statusRead')" :value="1" />
+          </ElSelect>
+          <ElButton data-gate-action="query" type="primary" plain @click="search"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('pages.system.message.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="reset">{{
+            $t('pages.system.message.reset')
+          }}</ElButton>
+        </div>
+        <div class="toolbar-actions">
+          <ElButton data-gate-action="edit" @click="readAll"
+            ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+              $t('pages.system.message.readAllBtn')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            type="danger"
+            :disabled="!selected.length"
+            plain
+            @click="removeSelected"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.message.deleteSelected')
+            }}</ElButton
+          >
+        </div>
       </div>
 
       <ElTable
@@ -47,12 +55,18 @@
         :data="rows"
         @selection-change="(list: any[]) => (selected = list)"
       >
-        <ElTableColumn type="selection" width="42" />
-        <ElTableColumn prop="title" :label="$t('pages.system.message.colTitle')" min-width="220" />
-        <ElTableColumn :label="$t('pages.system.message.colType')" width="90">
+        <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+        <ElTableColumn
+          prop="title"
+          :label="$t('pages.system.message.colTitle')"
+          min-width="220"
+          :fixed="narrow ? false : 'left'"
+          show-overflow-tooltip
+        />
+        <ElTableColumn :label="$t('pages.system.message.colType')" width="96">
           <template #default="{ row }">{{ typeLabel(row.msgType) }}</template>
         </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.message.colStatus')" width="90">
+        <ElTableColumn :label="$t('pages.system.message.colStatus')" width="92">
           <template #default="{ row }">
             <ElTag :type="row.isRead === 1 ? 'info' : 'danger'">
               {{
@@ -63,12 +77,16 @@
             </ElTag>
           </template>
         </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.message.colSendTime')" min-width="170">
+        <ElTableColumn
+          :label="$t('pages.system.message.colSendTime')"
+          width="176"
+          class-name="tabular-nums"
+        >
           <template #default="{ row }">{{ formatTableTime(row.sendTime) }}</template>
         </ElTableColumn>
         <ElTableColumn
           :label="$t('pages.system.message.colOperation')"
-          width="156"
+          width="164"
           :fixed="narrow ? false : 'right'"
         >
           <template #default="{ row }">
@@ -249,8 +267,18 @@
   .toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
+  }
+
+  .toolbar-filters,
+  .toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
   }
 
   .toolbar :deep(.el-button + .el-button) {

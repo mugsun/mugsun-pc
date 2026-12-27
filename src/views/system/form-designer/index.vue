@@ -11,9 +11,11 @@
           @keyup.enter="handleSearch"
           @clear="handleSearch"
         />
-        <ElButton data-gate-action="query" @click="handleSearch">{{
-          $t('pages.system.formDesigner.search')
-        }}</ElButton>
+        <ElButton data-gate-action="query" @click="handleSearch"
+          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+            $t('pages.system.formDesigner.search')
+          }}</ElButton
+        >
         <ElButton data-gate-action="query" @click="handleReset">{{
           $t('table.searchBar.reset')
         }}</ElButton>
@@ -30,7 +32,7 @@
 
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，防矮视口裁切 -->
       <div class="form-table-wrap">
-        <ElTable :data="tableData" border height="100%" v-loading="loading">
+        <ElTable :data="tableData" height="100%" v-loading="loading">
           <template #empty>
             <span>{{
               keyword.trim()
@@ -38,20 +40,27 @@
                 : $t('pages.system.formDesigner.emptyList')
             }}</span>
           </template>
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="fixedLeft"
+          />
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.formDesigner.formName')"
             min-width="150"
             show-overflow-tooltip
+            :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="formKey"
             :label="$t('pages.system.formDesigner.formKey')"
             min-width="150"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.formDesigner.status')" width="90">
+          <ElTableColumn :label="$t('pages.system.formDesigner.status')" width="96">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -65,45 +74,37 @@
           <ElTableColumn
             prop="remark"
             :label="$t('pages.system.formDesigner.remark')"
-            min-width="140"
+            min-width="160"
             show-overflow-tooltip
           />
           <ElTableColumn
             :label="$t('pages.system.formDesigner.colOperation')"
-            width="268"
+            width="216"
             :fixed="fixedRight"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:form:save'"
-                link
-                type="primary"
-                @click="openDesigner(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.formDesigner.design')
-                }}</ElButton
-              >
-              <ElButton data-gate-action="edit" link type="success" @click="openFill(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.formDesigner.fill')
-                }}</ElButton
-              >
-              <ElButton data-gate-action="edit" link type="warning" @click="openRecords(row)"
-                ><ArtSvgIcon icon="ri:file-list-3-line" class="btn-icon" />{{
-                  $t('pages.system.formDesigner.records')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:form:remove'"
-                link
-                type="danger"
-                @click="remove(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.formDesigner.remove')
-                }}</ElButton
-              >
+              <div class="op-actions">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:form:save'"
+                  link
+                  type="primary"
+                  @click="openDesigner(row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.formDesigner.design')
+                  }}</ElButton
+                >
+                <ElButton data-gate-action="edit" link type="success" @click="openFill(row)"
+                  ><ArtSvgIcon icon="ri:draft-line" class="btn-icon" />{{
+                    $t('pages.system.formDesigner.fill')
+                  }}</ElButton
+                >
+                <ArtButtonMore
+                  :list="moreActions"
+                  :text="$t('common.more')"
+                  @click="(item) => handleMoreAction(item, row)"
+                />
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -136,7 +137,7 @@
         ref="createRef"
         :model="createForm"
         :rules="createRules"
-        label-width="90px"
+        :label-width="createLabelWidth"
       >
         <ElFormItem :label="$t('pages.system.formDesigner.formName')" prop="name">
           <ElInput
@@ -229,13 +230,7 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElTable
-        v-if="recordsVisible"
-        v-loading="recordsLoading"
-        :data="records"
-        border
-        max-height="420"
-      >
+      <ElTable v-if="recordsVisible" v-loading="recordsLoading" :data="records" max-height="420">
         <template #empty>
           <span>{{ $t('pages.system.formDesigner.emptyRecords') }}</span>
         </template>
@@ -245,13 +240,18 @@
             <pre class="form-data-cell">{{ prettyData(row.formData) }}</pre>
           </template>
         </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.formDesigner.submitter')" width="140">
+        <ElTableColumn
+          :label="$t('pages.system.formDesigner.submitter')"
+          width="140"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">{{ row.submitterName || row.submitter || '-' }}</template>
         </ElTableColumn>
         <ElTableColumn
           prop="createTime"
           :label="$t('pages.system.formDesigner.time')"
           width="176"
+          class-name="tabular-nums"
           :formatter="(_, __, v) => formatTableTime(v)"
         />
       </ElTable>
@@ -286,6 +286,10 @@
     fetchSubmitFormData,
     fetchFormData
   } from '@/api/form'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
+  import { hasPerm } from '@/utils/permission'
   import { formatTableTime } from '@/utils/date'
   import { useI18n } from 'vue-i18n'
 
@@ -294,9 +298,38 @@
   // 按需注册 form-create + FcDesigner（随本路由懒加载）
   useFcDesigner()
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: viewportWidth } = useWindowSize()
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
+  const createLabelWidth = computed(() => (locale.value === 'en' ? '108px' : '90px'))
+
+  const moreActions = computed<ButtonMoreItem[]>(() => {
+    const items: ButtonMoreItem[] = [
+      {
+        key: 'records',
+        label: t('pages.system.formDesigner.records'),
+        icon: 'ri:file-list-3-line'
+      }
+    ]
+    if (hasPerm('sys:form:remove')) {
+      items.push({
+        key: 'remove',
+        label: t('pages.system.formDesigner.remove'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  })
+
+  const handleMoreAction = (item: ButtonMoreItem, row: any): void => {
+    if (item.key === 'records') {
+      void openRecords(row)
+    } else if (item.key === 'remove') {
+      remove(row)
+    }
+  }
 
   const tableData = ref<any[]>([])
   const loading = ref(false)
@@ -620,8 +653,19 @@
     text-align: center;
   }
 
+  .op-actions {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .op-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
   .form-data-cell {
     margin: 0;
+    font-family: var(--art-font-mono);
     font-size: 12px;
     word-break: break-all;
     white-space: pre-wrap;

@@ -8,47 +8,61 @@
           v-perm="'sys:flow:design-graph'"
           type="primary"
           @click="openDesigner"
-          >{{ $t('pages.system.flowGraph.designGraph') }}</ElButton
+          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+            $t('pages.system.flowGraph.designGraph')
+          }}</ElButton
         >
-        <ElButton data-gate-action="query" :loading="loading" @click="loadDefs">{{
-          $t('pages.system.flowGraph.refresh')
-        }}</ElButton>
+        <ElButton data-gate-action="query" :loading="loading" @click="loadDefs"
+          ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+            $t('pages.system.flowGraph.refresh')
+          }}</ElButton
+        >
       </div>
 
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，防矮视口裁切 -->
       <div class="fg-table-wrap">
-        <ElTable :data="defs" border height="100%" v-loading="loading">
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+        <ElTable :data="defs" height="100%" v-loading="loading">
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="fixedLeft"
+          />
           <ElTableColumn
             prop="flowCode"
             :label="$t('pages.system.flowGraph.flowCode')"
-            min-width="115"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
+            :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="flowName"
             :label="$t('pages.system.flowGraph.flowName')"
-            min-width="125"
+            min-width="140"
             show-overflow-tooltip
           />
           <ElTableColumn
             :label="$t('pages.system.flowGraph.category')"
-            width="84"
+            width="100"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.category || '-' }}</template>
           </ElTableColumn>
-          <ElTableColumn prop="version" :label="$t('pages.system.flowGraph.version')" width="64" />
-          <ElTableColumn :label="$t('pages.system.flowGraph.publish')" width="82">
+          <ElTableColumn
+            prop="version"
+            :label="$t('pages.system.flowGraph.version')"
+            width="76"
+            class-name="tabular-nums"
+          />
+          <ElTableColumn :label="$t('pages.system.flowGraph.publish')" width="104">
             <template #default="{ row }">
-              <ElTag :type="publishTag(row.isPublish)" size="small">{{
-                publishText(row.isPublish)
-              }}</ElTag>
+              <ElTag :type="publishTag(row.isPublish)">{{ publishText(row.isPublish) }}</ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.flowGraph.status')" width="82">
+          <ElTableColumn :label="$t('pages.system.flowGraph.status')" width="92">
             <template #default="{ row }">
-              <ElTag :type="String(row.activityStatus) === '1' ? 'success' : 'info'" size="small">
+              <ElTag :type="String(row.activityStatus) === '1' ? 'success' : 'info'">
                 {{
                   String(row.activityStatus) === '1'
                     ? $t('pages.system.flowGraph.enabled')
@@ -61,12 +75,13 @@
             prop="createTime"
             :label="$t('pages.system.flowGraph.createTime')"
             width="176"
+            class-name="tabular-nums"
           >
             <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.flowGraph.actions')"
-            width="228"
+            width="260"
             :fixed="fixedRight"
           >
             <template #default="{ row }">
@@ -207,6 +222,7 @@
 
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const designFormRef = ref<FormInstance>()
   const designRules = computed<FormRules>(() => ({
@@ -406,8 +422,14 @@
 <style scoped>
   .fg-toolbar {
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
     margin-bottom: 12px;
+  }
+
+  .fg-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .fg-form {

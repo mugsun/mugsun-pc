@@ -6,35 +6,43 @@
         <ElTabPane :label="$t('pages.system.flowCenter.tabTodo')" name="todo">
           <div class="fc-toolbar">
             <ElButton data-gate-action="query" :loading="loading" @click="load"
-              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('pages.system.flowCenter.refresh')
               }}</ElButton
             >
           </div>
-          <ElTable :data="rows" border v-loading="loading">
-            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTable :data="rows" v-loading="loading">
+            <ElTableColumn
+              type="index"
+              :label="$t('table.column.index')"
+              width="64"
+              :fixed="fixedLeft"
+            />
             <ElTableColumn
               prop="businessId"
               :label="$t('pages.system.flowCenter.businessId')"
-              min-width="150"
+              min-width="160"
+              class-name="font-mono-code"
               show-overflow-tooltip
+              :fixed="fixedLeft"
             />
             <ElTableColumn
               prop="flowName"
               :label="$t('pages.system.flowCenter.flow')"
-              min-width="120"
+              min-width="140"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="nodeName"
               :label="$t('pages.system.flowCenter.currentNode')"
-              min-width="120"
+              min-width="130"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="createTime"
               :label="$t('pages.system.flowCenter.arriveTime')"
               width="176"
+              class-name="tabular-nums"
             >
               <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
             </ElTableColumn>
@@ -61,40 +69,48 @@
         <ElTabPane :label="$t('pages.system.flowCenter.tabClaim')" name="claim">
           <div class="fc-toolbar">
             <ElButton data-gate-action="query" :loading="loading" @click="load"
-              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('pages.system.flowCenter.refresh')
               }}</ElButton
             >
           </div>
           <ElAlert
             v-if="!loading && tab === 'claim' && rows.length === 0"
+            class="fc-alert"
             type="info"
             :closable="false"
             :title="$t('pages.system.flowCenter.claimEmpty')"
           />
-          <ElTable :data="rows" border v-loading="loading">
-            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTable :data="rows" v-loading="loading">
+            <ElTableColumn
+              type="index"
+              :label="$t('table.column.index')"
+              width="64"
+              :fixed="fixedLeft"
+            />
             <ElTableColumn
               prop="businessId"
               :label="$t('pages.system.flowCenter.businessId')"
-              min-width="150"
+              min-width="160"
+              class-name="font-mono-code"
               show-overflow-tooltip
+              :fixed="fixedLeft"
             />
             <ElTableColumn
               prop="flowName"
               :label="$t('pages.system.flowCenter.flow')"
-              min-width="120"
+              min-width="140"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="nodeName"
               :label="$t('pages.system.flowCenter.currentNode')"
-              min-width="120"
+              min-width="130"
               show-overflow-tooltip
             />
             <ElTableColumn
               :label="$t('pages.system.flowCenter.actions')"
-              width="96"
+              width="104"
               :fixed="fixedRight"
             >
               <template #default="{ row }">
@@ -116,27 +132,34 @@
               }}</ElButton
             >
           </div>
-          <ElTable :data="rows" border v-loading="loading">
-            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTable :data="rows" v-loading="loading">
+            <ElTableColumn
+              type="index"
+              :label="$t('table.column.index')"
+              width="64"
+              :fixed="fixedLeft"
+            />
             <ElTableColumn
               prop="businessId"
               :label="$t('pages.system.flowCenter.businessId')"
-              min-width="150"
+              min-width="160"
+              class-name="font-mono-code"
               show-overflow-tooltip
+              :fixed="fixedLeft"
             />
             <ElTableColumn
               prop="flowName"
               :label="$t('pages.system.flowCenter.flow')"
-              min-width="120"
+              min-width="140"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="nodeName"
               :label="$t('pages.system.flowCenter.currentNode')"
-              min-width="110"
+              min-width="130"
               show-overflow-tooltip
             />
-            <ElTableColumn :label="$t('pages.system.flowCenter.status')" width="90">
+            <ElTableColumn :label="$t('pages.system.flowCenter.status')" width="112">
               <template #default="{ row }"
                 ><ElTag :type="statusTag(row)">{{ statusText(row) }}</ElTag></template
               >
@@ -145,12 +168,13 @@
               prop="createTime"
               :label="$t('pages.system.flowCenter.startTime')"
               width="176"
+              class-name="tabular-nums"
             >
               <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.flowCenter.actions')"
-              width="164"
+              width="168"
               :fixed="fixedRight"
             >
               <template #default="{ row }">
@@ -181,35 +205,42 @@
         <ElTabPane :label="$t('pages.system.flowCenter.tabDone')" name="done">
           <div class="fc-toolbar">
             <ElButton data-gate-action="query" :loading="loading" @click="load"
-              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('pages.system.flowCenter.refresh')
               }}</ElButton
             >
           </div>
-          <ElTable :data="rows" border v-loading="loading">
-            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTable :data="rows" v-loading="loading">
+            <ElTableColumn
+              type="index"
+              :label="$t('table.column.index')"
+              width="64"
+              :fixed="fixedLeft"
+            />
             <ElTableColumn
               prop="businessId"
               :label="$t('pages.system.flowCenter.businessId')"
-              min-width="150"
+              min-width="160"
+              class-name="font-mono-code"
               show-overflow-tooltip
+              :fixed="fixedLeft"
             />
             <ElTableColumn
               prop="flowName"
               :label="$t('pages.system.flowCenter.flow')"
-              min-width="120"
+              min-width="140"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="nodeName"
               :label="$t('pages.system.flowCenter.handleNode')"
-              min-width="110"
+              min-width="130"
               show-overflow-tooltip
             />
-            <ElTableColumn :label="$t('pages.system.flowCenter.myAction')" width="90">
+            <ElTableColumn :label="$t('pages.system.flowCenter.myAction')" width="104">
               <template #default="{ row }">{{ skipText(row.skipType) }}</template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.flowCenter.flowStatus')" width="90">
+            <ElTableColumn :label="$t('pages.system.flowCenter.flowStatus')" width="112">
               <template #default="{ row }"
                 ><ElTag :type="statusTag(row)">{{ statusText(row) }}</ElTag></template
               >
@@ -218,12 +249,13 @@
               prop="createTime"
               :label="$t('pages.system.flowCenter.handleTime')"
               width="176"
+              class-name="tabular-nums"
             >
               <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.flowCenter.actions')"
-              width="96"
+              width="104"
               :fixed="fixedRight"
             >
               <template #default="{ row }">
@@ -244,26 +276,33 @@
         <ElTabPane :label="$t('pages.system.flowCenter.tabCopy')" name="copy">
           <div class="fc-toolbar">
             <ElButton data-gate-action="query" :loading="loading" @click="load"
-              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('pages.system.flowCenter.refresh')
               }}</ElButton
             >
           </div>
-          <ElTable :data="rows" border v-loading="loading">
-            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTable :data="rows" v-loading="loading">
+            <ElTableColumn
+              type="index"
+              :label="$t('table.column.index')"
+              width="64"
+              :fixed="fixedLeft"
+            />
             <ElTableColumn
               prop="businessId"
               :label="$t('pages.system.flowCenter.businessId')"
-              min-width="150"
+              min-width="160"
+              class-name="font-mono-code"
               show-overflow-tooltip
+              :fixed="fixedLeft"
             />
             <ElTableColumn
               prop="flowName"
               :label="$t('pages.system.flowCenter.flow')"
-              min-width="120"
+              min-width="140"
               show-overflow-tooltip
             />
-            <ElTableColumn :label="$t('pages.system.flowCenter.status')" width="90">
+            <ElTableColumn :label="$t('pages.system.flowCenter.status')" width="112">
               <template #default="{ row }"
                 ><ElTag :type="statusTag(row)">{{ statusText(row) }}</ElTag></template
               >
@@ -272,12 +311,13 @@
               prop="createTime"
               :label="$t('pages.system.flowCenter.copyTime')"
               width="176"
+              class-name="tabular-nums"
             >
               <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.flowCenter.actions')"
-              width="96"
+              width="104"
               :fixed="fixedRight"
             >
               <template #default="{ row }">
@@ -511,7 +551,7 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm label-width="72px">
+      <ElForm :label-width="opLabelWidth">
         <ElFormItem v-if="opKind === 'node'" :label="$t('pages.system.flowCenter.rejectNodeLabel')">
           <ElSelect
             v-model="opForm.nodeCode"
@@ -607,9 +647,11 @@
 
   defineOptions({ name: 'FlowCenter' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: viewportWidth } = useWindowSize()
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
+  const opLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '80px'))
   let loadSeq = 0
   let detailSeq = 0
 
@@ -991,6 +1033,18 @@
 
 <style scoped>
   .fc-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .fc-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .fc-alert {
     margin-bottom: 12px;
   }
 
@@ -1051,7 +1105,12 @@
 
   .fc-actions {
     display: flex;
-    gap: 10px;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .fc-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .fc-ai-trace {

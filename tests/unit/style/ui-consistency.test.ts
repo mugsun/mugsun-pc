@@ -1,12 +1,24 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/locales', () => ({ $t: (key: string) => key }))
+vi.mock('@/api/table-column', () => ({
+  fetchGetTableColumn: vi.fn(),
+  fetchSaveTableColumn: vi.fn(),
+  fetchResetTableColumn: vi.fn()
+}))
+
+const { getColumnKey } = await import('@/hooks/core/useTableColumns')
+const { mergePersistedColumns } = await import('@/hooks/core/useTableColumnPersist')
 
 /**
  * 全仓 UI 一致性静态门禁：
  * 1. 所有表格操作列（<ElTableColumn ...operation/操作...>）内的 link/text ElButton 必须配语义图标，
  *    杜绝「有的页面有图标+文字、有的页面只有纯文字」的割裂感。
  * 2. 所有表格工具栏主新增按钮（data-gate-action="create" 且非 link/text）必须配前置图标。
+ * 3. 核心表格与顶栏框架基线守卫：防标签/按钮省略号 CSS、羽化固定列阴影、零右缘悬浮遮挡、
+ *    globalIndex 走 cleanColumnProps 且持久化列宽保底与固定列连续性。
  */
 const root = path.resolve(__dirname, '../../..')
 
@@ -82,5 +94,85 @@ describe('全仓表格操作列与工具栏图标一致性门禁', () => {
       }
     }
     expect(violations).toEqual([])
+  })
+})
+
+describe('核心表格与顶栏无遮挡基线守卫', () => {
+  it('el-ui.scss 必须具备标签/开关/行操作防省略号守卫与柔和羽化固定列梯度', () => {
+    const css = fs.readFileSync(path.join(root, 'src/assets/styles/core/el-ui.scss'), 'utf8')
+    expect(css).toContain('overflow: hidden;\n        text-overflow: clip;')
+    expect(css).toContain('> .el-tag')
+    expect(css).toContain('> .art-dict-tag')
+    expect(css).toContain('> .art-status-tag')
+    expect(css).toContain('> .art-http-method')
+    expect(css).toContain('> .el-switch')
+    expect(css).toContain('.art-table-action')
+    expect(css).toContain('.el-button.is-link')
+    expect(css).toContain('linear-gradient(')
+    expect(css).toContain('--art-table-stripe-bg')
+    expect(css).not.toContain('rgb(15 23 42 / 18%)')
+  })
+
+  it('AI 与帮助入口必须收敛至顶栏，彻底消除右缘悬浮 .help-trigger / 固定底右 .ai-fab', () => {
+    const header = fs.readFileSync(
+      path.join(root, 'src/components/core/layouts/art-header-bar/index.vue'),
+      'utf8'
+    )
+    const help = fs.readFileSync(
+      path.join(root, 'src/components/core/layouts/art-help-drawer/index.vue'),
+      'utf8'
+    )
+    const aiHost = fs.readFileSync(
+      path.join(root, 'modules/ai/views/shared/AiDrawerHost.vue'),
+      'utf8'
+    )
+    expect(header).toContain('id="art-header-ai-slot"')
+    expect(header).toContain("mittBus.emit('openHelp')")
+    expect(help).not.toContain('class="help-trigger"')
+    expect(help).toContain("mittBus.on('openHelp'")
+    expect(aiHost).toContain('<Teleport')
+    expect(aiHost).toContain('art-header-ai-slot')
+    expect(aiHost).toContain('@closed="fabRef?.focus()"')
+    expect(aiHost).not.toContain('bottom: 84px')
+  })
+
+  it('ArtTable globalIndex 走 cleanColumnProps，且 useTableColumns 注册 globalIndex', () => {
+    const tableVue = fs.readFileSync(
+      path.join(root, 'src/components/core/tables/art-table/index.vue'),
+      'utf8'
+    )
+    expect(tableVue).toContain('v-if="col.type === \'globalIndex\'" v-bind="cleanColumnProps(col)"')
+    expect(getColumnKey({ type: 'globalIndex' })).toBe('__globalIndex__')
+  })
+
+  it('mergePersistedColumns 对历史窄列宽保底 Math.max(saved, factory) 且保持固定列连续性', () => {
+    const factory = [
+      { type: 'selection' as const, width: 48, fixed: 'left' as const },
+      { type: 'globalIndex' as const, width: 64, fixed: 'left' as const },
+      { prop: 'username', label: '用户名', minWidth: 140, fixed: 'left' as const },
+      { prop: 'createTime', label: '创建时间', width: 176 },
+      { prop: 'email', label: '邮箱', minWidth: 160 },
+      { prop: 'operation', label: '操作', width: 200, fixed: 'right' as const }
+    ]
+    const saved = [
+      { key: 'username', visible: true, width: 90 },
+      { key: 'email', visible: true, width: 220 },
+      { key: 'createTime', visible: true, width: 130 },
+      { key: 'operation', visible: true, width: 140 }
+    ]
+    const merged = mergePersistedColumns(saved, factory)
+    expect(merged.map((c) => getColumnKey(c))).toEqual([
+      '__selection__',
+      '__globalIndex__',
+      'username',
+      'email',
+      'createTime',
+      'operation'
+    ])
+    const byKey = new Map(merged.map((c) => [getColumnKey(c), c]))
+    expect(byKey.get('username')?.width).toBe(140)
+    expect(byKey.get('email')?.width).toBe(220)
+    expect(byKey.get('createTime')?.width).toBe(176)
+    expect(byKey.get('operation')?.width).toBe(200)
   })
 })

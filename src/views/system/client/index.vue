@@ -5,13 +5,18 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="client-toolbar">
-        <span class="client-title">{{ $t('pages.system.client.pageTitle') }}</span>
-        <div class="client-toolbar-actions">
+      <ArtTableHeader
+        :loading="loading"
+        layout="refresh,size,fullscreen,settings"
+        class="client-header"
+        @refresh="loadData"
+      >
+        <template #left>
           <ElButton
             data-gate-action="create"
             v-perm="'sys:client:save'"
@@ -32,27 +37,43 @@
               $t('pages.system.client.deleteSelected')
             }}</ElButton
           >
-        </div>
-      </div>
+        </template>
+      </ArtTableHeader>
 
       <div class="client-table-scroll">
-        <ElTable :data="tableData" border v-loading="loading" @selection-change="onSelectionChange">
+        <ElTable
+          :data="tableData"
+          :border="isBorder"
+          :stripe="isZebra"
+          :size="tableSize"
+          :header-cell-style="headerCellStyle"
+          v-loading="loading"
+          @selection-change="onSelectionChange"
+        >
           <template #empty>
             <span>{{ emptyText }}</span>
           </template>
-          <ElTableColumn type="selection" width="48" :selectable="canSelect" />
+          <ElTableColumn
+            type="selection"
+            width="48"
+            :fixed="narrow ? false : 'left'"
+            :selectable="canSelect"
+          />
           <ElTableColumn
             prop="clientId"
             :label="$t('pages.system.client.colClientId')"
-            min-width="120"
+            min-width="140"
+            :fixed="narrow ? false : 'left'"
+            class-name="font-mono-code"
+            show-overflow-tooltip
           />
           <ElTableColumn
             prop="clientName"
             :label="$t('pages.system.client.colName')"
-            min-width="140"
+            min-width="150"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.client.colCaptcha')" width="110">
+          <ElTableColumn :label="$t('pages.system.client.colCaptcha')" width="116" align="center">
             <template #default="{ row }">
               <ElTag :type="row.captchaEnabled === 1 ? 'success' : 'info'" size="small">
                 {{
@@ -67,11 +88,18 @@
             prop="maxOnline"
             :label="$t('pages.system.client.colMaxOnline')"
             width="130"
+            align="right"
+            class-name="tabular-nums"
           />
-          <ElTableColumn :label="$t('pages.system.client.colTokenTimeout')" width="120">
+          <ElTableColumn
+            :label="$t('pages.system.client.colTokenTimeout')"
+            width="130"
+            align="right"
+            class-name="tabular-nums"
+          >
             <template #default="{ row }">{{ formatSecondsDuration(row.tokenTimeout) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.client.colStatus')" width="90">
+          <ElTableColumn :label="$t('pages.system.client.colStatus')" width="96" align="center">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'danger'" size="small">
                 {{
@@ -84,7 +112,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.client.colOperation')"
-            width="216"
+            width="236"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -93,7 +121,6 @@
                 v-perm="'sys:client:save'"
                 link
                 type="primary"
-                size="small"
                 @click="openEdit(row)"
                 ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
                   $t('pages.system.client.editBtn')
@@ -105,7 +132,6 @@
                 v-perm="'sys:client:edit'"
                 link
                 :type="row.status === 1 ? 'warning' : 'success'"
-                size="small"
                 @click="toggleStatus(row)"
                 ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
                   row.status === 1
@@ -119,7 +145,6 @@
                 v-perm="'sys:client:remove'"
                 link
                 type="danger"
-                size="small"
                 @click="remove(row)"
                 ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                   $t('pages.system.client.deleteBtn')
@@ -192,10 +217,13 @@
 
 <script setup lang="ts">
   import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { useTableStore } from '@/store/modules/table'
   import {
     fetchClientPage,
     fetchSaveClient,
@@ -211,6 +239,10 @@
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
 
   const searchForm = ref({ clientId: '', clientName: '' })
   const filtering = ref(false)
@@ -426,29 +458,9 @@
     flex-direction: column;
   }
 
-  .client-toolbar {
-    display: flex;
+  .client-header {
     flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    justify-content: space-between;
     margin-bottom: 12px;
-  }
-
-  .client-toolbar-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .client-toolbar-actions :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .client-title {
-    font-size: 15px;
-    font-weight: 500;
   }
 
   .client-table-scroll {

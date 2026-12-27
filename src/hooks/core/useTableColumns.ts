@@ -41,7 +41,8 @@ import type { ColumnOption } from '@/types/component'
 const SPECIAL_COLUMNS: Record<string, { prop: string; label: string }> = {
   selection: { prop: '__selection__', label: $t('table.column.selection') },
   expand: { prop: '__expand__', label: $t('table.column.expand') },
-  index: { prop: '__index__', label: $t('table.column.index') }
+  index: { prop: '__index__', label: $t('table.column.index') },
+  globalIndex: { prop: '__globalIndex__', label: $t('table.column.index') }
 }
 
 /**
@@ -72,7 +73,8 @@ export const getColumnChecks = <T>(columns: ColumnOption<T>[]) =>
     const visibility = getColumnVisibility(col)
 
     if (special) {
-      return { ...col, prop: special.prop, label: special.label, checked: true, visible: true }
+      const label = col.label && col.label !== '#' ? col.label : special.label
+      return { ...col, prop: special.prop, label, checked: true, visible: true }
     }
     return { ...col, checked: visibility, visible: visibility }
   })

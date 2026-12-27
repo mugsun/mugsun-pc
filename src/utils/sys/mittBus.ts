@@ -37,6 +37,9 @@
  * - openSearchDialog: 打开搜索对话框
  * - openChat: 打开聊天窗口
  * - openLockScreen: 打开锁屏
+ * - openFeedback: 打开意见反馈弹窗
+ * - openHelp: 打开在线帮助抽屉
+ * - headerAiSlotChange: 顶栏 AI 入口插槽挂载/卸载变更
  *
  * @module utils/sys/mittBus
  */
@@ -56,6 +59,10 @@ type Events = {
   openLockScreen: void
   // 打开意见反馈弹窗 - 无参数
   openFeedback: void
+  // 打开在线帮助抽屉 - 无参数
+  openHelp: void
+  // 顶栏 AI 入口插槽挂载/卸载通知 - 无参数
+  headerAiSlotChange: void
 }
 
 // 创建类型安全的事件总线实例

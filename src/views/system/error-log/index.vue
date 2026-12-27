@@ -4,7 +4,7 @@
     <ElCard class="art-table-card">
       <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
         <template #left>
-          <ElRadioGroup v-model="statusFilter" size="small" @change="onStatusFilterChange">
+          <ElRadioGroup v-model="statusFilter" @change="onStatusFilterChange">
             <ElRadioButton value="">{{ $t('pages.system.errorLog.filterAll') }}</ElRadioButton>
             <ElRadioButton :value="0">{{
               $t('pages.system.errorLog.statusPending')
@@ -164,37 +164,41 @@
       apiParams: { pageNum: 1, pageSize: 20 },
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, label: t('table.column.index') },
+        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
         {
           prop: 'exceptionClass',
           label: t('pages.system.errorLog.colException'),
-          minWidth: 130,
+          minWidth: 150,
+          fixed: 'left',
+          className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => shortClass(row.exceptionClass)
         },
         {
           prop: 'requestUri',
           label: t('pages.system.errorLog.colRequestUri'),
-          minWidth: 130,
+          minWidth: 180,
+          className: 'font-mono-code',
           showOverflowTooltip: true
         },
         {
           prop: 'message',
           label: t('pages.system.errorLog.message'),
-          minWidth: 145,
+          minWidth: 150,
           showOverflowTooltip: true
         },
         {
           prop: 'operator',
           label: t('pages.system.errorLog.operator'),
-          width: 88,
+          width: 100,
           showOverflowTooltip: true,
           formatter: (row: any) => row.operatorName || row.operator || '-'
         },
         {
           prop: 'status',
           label: t('pages.system.errorLog.colStatus'),
-          width: 82,
+          width: 96,
+          showOverflowTooltip: false,
           // 字典运行时驱动标签渲染
           formatter: (row: any) =>
             h(ArtDictTag, { code: DICT_CODE.ERROR_LOG_STATUS, value: row.status })
@@ -203,12 +207,13 @@
           prop: 'createTime',
           label: t('pages.system.errorLog.colTime'),
           width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.errorLog.colOperation'),
-          width: 216,
+          width: 224,
           fixed: 'right',
           formatter: (row: any) =>
             h('div', [

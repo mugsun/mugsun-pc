@@ -1,15 +1,18 @@
 <template>
   <div class="ai-drawer-host">
-    <button
-      ref="fabRef"
-      class="ai-fab"
-      type="button"
-      :title="$t('aiShared.assistant')"
-      :aria-label="$t('aiShared.assistant')"
-      @click="$emit('open')"
-    >
-      <ArtSvgIcon icon="ri:robot-2-line" class="ai-fab__icon" />
-    </button>
+    <Teleport :to="headerSlotTarget || 'body'" :disabled="!headerSlotTarget">
+      <button
+        ref="fabRef"
+        class="ai-fab"
+        :class="{ 'ai-fab--header': Boolean(headerSlotTarget) }"
+        type="button"
+        :title="$t('aiShared.assistant')"
+        :aria-label="$t('aiShared.assistant')"
+        @click="$emit('open')"
+      >
+        <ArtSvgIcon icon="ri:robot-2-line" class="ai-fab__icon" />
+      </button>
+    </Teleport>
     <ElDrawer
       :model-value="visible"
       direction="rtl"
@@ -64,6 +67,7 @@
   import { Loading, WarningFilled } from '@element-plus/icons-vue'
   import { useI18n } from 'vue-i18n'
   import { useEventListener, useStorage, useWindowSize } from '@vueuse/core'
+  import { mittBus } from '@/utils/sys'
   import {
     DRAWER_FULLSCREEN_BREAKPOINT,
     DRAWER_WIDTH_DEFAULT,
@@ -209,6 +213,39 @@
   /** 关闭（含 Esc）后焦点回到触发按钮 */
   const fabRef = ref<HTMLButtonElement | null>(null)
 
+  /** 顶栏 AI 入口插槽：存在时将入口钮 Teleport 进顶栏右侧图标群，彻底消除右缘悬浮遮挡；未挂载（如单测）时原地降级渲染 */
+  const HEADER_AI_SLOT_ID = 'art-header-ai-slot'
+  const headerSlotTarget = ref<HTMLElement | null>(
+    typeof document !== 'undefined' ? document.getElementById(HEADER_AI_SLOT_ID) : null
+  )
+  let slotObserver: MutationObserver | null = null
+
+  const syncHeaderSlot = () => {
+    if (typeof document === 'undefined') return
+    const el = document.getElementById(HEADER_AI_SLOT_ID)
+    if (el !== headerSlotTarget.value) {
+      headerSlotTarget.value = el
+    }
+  }
+
+  onMounted(() => {
+    syncHeaderSlot()
+    mittBus.on('headerAiSlotChange', syncHeaderSlot)
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      slotObserver = new MutationObserver(() => {
+        if (headerSlotTarget.value?.isConnected) return
+        syncHeaderSlot()
+      })
+      slotObserver.observe(document.body, { childList: true, subtree: true })
+    }
+  })
+
+  onBeforeUnmount(() => {
+    mittBus.off('headerAiSlotChange', syncHeaderSlot)
+    slotObserver?.disconnect()
+    slotObserver = null
+  })
+
   const resizing = ref(false)
   function startResize() {
     resizing.value = true
@@ -224,74 +261,54 @@
 
 <style scoped>
   /*
-   * 统一克制的右缘悬浮工具钮（与 ArtHelpDrawer 同尺寸、同材质、静息态贴边减少遮挡，z-index: 40 严格低于弹窗遮罩）：
+   * 顶栏 AI 助手入口钮（32×32px，与 ArtIconButton 尺寸对齐，轻品牌色调点缀，零悬浮遮挡）
    */
   .ai-fab {
-    position: fixed;
-    right: 0;
-    bottom: 84px;
-    z-index: 40;
-    display: flex;
+    box-sizing: border-box;
+    display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 26px;
+    width: 32px;
     height: 32px;
     padding: 0;
-    color: var(--theme-color, var(--el-color-primary));
+    color: var(--el-color-primary);
     cursor: pointer;
-    background: rgb(255 255 255 / 92%);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 1px solid var(--el-border-color);
-    border-right: none;
-    border-radius: 6px 0 0 6px;
-    box-shadow: -2px 2px 10px rgb(15 23 42 / 7%);
-    opacity: 0.88;
+    background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--el-color-primary) 18%, transparent);
+    border-radius: var(--art-radius-sm, 6px);
     transition:
-      width 0.16s ease,
-      background-color 0.16s ease,
-      color 0.16s ease,
-      border-color 0.16s ease,
-      box-shadow 0.16s ease,
-      opacity 0.16s ease;
+      background-color 0.15s ease,
+      color 0.15s ease,
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
   }
 
   .ai-fab__icon {
-    font-size: 15px;
+    font-size: 16px;
   }
 
-  .ai-fab:hover,
+  .ai-fab:hover {
+    color: var(--el-color-primary);
+    background: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+    border-color: color-mix(in srgb, var(--el-color-primary) 34%, transparent);
+  }
+
   .ai-fab:focus-visible {
-    width: 34px;
-    color: #fff;
-    background: var(--el-color-primary);
-    border-color: var(--el-color-primary);
-    outline: none;
-    box-shadow: -2px 4px 12px color-mix(in srgb, var(--el-color-primary) 28%, transparent);
-    opacity: 1;
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: 2px;
   }
 
   .dark .ai-fab {
     color: var(--art-dark-theme-text, var(--theme-color));
-    background: rgb(20 23 32 / 90%);
-    border-color: rgb(255 255 255 / 13%);
-    box-shadow: -2px 2px 12px rgb(0 0 0 / 38%);
+    background: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+    border-color: color-mix(in srgb, var(--el-color-primary) 28%, transparent);
   }
 
-  .dark .ai-fab:hover,
-  .dark .ai-fab:focus-visible {
-    color: #fff;
-    background: var(--el-color-primary);
-    border-color: var(--el-color-primary);
-  }
-
-  @media screen and (width <= 640px) {
-    .ai-fab {
-      bottom: 76px;
-      width: 24px;
-      height: 28px;
-      opacity: 0.65;
-    }
+  .dark .ai-fab:hover {
+    color: var(--art-dark-theme-text, var(--theme-color));
+    background: color-mix(in srgb, var(--el-color-primary) 22%, transparent);
+    border-color: color-mix(in srgb, var(--el-color-primary) 42%, transparent);
   }
 
   .ai-drawer__wrap {

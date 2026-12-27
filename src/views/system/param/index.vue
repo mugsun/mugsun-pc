@@ -6,6 +6,7 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="handleResetSearch"
     />
@@ -44,7 +45,6 @@
         :columns="columns"
         :pagination="paginationMobile"
         :empty-text="emptyText"
-        border
         @selection-change="onSelectionChange"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
@@ -116,10 +116,22 @@
   )
 
   const columnsFactory = (): ColumnOption[] => [
-    { type: 'selection', width: 48 },
-    { type: 'index', width: 64, label: t('table.column.index') },
-    { prop: 'paramName', label: t('pages.system.param.fields.paramName'), minWidth: 160 },
-    { prop: 'paramKey', label: t('pages.system.param.fields.paramKey'), minWidth: 180 },
+    { type: 'selection', width: 48, fixed: 'left' },
+    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+    {
+      prop: 'paramName',
+      label: t('pages.system.param.fields.paramName'),
+      minWidth: 160,
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'paramKey',
+      label: t('pages.system.param.fields.paramKey'),
+      minWidth: 180,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
     {
       prop: 'paramValue',
       label: t('pages.system.param.fields.paramValue'),

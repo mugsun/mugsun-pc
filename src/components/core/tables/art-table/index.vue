@@ -12,7 +12,7 @@
     >
       <template v-for="col in columns" :key="col.prop || col.type">
         <!-- 渲染全局序号列 -->
-        <ElTableColumn v-if="col.type === 'globalIndex'" v-bind="{ ...col }">
+        <ElTableColumn v-if="col.type === 'globalIndex'" v-bind="cleanColumnProps(col)">
           <template #default="{ $index }">
             <span>{{ getGlobalIndex($index) }}</span>
           </template>
@@ -269,8 +269,38 @@
     return slotScope.$index === undefined || slotScope.$index >= 0
   }
 
+  const ACTION_PROP_RE = /^(?:operation|action|actions|operate)$/i
+  const VISUAL_ONLY_PROP_RE = /^(?:icon|avatar)$/i
+  const BADGE_OR_CONTROL_PROP_RE =
+    /(?:^|[A-Z_])(?:status|state|enabled|disabled|visible|hidden|active|flag|top|method|level|category|sex|gender|icon|avatar|badge|tag|switch|scopeType|bizTable|hasError)$/i
+  const VISUAL_FORMATTER_RE =
+    /\b(?:ElTag|ArtDictTag|ArtStatusTag|ArtHttpMethodTag|ElSwitch|ArtSvgIcon|ArtButtonTable|ElButton|ElAvatar|ElImage|statusTag|enabledTag)\b/
+  const TIMESTAMP_PROP_RE = /(?:^time$|^timestamp$|^expire$|Time|At|Date|Expire|Timestamp)$/
+  const MONO_CODE_PROP_RE = /^(?:ip|uri|url|path|perm|perms|code|cron)$/i
+  const MONO_CODE_SUFFIX_RE =
+    /(?:Path|Uri|Url|Endpoint|Perm|Perms|Ip|IpAddr|IpAddress|Code|Key|TraceId|RequestId|Cron)$/
+
+  const appendClassName = (base: string | undefined, extra: string): string => {
+    if (!base) return extra
+    return base.split(/\s+/).includes(extra) ? base : `${base} ${extra}`
+  }
+
+  /** 判断是否为操作列、插槽列或标签/开关/徽章/图标格式化列（禁止自动注入 showOverflowTooltip） */
+  const isNonTooltipColumn = (col: ColumnOption): boolean => {
+    const prop = String(col.prop || '')
+    if (ACTION_PROP_RE.test(prop) || VISUAL_ONLY_PROP_RE.test(prop)) return true
+    if (col.useSlot) return true
+    if (col.formatter) {
+      if (BADGE_OR_CONTROL_PROP_RE.test(prop)) return true
+      const fnSrc = Function.prototype.toString.call(col.formatter)
+      if (VISUAL_FORMATTER_RE.test(fnSrc)) return true
+    }
+    return false
+  }
+
   // 清理列属性，移除插槽相关的自定义属性，确保它们不会被 ElTableColumn 错误解释
-  // 同时统一 1366×768 企业表格基线：序号列 >= 64px、时间列 176px + tabular-nums、默认单行省略提示、窄屏取消 fixed
+  // 同时统一 1366×768 企业表格基线：序号列 >= 64px、时间列 minWidth >= 176 + tabular-nums、
+  // 路径/权限/IP/编码列自动 font-mono-code、标签/开关/操作列永不强注省略提示、窄屏取消 fixed
   const cleanColumnProps = (col: ColumnOption) => {
     const columnProps = { ...col }
     delete columnProps.useHeaderSlot
@@ -279,6 +309,7 @@
     delete columnProps.slotName
 
     if (columnProps.type === 'index' || columnProps.type === 'globalIndex') {
+      const isGlobalIndex = columnProps.type === 'globalIndex'
       const numericWidth = Number(columnProps.width)
       if (!numericWidth || numericWidth < 64) {
         columnProps.width = 64
@@ -286,22 +317,29 @@
       if (!columnProps.label || columnProps.label === '#') {
         columnProps.label = $t('table.column.index')
       }
-    } else if (
-      columnProps.prop &&
-      columnProps.prop !== 'operation' &&
-      columnProps.prop !== 'action'
-    ) {
-      if (columnProps.showOverflowTooltip === undefined && !col.useSlot) {
+      columnProps.className = appendClassName(columnProps.className, 'tabular-nums')
+      if (isGlobalIndex) {
+        delete columnProps.type
+      }
+    } else if (columnProps.prop) {
+      const prop = String(columnProps.prop)
+      const nonTooltip = isNonTooltipColumn(col)
+      if (columnProps.showOverflowTooltip === undefined && !nonTooltip) {
         columnProps.showOverflowTooltip = true
       }
-      if (/(Time|At)$/.test(String(columnProps.prop))) {
+      if (TIMESTAMP_PROP_RE.test(prop)) {
         const numericWidth = Number(columnProps.width)
-        if (!numericWidth || (numericWidth >= 120 && numericWidth < 176)) {
-          columnProps.width = 176
+        const numericMinWidth = Number(columnProps.minWidth)
+        if (numericWidth) {
+          if (numericWidth >= 120 && numericWidth < 176) {
+            columnProps.width = 176
+          }
+        } else if (!numericMinWidth || numericMinWidth < 176) {
+          columnProps.minWidth = 176
         }
-        columnProps.className = columnProps.className
-          ? `${columnProps.className} tabular-nums`
-          : 'tabular-nums'
+        columnProps.className = appendClassName(columnProps.className, 'tabular-nums')
+      } else if (!nonTooltip && (MONO_CODE_PROP_RE.test(prop) || MONO_CODE_SUFFIX_RE.test(prop))) {
+        columnProps.className = appendClassName(columnProps.className, 'font-mono-code')
       }
     }
 

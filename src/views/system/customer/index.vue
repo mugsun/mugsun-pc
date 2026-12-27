@@ -3,33 +3,41 @@
   <div class="customer-page art-full-height">
     <ElCard class="art-table-card">
       <div class="customer-toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('pages.system.customer.searchPlaceholder')"
-          style="width: 220px"
-          @keyup.enter="search"
-          @clear="search"
-        />
-        <ElButton data-gate-action="query" type="primary" @click="search">{{
-          $t('pages.system.customer.search')
-        }}</ElButton>
-        <ElButton data-gate-action="query" @click="resetSearch">{{ $t('common.reset') }}</ElButton>
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:customer:save'"
-          type="primary"
-          @click="showCreate"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.customer.create')
-          }}</ElButton
-        >
+        <div class="customer-filters">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('pages.system.customer.searchPlaceholder')"
+            style="width: 220px"
+            @keyup.enter="search"
+            @clear="search"
+          />
+          <ElButton data-gate-action="query" type="primary" plain @click="search"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('pages.system.customer.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="resetSearch">{{
+            $t('common.reset')
+          }}</ElButton>
+        </div>
+        <div class="customer-actions">
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:customer:save'"
+            type="primary"
+            @click="showCreate"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.customer.create')
+            }}</ElButton
+          >
+        </div>
       </div>
 
       <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
       <div v-loading="loading" class="customer-table-wrap">
-        <ElTable :data="tableData" border height="100%">
+        <ElTable :data="tableData" height="100%">
           <template #empty>
             <span>{{
               keyword.trim()
@@ -37,10 +45,33 @@
                 : $t('pages.system.customer.emptyList')
             }}</span>
           </template>
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
-          <ElTableColumn prop="tenantId" :label="$t('pages.system.customer.tenant')" width="120" />
-          <ElTableColumn prop="name" :label="$t('pages.system.customer.name')" min-width="160" />
-          <ElTableColumn prop="phone" :label="$t('pages.system.customer.phone')" min-width="140" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
+          <ElTableColumn
+            prop="tenantId"
+            :label="$t('pages.system.customer.tenant')"
+            width="112"
+            :fixed="narrow ? false : 'left'"
+            class-name="font-mono-code"
+          />
+          <ElTableColumn
+            prop="name"
+            :label="$t('pages.system.customer.name')"
+            min-width="160"
+            :fixed="narrow ? false : 'left'"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="phone"
+            :label="$t('pages.system.customer.phone')"
+            min-width="140"
+            class-name="font-mono-code tabular-nums"
+            show-overflow-tooltip
+          />
           <ElTableColumn
             prop="remark"
             :label="$t('pages.system.customer.remark')"
@@ -49,7 +80,7 @@
           />
           <ElTableColumn
             :label="$t('pages.system.customer.actions')"
-            width="164"
+            width="168"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -275,8 +306,18 @@
     display: flex;
     flex-shrink: 0;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
+  }
+
+  .customer-filters,
+  .customer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
   }
 
   .customer-toolbar :deep(.el-button + .el-button) {

@@ -3,83 +3,106 @@
   <div class="apikey-page art-full-height">
     <ElCard class="art-table-card">
       <div class="apikey-toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          class="apikey-search"
-          :placeholder="$t('pages.system.apiKey.searchPlaceholder')"
-          @keyup.enter="search"
-          @clear="resetSearch"
-        />
-        <ElButton data-gate-action="query" @click="search"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('pages.system.apiKey.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="resetSearch">{{
-          $t('pages.system.apiKey.reset')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="edit"
-          v-perm="'sys:api-key:generate'"
-          type="primary"
-          @click="showDialog"
-          ><ArtSvgIcon icon="ri:key-2-line" class="btn-icon" />{{
-            $t('pages.system.apiKey.generateBtn')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:api-key:remove'"
-          type="danger"
-          :disabled="!selectedRows.length"
-          plain
-          @click="removeSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.apiKey.deleteSelected')
-          }}</ElButton
-        >
+        <div class="apikey-filters">
+          <ElInput
+            v-model="keyword"
+            clearable
+            class="apikey-search"
+            :placeholder="$t('pages.system.apiKey.searchPlaceholder')"
+            @keyup.enter="search"
+            @clear="resetSearch"
+          />
+          <ElButton data-gate-action="query" type="primary" plain @click="search"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('pages.system.apiKey.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="resetSearch">{{
+            $t('pages.system.apiKey.reset')
+          }}</ElButton>
+        </div>
+        <div class="apikey-actions">
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:api-key:generate'"
+            type="primary"
+            @click="showDialog"
+            ><ArtSvgIcon icon="ri:key-2-line" class="btn-icon" />{{
+              $t('pages.system.apiKey.generateBtn')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:api-key:remove'"
+            type="danger"
+            :disabled="!selectedRows.length"
+            plain
+            @click="removeSelected"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.apiKey.deleteSelected')
+            }}</ElButton
+          >
+        </div>
       </div>
 
       <div class="apikey-table-scroll">
         <ElTable
           :data="tableData"
-          border
           v-loading="loading"
           :empty-text="emptyText"
           @selection-change="onSelectionChange"
         >
-          <ElTableColumn type="selection" width="44" />
-          <ElTableColumn type="index" :label="$t('pages.system.apiKey.colIndex')" width="64" />
+          <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
+          <ElTableColumn
+            type="index"
+            :label="$t('pages.system.apiKey.colIndex')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.apiKey.colName')"
-            min-width="100"
+            min-width="130"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="accessKey" label="AccessKey" min-width="125" show-overflow-tooltip />
-          <ElTableColumn prop="secretKey" label="SecretKey" min-width="100" show-overflow-tooltip />
+          <ElTableColumn
+            prop="accessKey"
+            label="AccessKey"
+            min-width="160"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="secretKey"
+            label="SecretKey"
+            min-width="140"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
           <ElTableColumn
             prop="scope"
             :label="$t('pages.system.apiKey.colScope')"
-            min-width="85"
+            min-width="120"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="apiPath"
             :label="$t('pages.system.apiKey.colPath')"
-            min-width="95"
+            min-width="180"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="expireTime"
             :label="$t('pages.system.apiKey.colExpire')"
             width="176"
-            show-overflow-tooltip
+            class-name="tabular-nums"
           >
             <template #default="{ row }">{{ formatTableTime(row.expireTime) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.apiKey.colStatus')" width="70">
+          <ElTableColumn :label="$t('pages.system.apiKey.colStatus')" width="92">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -92,7 +115,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.apiKey.colOperation')"
-            width="216"
+            width="244"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -103,7 +126,10 @@
                 link
                 :type="row.status === 1 ? 'warning' : 'primary'"
                 @click="toggle(row)"
-                ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
+                ><ArtSvgIcon
+                  :icon="row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'"
+                  class="btn-icon"
+                />{{
                   row.status === 1
                     ? $t('pages.system.apiKey.statusDisabled')
                     : $t('pages.system.apiKey.statusEnabled')
@@ -282,20 +308,21 @@
           $t('pages.system.apiKey.reset')
         }}</ElButton>
       </div>
-      <ElTable
-        :data="logRows"
-        border
-        v-loading="logLoading"
-        :empty-text="$t('pages.system.apiKey.empty')"
-      >
-        <ElTableColumn prop="method" :label="$t('pages.system.apiKey.method')" width="72" />
+      <ElTable :data="logRows" v-loading="logLoading" :empty-text="$t('pages.system.apiKey.empty')">
+        <ElTableColumn
+          prop="method"
+          :label="$t('pages.system.apiKey.method')"
+          width="84"
+          class-name="font-mono-code"
+        />
         <ElTableColumn
           prop="requestUri"
           :label="$t('pages.system.apiKey.path')"
-          min-width="140"
+          min-width="180"
+          class-name="font-mono-code"
           show-overflow-tooltip
         />
-        <ElTableColumn :label="$t('pages.system.apiKey.result')" width="72">
+        <ElTableColumn :label="$t('pages.system.apiKey.result')" width="92">
           <template #default="{ row }">
             <ElTag :type="row.status === 1 ? 'success' : 'danger'">
               {{
@@ -304,13 +331,24 @@
             </ElTag>
           </template>
         </ElTableColumn>
-        <ElTableColumn prop="remoteIp" label="IP" width="120" show-overflow-tooltip />
-        <ElTableColumn :label="$t('pages.system.apiKey.cost')" width="80">
+        <ElTableColumn
+          prop="remoteIp"
+          label="IP"
+          width="140"
+          class-name="font-mono-code"
+          show-overflow-tooltip
+        />
+        <ElTableColumn
+          :label="$t('pages.system.apiKey.cost')"
+          width="88"
+          align="right"
+          class-name="tabular-nums"
+        >
           <template #default="{ row }">{{ row.costMs ?? 0 }} ms</template>
         </ElTableColumn>
         <ElTableColumn
           :label="$t('pages.system.apiKey.colOperation')"
-          width="96"
+          width="104"
           :fixed="narrow ? false : 'right'"
         >
           <template #default="{ row }">
@@ -651,8 +689,18 @@
     display: flex;
     flex-shrink: 0;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
+  }
+
+  .apikey-filters,
+  .apikey-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
   }
 
   .apikey-toolbar :deep(.el-button + .el-button) {

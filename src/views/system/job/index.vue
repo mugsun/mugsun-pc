@@ -3,42 +3,48 @@
   <div class="job-page art-full-height">
     <ElCard class="art-table-card">
       <div class="job-toolbar">
-        <ElSelect
-          v-if="servers.length"
-          v-model="serverId"
-          class="job-server-select"
-          @change="loadData"
-        >
-          <ElOption
-            v-for="item in servers"
-            :key="item.id"
-            :label="`${item.serverName}（${item.serverUrl}）`"
-            :value="String(item.id)"
+        <div class="job-filters">
+          <ElSelect
+            v-if="servers.length"
+            v-model="serverId"
+            class="job-server-select"
+            @change="loadData"
+          >
+            <ElOption
+              v-for="item in servers"
+              :key="item.id"
+              :label="`${item.serverName}（${item.serverUrl}）`"
+              :value="String(item.id)"
+            />
+          </ElSelect>
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('pages.system.job.searchPlaceholder')"
+            style="width: 220px"
+            @keyup.enter="loadData"
+            @clear="loadData"
           />
-        </ElSelect>
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('pages.system.job.searchPlaceholder')"
-          style="width: 220px"
-          @keyup.enter="loadData"
-          @clear="loadData"
-        />
-        <ElButton data-gate-action="query" @click="loadData"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('pages.system.job.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="resetSearch">{{ $t('common.reset') }}</ElButton>
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:job:save'"
-          type="primary"
-          @click="showDialog()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.job.createJob')
-          }}</ElButton
-        >
+          <ElButton data-gate-action="query" type="primary" plain @click="loadData"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('pages.system.job.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="resetSearch">{{
+            $t('common.reset')
+          }}</ElButton>
+        </div>
+        <div class="job-actions">
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:job:save'"
+            type="primary"
+            @click="showDialog()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.job.createJob')
+            }}</ElButton
+          >
+        </div>
       </div>
       <ElAlert
         v-if="!servers.length"
@@ -58,22 +64,29 @@
 
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，防矮视口裁切 -->
       <div class="job-table-wrap">
-        <ElTable :data="tableData" border height="100%" v-loading="loading">
+        <ElTable :data="tableData" height="100%" v-loading="loading">
           <template #empty>
             <span>{{
               keyword.trim() ? $t('pages.system.job.emptySearch') : $t('pages.system.job.emptyList')
             }}</span>
           </template>
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="jobName"
             :label="$t('pages.system.job.jobName')"
-            min-width="115"
+            min-width="150"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             :label="$t('pages.system.job.processor')"
-            min-width="120"
+            min-width="150"
+            class-name="font-mono-code"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ simpleName(row.processorInfo) }}</template>
@@ -81,12 +94,18 @@
           <ElTableColumn
             prop="jobParams"
             :label="$t('pages.system.job.jobParams')"
-            min-width="95"
+            min-width="110"
+            class-name="font-mono-code"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.jobParams || '—' }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.job.triggerType')" min-width="156">
+          <ElTableColumn
+            :label="$t('pages.system.job.triggerType')"
+            min-width="168"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               {{
                 row.timeExpression
@@ -95,10 +114,14 @@
               }}
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.job.nextTrigger')" width="176">
+          <ElTableColumn
+            :label="$t('pages.system.job.nextTrigger')"
+            width="176"
+            class-name="tabular-nums"
+          >
             <template #default="{ row }">{{ fmt(row.nextTriggerTime) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.job.status')" width="76">
+          <ElTableColumn :label="$t('pages.system.job.status')" width="92">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -109,55 +132,36 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.job.colOperation')"
-            width="348"
+            width="212"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:job:run'"
-                link
-                type="success"
-                @click="run(row)"
-                ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
-                  $t('pages.system.job.runNow')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:job:save'"
-                link
-                type="primary"
-                @click="showDialog(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.job.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:job:edit'"
-                link
-                type="warning"
-                @click="toggle(row)"
-                ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
-                  row.status === 1 ? $t('pages.system.job.disable') : $t('pages.system.job.enable')
-                }}</ElButton
-              >
-              <ElButton data-gate-action="edit" link type="primary" @click="showLogs(row)"
-                ><ArtSvgIcon icon="ri:file-list-3-line" class="btn-icon" />{{
-                  $t('pages.system.job.logs')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:job:remove'"
-                link
-                type="danger"
-                @click="remove(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.job.remove')
-                }}</ElButton
-              >
+              <div class="job-row-ops">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:job:run'"
+                  link
+                  type="success"
+                  @click="run(row)"
+                  ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
+                    $t('pages.system.job.runNow')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:job:save'"
+                  link
+                  type="primary"
+                  @click="showDialog(row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.job.edit')
+                  }}</ElButton
+                >
+                <ArtButtonMore
+                  :list="getJobMoreItems(row)"
+                  @click="(item) => handleJobMore(item, row)"
+                />
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -238,7 +242,7 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElTable :data="logs" border size="small" max-height="420">
+      <ElTable :data="logs" size="small" max-height="420">
         <template #empty>
           <span>{{ $t('pages.system.job.emptyLogs') }}</span>
         </template>
@@ -246,13 +250,19 @@
           prop="instanceId"
           :label="$t('pages.system.job.instanceId')"
           min-width="180"
+          class-name="font-mono-code tabular-nums"
+          show-overflow-tooltip
         />
-        <ElTableColumn :label="$t('pages.system.job.status')" width="100">
+        <ElTableColumn :label="$t('pages.system.job.status')" width="104">
           <template #default="{ row }">
             <ElTag :type="instTagType(row.status)">{{ instStatus(row.status) }}</ElTag>
           </template>
         </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.job.triggerTime')" min-width="170">
+        <ElTableColumn
+          :label="$t('pages.system.job.triggerTime')"
+          width="176"
+          class-name="tabular-nums"
+        >
           <template #default="{ row }">{{ fmt(row.actualTriggerTime) }}</template>
         </ElTableColumn>
         <ElTableColumn
@@ -282,6 +292,10 @@
     fetchJobServerOptions
   } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
+  import { hasPerm } from '@/utils/permission'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
   import { ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
@@ -488,6 +502,37 @@
     }
   }
 
+  const getJobMoreItems = (row: any): ButtonMoreItem[] => {
+    const items: ButtonMoreItem[] = []
+    if (hasPerm('sys:job:edit')) {
+      items.push({
+        key: 'toggle',
+        label: row.status === 1 ? t('pages.system.job.disable') : t('pages.system.job.enable'),
+        icon: row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'
+      })
+    }
+    items.push({
+      key: 'logs',
+      label: t('pages.system.job.logs'),
+      icon: 'ri:file-list-3-line'
+    })
+    if (hasPerm('sys:job:remove')) {
+      items.push({
+        key: 'remove',
+        label: t('pages.system.job.remove'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  }
+
+  const handleJobMore = (item: ButtonMoreItem, row: any): void => {
+    if (item.key === 'toggle') void toggle(row)
+    else if (item.key === 'logs') void showLogs(row)
+    else if (item.key === 'remove') remove(row)
+  }
+
   onDeactivated(closeDialogs)
 
   const instStatus = (s: number): string => {
@@ -517,12 +562,33 @@
   .job-toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
     align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
   }
 
+  .job-filters,
+  .job-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
   .job-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .job-row-ops {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .job-row-ops :deep(.el-button + .el-button) {
     margin-left: 0;
   }
 

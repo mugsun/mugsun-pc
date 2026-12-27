@@ -14,9 +14,9 @@
           $t('aiChannelList.search')
         }}</ElButton>
         <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()">{{
-          $t('aiChannelList.add')
-        }}</ElButton>
+        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiChannelList.add') }}</ElButton
+        >
       </div>
       <ArtTable
         :loading="loading"
@@ -133,15 +133,21 @@
     searched.value ? t('aiChannelList.emptySearched') : t('aiChannelList.empty')
   )
   const columns = computed<ColumnOption[]>(() => [
-    { type: 'index', width: 64, label: t('table.column.index') },
-    { prop: 'name', label: t('aiChannelList.colName'), minWidth: 140 },
+    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+    { prop: 'name', label: t('aiChannelList.colName'), minWidth: 140, fixed: 'left' },
     {
       prop: 'channelType',
       label: t('aiChannelList.colType'),
       width: 120,
       formatter: (row: any) => typeLabel(row.channelType)
     },
-    { prop: 'webhookUrl', label: 'Webhook', minWidth: 200, showOverflowTooltip: true },
+    {
+      prop: 'webhookUrl',
+      label: 'Webhook',
+      minWidth: 200,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
     {
       prop: 'status',
       label: t('aiChannelList.colStatus'),
@@ -152,7 +158,7 @@
     {
       prop: 'operation',
       label: t('aiChannelList.colOps'),
-      width: 228,
+      width: 244,
       fixed: 'right',
       formatter: (row: any) =>
         h('div', { class: 'ops' }, [
@@ -289,9 +295,15 @@
     margin-left: 0;
   }
 
-  .ops {
+  :deep(.ops) {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 4px;
+    align-items: center;
+  }
+
+  :deep(.ops .el-button + .el-button) {
+    margin-left: 0;
   }
 
   .field-tip {

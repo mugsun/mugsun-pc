@@ -43,8 +43,13 @@
     </ElCard>
 
     <ElCard class="art-table-card holiday-list-card">
-      <div class="holiday-toolbar">
-        <div class="holiday-filters">
+      <ArtTableHeader
+        :loading="loading"
+        layout="refresh,size,fullscreen,settings"
+        class="holiday-header"
+        @refresh="loadPage()"
+      >
+        <template #left>
           <ElSelect
             v-model="search.year"
             clearable
@@ -80,12 +85,12 @@
           <ElButton data-gate-action="query" @click="resetSearch">{{
             $t('common.reset')
           }}</ElButton>
-        </div>
-        <div class="holiday-actions">
           <ElDropdown v-if="presetYears.length" v-perm="'sys:holiday:save'" @command="importYear">
-            <ElButton data-gate-ignore="shell" :loading="importing">{{
-              $t('pages.system.holiday.importBtn')
-            }}</ElButton>
+            <ElButton data-gate-ignore="shell" :loading="importing"
+              ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
+                $t('pages.system.holiday.importBtn')
+              }}</ElButton
+            >
             <template #dropdown>
               <ElDropdownMenu>
                 <ElDropdownItem v-for="y in presetYears" :key="y" :command="y">
@@ -99,31 +104,49 @@
             v-perm="'sys:holiday:save'"
             type="primary"
             @click="openEdit()"
-            >{{ $t('pages.system.holiday.addBtn') }}</ElButton
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.holiday.addBtn')
+            }}</ElButton
           >
-        </div>
-      </div>
+        </template>
+      </ArtTableHeader>
 
       <div class="holiday-table-scroll">
-        <ElTable v-loading="loading" :data="rows" border>
-          <ElTableColumn type="index" width="64" :label="$t('pages.system.holiday.colIndex')" />
+        <ElTable
+          v-loading="loading"
+          :data="rows"
+          :border="isBorder"
+          :stripe="isZebra"
+          :size="tableSize"
+          :header-cell-style="headerCellStyle"
+        >
+          <ElTableColumn
+            type="index"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+            :label="$t('pages.system.holiday.colIndex')"
+          />
           <ElTableColumn
             prop="holidayDate"
             :label="$t('pages.system.holiday.colDate')"
-            width="128"
+            width="136"
+            :fixed="narrow ? false : 'left'"
+            class-name="tabular-nums"
           />
           <ElTableColumn
             prop="holidayYear"
             :label="$t('pages.system.holiday.colYear')"
             width="84"
+            align="center"
+            class-name="tabular-nums"
           />
           <ElTableColumn
             prop="holidayName"
             :label="$t('pages.system.holiday.colName')"
-            min-width="140"
+            min-width="160"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.holiday.colType')" width="156">
+          <ElTableColumn :label="$t('pages.system.holiday.colType')" width="156" align="center">
             <template #default="{ row }">
               <ElTag :type="row.dayType === 'HOLIDAY' ? 'danger' : 'warning'" class="nowrap-tag">
                 {{
@@ -137,14 +160,14 @@
           <ElTableColumn
             prop="remark"
             :label="$t('pages.system.holiday.colRemark')"
-            min-width="140"
+            min-width="160"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.remark || '-' }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.holiday.colOperation')"
-            width="156"
+            width="168"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -246,8 +269,11 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessageBox } from 'element-plus'
   import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { useTableStore } from '@/store/modules/table'
   import {
     fetchAddWorkdays,
     fetchCheckHoliday,
@@ -264,6 +290,10 @@
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
 
   const loading = ref(false)
   const saving = ref(false)
@@ -564,30 +594,9 @@
     overflow: hidden;
   }
 
-  .holiday-toolbar {
-    display: flex;
+  .holiday-header {
     flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-    justify-content: space-between;
     margin-bottom: 12px;
-  }
-
-  .holiday-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .holiday-filters :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .holiday-actions {
-    display: flex;
-    gap: 8px;
   }
 
   .holiday-year-select {

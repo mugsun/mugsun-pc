@@ -32,7 +32,7 @@ function refreshAllowed(isLogin?: boolean) {
   if (!allowed.value || routeSuppressed.value) visible.value = false
 }
 
-/** 挂载右缘紧凑悬浮工具钮 + 抽屉；仅已登录且持 ai:assistant:chat 且非登录/AI 助手页时显示 */
+/** 挂载顶栏 AI 助手入口钮（Teleport 至 #art-header-ai-slot）+ 全局抽屉；仅已登录且持 ai:assistant:chat 且非登录/AI 助手页时显示 */
 export function setupAi(): void {
   if (mounted || typeof document === 'undefined') return
   mounted = true

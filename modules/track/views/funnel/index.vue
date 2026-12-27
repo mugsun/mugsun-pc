@@ -81,13 +81,12 @@
       </div>
       <ElButton
         data-gate-action="edit"
+        type="primary"
         class="track-funnel-add"
         :disabled="steps.length >= STEP_MAX"
         @click="addStep"
       >
-        <ArtSvgIcon icon="ri:add-line" class="track-funnel-add-icon" />{{
-          $t('pages.track.funnel.addStep')
-        }}
+        <ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('pages.track.funnel.addStep') }}
       </ElButton>
     </div>
 
@@ -115,22 +114,28 @@
           <div class="art-card track-funnel-table-card">
             <p class="track-funnel-card-title">{{ $t('pages.track.funnel.stepDetail') }}</p>
             <ElTable :data="tableRows" size="default">
-              <ElTableColumn :label="$t('pages.track.funnel.stepCol')" width="68">
+              <ElTableColumn :label="$t('pages.track.funnel.stepCol')" width="68" fixed="left">
                 <template #default="{ $index }">Step {{ $index + 1 }}</template>
               </ElTableColumn>
               <ElTableColumn
                 prop="eventName"
                 :label="$t('pages.track.shared.eventName')"
-                min-width="110"
+                min-width="120"
+                class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="count"
                 :label="$t('pages.track.funnel.peopleCol')"
-                width="72"
+                width="76"
                 align="right"
+                class-name="tabular-nums"
               />
-              <ElTableColumn :label="$t('pages.track.funnel.stepRateCol')" min-width="118">
+              <ElTableColumn
+                :label="$t('pages.track.funnel.stepRateCol')"
+                min-width="118"
+                class-name="tabular-nums"
+              >
                 <template #default="{ row }">
                   <span v-if="row.stepRate === null">—</span>
                   <div v-else class="track-funnel-rate">
@@ -144,7 +149,11 @@
                   </div>
                 </template>
               </ElTableColumn>
-              <ElTableColumn :label="$t('pages.track.funnel.totalRateCol')" min-width="112">
+              <ElTableColumn
+                :label="$t('pages.track.funnel.totalRateCol')"
+                min-width="112"
+                class-name="tabular-nums"
+              >
                 <template #default="{ row }">
                   <div class="track-funnel-rate">
                     <span>{{ row.totalRate.toFixed(1) }}%</span>
@@ -440,16 +449,16 @@
             display: flex;
             gap: 4px;
             align-items: center;
+
+            :deep(.el-button + .el-button) {
+              margin-left: 0;
+            }
           }
         }
       }
 
       .track-funnel-add {
         margin-top: 8px;
-
-        .track-funnel-add-icon {
-          margin-right: 4px;
-        }
       }
     }
 

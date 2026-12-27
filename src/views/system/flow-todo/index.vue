@@ -11,36 +11,44 @@
               }}</ElButton
             >
           </div>
-          <ElTable :data="todo" border v-loading="loading">
-            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTable :data="todo" v-loading="loading">
+            <ElTableColumn
+              type="index"
+              :label="$t('table.column.index')"
+              width="64"
+              :fixed="fixedLeft"
+            />
             <ElTableColumn
               prop="businessId"
               :label="$t('pages.system.flowTodo.businessId')"
-              min-width="150"
+              min-width="160"
+              class-name="font-mono-code"
               show-overflow-tooltip
+              :fixed="fixedLeft"
             />
             <ElTableColumn
               prop="flowName"
               :label="$t('pages.system.flowTodo.flow')"
-              min-width="120"
+              min-width="140"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="nodeName"
               :label="$t('pages.system.flowTodo.currentNode')"
-              min-width="120"
+              min-width="130"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="createTime"
               :label="$t('pages.system.flowTodo.arriveTime')"
               width="176"
+              class-name="tabular-nums"
             >
               <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.flowTodo.actions')"
-              width="284"
+              width="296"
               :fixed="fixedRight"
             >
               <template #default="{ row }">
@@ -118,21 +126,32 @@
               }}</ElButton
             >
           </div>
-          <ElTable :data="copyList" border v-loading="loading">
-            <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTable :data="copyList" v-loading="loading">
+            <ElTableColumn
+              type="index"
+              :label="$t('table.column.index')"
+              width="64"
+              :fixed="fixedLeft"
+            />
             <ElTableColumn
               prop="businessId"
               :label="$t('pages.system.flowTodo.businessId')"
-              min-width="150"
+              min-width="160"
+              class-name="font-mono-code"
               show-overflow-tooltip
+              :fixed="fixedLeft"
             />
             <ElTableColumn
               prop="flowName"
               :label="$t('pages.system.flowTodo.flow')"
-              min-width="120"
+              min-width="140"
               show-overflow-tooltip
             />
-            <ElTableColumn prop="flowStatus" :label="$t('pages.system.flowTodo.status')" width="90">
+            <ElTableColumn
+              prop="flowStatus"
+              :label="$t('pages.system.flowTodo.status')"
+              width="104"
+            >
               <template #default="{ row }">
                 <ArtDictTag :code="DICT_CODE.FLOW_STATUS" :value="row.flowStatus" />
               </template>
@@ -141,12 +160,13 @@
               prop="createTime"
               :label="$t('pages.system.flowTodo.copyTime')"
               width="176"
+              class-name="tabular-nums"
             >
               <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.flowTodo.actions')"
-              width="96"
+              width="108"
               :fixed="fixedRight"
             >
               <template #default="{ row }">
@@ -170,7 +190,7 @@
         destroy-on-close
         :close-on-click-modal="false"
       >
-        <ElForm label-width="72px">
+        <ElForm :label-width="opLabelWidth">
           <ElFormItem v-if="opKind === 'node'" :label="$t('pages.system.flowTodo.rejectNodeLabel')">
             <ElSelect
               v-model="opForm.nodeCode"
@@ -288,9 +308,11 @@
 
   defineOptions({ name: 'FlowTodo' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: viewportWidth } = useWindowSize()
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
+  const opLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '80px'))
   let loadSeq = 0
 
   const dictStore = useDictStore()
@@ -535,8 +557,14 @@
 <style scoped>
   .flow-toolbar {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     align-items: center;
     margin-bottom: 12px;
+  }
+
+  .flow-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .flow-more {

@@ -7,9 +7,9 @@
     ]"
   >
     <div
-      class="relative box-border flex-cb h-12 px-4 max-sm:px-3 bg-box border-b border-[var(--default-border)] select-none"
+      class="relative box-border flex-cb h-12 px-3 bg-box border-b border-[var(--default-border)] select-none"
     >
-      <div class="flex-c flex-1 min-w-0 h-full gap-1.5">
+      <div class="flex-c flex-1 min-w-0 h-full gap-1">
         <!-- 系统信息  -->
         <div class="flex-c c-p mr-2 shrink-0" @click="toHome" v-if="isTopMenu">
           <ArtLogo
@@ -73,10 +73,10 @@
         <ArtHorizontalMenu v-if="isTopMenu" :list="displayMenuList" />
 
         <!-- 混合菜单-顶部 -->
-        <ArtMixedMenu v-if="isTopLeftMenu" :list="displayMenuList" class="ml-1" />
+        <ArtMixedMenu v-if="isTopLeftMenu" :list="displayMenuList" />
       </div>
 
-      <div class="flex-c shrink-0 gap-1">
+      <div class="flex-c shrink-0 gap-0.5">
         <!-- 搜索 -->
         <div
           v-if="shouldShowGlobalSearch"
@@ -87,7 +87,7 @@
           @keydown.enter.prevent="openSearchDialog"
           @keydown.space.prevent="openSearchDialog"
         >
-          <div class="flex-c gap-1.5 min-w-0">
+          <div class="flex-c gap-1 min-w-0">
             <ArtSvgIcon icon="ri:search-line" class="text-[14px] text-g-500 shrink-0" />
             <span class="text-xs font-normal text-g-500 truncate">{{
               $t('topBar.search.title')
@@ -99,6 +99,19 @@
             <span>K</span>
           </kbd>
         </div>
+
+        <!-- AI 助手入口插槽（由 modules/ai 通过 Teleport 无耦合挂载，保持权限与焦点语义） -->
+        <span id="art-header-ai-slot" class="contents" />
+
+        <!-- 在线帮助按钮（替代右缘悬浮钮，彻底消除宽表/分页遮挡） -->
+        <ArtIconButton
+          v-if="shouldShowHelp"
+          icon="ri:question-line"
+          class="help-btn"
+          :title="$t('components.helpDrawer.title')"
+          :aria-label="$t('components.helpDrawer.title')"
+          @click="openHelp"
+        />
 
         <!-- 全屏按钮 -->
         <ArtIconButton
@@ -189,7 +202,7 @@
         />
 
         <!-- 图标区与用户头像之间的轻分割线 -->
-        <span class="h-4 w-px bg-[var(--default-border)] mx-1.5 max-sm:mx-1" aria-hidden="true" />
+        <span class="h-4 w-px bg-[var(--default-border)] mx-1" aria-hidden="true" />
 
         <!-- 用户头像、菜单 -->
         <ArtUserMenu />
@@ -243,6 +256,7 @@
     shouldShowNotification,
     shouldShowChat,
     shouldShowLanguage,
+    shouldShowHelp,
     shouldShowSettings,
     shouldShowThemeToggle,
     fastEnterMinWidth: headerBarFastEnterMinWidth
@@ -306,11 +320,13 @@
     initLanguage()
     document.addEventListener('pointerdown', dismissGuideOnInteraction, true)
     topMenuStore.load()
+    mittBus.emit('headerAiSlotChange')
   })
 
   onBeforeUnmount(() => {
     clearTimeout(guideTimer)
     document.removeEventListener('pointerdown', dismissGuideOnInteraction, true)
+    mittBus.emit('headerAiSlotChange')
   })
 
   /**
@@ -405,6 +421,13 @@
   const openChat = (): void => {
     mittBus.emit('openChat')
   }
+
+  /**
+   * 打开在线帮助抽屉
+   */
+  const openHelp = (): void => {
+    mittBus.emit('openHelp')
+  }
 </script>
 
 <style lang="scss" scoped>
@@ -412,13 +435,13 @@
     box-sizing: border-box;
     display: inline-flex;
     flex-shrink: 0;
-    gap: 8px;
+    gap: 4px;
     align-items: center;
     justify-content: space-between;
-    width: 168px;
+    width: 116px;
     height: 32px;
-    padding: 0 7px 0 10px;
-    margin-right: 4px;
+    padding: 0 6px 0 8px;
+    margin-right: 2px;
     cursor: pointer;
     background: var(--art-surface-subtle);
     border: 1px solid var(--el-border-color);

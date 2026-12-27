@@ -4,63 +4,69 @@
     <ElCard class="art-table-card">
       <div class="fb-body">
         <div class="fb-toolbar">
-          <ElInput
-            v-model="keyword"
-            clearable
-            class="fb-search"
-            :placeholder="$t('pages.system.feedback.searchPlaceholder')"
-            @keyup.enter="search"
-            @clear="search"
-          />
-          <ElSelect
-            v-model="status"
-            clearable
-            class="fb-status"
-            :placeholder="$t('pages.system.feedback.colStatus')"
-            @change="search"
-          >
-            <ElOption :value="0" :label="$t('pages.system.feedback.statusPending')" />
-            <ElOption :value="1" :label="$t('pages.system.feedback.statusHandled')" />
-          </ElSelect>
-          <ElButton data-gate-action="query" type="primary" @click="search">{{
-            $t('pages.system.feedback.search')
-          }}</ElButton>
-          <ElButton data-gate-action="query" @click="resetSearch">{{
-            $t('pages.system.feedback.reset')
-          }}</ElButton>
-          <ElButton
-            data-gate-action="delete"
-            v-perm="'sys:feedback:manage'"
-            type="danger"
-            :disabled="!selectedRows.length"
-            plain
-            @click="deleteSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.feedback.deleteSelected')
-            }}</ElButton
-          >
+          <div class="fb-filters">
+            <ElInput
+              v-model="keyword"
+              clearable
+              class="fb-search"
+              :placeholder="$t('pages.system.feedback.searchPlaceholder')"
+              @keyup.enter="search"
+              @clear="search"
+            />
+            <ElSelect
+              v-model="status"
+              clearable
+              class="fb-status"
+              :placeholder="$t('pages.system.feedback.colStatus')"
+              @change="search"
+            >
+              <ElOption :value="0" :label="$t('pages.system.feedback.statusPending')" />
+              <ElOption :value="1" :label="$t('pages.system.feedback.statusHandled')" />
+            </ElSelect>
+            <ElButton data-gate-action="query" type="primary" plain @click="search"
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.system.feedback.search')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" @click="resetSearch">{{
+              $t('pages.system.feedback.reset')
+            }}</ElButton>
+          </div>
+          <div class="fb-actions">
+            <ElButton
+              data-gate-action="delete"
+              v-perm="'sys:feedback:manage'"
+              type="danger"
+              :disabled="!selectedRows.length"
+              plain
+              @click="deleteSelected"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.feedback.deleteSelected')
+              }}</ElButton
+            >
+          </div>
         </div>
 
         <div class="fb-table-wrap">
           <ElTable
             v-loading="loading"
             :data="tableData"
-            border
             height="100%"
             :empty-text="emptyText"
             @selection-change="onSelectionChange"
           >
-            <ElTableColumn type="selection" width="48" />
+            <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
             <ElTableColumn
               prop="content"
               :label="$t('pages.system.feedback.colContent')"
-              min-width="180"
+              min-width="200"
+              :fixed="narrow ? false : 'left'"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="contact"
               :label="$t('pages.system.feedback.colContact')"
-              width="140"
+              width="148"
               show-overflow-tooltip
             />
             <ElTableColumn :label="$t('pages.system.feedback.colAttach')" width="140">
@@ -93,12 +99,16 @@
                 </ElTag>
               </template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.feedback.colCreateTime')" width="170">
+            <ElTableColumn
+              :label="$t('pages.system.feedback.colCreateTime')"
+              width="176"
+              class-name="tabular-nums"
+            >
               <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.feedback.colOperation')"
-              width="228"
+              width="236"
               :fixed="narrow ? false : 'right'"
             >
               <template #default="{ row }">
@@ -335,12 +345,22 @@
   .fb-toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
 
     :deep(.el-button + .el-button) {
       margin-left: 0;
     }
+  }
+
+  .fb-filters,
+  .fb-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
   }
 
   .fb-search {

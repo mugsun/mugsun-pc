@@ -265,43 +265,48 @@
       apiParams: { pageNum: 1, pageSize: 20 },
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, label: t('table.column.index') },
+        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
         {
           prop: 'bizTable',
           label: t('pages.system.dataAudit.bizObject'),
-          width: 100,
+          width: 140,
+          fixed: 'left',
+          showOverflowTooltip: false,
           formatter: (row: any) => h(ElTag, { type: 'info' }, () => bizLabel(row.bizTable))
         },
         {
           prop: 'bizId',
           label: t('pages.system.dataAudit.bizId'),
-          minWidth: 130,
+          minWidth: 168,
+          className: 'font-mono-code tabular-nums',
           showOverflowTooltip: true
         },
         {
           prop: 'summary',
           label: t('pages.system.dataAudit.changedFields'),
-          minWidth: 120,
+          minWidth: 140,
           showOverflowTooltip: true,
           formatter: (row: any) => summary(row)
         },
         {
           prop: 'operator',
           label: t('pages.system.dataAudit.operator'),
-          width: 96,
+          width: 108,
           showOverflowTooltip: true,
           formatter: (row: any) => row.operatorName || row.operator || '—'
         },
         {
           prop: 'action',
           label: t('pages.system.dataAudit.action'),
-          width: 74,
+          width: 96,
+          showOverflowTooltip: false,
           formatter: (row: any) => actionLabel(row.action)
         },
         {
           prop: 'requestPath',
           label: t('pages.system.dataAudit.requestPath'),
-          minWidth: 140,
+          minWidth: 180,
+          className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) =>
             row.httpMethod ? `${row.httpMethod} ${row.requestPath || ''}` : row.requestPath || '—'
@@ -310,6 +315,7 @@
           prop: 'createTime',
           label: t('pages.system.dataAudit.time'),
           width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {

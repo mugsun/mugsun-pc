@@ -47,53 +47,63 @@
                 v-perm="'sys:rate-limit:save'"
                 type="primary"
                 @click="openEdit()"
-                >{{ $t('pages.system.rateLimit.addBtn') }}</ElButton
+                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                  $t('pages.system.rateLimit.addBtn')
+                }}</ElButton
               >
             </div>
           </div>
 
           <div class="rl-table-scroll">
-            <ElTable v-loading="ruleLoading" :data="ruleRows" border>
+            <ElTable v-loading="ruleLoading" :data="ruleRows">
               <ElTableColumn
                 type="index"
                 width="64"
+                :fixed="narrow ? false : 'left'"
                 :label="$t('pages.system.rateLimit.colIndex')"
               />
               <ElTableColumn
                 prop="ruleName"
                 :label="$t('pages.system.rateLimit.colName')"
-                min-width="120"
+                min-width="136"
+                :fixed="narrow ? false : 'left'"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="ruleCode"
                 :label="$t('pages.system.rateLimit.colCode')"
-                min-width="110"
+                min-width="140"
+                class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="pathPattern"
                 :label="$t('pages.system.rateLimit.colPath')"
-                min-width="135"
+                min-width="180"
+                class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="httpMethod"
                 :label="$t('pages.system.rateLimit.colMethod')"
-                width="84"
+                width="92"
               >
                 <template #default="{ row }">
                   <ElTag size="small" effect="plain" class="nowrap-tag">{{ row.httpMethod }}</ElTag>
                 </template>
               </ElTableColumn>
-              <ElTableColumn :label="$t('pages.system.rateLimit.colDimension')" width="102">
+              <ElTableColumn :label="$t('pages.system.rateLimit.colDimension')" width="108">
                 <template #default="{ row }">
                   <ElTag size="small" type="info" class="nowrap-tag">{{
                     dimensionLabel(row.limitType)
                   }}</ElTag>
                 </template>
               </ElTableColumn>
-              <ElTableColumn :label="$t('pages.system.rateLimit.colQuota')" width="118">
+              <ElTableColumn
+                :label="$t('pages.system.rateLimit.colQuota')"
+                width="124"
+                class-name="tabular-nums"
+              >
                 <template #default="{ row }">
                   {{
                     $t('pages.system.rateLimit.quotaText', {
@@ -116,33 +126,11 @@
               </ElTableColumn>
               <ElTableColumn
                 :label="$t('pages.system.rateLimit.colOperation')"
-                width="216"
+                width="136"
                 :fixed="narrow ? false : 'right'"
               >
                 <template #default="{ row }">
                   <div class="rl-row-ops">
-                    <ElButton
-                      data-gate-action="edit"
-                      v-if="row.status === 1"
-                      v-perm="'sys:rate-limit:edit'"
-                      link
-                      type="warning"
-                      @click="toggleStatus(row, 0)"
-                      ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
-                        $t('pages.system.rateLimit.disableBtn')
-                      }}</ElButton
-                    >
-                    <ElButton
-                      data-gate-action="edit"
-                      v-else
-                      v-perm="'sys:rate-limit:edit'"
-                      link
-                      type="primary"
-                      @click="toggleStatus(row, 1)"
-                      ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-                        $t('pages.system.rateLimit.enableBtn')
-                      }}</ElButton
-                    >
                     <ElButton
                       data-gate-action="edit"
                       v-perm="'sys:rate-limit:save'"
@@ -153,16 +141,10 @@
                         $t('common.edit')
                       }}</ElButton
                     >
-                    <ElButton
-                      data-gate-action="delete"
-                      v-perm="'sys:rate-limit:remove'"
-                      link
-                      type="danger"
-                      @click="removeRule(row)"
-                      ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                        $t('common.delete')
-                      }}</ElButton
-                    >
+                    <ArtButtonMore
+                      :list="getRuleMoreItems(row)"
+                      @click="(item) => handleRuleMore(item, row)"
+                    />
                   </div>
                 </template>
               </ElTableColumn>
@@ -236,50 +218,59 @@
           </div>
 
           <div class="rl-table-scroll">
-            <ElTable v-loading="logLoading" :data="logRows" border>
+            <ElTable v-loading="logLoading" :data="logRows">
               <ElTableColumn
                 type="index"
                 width="64"
+                :fixed="narrow ? false : 'left'"
                 :label="$t('pages.system.rateLimit.colIndex')"
               />
               <ElTableColumn
                 prop="ruleName"
                 :label="$t('pages.system.rateLimit.colName')"
-                min-width="120"
+                min-width="136"
+                :fixed="narrow ? false : 'left'"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="ruleCode"
                 :label="$t('pages.system.rateLimit.colCode')"
-                min-width="110"
+                min-width="140"
+                class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="requestPath"
                 :label="$t('pages.system.rateLimit.colRequestPath')"
-                min-width="150"
+                min-width="180"
+                class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="httpMethod"
                 :label="$t('pages.system.rateLimit.colMethod')"
-                width="84"
+                width="92"
+                class-name="font-mono-code"
               />
               <ElTableColumn
                 prop="limitKey"
                 :label="$t('pages.system.rateLimit.colLimitKey')"
-                min-width="130"
+                min-width="140"
+                class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="clientIp"
                 :label="$t('pages.system.rateLimit.colClientIp')"
-                width="124"
+                width="140"
+                class-name="font-mono-code"
+                show-overflow-tooltip
               />
               <ElTableColumn
                 prop="createTime"
                 :label="$t('pages.system.rateLimit.colTime')"
                 width="176"
+                class-name="tabular-nums"
               >
                 <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
               </ElTableColumn>
@@ -414,6 +405,10 @@
   import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
+  import { hasPerm } from '@/utils/permission'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
   import {
     fetchClearRateLimitLogs,
     fetchDisableRateLimit,
@@ -645,6 +640,34 @@
         await loadRules()
       })
       .catch(() => {})
+  }
+
+  const getRuleMoreItems = (row: any): ButtonMoreItem[] => {
+    const items: ButtonMoreItem[] = []
+    if (hasPerm('sys:rate-limit:edit')) {
+      items.push({
+        key: 'toggle',
+        label:
+          row.status === 1
+            ? t('pages.system.rateLimit.disableBtn')
+            : t('pages.system.rateLimit.enableBtn'),
+        icon: row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'
+      })
+    }
+    if (hasPerm('sys:rate-limit:remove')) {
+      items.push({
+        key: 'remove',
+        label: t('common.delete'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  }
+
+  const handleRuleMore = (item: ButtonMoreItem, row: any): void => {
+    if (item.key === 'toggle') void toggleStatus(row, row.status === 1 ? 0 : 1)
+    else if (item.key === 'remove') removeRule(row)
   }
 
   const clearLogs = (): void => {

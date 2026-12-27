@@ -3,43 +3,51 @@
   <div class="job-server-page art-full-height">
     <ElCard class="art-table-card">
       <div class="toolbar">
-        <ElInput
-          v-model="name"
-          clearable
-          class="name-input"
-          :placeholder="$t('pages.system.jobServer.namePlaceholder')"
-          @keyup.enter="handleSearch"
-          @clear="reset"
-        />
-        <ElButton data-gate-action="query" @click="handleSearch">{{
-          $t('pages.system.jobServer.search')
-        }}</ElButton>
-        <ElButton data-gate-action="query" @click="reset">{{
-          $t('pages.system.jobServer.reset')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:job-server:save'"
-          type="primary"
-          @click="openCreate"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.jobServer.create')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="edit" v-perm="'sys:job-server:sync'" @click="syncAll">{{
-          $t('pages.system.jobServer.syncAll')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:job-server:remove'"
-          type="danger"
-          :disabled="!selected.length"
-          plain
-          @click="removeSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.jobServer.removeBatch')
-          }}</ElButton
-        >
+        <div class="toolbar-filters">
+          <ElInput
+            v-model="name"
+            clearable
+            class="name-input"
+            :placeholder="$t('pages.system.jobServer.namePlaceholder')"
+            @keyup.enter="handleSearch"
+            @clear="reset"
+          />
+          <ElButton data-gate-action="query" type="primary" plain @click="handleSearch"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('pages.system.jobServer.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="reset">{{
+            $t('pages.system.jobServer.reset')
+          }}</ElButton>
+        </div>
+        <div class="toolbar-actions">
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:job-server:save'"
+            type="primary"
+            @click="openCreate"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.jobServer.create')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="edit" v-perm="'sys:job-server:sync'" @click="syncAll"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('pages.system.jobServer.syncAll')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:job-server:remove'"
+            type="danger"
+            :disabled="!selected.length"
+            plain
+            @click="removeSelected"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.jobServer.removeBatch')
+            }}</ElButton
+          >
+        </div>
       </div>
       <ElAlert
         v-if="!loading && rows.length === 0"
@@ -48,28 +56,36 @@
         :title="$t('pages.system.jobServer.empty')"
       />
       <div class="js-table-scroll">
-        <ElTable v-loading="loading" :data="rows" border @selection-change="onSelect">
-          <ElTableColumn type="selection" width="48" />
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+        <ElTable v-loading="loading" :data="rows" @selection-change="onSelect">
+          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="serverName"
             :label="$t('pages.system.jobServer.name')"
-            min-width="120"
+            min-width="136"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="serverUrl"
             :label="$t('pages.system.jobServer.url')"
-            min-width="180"
+            min-width="200"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="appName"
             :label="$t('pages.system.jobServer.appName')"
-            min-width="100"
+            min-width="120"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.jobServer.syncStatus')" width="88">
+          <ElTableColumn :label="$t('pages.system.jobServer.syncStatus')" width="96">
             <template #default="{ row }">
               <ElTag
                 :type="row.syncStatus === 1 ? 'success' : row.syncStatus === 0 ? 'danger' : 'info'"
@@ -80,45 +96,36 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('table.column.operation')"
-            width="268"
+            width="184"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:job-server:sync'"
-                link
-                type="primary"
-                @click="syncOne(row)"
-                ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-                  $t('pages.system.jobServer.sync')
-                }}</ElButton
-              >
-              <ElButton data-gate-action="edit" link type="primary" @click="openUrl(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.jobServer.open')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:job-server:save'"
-                link
-                type="primary"
-                @click="openEdit(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('common.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:job-server:remove'"
-                link
-                type="danger"
-                @click="removeOne(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.jobServer.remove')
-                }}</ElButton
-              >
+              <div class="js-row-ops">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:job-server:sync'"
+                  link
+                  type="primary"
+                  @click="syncOne(row)"
+                  ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                    $t('pages.system.jobServer.sync')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:job-server:save'"
+                  link
+                  type="primary"
+                  @click="openEdit(row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('common.edit')
+                  }}</ElButton
+                >
+                <ArtButtonMore
+                  :list="getServerMoreItems()"
+                  @click="(item) => handleServerMore(item, row)"
+                />
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -211,6 +218,10 @@
     fetchSaveJobServer,
     fetchSyncJobServer
   } from '@/api/system-manage'
+  import { hasPerm } from '@/utils/permission'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'JobServer' })
@@ -415,6 +426,30 @@
     removeIds([String(row.id)])
   }
 
+  function getServerMoreItems(): ButtonMoreItem[] {
+    const items: ButtonMoreItem[] = [
+      {
+        key: 'open',
+        label: t('pages.system.jobServer.open'),
+        icon: 'ri:external-link-line'
+      }
+    ]
+    if (hasPerm('sys:job-server:remove')) {
+      items.push({
+        key: 'remove',
+        label: t('pages.system.jobServer.remove'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  }
+
+  function handleServerMore(item: ButtonMoreItem, row: any) {
+    if (item.key === 'open') openUrl(row)
+    else if (item.key === 'remove') removeOne(row)
+  }
+
   function removeSelected() {
     if (!selected.value.length) {
       ElMessage.warning(t('pages.system.jobServer.selectDelete'))
@@ -439,12 +474,33 @@
     display: flex;
     flex-shrink: 0;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
     align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
   }
 
+  .toolbar-filters,
+  .toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
   .toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .js-row-ops {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .js-row-ops :deep(.el-button + .el-button) {
     margin-left: 0;
   }
 

@@ -16,9 +16,9 @@
           }}</ElButton
         >
         <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()">{{
-          $t('aiDatasetList.add')
-        }}</ElButton>
+        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiDatasetList.add') }}</ElButton
+        >
       </div>
       <div v-loading="loading" class="card-grid">
         <ElCard v-for="row in records" :key="row.id" shadow="hover">
@@ -230,7 +230,7 @@
   .ops {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 8px;
     margin-top: 10px;
   }
 </style>

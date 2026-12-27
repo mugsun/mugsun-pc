@@ -49,6 +49,10 @@ export const headerBarConfig: HeaderBarFeatureConfig = {
     enabled: true,
     description: '多语言切换功能'
   },
+  help: {
+    enabled: true,
+    description: '在线帮助抽屉，展示当前页面关联文档'
+  },
   settings: {
     enabled: true,
     description: '系统设置面板'

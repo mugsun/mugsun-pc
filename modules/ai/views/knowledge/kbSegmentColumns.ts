@@ -1,5 +1,6 @@
 import { h } from 'vue'
 import { ElButton, ElSwitch, ElTag } from 'element-plus'
+import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
 import type { ColumnOption } from '@/types/component'
 
 /** 改分段内容、启用停用要的权限码，和后端 /segment/submit、/segment/status 查的是同一个 */
@@ -21,13 +22,21 @@ export interface KbSegmentColumnDeps {
 export function kbSegmentColumns(deps: KbSegmentColumnDeps): ColumnOption[] {
   const { t, canEdit, statusTag, onToggle, onEdit } = deps
   const cols: ColumnOption[] = [
-    { prop: 'seq', label: '#', width: 60 },
+    { prop: 'seq', label: '#', width: 64, fixed: 'left', className: 'tabular-nums' },
     { prop: 'content', label: t('aiKbDetail.content'), minWidth: 280, showOverflowTooltip: true },
-    { prop: 'tokenCount', label: 'Tokens', width: 90 },
+    {
+      prop: 'tokenCount',
+      label: 'Tokens',
+      width: 96,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums'
+    },
     {
       prop: 'vectorStatus',
       label: t('aiKbDetail.colVector'),
-      width: 100,
+      width: 104,
+      showOverflowTooltip: false,
       formatter: (row: any) => {
         const tag = statusTag(row.vectorStatus)
         return h(ElTag, { type: tag.type, size: 'small' }, () => tag.label)
@@ -37,6 +46,7 @@ export function kbSegmentColumns(deps: KbSegmentColumnDeps): ColumnOption[] {
       prop: 'enabled',
       label: t('aiKbDetail.enabled'),
       width: 100,
+      showOverflowTooltip: false,
       formatter: (row: any) =>
         h(ElSwitch, {
           modelValue: row.enabled === 1,
@@ -53,12 +63,19 @@ export function kbSegmentColumns(deps: KbSegmentColumnDeps): ColumnOption[] {
     cols.push({
       prop: 'operation',
       label: t('aiKbDetail.colActions'),
-      width: 100,
+      width: 104,
+      fixed: 'right',
       formatter: (row: any) =>
         h(
           ElButton,
-          { 'data-gate-action': 'edit', link: true, size: 'small', onClick: () => onEdit(row) },
-          () => t('aiKbDetail.edit')
+          {
+            'data-gate-action': 'edit',
+            link: true,
+            type: 'primary',
+            size: 'small',
+            onClick: () => onEdit(row)
+          },
+          () => [h(ArtSvgIcon, { icon: 'ri:edit-line', class: 'btn-icon' }), t('aiKbDetail.edit')]
         )
     })
   }

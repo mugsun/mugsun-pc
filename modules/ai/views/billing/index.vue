@@ -77,14 +77,41 @@
     total: total.value
   }))
   const columns = computed<ColumnOption[]>(() => [
-    { type: 'index', width: 64, label: t('table.column.index') },
-    { prop: 'callTime', label: t('aiBilling.colTime'), width: 170 },
-    { prop: 'userId', label: t('aiBilling.colUser'), width: 160 },
+    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+    {
+      prop: 'callTime',
+      label: t('aiBilling.colTime'),
+      width: 176,
+      fixed: 'left',
+      className: 'tabular-nums'
+    },
+    { prop: 'userId', label: t('aiBilling.colUser'), width: 160, className: 'font-mono-code' },
     { prop: 'modelName', label: t('aiBilling.colModel'), minWidth: 140 },
-    { prop: 'promptTokens', label: t('aiBilling.colInput'), width: 90 },
-    { prop: 'completionTokens', label: t('aiBilling.colOutput'), width: 90 },
-    { prop: 'amount', label: t('aiBilling.colAmount'), width: 100 },
-    { prop: 'bizType', label: t('aiBilling.colSource'), width: 100 }
+    {
+      prop: 'promptTokens',
+      label: t('aiBilling.colInput'),
+      width: 96,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums'
+    },
+    {
+      prop: 'completionTokens',
+      label: t('aiBilling.colOutput'),
+      width: 96,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums'
+    },
+    {
+      prop: 'amount',
+      label: t('aiBilling.colAmount'),
+      width: 104,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums'
+    },
+    { prop: 'bizType', label: t('aiBilling.colSource'), width: 104 }
   ])
   async function reload() {
     loading.value = true

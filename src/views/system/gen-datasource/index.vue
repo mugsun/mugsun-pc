@@ -10,9 +10,11 @@
           :placeholder="$t('pages.system.genDatasource.namePlaceholder')"
           @keyup.enter="handleSearch"
         />
-        <ElButton data-gate-action="query" @click="handleSearch">{{
-          $t('pages.system.genDatasource.search')
-        }}</ElButton>
+        <ElButton data-gate-action="query" @click="handleSearch"
+          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+            $t('pages.system.genDatasource.search')
+          }}</ElButton
+        >
         <ElButton data-gate-action="query" @click="reset">{{
           $t('pages.system.genDatasource.reset')
         }}</ElButton>
@@ -44,28 +46,36 @@
         :title="$t('pages.system.genDatasource.empty')"
       />
       <div class="gen-ds-table-wrap">
-        <ElTable v-loading="loading" :data="rows" border height="100%" @selection-change="onSelect">
-          <ElTableColumn type="selection" width="48" />
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+        <ElTable v-loading="loading" :data="rows" height="100%" @selection-change="onSelect">
+          <ElTableColumn type="selection" width="48" :fixed="fixedLeft" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="fixedLeft"
+          />
           <ElTableColumn
             prop="dsName"
             :label="$t('pages.system.genDatasource.name')"
-            min-width="120"
+            min-width="130"
             show-overflow-tooltip
+            :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="jdbcUrl"
             :label="$t('pages.system.genDatasource.url')"
-            min-width="220"
+            min-width="240"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="username"
             :label="$t('pages.system.genDatasource.username')"
-            min-width="100"
+            min-width="110"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.genDatasource.status')" width="100">
+          <ElTableColumn :label="$t('pages.system.genDatasource.status')" width="108">
             <template #default="{ row }">
               <ElTag :type="row.connectStatus === 1 ? 'success' : 'warning'">{{
                 statusLabel(row.connectStatus)
@@ -78,7 +88,7 @@
             min-width="180"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('table.column.operation')" width="216" :fixed="fixedRight">
+          <ElTableColumn :label="$t('table.column.operation')" width="240" :fixed="fixedRight">
             <template #default="{ row }">
               <ElButton
                 data-gate-action="edit"
@@ -202,6 +212,7 @@
 
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const name = ref('')
   const loading = ref(false)

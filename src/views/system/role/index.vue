@@ -6,6 +6,7 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="handleResetSearch"
     />
@@ -153,20 +154,33 @@
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
         { type: 'selection', width: 48, fixed: 'left' },
-        { type: 'index', width: 64, label: t('table.column.index') },
-        { prop: 'roleName', label: t('pages.system.role.fields.roleName'), minWidth: 140 },
-        { prop: 'roleCode', label: t('pages.system.role.fields.roleCode'), minWidth: 140 },
+        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+        {
+          prop: 'roleName',
+          label: t('pages.system.role.fields.roleName'),
+          minWidth: 160,
+          fixed: 'left',
+          showOverflowTooltip: true
+        },
+        {
+          prop: 'roleCode',
+          label: t('pages.system.role.fields.roleCode'),
+          minWidth: 148,
+          className: 'font-mono-code',
+          showOverflowTooltip: true
+        },
         {
           prop: 'dataScope',
           label: t('pages.system.role.fields.dataScope'),
-          minWidth: 140,
+          minWidth: 150,
+          showOverflowTooltip: true,
           formatter: (row: any) => scopeLabels.value[row.dataScope as number] ?? '-'
         },
-        { prop: 'sort', label: t('pages.system.role.fields.sort'), width: 100 },
+        { prop: 'sort', label: t('pages.system.role.fields.sort'), width: 96, align: 'right' },
         {
           prop: 'operation',
           label: t('pages.system.role.fields.operation'),
-          width: 224,
+          width: 240,
           fixed: 'right',
           // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
           formatter: (row: any) =>

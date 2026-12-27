@@ -110,11 +110,12 @@
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, label: t('pages.track.shared.index') },
+        { type: 'index', width: 64, fixed: 'left', label: t('pages.track.shared.index') },
         {
           prop: 'message',
           label: t('pages.track.error.summary'),
           minWidth: 260,
+          fixed: 'left',
           showOverflowTooltip: true
         },
         {
@@ -122,25 +123,29 @@
           label: t('pages.track.shared.count'),
           width: 100,
           align: 'right',
-          headerAlign: 'right'
+          headerAlign: 'right',
+          className: 'tabular-nums'
         },
         {
           prop: 'sessionCount',
           label: t('pages.track.error.affectedSessions'),
           width: 100,
           align: 'right',
-          headerAlign: 'right'
+          headerAlign: 'right',
+          className: 'tabular-nums'
         },
         {
           prop: 'firstTime',
           label: t('pages.track.error.firstSeen'),
-          minWidth: 150,
+          width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTime(row.firstTime)
         },
         {
           prop: 'lastTime',
           label: t('pages.track.shared.lastSeen'),
-          minWidth: 150,
+          width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTime(row.lastTime)
         },
         {
@@ -269,7 +274,8 @@
         {
           prop: 'time',
           label: t('pages.track.shared.time'),
-          width: 160,
+          width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTime(row.time)
         },
         {
@@ -281,10 +287,17 @@
         {
           prop: 'urlPath',
           label: t('pages.track.shared.page'),
-          minWidth: 160,
+          minWidth: 180,
+          className: 'font-mono-code',
           showOverflowTooltip: true
         },
-        { prop: 'release', label: 'Release', width: 110, showOverflowTooltip: true }
+        {
+          prop: 'release',
+          label: 'Release',
+          width: 110,
+          className: 'font-mono-code',
+          showOverflowTooltip: true
+        }
       ]
     },
     transform: {

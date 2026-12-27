@@ -23,22 +23,35 @@
           >
         </div>
 
-        <ElTable :data="tableData" border v-loading="loading">
+        <ElTable :data="tableData" v-loading="loading">
           <template #empty>
             <span>{{ emptyText }}</span>
           </template>
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.oauthClient.name')"
-            min-width="110"
+            min-width="124"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="clientId" label="ClientId" min-width="150" show-overflow-tooltip />
+          <ElTableColumn
+            prop="clientId"
+            label="ClientId"
+            min-width="156"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
           <ElTableColumn
             prop="clientSecret"
             label="ClientSecret"
-            min-width="120"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn :label="$t('pages.system.oauthClient.grantTypes')" min-width="150">
@@ -59,15 +72,18 @@
           <ElTableColumn
             prop="scopes"
             :label="$t('pages.system.oauthClient.scopes')"
-            min-width="90"
+            min-width="120"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             :label="$t('pages.system.oauthClient.validity')"
-            width="96"
+            width="104"
+            align="right"
+            class-name="tabular-nums"
             prop="accessTokenValidity"
           />
-          <ElTableColumn :label="$t('pages.system.oauthClient.status')" width="72">
+          <ElTableColumn :label="$t('pages.system.oauthClient.status')" width="92">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -78,8 +94,11 @@
               </ElTag>
             </template>
           </ElTableColumn>
-          <!-- 操作已收窄为「编辑 + 更多」；不再 fixed，避免窄视口下遮挡授权范围/状态半截字 -->
-          <ElTableColumn :label="$t('pages.system.oauthClient.actions')" width="164">
+          <ElTableColumn
+            :label="$t('pages.system.oauthClient.actions')"
+            width="164"
+            :fixed="narrow ? false : 'right'"
+          >
             <template #default="{ row }">
               <ElButton
                 data-gate-action="edit"
@@ -87,7 +106,7 @@
                 link
                 type="primary"
                 @click="showEdit(row)"
-                ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
                   $t('pages.system.oauthClient.edit')
                 }}</ElButton
               >

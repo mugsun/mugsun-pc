@@ -134,10 +134,11 @@
               <p class="track-card-title">{{ $t('pages.track.ask.table') }}</p>
               <ElTable :data="tableRows" size="default" max-height="360">
                 <ElTableColumn
-                  v-for="col in tableCols"
+                  v-for="(col, idx) in tableCols"
                   :key="col"
                   :prop="col"
                   :label="col"
+                  :fixed="idx === 0 && tableCols.length >= 6 ? 'left' : undefined"
                   min-width="120"
                   show-overflow-tooltip
                 />
@@ -160,10 +161,11 @@
                 max-height="360"
               >
                 <ElTableColumn
-                  v-for="col in rawPreview.cols"
+                  v-for="(col, idx) in rawPreview.cols"
                   :key="col"
                   :prop="col"
                   :label="col"
+                  :fixed="idx === 0 && rawPreview.cols.length >= 6 ? 'left' : undefined"
                   min-width="120"
                   show-overflow-tooltip
                 />
@@ -192,21 +194,33 @@
                 prop="sessionId"
                 :label="$t('pages.track.shared.session')"
                 min-width="160"
+                fixed="left"
+                class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="entryPath"
                 :label="$t('pages.track.ask.entryPath')"
-                min-width="140"
+                min-width="180"
+                class-name="font-mono-code"
                 show-overflow-tooltip
               />
-              <ElTableColumn :label="$t('pages.track.ask.startTime')" width="160">
+              <ElTableColumn
+                :label="$t('pages.track.ask.startTime')"
+                width="176"
+                class-name="tabular-nums"
+              >
                 <template #default="{ row }">{{ fmtTrackTime(row.startTime) }}</template>
               </ElTableColumn>
-              <ElTableColumn :label="$t('pages.track.shared.duration')" width="100" align="right">
+              <ElTableColumn
+                :label="$t('pages.track.shared.duration')"
+                width="100"
+                align="right"
+                class-name="tabular-nums"
+              >
                 <template #default="{ row }">{{ fmtTrackDuration(row.durationMs) }}</template>
               </ElTableColumn>
-              <ElTableColumn :label="$t('pages.track.ask.hasError')" width="90">
+              <ElTableColumn :label="$t('pages.track.ask.hasError')" width="92">
                 <template #default="{ row }">
                   <ElTag v-if="row.hasError === 1" type="danger" size="small" effect="plain">{{
                     $t('pages.track.shared.hasError')
@@ -214,7 +228,7 @@
                   <span v-else>-</span>
                 </template>
               </ElTableColumn>
-              <ElTableColumn :label="$t('pages.track.shared.operation')" width="110">
+              <ElTableColumn :label="$t('pages.track.shared.operation')" width="110" fixed="right">
                 <template #default="{ row }">
                   <ElButton data-gate-action="query" link type="primary" @click="goReplay(row)"
                     ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{

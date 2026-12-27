@@ -84,6 +84,10 @@ export function useHeaderBar() {
     return isFeatureEnabled('language') && showLanguage.value
   })
 
+  const shouldShowHelp = computed(() => {
+    return isFeatureEnabled('help')
+  })
+
   const shouldShowSettings = computed(() => {
     return isFeatureEnabled('settings')
   })
@@ -162,6 +166,7 @@ export function useHeaderBar() {
     shouldShowNotification,
     shouldShowChat,
     shouldShowLanguage,
+    shouldShowHelp,
     shouldShowSettings,
     shouldShowThemeToggle,
     fastEnterMinWidth,

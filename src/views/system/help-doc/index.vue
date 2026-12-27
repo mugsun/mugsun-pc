@@ -11,7 +11,6 @@
               data-gate-action="create"
               type="primary"
               v-perm="'sys:help:manage'"
-              size="small"
               @click="showCatalogDialog('add')"
               ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
                 $t('pages.system.helpDoc.addCatalog')
@@ -24,7 +23,6 @@
             :data="catalogTree"
             row-key="id"
             default-expand-all
-            border
             highlight-current-row
             :empty-text="$t('pages.system.helpDoc.emptyCatalog')"
             @current-change="onCatalogSelect"
@@ -32,11 +30,21 @@
             <ElTableColumn
               prop="name"
               :label="$t('pages.system.helpDoc.catalogName')"
-              min-width="105"
+              min-width="110"
+              :fixed="narrow ? false : 'left'"
               show-overflow-tooltip
             />
-            <ElTableColumn prop="sort" :label="$t('pages.system.helpDoc.sort')" width="52" />
-            <ElTableColumn :label="$t('pages.system.helpDoc.colOperation')" width="216">
+            <ElTableColumn
+              prop="sort"
+              :label="$t('pages.system.helpDoc.sort')"
+              width="64"
+              class-name="tabular-nums"
+            />
+            <ElTableColumn
+              :label="$t('pages.system.helpDoc.colOperation')"
+              width="236"
+              :fixed="narrow ? false : 'right'"
+            >
               <template #default="{ row }">
                 <ElButton
                   data-gate-action="create"
@@ -98,9 +106,16 @@
                 @keyup.enter="searchDocs"
                 @clear="resetDocSearch"
               />
-              <ElButton data-gate-action="query" :disabled="!selectedCatalog" @click="searchDocs">{{
-                $t('pages.system.helpDoc.search')
-              }}</ElButton>
+              <ElButton
+                data-gate-action="query"
+                type="primary"
+                plain
+                :disabled="!selectedCatalog"
+                @click="searchDocs"
+                ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                  $t('pages.system.helpDoc.search')
+                }}</ElButton
+              >
               <ElButton
                 data-gate-action="query"
                 :disabled="!selectedCatalog"
@@ -110,7 +125,6 @@
               <ElButton
                 data-gate-action="create"
                 v-perm="'sys:help:manage'"
-                size="small"
                 type="primary"
                 :disabled="!selectedCatalog"
                 @click="showDocDialog('add')"
@@ -121,7 +135,6 @@
               <ElButton
                 data-gate-action="delete"
                 v-perm="'sys:help:manage'"
-                size="small"
                 type="danger"
                 plain
                 :disabled="!selectedCatalog"
@@ -134,19 +147,36 @@
           <ElTable
             v-loading="docLoading"
             :data="docList"
-            border
             :empty-text="docEmptyText"
             @selection-change="onSelectionChange"
           >
-            <ElTableColumn type="selection" width="48" />
-            <ElTableColumn prop="title" :label="$t('pages.system.helpDoc.title')" min-width="200" />
+            <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+            <ElTableColumn
+              prop="title"
+              :label="$t('pages.system.helpDoc.title')"
+              min-width="200"
+              :fixed="narrow ? false : 'left'"
+              show-overflow-tooltip
+            />
             <ElTableColumn
               prop="viewCount"
               :label="$t('pages.system.helpDoc.viewCount')"
               width="90"
+              align="right"
+              class-name="tabular-nums"
             />
-            <ElTableColumn prop="sort" :label="$t('pages.system.helpDoc.sort')" width="70" />
-            <ElTableColumn :label="$t('pages.system.helpDoc.colOperation')" width="216">
+            <ElTableColumn
+              prop="sort"
+              :label="$t('pages.system.helpDoc.sort')"
+              width="70"
+              align="right"
+              class-name="tabular-nums"
+            />
+            <ElTableColumn
+              :label="$t('pages.system.helpDoc.colOperation')"
+              width="268"
+              :fixed="narrow ? false : 'right'"
+            >
               <template #default="{ row }">
                 <ElButton
                   data-gate-action="edit"
@@ -318,9 +348,19 @@
           }}</ElButton
         >
       </div>
-      <ElTable :data="bindingList" border style="margin-top: 12px">
-        <ElTableColumn prop="routePath" :label="$t('pages.system.helpDoc.routePath')" />
-        <ElTableColumn :label="$t('pages.system.helpDoc.colOperation')" width="96">
+      <ElTable :data="bindingList" style="margin-top: 12px">
+        <ElTableColumn
+          prop="routePath"
+          :label="$t('pages.system.helpDoc.routePath')"
+          min-width="180"
+          class-name="font-mono-code"
+          show-overflow-tooltip
+        />
+        <ElTableColumn
+          :label="$t('pages.system.helpDoc.colOperation')"
+          width="104"
+          :fixed="narrow ? false : 'right'"
+        >
           <template #default="{ row }">
             <ElButton
               data-gate-action="delete"

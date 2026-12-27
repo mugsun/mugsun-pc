@@ -50,7 +50,6 @@
         :columns="columns"
         :pagination="pagination"
         :empty-text="emptyText"
-        border
         @selection-change="onSelectionChange"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
@@ -177,11 +176,13 @@
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
         { type: 'selection', width: 48, fixed: 'left' },
-        { type: 'index', width: 64, label: t('pages.system.attach.colIndex') },
+        { type: 'index', width: 64, fixed: 'left', label: t('pages.system.attach.colIndex') },
         {
           prop: 'preview',
           label: t('pages.system.attach.colPreview'),
           width: 80,
+          fixed: 'left',
+          showOverflowTooltip: false,
           // 图片附件缩略图（el-image 点击放大预览）；非图片/未加载完成显示占位
           formatter: (row: any) =>
             row.previewUrl
@@ -201,24 +202,37 @@
           minWidth: 200,
           showOverflowTooltip: true
         },
-        { prop: 'ext', label: t('pages.system.attach.extLabel'), width: 90 },
+        {
+          prop: 'ext',
+          label: t('pages.system.attach.extLabel'),
+          width: 90,
+          className: 'font-mono-code'
+        },
         {
           prop: 'fileSize',
           label: t('pages.system.attach.colSize'),
           width: 110,
+          align: 'right',
+          className: 'tabular-nums',
           formatter: (row: any) => formatSize(row.fileSize)
         },
-        { prop: 'platform', label: t('pages.system.attach.colPlatform'), width: 130 },
+        {
+          prop: 'platform',
+          label: t('pages.system.attach.colPlatform'),
+          width: 130,
+          className: 'font-mono-code'
+        },
         {
           prop: 'createTime',
           label: t('pages.system.attach.colUploadTime'),
           width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.attach.colOperation'),
-          width: 160,
+          width: 168,
           fixed: 'right',
           formatter: (row: any) =>
             renderAttachRowActions(row, { t, onDownload: download, onDelete: deleteRow })

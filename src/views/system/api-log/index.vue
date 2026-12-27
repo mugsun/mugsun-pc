@@ -4,7 +4,7 @@
     <ElCard class="art-table-card">
       <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
         <template #left>
-          <ElRadioGroup v-model="slowFilter" size="small" @change="onFilterChange">
+          <ElRadioGroup v-model="slowFilter" @change="onFilterChange">
             <ElRadioButton value="">{{ $t('pages.system.apiLog.filterAll') }}</ElRadioButton>
             <ElRadioButton :value="1">{{ $t('pages.system.apiLog.filterSlowOnly') }}</ElRadioButton>
           </ElRadioGroup>
@@ -153,13 +153,15 @@
         {
           prop: 'requestMethod',
           label: t('pages.system.apiLog.colMethod'),
-          width: 88,
+          width: 92,
+          fixed: 'left',
+          showOverflowTooltip: false,
           formatter: (row: any) => h(ArtHttpMethodTag, { method: row.requestMethod })
         },
         {
           prop: 'requestUri',
           label: t('pages.system.apiLog.colRequestUri'),
-          minWidth: 220,
+          minWidth: 200,
           className: 'font-mono-code',
           showOverflowTooltip: true
         },
@@ -181,15 +183,17 @@
         {
           prop: 'status',
           label: t('pages.system.apiLog.statusCode'),
-          width: 88,
+          width: 92,
+          showOverflowTooltip: false,
           formatter: (row: any) => statusTag(row.status)
         },
         {
           prop: 'duration',
           label: t('pages.system.apiLog.colDuration'),
-          width: 112,
+          width: 116,
           align: 'right',
           className: 'tabular-nums',
+          showOverflowTooltip: false,
           formatter: (row: any) =>
             h('div', { style: 'display:inline-flex;align-items:center;gap:6px' }, [
               h('span', String(row.duration ?? '—')),

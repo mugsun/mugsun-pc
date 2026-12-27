@@ -87,11 +87,13 @@
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, label: t('pages.track.shared.index') },
+        { type: 'index', width: 64, fixed: 'left', label: t('pages.track.shared.index') },
         {
           prop: 'startTime',
           label: t('pages.track.replay.startTime'),
           width: 176,
+          fixed: 'left',
+          className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTime(row.startTime)
         },
         {
@@ -100,6 +102,7 @@
           width: 100,
           align: 'right',
           headerAlign: 'right',
+          className: 'tabular-nums',
           formatter: (row: any) => fmtTrackDuration(row.durationMs)
         },
         {
@@ -107,14 +110,16 @@
           label: t('pages.track.replay.pageCount'),
           width: 90,
           align: 'right',
-          headerAlign: 'right'
+          headerAlign: 'right',
+          className: 'tabular-nums'
         },
         {
           prop: 'rrwebEvents',
           label: t('pages.track.shared.eventCount'),
           width: 90,
           align: 'right',
-          headerAlign: 'right'
+          headerAlign: 'right',
+          className: 'tabular-nums'
         },
         {
           prop: 'sizeBytes',
@@ -122,12 +127,14 @@
           width: 100,
           align: 'right',
           headerAlign: 'right',
+          className: 'tabular-nums',
           formatter: (row: any) => fmtTrackSize(row.sizeBytes)
         },
         {
           prop: 'hasError',
           label: t('pages.track.replay.errorCol'),
-          width: 80,
+          width: 92,
+          showOverflowTooltip: false,
           formatter: (row: any) =>
             row.hasError === 1
               ? h(ElTag, { type: 'danger', size: 'small', effect: 'plain' }, () =>
@@ -140,7 +147,8 @@
         {
           prop: 'entryPath',
           label: t('pages.track.replay.entryPage'),
-          minWidth: 160,
+          minWidth: 180,
+          className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => row.entryPath || '-'
         },
@@ -148,6 +156,7 @@
           prop: 'distinctId',
           label: t('pages.track.shared.visitor'),
           minWidth: 150,
+          className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => row.distinctId || '-'
         },

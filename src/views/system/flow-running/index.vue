@@ -33,27 +33,34 @@
         :title="$t('pages.system.flowRunning.empty')"
       />
       <div class="running-table-wrap">
-        <ElTable v-loading="loading" :data="rows" border height="100%">
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+        <ElTable v-loading="loading" :data="rows" height="100%">
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="fixedLeft"
+          />
           <ElTableColumn
             prop="flowName"
             :label="$t('pages.system.flowRunning.flow')"
-            min-width="120"
+            min-width="140"
             show-overflow-tooltip
+            :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="businessId"
             :label="$t('pages.system.flowRunning.businessId')"
-            min-width="120"
+            min-width="150"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="nodeName"
             :label="$t('pages.system.flowRunning.node')"
-            min-width="100"
+            min-width="120"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.flowRunning.activity')" width="88">
+          <ElTableColumn :label="$t('pages.system.flowRunning.activity')" width="100">
             <template #default="{ row }">
               <ElTag :type="row.activityStatus === 0 ? 'warning' : 'success'">
                 {{
@@ -64,10 +71,15 @@
               </ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.flowRunning.time')" width="168">
+          <ElTableColumn
+            prop="createTime"
+            :label="$t('pages.system.flowRunning.time')"
+            width="176"
+            class-name="tabular-nums"
+          >
             <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('table.column.operation')" width="156" :fixed="fixedRight">
+          <ElTableColumn :label="$t('table.column.operation')" width="220" :fixed="fixedRight">
             <template #default="{ row }">
               <ElButton
                 data-gate-action="edit"
@@ -76,7 +88,7 @@
                 link
                 type="warning"
                 @click="suspend(row)"
-                ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
+                ><ArtSvgIcon icon="ri:time-line" class="btn-icon" />{{
                   $t('pages.system.flowRunning.suspend')
                 }}</ElButton
               >
@@ -97,7 +109,7 @@
                 link
                 type="danger"
                 @click="openStop(row)"
-                ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
+                ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
                   $t('pages.system.flowRunning.terminate')
                 }}</ElButton
               >
@@ -155,6 +167,7 @@
 
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const instanceId = ref('')
   const flowCode = ref('')

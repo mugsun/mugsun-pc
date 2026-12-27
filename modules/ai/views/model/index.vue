@@ -21,9 +21,9 @@
           $t('aiModelList.search')
         }}</ElButton>
         <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()">{{
-          $t('aiModelList.add')
-        }}</ElButton>
+        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiModelList.add') }}</ElButton
+        >
       </div>
 
       <div v-loading="loading" class="ai-model-grid">
@@ -104,87 +104,136 @@
       v-model="dialogVisible"
       class="ai-model-dialog"
       :title="form.id ? $t('aiForm.editModel') : $t('aiForm.addModel')"
-      width="min(640px, 94vw)"
+      width="min(680px, 94vw)"
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" label-width="auto" autocomplete="off">
-        <ElFormItem
-          :label="$t('aiForm.modelName')"
-          prop="modelName"
-          :rules="requiredRule($t('aiForm.modelName'))"
-        >
-          <ElInput v-model="form.modelName" :placeholder="$t('aiForm.phModelName')" />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('aiForm.modelType')"
-          prop="modelType"
-          :rules="requiredRule($t('aiForm.modelType'), true)"
-        >
-          <ElSelect v-model="form.modelType" style="width: 100%">
-            <ElOption :label="$t('aiForm.optChat')" value="chat" />
-            <ElOption :label="$t('aiForm.optEmbedding')" value="embedding" />
-            <ElOption :label="$t('aiForm.optImage')" value="image" />
-            <ElOption :label="$t('aiForm.optAudio')" value="audio" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('aiForm.provider')"
-          prop="provider"
-          :rules="requiredRule($t('aiForm.provider'), true)"
-        >
-          <ElSelect v-model="form.provider" style="width: 100%" @change="onProvider">
-            <ElOption v-for="p in providers" :key="p.value" :label="p.label" :value="p.value" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="Base URL" prop="baseUrl" :rules="requiredRule('Base URL')">
-          <ElInput v-model="form.baseUrl" />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('aiForm.modelCode')"
-          prop="modelCode"
-          :rules="requiredRule($t('aiForm.modelCode'))"
-        >
-          <ElInput v-model="form.modelCode" :placeholder="$t('aiForm.phModelCode')" />
-        </ElFormItem>
-        <ElFormItem label="API Key" prop="apiKey" :rules="form.id ? [] : requiredRule('API Key')">
-          <ElInput
-            v-model="form.apiKey"
-            type="password"
-            autocomplete="new-password"
-            show-password
-            :placeholder="form.id ? $t('aiForm.phKeepUnchanged') : $t('aiForm.phApiKey')"
-          />
-        </ElFormItem>
-        <ElFormItem label="Secret Key">
-          <ElInput
-            v-model="form.secretKey"
-            type="password"
-            autocomplete="new-password"
-            show-password
-            :placeholder="form.id ? $t('aiForm.phKeepUnchanged') : ''"
-          />
-        </ElFormItem>
-        <ElFormItem
-          v-if="form.modelType === 'embedding'"
-          :label="$t('aiForm.dimensions')"
-          prop="dimensions"
-          :rules="requiredRule($t('aiForm.dimensions'))"
-        >
-          <ElInputNumber v-model="form.dimensions" :min="1" :max="8192" />
-        </ElFormItem>
-        <ElFormItem v-if="form.modelType === 'chat'" :label="$t('aiForm.vision')">
-          <ElSwitch v-model="form.visionFlag" :active-value="1" :inactive-value="0" />
-        </ElFormItem>
-        <ElFormItem :label="$t('aiForm.priceInput')">
-          <ElInputNumber v-model="form.priceInput" :min="0" :step="0.001" :precision="6" />
-        </ElFormItem>
-        <ElFormItem :label="$t('aiForm.priceOutput')">
-          <ElInputNumber v-model="form.priceOutput" :min="0" :step="0.001" :precision="6" />
-        </ElFormItem>
-        <ElFormItem :label="$t('aiForm.remark')">
-          <ElInput v-model="form.remark" />
-        </ElFormItem>
+      <ElForm ref="formRef" :model="form" :label-width="formLabelWidth" autocomplete="off">
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('aiForm.modelName')"
+              prop="modelName"
+              :rules="requiredRule($t('aiForm.modelName'))"
+            >
+              <ElInput v-model="form.modelName" :placeholder="$t('aiForm.phModelName')" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('aiForm.modelType')"
+              prop="modelType"
+              :rules="requiredRule($t('aiForm.modelType'), true)"
+            >
+              <ElSelect v-model="form.modelType" style="width: 100%">
+                <ElOption :label="$t('aiForm.optChat')" value="chat" />
+                <ElOption :label="$t('aiForm.optEmbedding')" value="embedding" />
+                <ElOption :label="$t('aiForm.optImage')" value="image" />
+                <ElOption :label="$t('aiForm.optAudio')" value="audio" />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('aiForm.provider')"
+              prop="provider"
+              :rules="requiredRule($t('aiForm.provider'), true)"
+            >
+              <ElSelect v-model="form.provider" style="width: 100%" @change="onProvider">
+                <ElOption v-for="p in providers" :key="p.value" :label="p.label" :value="p.value" />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('aiForm.modelCode')"
+              prop="modelCode"
+              :rules="requiredRule($t('aiForm.modelCode'))"
+            >
+              <ElInput v-model="form.modelCode" :placeholder="$t('aiForm.phModelCode')" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem label="Base URL" prop="baseUrl" :rules="requiredRule('Base URL')">
+              <ElInput v-model="form.baseUrl" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              label="API Key"
+              prop="apiKey"
+              :rules="form.id ? [] : requiredRule('API Key')"
+            >
+              <ElInput
+                v-model="form.apiKey"
+                type="password"
+                autocomplete="new-password"
+                show-password
+                :placeholder="form.id ? $t('aiForm.phKeepUnchanged') : $t('aiForm.phApiKey')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem label="Secret Key">
+              <ElInput
+                v-model="form.secretKey"
+                type="password"
+                autocomplete="new-password"
+                show-password
+                :placeholder="form.id ? $t('aiForm.phKeepUnchanged') : ''"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('aiForm.priceInput')">
+              <ElInputNumber
+                v-model="form.priceInput"
+                :min="0"
+                :step="0.001"
+                :precision="6"
+                controls-position="right"
+                style="width: 100%"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('aiForm.priceOutput')">
+              <ElInputNumber
+                v-model="form.priceOutput"
+                :min="0"
+                :step="0.001"
+                :precision="6"
+                controls-position="right"
+                style="width: 100%"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol v-if="form.modelType === 'embedding'" :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('aiForm.dimensions')"
+              prop="dimensions"
+              :rules="requiredRule($t('aiForm.dimensions'))"
+            >
+              <ElInputNumber
+                v-model="form.dimensions"
+                :min="1"
+                :max="8192"
+                controls-position="right"
+                style="width: 100%"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol v-if="form.modelType === 'chat'" :xs="24" :sm="12">
+            <ElFormItem :label="$t('aiForm.vision')">
+              <ElSwitch v-model="form.visionFlag" :active-value="1" :inactive-value="0" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem :label="$t('aiForm.remark')">
+              <ElInput v-model="form.remark" />
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
       </ElForm>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
@@ -214,7 +263,8 @@
   } from '../../api'
 
   defineOptions({ name: 'AiModel' })
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '140px' : '90px'))
   const formRef = ref<FormInstance>()
 
   const providers = [
@@ -380,7 +430,7 @@
   }
 
   :global(.ai-model-dialog .el-form-item) {
-    margin-bottom: 8px;
+    margin-bottom: 18px;
   }
 
   .ai-model-grid {
@@ -448,7 +498,7 @@
   .ai-model-card__ops {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 8px;
     margin-top: 10px;
   }
 

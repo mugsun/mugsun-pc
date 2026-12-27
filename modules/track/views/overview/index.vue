@@ -91,17 +91,40 @@
             data-testid="track-page-rank-table"
           >
             <!-- 列宽合计 484：1366 宽时表格只有 506，再宽最后一列会被切掉 -->
-            <ElTableColumn type="index" :label="$t('pages.track.shared.index')" width="64" />
+            <ElTableColumn
+              type="index"
+              :label="$t('pages.track.shared.index')"
+              width="64"
+              fixed="left"
+            />
             <ElTableColumn
               prop="pagePath"
               :label="$t('pages.track.overview.pagePath')"
               :min-width="pageRankShown === 'top' ? 160 : 150"
+              class-name="font-mono-code"
               show-overflow-tooltip
             />
             <template v-if="pageRankShown === 'top'">
-              <ElTableColumn prop="pv" label="PV" width="84" align="right" />
-              <ElTableColumn prop="uv" label="UV" width="84" align="right" />
-              <ElTableColumn :label="$t('pages.track.overview.avgStay')" width="100" align="right">
+              <ElTableColumn
+                prop="pv"
+                label="PV"
+                width="84"
+                align="right"
+                class-name="tabular-nums"
+              />
+              <ElTableColumn
+                prop="uv"
+                label="UV"
+                width="84"
+                align="right"
+                class-name="tabular-nums"
+              />
+              <ElTableColumn
+                :label="$t('pages.track.overview.avgStay')"
+                width="100"
+                align="right"
+                class-name="tabular-nums"
+              >
                 <template #default="{ row }">{{ fmtAvgStay(row.avgDurationMs) }}</template>
               </ElTableColumn>
             </template>
@@ -112,17 +135,20 @@
                 :label="$t('pages.track.overview.entrySessions')"
                 width="84"
                 align="right"
+                class-name="tabular-nums"
               />
               <ElTableColumn
                 prop="bounces"
                 :label="$t('pages.track.overview.bounces')"
                 width="84"
                 align="right"
+                class-name="tabular-nums"
               />
               <ElTableColumn
                 :label="$t('pages.track.overview.bounceRate')"
                 width="110"
                 align="right"
+                class-name="tabular-nums"
               >
                 <template #default="{ row }">{{ fmtPageRate(row.bounceRate) }}</template>
               </ElTableColumn>
@@ -133,9 +159,21 @@
                 :label="$t('pages.track.overview.exitSessions')"
                 width="84"
                 align="right"
+                class-name="tabular-nums"
               />
-              <ElTableColumn prop="pv" label="PV" width="84" align="right" />
-              <ElTableColumn :label="$t('pages.track.overview.exitRate')" width="110" align="right">
+              <ElTableColumn
+                prop="pv"
+                label="PV"
+                width="84"
+                align="right"
+                class-name="tabular-nums"
+              />
+              <ElTableColumn
+                :label="$t('pages.track.overview.exitRate')"
+                width="110"
+                align="right"
+                class-name="tabular-nums"
+              >
                 <template #default="{ row }">{{ fmtPageRate(row.exitRate) }}</template>
               </ElTableColumn>
             </template>
@@ -204,12 +242,13 @@
               prop="region"
               :label="$t('pages.track.overview.region')"
               min-width="100"
+              fixed="left"
               show-overflow-tooltip
             />
-            <ElTableColumn prop="pv" label="PV" width="84" align="right">
+            <ElTableColumn prop="pv" label="PV" width="84" align="right" class-name="tabular-nums">
               <template #default="{ row }">{{ Number(row.pv || 0).toLocaleString() }}</template>
             </ElTableColumn>
-            <ElTableColumn prop="uv" label="UV" width="84" align="right">
+            <ElTableColumn prop="uv" label="UV" width="84" align="right" class-name="tabular-nums">
               <template #default="{ row }">{{ Number(row.uv || 0).toLocaleString() }}</template>
             </ElTableColumn>
             <ElTableColumn
@@ -217,6 +256,7 @@
               :label="$t('pages.track.shared.eventCount')"
               width="96"
               align="right"
+              class-name="tabular-nums"
             >
               <template #default="{ row }">{{
                 Number(row.eventCount || 0).toLocaleString()

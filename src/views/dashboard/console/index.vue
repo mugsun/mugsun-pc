@@ -344,6 +344,7 @@
     const textColor = isDark.value ? '#CBD5E1' : '#4E5969'
     const borderColor = isDark.value ? '#141720' : '#FFFFFF'
     const labelLineColor = isDark.value ? 'rgba(148, 163, 184, 0.45)' : '#CBD5E1'
+    const activeSlices = data.filter((d) => Number(d.value) > 0).length
     pieChart.setOption({
       color: palette,
       tooltip: buildTooltip('item'),
@@ -360,7 +361,12 @@
           type: 'pie',
           radius: ['56%', '76%'],
           center: ['50%', '45%'],
-          itemStyle: { borderColor, borderWidth: 3, borderRadius: 6 },
+          padAngle: activeSlices > 1 ? 3 : 0,
+          itemStyle: {
+            borderColor,
+            borderWidth: activeSlices > 1 ? 2 : 0,
+            borderRadius: activeSlices > 1 ? 6 : 0
+          },
           emphasis: { scale: true, scaleSize: 4 },
           data: data.map((d) => ({ name: d.name, value: Number(d.value) })),
           label: {
@@ -647,25 +653,23 @@
       row-gap: 12px;
     }
 
-    // 统计瓦片指标卡布局
+    // 统计瓦片指标卡布局（亮色微提边框对比度，建立清晰卡片层次）
     .stat-tile {
       display: flex;
       flex-direction: column;
       gap: 12px;
       padding: 16px 20px;
       cursor: pointer;
+      border-color: #dce3ee !important;
       border-radius: 10px !important;
+      box-shadow: 0 1px 2px rgb(15 23 42 / 4%) !important;
       transition:
         transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
         border-color 0.2s ease,
         box-shadow 0.2s ease;
 
       &:hover {
-        border-color: color-mix(
-          in srgb,
-          var(--el-color-primary) 30%,
-          var(--art-card-border)
-        ) !important;
+        border-color: color-mix(in srgb, var(--el-color-primary) 36%, #cbd5e1) !important;
         box-shadow: var(--art-card-shadow-hover) !important;
         transform: translateY(-1px);
 
@@ -864,6 +868,20 @@
       @media (width >= 992px) {
         margin-top: 0;
       }
+    }
+  }
+
+  .dark .console-page .stat-tile {
+    border-color: var(--art-card-border) !important;
+    box-shadow: var(--art-card-shadow) !important;
+
+    &:hover {
+      border-color: color-mix(
+        in srgb,
+        var(--el-color-primary) 34%,
+        var(--art-card-border)
+      ) !important;
+      box-shadow: var(--art-card-shadow-hover) !important;
     }
   }
 </style>

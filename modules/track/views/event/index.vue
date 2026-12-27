@@ -62,30 +62,38 @@
         </div>
       </div>
       <ElTable :data="realtimeList" v-loading="realtimeLoading && !realtimeLoaded" max-height="320">
-        <ElTableColumn :label="$t('pages.track.shared.time')" width="110">
+        <ElTableColumn
+          :label="$t('pages.track.shared.time')"
+          width="110"
+          fixed="left"
+          class-name="tabular-nums"
+        >
           <template #default="{ row }">{{ fmtTrackClock(row.ts) }}</template>
         </ElTableColumn>
         <ElTableColumn
           prop="eventName"
           :label="$t('pages.track.event.eventCol')"
           min-width="160"
+          class-name="font-mono-code"
           show-overflow-tooltip
         />
         <ElTableColumn
           prop="distinctId"
           :label="$t('pages.track.shared.visitor')"
           min-width="140"
+          class-name="font-mono-code"
           show-overflow-tooltip
         />
         <ElTableColumn :label="$t('pages.track.shared.session')" min-width="140">
           <template #default="{ row }">
-            <span :title="row.sessionId">{{ shortId(row.sessionId) }}</span>
+            <span class="font-mono-code" :title="row.sessionId">{{ shortId(row.sessionId) }}</span>
           </template>
         </ElTableColumn>
         <ElTableColumn
           prop="urlPath"
           :label="$t('pages.track.shared.page')"
           min-width="180"
+          class-name="font-mono-code"
           show-overflow-tooltip
         />
         <template #empty
@@ -168,11 +176,13 @@
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, label: t('pages.track.shared.index') },
+        { type: 'index', width: 64, fixed: 'left', label: t('pages.track.shared.index') },
         {
           prop: 'eventName',
           label: t('pages.track.shared.eventName'),
           minWidth: 180,
+          fixed: 'left',
+          className: 'font-mono-code',
           showOverflowTooltip: true
         },
         {
@@ -180,20 +190,30 @@
           label: t('pages.track.shared.count'),
           width: 110,
           align: 'right',
-          headerAlign: 'right'
+          headerAlign: 'right',
+          className: 'tabular-nums'
         },
         {
           prop: 'sessionCount',
           label: t('pages.track.shared.sessionCount'),
           width: 110,
           align: 'right',
-          headerAlign: 'right'
+          headerAlign: 'right',
+          className: 'tabular-nums'
         },
-        { prop: 'uv', label: 'UV', width: 100, align: 'right', headerAlign: 'right' },
+        {
+          prop: 'uv',
+          label: 'UV',
+          width: 100,
+          align: 'right',
+          headerAlign: 'right',
+          className: 'tabular-nums'
+        },
         {
           prop: 'lastTime',
           label: t('pages.track.shared.lastSeen'),
-          minWidth: 170,
+          width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTime(row.lastTime)
         },
         {
@@ -353,9 +373,13 @@
     .track-toolbar {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 8px;
       align-items: center;
       margin-bottom: 16px;
+
+      :deep(.el-button + .el-button) {
+        margin-left: 0;
+      }
 
       .track-app-select {
         width: 220px;

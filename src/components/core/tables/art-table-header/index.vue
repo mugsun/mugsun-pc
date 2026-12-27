@@ -128,7 +128,12 @@
                   :disabled="item.disabled"
                   class="flex-1 min-w-0 [&_.el-checkbox__label]:overflow-hidden [&_.el-checkbox__label]:text-ellipsis [&_.el-checkbox__label]:whitespace-nowrap"
                   >{{
-                    item.label || (item.type === 'selection' ? t('table.selection') : '')
+                    item.label ||
+                    (item.type === 'selection'
+                      ? t('table.selection')
+                      : item.type === 'index' || item.type === 'globalIndex'
+                        ? t('table.column.index')
+                        : '')
                   }}</ElCheckbox
                 >
               </div>

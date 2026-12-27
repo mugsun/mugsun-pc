@@ -4,74 +4,105 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="resetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="toolbar">
-        <ElButton
-          data-gate-action="edit"
-          v-perm="'sys:data-scope:save'"
-          type="primary"
-          @click="openEdit()"
-          >{{ $t('pages.system.dataScope.add') }}</ElButton
-        >
-        <span class="effective">
-          {{ $t('pages.system.dataScope.effective') }}：
-          <template v-if="effective.length">
-            <ElTag v-for="item in effective" :key="item.table" class="tag">
-              {{ item.table }} · {{ scopeLabel(item.scopeType) }}
-            </ElTag>
-          </template>
-          <span v-else>{{ $t('pages.system.dataScope.effectiveEmpty') }}</span>
-        </span>
-      </div>
+      <ArtTableHeader
+        :loading="loading"
+        layout="refresh,size,fullscreen,settings"
+        class="ds-header"
+        @refresh="load"
+      >
+        <template #left>
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:data-scope:save'"
+            type="primary"
+            @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.dataScope.add')
+            }}</ElButton
+          >
+          <span class="effective">
+            {{ $t('pages.system.dataScope.effective') }}：
+            <template v-if="effective.length">
+              <ElTag v-for="item in effective" :key="item.table" class="tag">
+                {{ item.table }} · {{ scopeLabel(item.scopeType) }}
+              </ElTag>
+            </template>
+            <span v-else>{{ $t('pages.system.dataScope.effectiveEmpty') }}</span>
+          </span>
+        </template>
+      </ArtTableHeader>
       <div class="ds-table-scroll">
-        <ElTable v-loading="loading" :data="rows" border>
-          <ElTableColumn type="index" width="64" :label="$t('table.column.index')" />
+        <ElTable
+          v-loading="loading"
+          :data="rows"
+          :border="isBorder"
+          :stripe="isZebra"
+          :size="tableSize"
+          :header-cell-style="headerCellStyle"
+        >
+          <ElTableColumn
+            type="index"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+            :label="$t('table.column.index')"
+          />
           <ElTableColumn
             prop="scopeName"
             :label="$t('pages.system.dataScope.name')"
-            min-width="115"
+            min-width="150"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="resourceCode"
             :label="$t('pages.system.dataScope.code')"
-            min-width="110"
+            min-width="148"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="tableName"
             :label="$t('pages.system.dataScope.table')"
-            min-width="105"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="deptColumn"
             :label="$t('pages.system.dataScope.deptColumn')"
-            width="95"
+            min-width="120"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="userColumn"
             :label="$t('pages.system.dataScope.userColumn')"
-            width="95"
+            min-width="120"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.dataScope.scopeType')" width="125">
+          <ElTableColumn :label="$t('pages.system.dataScope.scopeType')" width="140">
             <template #default="{ row }">{{ scopeLabel(row.scopeType) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.dataScope.status')" width="74">
-            <template #default="{ row }">{{
-              row.status === 1
-                ? $t('pages.system.dataScope.enabled')
-                : $t('pages.system.dataScope.disabled')
-            }}</template>
+          <ElTableColumn :label="$t('pages.system.dataScope.status')" width="92" align="center">
+            <template #default="{ row }">
+              <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small">
+                {{
+                  row.status === 1
+                    ? $t('pages.system.dataScope.enabled')
+                    : $t('pages.system.dataScope.disabled')
+                }}
+              </ElTag>
+            </template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('table.column.operation')"
-            width="156"
+            width="168"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -119,119 +150,140 @@
     <ElDialog
       v-model="editVisible"
       :title="form.id ? $t('pages.system.dataScope.edit') : $t('pages.system.dataScope.add')"
-      width="min(520px, 94vw)"
+      width="min(640px, 94vw)"
       align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
       <p class="hint">{{ $t('pages.system.dataScope.hint') }}</p>
-      <ElForm ref="formRef" :model="form" label-width="auto">
-        <ElFormItem
-          :label="$t('pages.system.dataScope.name')"
-          prop="scopeName"
-          :rules="[
-            {
-              required: true,
-              whitespace: true,
-              message: t('pages.system.dataScope.nameRequired'),
-              trigger: 'blur'
-            }
-          ]"
-        >
-          <ElInput
-            v-model="form.scopeName"
-            maxlength="64"
-            show-word-limit
-            :placeholder="$t('pages.system.dataScope.namePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('pages.system.dataScope.code')"
-          prop="resourceCode"
-          :rules="[
-            {
-              required: true,
-              whitespace: true,
-              message: t('pages.system.dataScope.codeRequired'),
-              trigger: 'blur'
-            }
-          ]"
-        >
-          <ElInput
-            v-model="form.resourceCode"
-            maxlength="64"
-            :placeholder="$t('pages.system.dataScope.codePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('pages.system.dataScope.table')"
-          prop="tableName"
-          :rules="[
-            {
-              required: true,
-              whitespace: true,
-              message: t('pages.system.dataScope.tableRequired'),
-              trigger: 'blur'
-            }
-          ]"
-        >
-          <ElInput
-            v-model="form.tableName"
-            :placeholder="$t('pages.system.dataScope.tablePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('pages.system.dataScope.deptColumn')"
-          prop="deptColumn"
-          :rules="[
-            {
-              required: true,
-              whitespace: true,
-              message: t('pages.system.dataScope.tableRequired'),
-              trigger: 'blur'
-            }
-          ]"
-        >
-          <ElInput
-            v-model="form.deptColumn"
-            :placeholder="$t('pages.system.dataScope.deptPlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('pages.system.dataScope.userColumn')"
-          prop="userColumn"
-          :rules="[
-            {
-              required: true,
-              whitespace: true,
-              message: t('pages.system.dataScope.tableRequired'),
-              trigger: 'blur'
-            }
-          ]"
-        >
-          <ElInput
-            v-model="form.userColumn"
-            :placeholder="$t('pages.system.dataScope.userPlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.dataScope.scopeType')">
-          <ElSelect v-model="form.scopeType" class="full">
-            <ElOption :value="1" :label="$t('pages.system.dataScope.scopeAll')" />
-            <ElOption :value="2" :label="$t('pages.system.dataScope.scopeDept')" />
-            <ElOption :value="3" :label="$t('pages.system.dataScope.scopeDeptChild')" />
-            <ElOption :value="4" :label="$t('pages.system.dataScope.scopeSelf')" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.dataScope.status')">
-          <ElSwitch v-model="form.status" :active-value="1" :inactive-value="0" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.dataScope.remark')">
-          <ElInput
-            v-model="form.remark"
-            maxlength="255"
-            :placeholder="$t('pages.system.dataScope.remarkPlaceholder')"
-          />
-        </ElFormItem>
+      <ElForm ref="formRef" :model="form" :label-width="formLabelWidth" class="ds-dialog-form">
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('pages.system.dataScope.name')"
+              prop="scopeName"
+              :rules="[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('pages.system.dataScope.nameRequired'),
+                  trigger: 'blur'
+                }
+              ]"
+            >
+              <ElInput
+                v-model="form.scopeName"
+                maxlength="64"
+                show-word-limit
+                :placeholder="$t('pages.system.dataScope.namePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('pages.system.dataScope.code')"
+              prop="resourceCode"
+              :rules="[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('pages.system.dataScope.codeRequired'),
+                  trigger: 'blur'
+                }
+              ]"
+            >
+              <ElInput
+                v-model="form.resourceCode"
+                maxlength="64"
+                :placeholder="$t('pages.system.dataScope.codePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('pages.system.dataScope.table')"
+              prop="tableName"
+              :rules="[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('pages.system.dataScope.tableRequired'),
+                  trigger: 'blur'
+                }
+              ]"
+            >
+              <ElInput
+                v-model="form.tableName"
+                :placeholder="$t('pages.system.dataScope.tablePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.dataScope.scopeType')">
+              <ElSelect v-model="form.scopeType" class="full">
+                <ElOption :value="1" :label="$t('pages.system.dataScope.scopeAll')" />
+                <ElOption :value="2" :label="$t('pages.system.dataScope.scopeDept')" />
+                <ElOption :value="3" :label="$t('pages.system.dataScope.scopeDeptChild')" />
+                <ElOption :value="4" :label="$t('pages.system.dataScope.scopeSelf')" />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
+
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('pages.system.dataScope.deptColumn')"
+              prop="deptColumn"
+              :rules="[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('pages.system.dataScope.tableRequired'),
+                  trigger: 'blur'
+                }
+              ]"
+            >
+              <ElInput
+                v-model="form.deptColumn"
+                :placeholder="$t('pages.system.dataScope.deptPlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('pages.system.dataScope.userColumn')"
+              prop="userColumn"
+              :rules="[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('pages.system.dataScope.tableRequired'),
+                  trigger: 'blur'
+                }
+              ]"
+            >
+              <ElInput
+                v-model="form.userColumn"
+                :placeholder="$t('pages.system.dataScope.userPlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.dataScope.status')">
+              <ElSwitch v-model="form.status" :active-value="1" :inactive-value="0" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.dataScope.remark')">
+              <ElInput
+                v-model="form.remark"
+                maxlength="255"
+                :placeholder="$t('pages.system.dataScope.remarkPlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
       </ElForm>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="editVisible = false">{{
@@ -248,9 +300,12 @@
 <script setup lang="ts">
   import type { FormInstance } from 'element-plus'
   import { computed, onDeactivated, onMounted, reactive, ref, nextTick } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox } from 'element-plus'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { useTableStore } from '@/store/modules/table'
   import {
     fetchDataScopeEffective,
     fetchDataScopePage,
@@ -260,9 +315,14 @@
 
   defineOptions({ name: 'DataScope' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '114px' : '84px'))
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
   const loading = ref(false)
   const saving = ref(false)
   const rows = ref<any[]>([])
@@ -410,13 +470,13 @@
     flex-direction: column;
   }
 
-  .toolbar {
-    display: flex;
+  .ds-header {
     flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: center;
     margin-bottom: 12px;
+  }
+
+  .ds-dialog-form :deep(.el-form-item) {
+    margin-bottom: 16px;
   }
 
   .ds-table-scroll {

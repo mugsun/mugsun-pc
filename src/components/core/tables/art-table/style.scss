@@ -20,6 +20,7 @@
       font-weight: 600;
       color: var(--art-gray-600);
       background-color: var(--art-table-header-bg);
+      border-bottom: 1px solid var(--default-border);
 
       .cell {
         line-height: 20px;
@@ -34,6 +35,7 @@
       font-size: 13px;
       font-variant-numeric: tabular-nums;
       color: var(--art-gray-800);
+      border-bottom-color: var(--art-table-row-border, #eef1f6);
       transition: background-color 0.14s ease;
 
       .cell {

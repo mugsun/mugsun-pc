@@ -3,30 +3,36 @@
   <div class="sms-page art-full-height">
     <ElCard class="art-table-card">
       <div class="sms-toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('pages.system.sms.colName')"
-          style="width: 220px"
-          @keyup.enter="loadData"
-          @clear="loadData"
-        />
-        <ElButton data-gate-action="query" @click="loadData"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('table.searchBar.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="resetSearch">{{ $t('common.reset') }}</ElButton>
-        <ElButton
-          data-gate-action="create"
-          type="primary"
-          v-perm="'sys:sms:save'"
-          @click="showDialog('add')"
-          v-ripple
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.sms.addBtn')
-          }}</ElButton
-        >
+        <div class="sms-filters">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('pages.system.sms.colName')"
+            style="width: 220px"
+            @keyup.enter="loadData"
+            @clear="loadData"
+          />
+          <ElButton data-gate-action="query" type="primary" plain @click="loadData"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('table.searchBar.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="resetSearch">{{
+            $t('common.reset')
+          }}</ElButton>
+        </div>
+        <div class="sms-actions">
+          <ElButton
+            data-gate-action="create"
+            type="primary"
+            v-perm="'sys:sms:save'"
+            @click="showDialog('add')"
+            v-ripple
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.sms.addBtn')
+            }}</ElButton
+          >
+        </div>
       </div>
       <ElAlert
         v-if="!loading && tableData.length === 0"
@@ -38,36 +44,44 @@
       />
 
       <div class="sms-table-scroll">
-        <ElTable :data="tableData" border v-loading="loading">
-          <ElTableColumn type="index" :label="$t('pages.system.sms.colIndex')" width="64" />
+        <ElTable :data="tableData" v-loading="loading">
+          <ElTableColumn
+            type="index"
+            :label="$t('pages.system.sms.colIndex')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.sms.colName')"
-            min-width="115"
+            min-width="130"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="smsCode"
             :label="$t('pages.system.sms.colCode')"
-            min-width="115"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="category" :label="$t('pages.system.sms.colCategory')" width="105">
+          <ElTableColumn prop="category" :label="$t('pages.system.sms.colCategory')" width="112">
             <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
           </ElTableColumn>
           <ElTableColumn
             prop="signature"
             :label="$t('pages.system.sms.colSignature')"
-            min-width="100"
+            min-width="112"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="templateId"
             :label="$t('pages.system.sms.colTemplate')"
-            min-width="115"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.sms.colStatus')" width="84">
+          <ElTableColumn :label="$t('pages.system.sms.colStatus')" width="92">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -80,63 +94,36 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.sms.colOperation')"
-            width="268"
+            width="196"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:sms:edit'"
-                link
-                type="primary"
-                @click="openDebug(row)"
-                ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
-                  $t('pages.system.sms.debugBtn')
-                }}</ElButton
-              >
-              <!-- 启用互斥切换：已启用行提供「禁用」（走 submit 全量更新 status），未启用行提供「启用」 -->
-              <ElButton
-                data-gate-action="edit"
-                v-if="row.status === 1"
-                v-perm="'sys:sms:edit'"
-                link
-                type="warning"
-                @click="disableRow(row)"
-                ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
-                  $t('pages.system.sms.statusDisabled')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-else
-                v-perm="'sys:sms:edit'"
-                link
-                type="primary"
-                @click="enableRow(row)"
-                ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-                  $t('pages.system.sms.statusEnabled')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:sms:save'"
-                link
-                type="primary"
-                @click="showDialog('edit', row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.sms.editBtn')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:sms:remove'"
-                link
-                type="danger"
-                @click="deleteRow(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.sms.deleteBtn')
-                }}</ElButton
-              >
+              <div class="sms-row-ops">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:sms:edit'"
+                  link
+                  type="primary"
+                  @click="openDebug(row)"
+                  ><ArtSvgIcon icon="ri:send-plane-line" class="btn-icon" />{{
+                    $t('pages.system.sms.debugBtn')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:sms:save'"
+                  link
+                  type="primary"
+                  @click="showDialog('edit', row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.sms.editBtn')
+                  }}</ElButton
+                >
+                <ArtButtonMore
+                  :list="getSmsMoreItems(row)"
+                  @click="(item) => handleSmsMore(item, row)"
+                />
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -196,6 +183,10 @@
     fetchDebugSms
   } from '@/api/system-manage'
   import SmsDialog from './modules/sms-dialog.vue'
+  import { hasPerm } from '@/utils/permission'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
   import { ElMessageBox, ElMessage } from 'element-plus'
   import { DialogType } from '@/types'
   import { useI18n } from 'vue-i18n'
@@ -343,6 +334,38 @@
       .catch(() => {})
   }
 
+  const getSmsMoreItems = (row: any): ButtonMoreItem[] => {
+    const items: ButtonMoreItem[] = []
+    if (hasPerm('sys:sms:edit')) {
+      items.push({
+        key: 'toggle',
+        label:
+          row.status === 1
+            ? t('pages.system.sms.statusDisabled')
+            : t('pages.system.sms.statusEnabled'),
+        icon: row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'
+      })
+    }
+    if (hasPerm('sys:sms:remove')) {
+      items.push({
+        key: 'delete',
+        label: t('pages.system.sms.deleteBtn'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  }
+
+  const handleSmsMore = (item: ButtonMoreItem, row: any): void => {
+    if (item.key === 'toggle') {
+      if (row.status === 1) disableRow(row)
+      else void enableRow(row)
+    } else if (item.key === 'delete') {
+      deleteRow(row)
+    }
+  }
+
   const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
     dialogSaving.value = true
     try {
@@ -367,8 +390,37 @@
   }
 
   .sms-toolbar {
+    display: flex;
     flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
+  }
+
+  .sms-filters,
+  .sms-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .sms-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .sms-row-ops {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .sms-row-ops :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .sms-table-scroll {

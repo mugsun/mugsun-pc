@@ -36,21 +36,33 @@
       <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
       <div v-loading="loading" class="tpkg-table-wrap">
-        <ElTable :data="tableData" border @selection-change="onSelectionChange">
+        <ElTable :data="tableData" @selection-change="onSelectionChange">
           <template #empty>
             <span>{{ emptyText }}</span>
           </template>
-          <ElTableColumn type="selection" width="48" />
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.tenantPackage.name')"
             min-width="150"
+            :fixed="narrow ? false : 'left'"
+            show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.tenantPackage.menuCount')" width="110">
+          <ElTableColumn
+            :label="$t('pages.system.tenantPackage.menuCount')"
+            width="110"
+            align="right"
+            class-name="tabular-nums"
+          >
             <template #default="{ row }">{{ keyCount(row.menuKeys) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.tenantPackage.status')" width="90">
+          <ElTableColumn :label="$t('pages.system.tenantPackage.status')" width="92">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -69,7 +81,7 @@
           />
           <ElTableColumn
             :label="$t('pages.system.tenantPackage.actions')"
-            width="164"
+            width="168"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">

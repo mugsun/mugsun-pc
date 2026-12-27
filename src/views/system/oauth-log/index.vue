@@ -22,22 +22,36 @@
           >
         </div>
 
-        <ElTable :data="tableData" border v-loading="loading">
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
-          <ElTableColumn prop="clientId" label="ClientId" min-width="150" show-overflow-tooltip />
+        <ElTable :data="tableData" v-loading="loading">
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
+          <ElTableColumn
+            prop="clientId"
+            label="ClientId"
+            min-width="150"
+            :fixed="narrow ? false : 'left'"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
           <ElTableColumn
             prop="apiPath"
             :label="$t('pages.system.oauthLog.api')"
-            min-width="145"
+            min-width="180"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="scope"
             :label="$t('pages.system.oauthLog.scopeRequired')"
-            min-width="100"
+            min-width="120"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.oauthLog.result')" width="84">
+          <ElTableColumn :label="$t('pages.system.oauthLog.result')" width="92">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'danger'">
                 {{
@@ -54,8 +68,19 @@
             min-width="130"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="ip" label="IP" width="118" show-overflow-tooltip />
-          <ElTableColumn prop="createTime" :label="$t('pages.system.oauthLog.time')" width="176">
+          <ElTableColumn
+            prop="ip"
+            label="IP"
+            width="140"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="createTime"
+            :label="$t('pages.system.oauthLog.time')"
+            width="176"
+            class-name="tabular-nums"
+          >
             <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
           </ElTableColumn>
         </ElTable>

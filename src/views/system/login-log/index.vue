@@ -17,7 +17,6 @@
         :data="data as any[]"
         :columns="columns"
         :pagination="pagination"
-        border
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       >
@@ -239,6 +238,7 @@
           prop: 'status',
           label: t('pages.system.loginLog.result'),
           width: 96,
+          showOverflowTooltip: false,
           // 字典运行时驱动（login_result：1 成功 / 0 失败）
           formatter: (row: any) =>
             h(ArtStatusTag, { code: DICT_CODE.LOGIN_RESULT, value: row.status })

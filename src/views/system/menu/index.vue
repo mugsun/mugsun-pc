@@ -6,36 +6,46 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="menu-toolbar">
-        <ElButton
-          data-gate-action="create"
-          type="primary"
-          v-perm="'sys:menu:save'"
-          @click="showDialog('add')"
-          v-ripple
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.menu.addMenu')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:menu:remove'"
-          type="danger"
-          :disabled="!selectedRows.length"
-          plain
-          @click="deleteSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.menu.deleteSelectedBtn')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="toggleExpandAll">{{
-          expandAll ? $t('pages.system.menu.collapseAll') : $t('pages.system.menu.expandAll')
-        }}</ElButton>
-      </div>
+      <ArtTableHeader
+        :loading="loading"
+        layout="refresh,size,fullscreen,settings"
+        class="menu-header"
+        @refresh="loadData"
+      >
+        <template #left>
+          <ElButton
+            data-gate-action="create"
+            type="primary"
+            v-perm="'sys:menu:save'"
+            @click="showDialog('add')"
+            v-ripple
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.menu.addMenu')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:menu:remove'"
+            type="danger"
+            :disabled="!selectedRows.length"
+            plain
+            @click="deleteSelected"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.menu.deleteSelectedBtn')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="toggleExpandAll"
+            ><ArtSvgIcon icon="ri:arrow-up-down-fill" class="btn-icon" />{{
+              expandAll ? $t('pages.system.menu.collapseAll') : $t('pages.system.menu.expandAll')
+            }}</ElButton
+          >
+        </template>
+      </ArtTableHeader>
 
       <!-- 树表为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下深层节点被切断且不可达（同 track/user 修法） -->
@@ -46,19 +56,24 @@
           :data="treeData"
           row-key="id"
           :default-expand-all="expandAll"
-          border
+          :border="isBorder"
+          :stripe="isZebra"
+          :size="tableSize"
+          :header-cell-style="headerCellStyle"
           @selection-change="onSelectionChange"
         >
           <template #empty>
             <span>{{ emptyText }}</span>
           </template>
-          <ElTableColumn type="selection" width="48" />
+          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
             prop="menuName"
             :label="$t('pages.system.menu.fields.menuName')"
-            min-width="140"
+            min-width="220"
+            :fixed="narrow ? false : 'left'"
+            show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.menu.fields.icon')" width="56" align="center">
+          <ElTableColumn :label="$t('pages.system.menu.fields.icon')" width="68" align="center">
             <template #default="{ row }">
               <span v-if="row.icon" class="menu-icon" :data-icon="row.icon">
                 <ArtSvgIcon :icon="row.icon" class="text-lg" />
@@ -66,18 +81,30 @@
               <span v-else>—</span>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.menu.fields.type')" width="72">
+          <ElTableColumn :label="$t('pages.system.menu.fields.type')" width="84">
             <template #default="{ row }">{{ TYPE_LABELS[row.menuType] ?? row.menuType }}</template>
           </ElTableColumn>
-          <ElTableColumn prop="path" :label="$t('pages.system.menu.fields.path')" min-width="120" />
+          <ElTableColumn
+            prop="path"
+            :label="$t('pages.system.menu.fields.path')"
+            min-width="200"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
           <ElTableColumn
             prop="permission"
             :label="$t('pages.system.menu.fields.permission')"
-            min-width="140"
+            min-width="200"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="sort" :label="$t('pages.system.menu.fields.sort')" width="64" />
-          <ElTableColumn :label="$t('pages.system.menu.fields.isHide')" width="78" align="center">
+          <ElTableColumn
+            prop="sort"
+            :label="$t('pages.system.menu.fields.sort')"
+            width="76"
+            align="center"
+          />
+          <ElTableColumn :label="$t('pages.system.menu.fields.isHide')" width="92" align="center">
             <template #default="{ row }">
               <ElTag :type="row.isHide === 1 ? 'danger' : 'success'">
                 {{
@@ -90,7 +117,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.menu.fields.isKeepAlive')"
-            width="72"
+            width="88"
             align="center"
           >
             <template #default="{ row }">
@@ -103,7 +130,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.menu.fields.isExternal')"
-            width="72"
+            width="88"
             align="center"
           >
             <template #default="{ row }">
@@ -116,7 +143,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.menu.fields.operation')"
-            width="216"
+            width="248"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -169,10 +196,13 @@
 
 <script setup lang="ts">
   import { computed, ref, onMounted } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import { useTableStore } from '@/store/modules/table'
   import { fetchMenuTree } from '@/api/menu'
   import { fetchSaveMenu, fetchRemoveMenu } from '@/api/system-manage'
   import MenuDialog from './modules/menu-dialog.vue'
@@ -184,6 +214,10 @@
   const { t } = useI18n()
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
+  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
+  const headerCellStyle = computed(() => ({
+    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
+  }))
 
   const TYPE_LABELS = computed<Record<string, string>>(() => ({
     M: t('pages.system.menu.type.directory'),
@@ -350,16 +384,9 @@
     flex-direction: column;
   }
 
-  .menu-toolbar {
-    display: flex;
+  .menu-header {
     flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
     margin-bottom: 12px;
-  }
-
-  .menu-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
   }
 
   .menu-table-wrap {

@@ -19,10 +19,91 @@ import {
 } from '@/api/table-column'
 
 /** 持久化的单列结构（后端不解析，前端自定义） */
-interface PersistedColumn {
+export interface PersistedColumn {
   key: string
   visible: boolean
   width?: number | string
+}
+
+const toPositiveNumber = (v: number | string | undefined): number | null => {
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : null
+  if (typeof v === 'string') {
+    const trimmed = v.trim()
+    if (/^\d+(?:\.\d+)?(?:px)?$/i.test(trimmed)) {
+      const n = parseFloat(trimmed)
+      return Number.isFinite(n) && n > 0 ? n : null
+    }
+  }
+  return null
+}
+
+/**
+ * 将持久化的列配置合并进出厂默认列：
+ * 1. 兼容代码侧新增/删除列；
+ * 2. 数值列宽下限取 Math.max(saved, factory)，防止历史窄列宽覆盖升级后的安全列宽；
+ * 3. 严格保持 fixed: 'left' -> 中间列 -> fixed: 'right' 连续分区，避免固定列错位。
+ */
+export function mergePersistedColumns(
+  saved: PersistedColumn[],
+  factory: ColumnOption[]
+): ColumnOption[] {
+  const byKey = new Map(factory.map((c) => [getColumnKey(c), c]))
+  const factoryOrder = new Map(factory.map((c, idx) => [getColumnKey(c), idx]))
+  const merged: ColumnOption[] = []
+
+  const resolveWidth = (
+    savedWidth: number | string | undefined,
+    col: ColumnOption
+  ): number | string | undefined => {
+    if (savedWidth == null || savedWidth === '') return col.width
+    const savedNum = toPositiveNumber(savedWidth)
+    if (savedNum == null) return savedWidth
+    const factoryNum = toPositiveNumber(col.width)
+    const factoryMinNum = toPositiveNumber(col.minWidth)
+    const floor = Math.max(factoryNum ?? 0, factoryMinNum ?? 0)
+    return floor > 0 ? Math.max(savedNum, floor) : savedNum
+  }
+
+  // 1. 按保存的顺序恢复仍存在的列
+  for (const s of saved) {
+    const col = byKey.get(s.key)
+    if (!col) continue // 代码已移除的列，丢弃
+    const width = resolveWidth(s.width, col)
+    merged.push({
+      ...col,
+      visible: s.visible,
+      checked: s.visible,
+      ...(width != null ? { width } : {})
+    })
+    byKey.delete(s.key)
+  }
+
+  // 2. 追加保存中没有、出厂新增的列（保持出厂相对顺序）
+  for (const col of factory) {
+    if (byKey.has(getColumnKey(col))) merged.push(col)
+  }
+
+  // 3. 保持左侧固定列与右侧固定列连续性（固定列不可拖拽，按出厂相对顺序锁定两端）
+  const leftFixed: ColumnOption[] = []
+  const middle: ColumnOption[] = []
+  const rightFixed: ColumnOption[] = []
+
+  for (const col of merged) {
+    if (col.fixed === 'left' || col.fixed === true) {
+      leftFixed.push(col)
+    } else if (col.fixed === 'right') {
+      rightFixed.push(col)
+    } else {
+      middle.push(col)
+    }
+  }
+
+  const byFactoryIndex = (a: ColumnOption, b: ColumnOption) =>
+    (factoryOrder.get(getColumnKey(a)) ?? 0) - (factoryOrder.get(getColumnKey(b)) ?? 0)
+  leftFixed.sort(byFactoryIndex)
+  rightFixed.sort(byFactoryIndex)
+
+  return [...leftFixed, ...middle, ...rightFixed]
 }
 
 interface UseTableColumnPersistOptions {
@@ -55,28 +136,8 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
     })
 
   /** 将保存的配置合并进出厂默认列（兼容代码侧新增/删除列的演进） */
-  const merge = (saved: PersistedColumn[]): ColumnOption[] => {
-    const factory = columnsFactory()
-    const byKey = new Map(factory.map((c) => [getColumnKey(c), c]))
-    const ordered: ColumnOption[] = []
-    // 1. 按保存的顺序恢复仍存在的列
-    for (const s of saved) {
-      const col = byKey.get(s.key)
-      if (!col) continue // 代码已移除的列，丢弃
-      ordered.push({
-        ...col,
-        visible: s.visible,
-        checked: s.visible,
-        ...(s.width != null ? { width: s.width } : {})
-      })
-      byKey.delete(s.key)
-    }
-    // 2. 追加保存中没有、出厂新增的列（保持出厂相对顺序）
-    for (const col of factory) {
-      if (byKey.has(getColumnKey(col))) ordered.push(col)
-    }
-    return ordered
-  }
+  const merge = (saved: PersistedColumn[]): ColumnOption[] =>
+    mergePersistedColumns(saved, columnsFactory())
 
   /** 拉取后端配置并应用 */
   const load = async () => {

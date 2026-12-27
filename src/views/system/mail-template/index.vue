@@ -6,67 +6,82 @@
            防卡片体 overflow:hidden 裁掉分页器（同全局 .art-table-card 契约） -->
       <div class="mail-template-body">
         <div class="mt-toolbar">
-          <ElInput
-            v-model="keyword"
-            clearable
-            class="mt-search"
-            :placeholder="$t('pages.system.mailTemplate.searchPlaceholder')"
-            @keyup.enter="search"
-            @clear="resetSearch"
-          />
-          <ElButton data-gate-action="query" type="primary" @click="search">{{
-            $t('pages.system.mailTemplate.search')
-          }}</ElButton>
-          <ElButton data-gate-action="query" @click="resetSearch">{{
-            $t('pages.system.mailTemplate.reset')
-          }}</ElButton>
-          <ElButton
-            data-gate-action="create"
-            v-perm="'sys:mail-template:save'"
-            type="primary"
-            @click="showDialog('add')"
-            v-ripple
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-              $t('pages.system.mailTemplate.addBtn')
-            }}</ElButton
-          >
-          <ElButton
-            data-gate-action="delete"
-            v-perm="'sys:mail-template:remove'"
-            type="danger"
-            :disabled="!selectedRows.length"
-            plain
-            @click="deleteSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.mailTemplate.deleteSelected')
-            }}</ElButton
-          >
+          <div class="mt-filters">
+            <ElInput
+              v-model="keyword"
+              clearable
+              class="mt-search"
+              :placeholder="$t('pages.system.mailTemplate.searchPlaceholder')"
+              @keyup.enter="search"
+              @clear="resetSearch"
+            />
+            <ElButton data-gate-action="query" type="primary" plain @click="search"
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.system.mailTemplate.search')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" @click="resetSearch">{{
+              $t('pages.system.mailTemplate.reset')
+            }}</ElButton>
+          </div>
+          <div class="mt-actions">
+            <ElButton
+              data-gate-action="create"
+              v-perm="'sys:mail-template:save'"
+              type="primary"
+              @click="showDialog('add')"
+              v-ripple
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('pages.system.mailTemplate.addBtn')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              v-perm="'sys:mail-template:remove'"
+              type="danger"
+              :disabled="!selectedRows.length"
+              plain
+              @click="deleteSelected"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.mailTemplate.deleteSelected')
+              }}</ElButton
+            >
+          </div>
         </div>
 
         <div class="mt-table-wrap">
           <ElTable
             v-loading="loading"
             :data="tableData"
-            border
             height="100%"
             :empty-text="emptyText"
             @selection-change="onSelectionChange"
           >
-            <ElTableColumn type="selection" width="48" :selectable="canSelect" />
+            <ElTableColumn
+              type="selection"
+              width="48"
+              :fixed="narrow ? false : 'left'"
+              :selectable="canSelect"
+            />
             <ElTableColumn
               type="index"
               :label="$t('pages.system.mailTemplate.colIndex')"
               width="64"
+              :fixed="narrow ? false : 'left'"
             />
             <ElTableColumn
               prop="code"
               :label="$t('pages.system.mailTemplate.colCode')"
-              min-width="140"
+              min-width="148"
+              :fixed="narrow ? false : 'left'"
+              class-name="font-mono-code"
+              show-overflow-tooltip
             />
             <ElTableColumn
               prop="name"
               :label="$t('pages.system.mailTemplate.colName')"
               min-width="160"
+              show-overflow-tooltip
             />
             <ElTableColumn
               prop="subject"
@@ -77,7 +92,7 @@
             <ElTableColumn
               prop="status"
               :label="$t('pages.system.mailTemplate.colStatus')"
-              width="90"
+              width="92"
             >
               <template #default="{ row }">
                 <ElTag :type="row.status === 1 ? 'success' : 'info'">
@@ -89,7 +104,11 @@
                 </ElTag>
               </template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.mailTemplate.colOperation')" width="220">
+            <ElTableColumn
+              :label="$t('pages.system.mailTemplate.colOperation')"
+              width="244"
+              :fixed="narrow ? false : 'right'"
+            >
               <template #default="{ row }">
                 <ElButton
                   data-gate-action="edit"
@@ -334,8 +353,18 @@
   .mt-toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
+  }
+
+  .mt-filters,
+  .mt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
   }
 
   .mt-toolbar :deep(.el-button + .el-button) {

@@ -3,30 +3,36 @@
   <div class="oss-page art-full-height">
     <ElCard class="art-table-card">
       <div class="oss-toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('pages.system.oss.colName')"
-          style="width: 220px"
-          @keyup.enter="loadData"
-          @clear="loadData"
-        />
-        <ElButton data-gate-action="query" @click="loadData"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('table.searchBar.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="resetSearch">{{ $t('common.reset') }}</ElButton>
-        <ElButton
-          data-gate-action="create"
-          type="primary"
-          v-perm="'sys:oss:save'"
-          @click="showDialog('add')"
-          v-ripple
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.oss.addBtn')
-          }}</ElButton
-        >
+        <div class="oss-filters">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('pages.system.oss.colName')"
+            style="width: 220px"
+            @keyup.enter="loadData"
+            @clear="loadData"
+          />
+          <ElButton data-gate-action="query" type="primary" plain @click="loadData"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('table.searchBar.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="resetSearch">{{
+            $t('common.reset')
+          }}</ElButton>
+        </div>
+        <div class="oss-actions">
+          <ElButton
+            data-gate-action="create"
+            type="primary"
+            v-perm="'sys:oss:save'"
+            @click="showDialog('add')"
+            v-ripple
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.oss.addBtn')
+            }}</ElButton
+          >
+        </div>
       </div>
       <ElAlert
         v-if="!loading && tableData.length === 0"
@@ -38,32 +44,40 @@
       />
 
       <div class="oss-table-scroll">
-        <ElTable :data="tableData" border v-loading="loading">
-          <ElTableColumn type="index" :label="$t('pages.system.oss.colIndex')" width="64" />
+        <ElTable :data="tableData" v-loading="loading">
+          <ElTableColumn
+            type="index"
+            :label="$t('pages.system.oss.colIndex')"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+          />
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.oss.colName')"
-            min-width="120"
+            min-width="136"
+            :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="ossCode"
             :label="$t('pages.system.oss.colCode')"
-            min-width="120"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="category" :label="$t('pages.system.oss.colCategory')" width="120">
+          <ElTableColumn prop="category" :label="$t('pages.system.oss.colCategory')" width="124">
             <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
           </ElTableColumn>
           <ElTableColumn
             prop="storagePath"
             :label="$t('pages.system.oss.colPath')"
-            min-width="150"
+            min-width="180"
+            class-name="font-mono-code"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.storagePath || row.ossDomain || '-' }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.oss.colStatus')" width="84">
+          <ElTableColumn :label="$t('pages.system.oss.colStatus')" width="92">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -76,63 +90,36 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.oss.colOperation')"
-            width="268"
+            width="184"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:oss:edit'"
-                link
-                type="primary"
-                @click="probeRow(row)"
-                ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
-                  $t('pages.system.oss.probeBtn')
-                }}</ElButton
-              >
-              <!-- 启用互斥切换：已启用行提供「禁用」（走 submit 全量更新 status），未启用行提供「启用」 -->
-              <ElButton
-                data-gate-action="edit"
-                v-if="row.status === 1"
-                v-perm="'sys:oss:edit'"
-                link
-                type="warning"
-                @click="disableRow(row)"
-                ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
-                  $t('pages.system.oss.statusDisabled')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-else
-                v-perm="'sys:oss:edit'"
-                link
-                type="primary"
-                @click="enableRow(row)"
-                ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-                  $t('pages.system.oss.statusEnabled')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:oss:save'"
-                link
-                type="primary"
-                @click="showDialog('edit', row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.oss.editBtn')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:oss:remove'"
-                link
-                type="danger"
-                @click="deleteRow(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.oss.deleteBtn')
-                }}</ElButton
-              >
+              <div class="oss-row-ops">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:oss:edit'"
+                  link
+                  type="primary"
+                  @click="probeRow(row)"
+                  ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                    $t('pages.system.oss.probeBtn')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:oss:save'"
+                  link
+                  type="primary"
+                  @click="showDialog('edit', row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.oss.editBtn')
+                  }}</ElButton
+                >
+                <ArtButtonMore
+                  :list="getOssMoreItems(row)"
+                  @click="(item) => handleOssMore(item, row)"
+                />
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -161,6 +148,10 @@
     fetchProbeOss
   } from '@/api/system-manage'
   import OssDialog from './modules/oss-dialog.vue'
+  import { hasPerm } from '@/utils/permission'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
   import { ElMessageBox, ElMessage } from 'element-plus'
   import { DialogType } from '@/types'
   import { useI18n } from 'vue-i18n'
@@ -291,6 +282,38 @@
       .catch(() => {})
   }
 
+  const getOssMoreItems = (row: any): ButtonMoreItem[] => {
+    const items: ButtonMoreItem[] = []
+    if (hasPerm('sys:oss:edit')) {
+      items.push({
+        key: 'toggle',
+        label:
+          row.status === 1
+            ? t('pages.system.oss.statusDisabled')
+            : t('pages.system.oss.statusEnabled'),
+        icon: row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'
+      })
+    }
+    if (hasPerm('sys:oss:remove')) {
+      items.push({
+        key: 'delete',
+        label: t('pages.system.oss.deleteBtn'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  }
+
+  const handleOssMore = (item: ButtonMoreItem, row: any): void => {
+    if (item.key === 'toggle') {
+      if (row.status === 1) disableRow(row)
+      else void enableRow(row)
+    } else if (item.key === 'delete') {
+      deleteRow(row)
+    }
+  }
+
   const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
     dialogSaving.value = true
     try {
@@ -315,8 +338,37 @@
   }
 
   .oss-toolbar {
+    display: flex;
     flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
+  }
+
+  .oss-filters,
+  .oss-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .oss-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .oss-row-ops {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .oss-row-ops :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .oss-table-scroll {

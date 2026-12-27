@@ -4,58 +4,65 @@
     <ElCard class="art-table-card">
       <div class="cl-body">
         <div class="cl-toolbar">
-          <ElInput
-            v-model="keyword"
-            clearable
-            class="cl-search"
-            :placeholder="$t('pages.system.changelog.searchPlaceholder')"
-            @keyup.enter="search"
-            @clear="resetSearch"
-          />
-          <ElButton data-gate-action="query" type="primary" @click="search">{{
-            $t('pages.system.changelog.search')
-          }}</ElButton>
-          <ElButton data-gate-action="query" @click="resetSearch">{{
-            $t('pages.system.changelog.reset')
-          }}</ElButton>
-          <ElButton
-            data-gate-action="create"
-            v-perm="'sys:changelog:manage'"
-            type="primary"
-            @click="showDialog('add')"
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-              $t('pages.system.changelog.addRecord')
-            }}</ElButton
-          >
-          <ElButton
-            data-gate-action="delete"
-            v-perm="'sys:changelog:manage'"
-            type="danger"
-            :disabled="!selectedRows.length"
-            plain
-            @click="deleteSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.changelog.deleteSelected')
-            }}</ElButton
-          >
+          <div class="cl-filters">
+            <ElInput
+              v-model="keyword"
+              clearable
+              class="cl-search"
+              :placeholder="$t('pages.system.changelog.searchPlaceholder')"
+              @keyup.enter="search"
+              @clear="resetSearch"
+            />
+            <ElButton data-gate-action="query" type="primary" plain @click="search"
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.system.changelog.search')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" @click="resetSearch">{{
+              $t('pages.system.changelog.reset')
+            }}</ElButton>
+          </div>
+          <div class="cl-actions">
+            <ElButton
+              data-gate-action="create"
+              v-perm="'sys:changelog:manage'"
+              type="primary"
+              @click="showDialog('add')"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('pages.system.changelog.addRecord')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              v-perm="'sys:changelog:manage'"
+              type="danger"
+              :disabled="!selectedRows.length"
+              plain
+              @click="deleteSelected"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.changelog.deleteSelected')
+              }}</ElButton
+            >
+          </div>
         </div>
 
         <div class="cl-table-wrap">
           <ElTable
             v-loading="loading"
             :data="tableData"
-            border
             height="100%"
             :empty-text="emptyText"
             @selection-change="onSelectionChange"
           >
-            <ElTableColumn type="selection" width="48" />
+            <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
             <ElTableColumn
               prop="version"
               :label="$t('pages.system.changelog.version')"
-              width="110"
+              width="116"
+              :fixed="narrow ? false : 'left'"
+              class-name="font-mono-code"
             />
-            <ElTableColumn :label="$t('pages.system.changelog.type')" width="90">
+            <ElTableColumn :label="$t('pages.system.changelog.type')" width="96">
               <template #default="{ row }">
                 <ElTag :type="typeMeta(row.changeType).tag">{{
                   typeMeta(row.changeType).label
@@ -68,10 +75,18 @@
               min-width="200"
               show-overflow-tooltip
             />
-            <ElTableColumn :label="$t('pages.system.changelog.publishTime')" width="170">
+            <ElTableColumn
+              :label="$t('pages.system.changelog.publishTime')"
+              width="176"
+              class-name="tabular-nums"
+            >
               <template #default="{ row }">{{ formatTableTime(row.publishTime) }}</template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.changelog.colOperation')" width="156">
+            <ElTableColumn
+              :label="$t('pages.system.changelog.colOperation')"
+              width="168"
+              :fixed="narrow ? false : 'right'"
+            >
               <template #default="{ row }">
                 <ElButton
                   data-gate-action="edit"
@@ -366,12 +381,22 @@
   .cl-toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
     margin-bottom: 12px;
 
     :deep(.el-button + .el-button) {
       margin-left: 0;
     }
+  }
+
+  .cl-filters,
+  .cl-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
   }
 
   .cl-search {

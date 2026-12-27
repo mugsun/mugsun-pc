@@ -3,84 +3,116 @@
   <ElDialog
     v-model="dialogVisible"
     :title="type === 'add' ? $t('pages.system.oss.addBtn') : $t('pages.system.oss.editTitle')"
-    width="min(520px, 94vw)"
+    width="min(680px, 94vw)"
     align-center
     destroy-on-close
     :close-on-click-modal="false"
   >
-    <ElForm ref="formRef" :model="formData" :rules="rules" label-width="auto" autocomplete="off">
-      <ElFormItem :label="$t('pages.system.oss.colName')" prop="name">
-        <ElInput v-model="formData.name" :placeholder="$t('pages.system.oss.namePlaceholder')" />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.oss.colCode')" prop="ossCode">
-        <ElInput v-model="formData.ossCode" :placeholder="$t('pages.system.oss.codePlaceholder')" />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.oss.colCategory')" prop="category">
-        <ElSelect v-model="formData.category" style="width: 100%">
-          <ElOption :label="$t('pages.system.oss.categoryLocal')" value="local" />
-          <ElOption label="MinIO" value="minio" />
-          <ElOption :label="$t('pages.system.oss.categoryAliyun')" value="aliyun" />
-          <ElOption :label="$t('pages.system.oss.categoryTencent')" value="tencent" />
-          <ElOption :label="$t('pages.system.oss.categoryHuawei')" value="huawei" />
-          <ElOption :label="$t('pages.system.oss.categoryQiniu')" value="qiniu" />
-          <ElOption :label="$t('pages.system.oss.categoryS3')" value="s3" />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem
-        v-if="formData.category === 'local'"
-        :label="$t('pages.system.oss.pathLabel')"
-        prop="storagePath"
-      >
-        <ElInput
-          v-model="formData.storagePath"
-          :placeholder="$t('pages.system.oss.pathPlaceholder')"
-        />
-      </ElFormItem>
-      <template v-else>
-        <ElFormItem label="Endpoint">
-          <ElInput
-            v-model="formData.endpoint"
-            :placeholder="$t('pages.system.oss.endpointPlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem label="Bucket">
-          <ElInput
-            v-model="formData.bucketName"
-            :placeholder="$t('pages.system.oss.bucketPlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem label="AccessKey">
-          <ElInput
-            v-model="formData.accessKey"
-            :placeholder="$t('pages.system.oss.accessKeyPlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem label="SecretKey">
-          <ElInput
-            v-model="formData.secretKey"
-            :placeholder="
-              type === 'edit'
-                ? $t('pages.system.oss.secretEditPlaceholder')
-                : $t('pages.system.oss.secretPlaceholder')
-            "
-            show-password
-            autocomplete="new-password"
-          />
-        </ElFormItem>
-      </template>
-      <ElFormItem :label="$t('pages.system.oss.domainLabel')">
-        <ElInput
-          v-model="formData.ossDomain"
-          :placeholder="$t('pages.system.oss.domainPlaceholder')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.oss.remarkLabel')">
-        <ElInput
-          v-model="formData.remark"
-          type="textarea"
-          :placeholder="$t('pages.system.oss.remarkLabel')"
-        />
-      </ElFormItem>
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      :label-width="formLabelWidth"
+      class="oss-dialog-form"
+      autocomplete="off"
+    >
+      <ElRow :gutter="16">
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.oss.colName')" prop="name">
+            <ElInput
+              v-model="formData.name"
+              :placeholder="$t('pages.system.oss.namePlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.oss.colCode')" prop="ossCode">
+            <ElInput
+              v-model="formData.ossCode"
+              :placeholder="$t('pages.system.oss.codePlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.oss.colCategory')" prop="category">
+            <ElSelect v-model="formData.category" style="width: 100%">
+              <ElOption :label="$t('pages.system.oss.categoryLocal')" value="local" />
+              <ElOption label="MinIO" value="minio" />
+              <ElOption :label="$t('pages.system.oss.categoryAliyun')" value="aliyun" />
+              <ElOption :label="$t('pages.system.oss.categoryTencent')" value="tencent" />
+              <ElOption :label="$t('pages.system.oss.categoryHuawei')" value="huawei" />
+              <ElOption :label="$t('pages.system.oss.categoryQiniu')" value="qiniu" />
+              <ElOption :label="$t('pages.system.oss.categoryS3')" value="s3" />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.oss.domainLabel')">
+            <ElInput
+              v-model="formData.ossDomain"
+              :placeholder="$t('pages.system.oss.domainPlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol v-if="formData.category === 'local'" :span="24">
+          <ElFormItem :label="$t('pages.system.oss.pathLabel')" prop="storagePath">
+            <ElInput
+              v-model="formData.storagePath"
+              :placeholder="$t('pages.system.oss.pathPlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <template v-else>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem label="Endpoint">
+              <ElInput
+                v-model="formData.endpoint"
+                :placeholder="$t('pages.system.oss.endpointPlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem label="Bucket">
+              <ElInput
+                v-model="formData.bucketName"
+                :placeholder="$t('pages.system.oss.bucketPlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem label="AccessKey">
+              <ElInput
+                v-model="formData.accessKey"
+                :placeholder="$t('pages.system.oss.accessKeyPlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem label="SecretKey">
+              <ElInput
+                v-model="formData.secretKey"
+                :placeholder="
+                  type === 'edit'
+                    ? $t('pages.system.oss.secretEditPlaceholder')
+                    : $t('pages.system.oss.secretPlaceholder')
+                "
+                show-password
+                autocomplete="new-password"
+              />
+            </ElFormItem>
+          </ElCol>
+        </template>
+        <ElCol :span="24">
+          <ElFormItem :label="$t('pages.system.oss.remarkLabel')">
+            <ElInput
+              v-model="formData.remark"
+              type="textarea"
+              :rows="2"
+              :placeholder="$t('pages.system.oss.remarkLabel')"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
@@ -114,7 +146,8 @@
   const props = withDefaults(defineProps<Props>(), { saving: false })
   const emit = defineEmits<Emits>()
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '128px' : '84px'))
 
   const dialogVisible = computed({
     get: () => props.visible,
@@ -164,3 +197,11 @@
     }
   }
 </script>
+
+<style lang="scss" scoped>
+  .oss-dialog-form {
+    :deep(.el-form-item) {
+      margin-bottom: 18px;
+    }
+  }
+</style>

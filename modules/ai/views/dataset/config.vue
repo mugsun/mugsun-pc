@@ -61,9 +61,11 @@
         </ElTabPane>
         <ElTabPane :label="$t('aiDatasetConfig.tabTerms')" name="terms">
           <div class="toolbar">
-            <ElButton data-gate-action="edit" type="primary" @click="openTerm()">{{
-              $t('aiDatasetConfig.addTerm')
-            }}</ElButton>
+            <ElButton data-gate-action="edit" type="primary" @click="openTerm()"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('aiDatasetConfig.addTerm')
+              }}</ElButton
+            >
             <ElButton data-gate-action="query" @click="loadTerms"
               ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('aiDatasetConfig.refresh')
@@ -136,17 +138,24 @@
   const termVisible = ref(false)
   const termForm = reactive<Record<string, any>>({})
   const termCols = computed<ColumnOption[]>(() => [
-    { prop: 'name', label: t('aiDatasetConfig.term'), minWidth: 120 },
+    { prop: 'name', label: t('aiDatasetConfig.term'), minWidth: 140, fixed: 'left' },
     { prop: 'content', label: t('aiDatasetConfig.definition'), minWidth: 200 },
     {
       prop: 'operation',
       label: t('aiDatasetConfig.colActions'),
-      width: 168,
+      width: 172,
+      fixed: 'right',
       formatter: (row: any) =>
-        h('div', [
+        h('div', { class: 'ops' }, [
           h(
             ElButton,
-            { 'data-gate-action': 'edit', link: true, size: 'small', onClick: () => openTerm(row) },
+            {
+              'data-gate-action': 'edit',
+              link: true,
+              type: 'primary',
+              size: 'small',
+              onClick: () => openTerm(row)
+            },
             () => [
               h(ArtSvgIcon, { icon: 'ri:edit-line', class: 'btn-icon' }),
               t('aiDatasetConfig.edit')
@@ -287,6 +296,22 @@
   }
 
   .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
     margin-bottom: 12px;
+  }
+
+  .toolbar :deep(.el-button + .el-button),
+  :deep(.ops .el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  :deep(.ops) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    align-items: center;
   }
 </style>

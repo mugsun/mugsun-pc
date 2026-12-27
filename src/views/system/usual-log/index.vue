@@ -16,7 +16,6 @@
         :columns="columns"
         :pagination="pagination"
         :empty-text="$t('pages.system.usualLog.empty')"
-        border
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       />
@@ -152,11 +151,13 @@
       apiParams: { pageNum: 1, pageSize: 20 },
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, label: t('table.column.index') },
+        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
         {
           prop: 'logLevel',
           label: t('pages.system.usualLog.level'),
-          width: 74,
+          width: 92,
+          fixed: 'left',
+          showOverflowTooltip: false,
           formatter: (row: any) =>
             h(ElTag, { type: levelTagType(row.logLevel), size: 'small' }, () =>
               levelLabel(row.logLevel)
@@ -165,7 +166,8 @@
         {
           prop: 'logId',
           label: t('pages.system.usualLog.logId'),
-          minWidth: 105,
+          minWidth: 140,
+          className: 'font-mono-code',
           showOverflowTooltip: true
         },
         {
@@ -177,19 +179,29 @@
         {
           prop: 'method',
           label: t('pages.system.usualLog.method'),
-          width: 68
+          width: 84,
+          className: 'font-mono-code',
+          showOverflowTooltip: false
         },
         {
           prop: 'requestUri',
           label: t('pages.system.usualLog.uri'),
-          minWidth: 125,
+          minWidth: 180,
+          className: 'font-mono-code',
           showOverflowTooltip: true
         },
-        { prop: 'remoteIp', label: 'IP', width: 112, showOverflowTooltip: true },
+        {
+          prop: 'remoteIp',
+          label: 'IP',
+          width: 140,
+          className: 'font-mono-code',
+          showOverflowTooltip: true
+        },
         {
           prop: 'createTime',
           label: t('pages.system.usualLog.time'),
           width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {

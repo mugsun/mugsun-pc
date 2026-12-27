@@ -85,66 +85,100 @@
       v-model="dialog"
       class="gis-layer-dialog"
       :title="$t('pages.gis.layerAdd')"
-      width="min(640px, 94vw)"
+      width="min(660px, 94vw)"
       align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
       <p class="gis-layer-hint">{{ $t('pages.gis.layerHint') }}</p>
-      <ElForm label-position="top">
-        <ElFormItem :label="$t('pages.gis.layerName')" required>
-          <ElInput v-model="form.name" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.gis.layerKind')">
-          <ElRadioGroup v-model="form.kind">
-            <ElRadioButton value="vector">{{ $t('pages.gis.kindVector') }}</ElRadioButton>
-            <ElRadioButton value="heatmap">{{ $t('pages.gis.heatmap') }}</ElRadioButton>
-            <ElRadioButton value="xyz">{{ $t('pages.gis.kindXyz') }}</ElRadioButton>
-            <ElRadioButton value="wms">{{ $t('pages.gis.kindWms') }}</ElRadioButton>
-            <ElRadioButton value="3dtiles">{{ $t('pages.gis.kind3dtiles') }}</ElRadioButton>
-          </ElRadioGroup>
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.gis.featRemark')">
-          <ElInput v-model="form.remark" />
-        </ElFormItem>
-        <ElFormItem v-if="isRaster" :label="$t('pages.gis.rasterUrl')" required>
-          <ElInput v-model="form.url" :placeholder="$t('pages.gis.rasterUrlHint')" />
-        </ElFormItem>
-        <template v-if="isTileset">
-          <ElFormItem :label="$t('pages.gis.tilesetUrl')" required>
-            <ElInput v-model="form.url" :placeholder="$t('pages.gis.tilesetUrlHint')" />
-            <p v-if="hostedTilesets.length" class="gis-layer-hint">
-              {{ $t('pages.gis.tilesetHosted') }}
-              <ElButton
-                data-gate-action="edit"
-                v-for="code in hostedTilesets"
-                :key="code"
-                link
-                type="primary"
-                @click="form.url = `hosted:${code}`"
-              >
-                hosted:{{ code }}
-              </ElButton>
-            </p>
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.gis.tilesetSse')">
-            <ElInputNumber v-model="form.sse" :min="1" :max="64" :step="1" />
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.gis.tilesetHeightOffset')">
-            <ElInputNumber v-model="form.heightOffset" :min="-5000" :max="5000" :step="1" />
-          </ElFormItem>
-        </template>
-        <ElFormItem v-if="form.kind === 'wms'" :label="$t('pages.gis.rasterLayers')" required>
-          <ElInput v-model="form.layers" />
-        </ElFormItem>
-        <ElFormItem v-if="isPayload" :label="$t('pages.gis.layerPayload')">
-          <ElInput
-            v-model="form.payload"
-            type="textarea"
-            :rows="6"
-            :placeholder="$t('pages.gis.layerPayloadHint')"
-          />
-        </ElFormItem>
+      <ElForm label-position="top" :label-width="formLabelWidth">
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.gis.layerName')" required>
+              <ElInput v-model="form.name" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.gis.featRemark')">
+              <ElInput v-model="form.remark" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem :label="$t('pages.gis.layerKind')">
+              <ElRadioGroup v-model="form.kind">
+                <ElRadioButton value="vector">{{ $t('pages.gis.kindVector') }}</ElRadioButton>
+                <ElRadioButton value="heatmap">{{ $t('pages.gis.heatmap') }}</ElRadioButton>
+                <ElRadioButton value="xyz">{{ $t('pages.gis.kindXyz') }}</ElRadioButton>
+                <ElRadioButton value="wms">{{ $t('pages.gis.kindWms') }}</ElRadioButton>
+                <ElRadioButton value="3dtiles">{{ $t('pages.gis.kind3dtiles') }}</ElRadioButton>
+              </ElRadioGroup>
+            </ElFormItem>
+          </ElCol>
+          <ElCol v-if="isRaster" :xs="24" :sm="form.kind === 'wms' ? 14 : 24">
+            <ElFormItem :label="$t('pages.gis.rasterUrl')" required>
+              <ElInput v-model="form.url" :placeholder="$t('pages.gis.rasterUrlHint')" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol v-if="form.kind === 'wms'" :xs="24" :sm="10">
+            <ElFormItem :label="$t('pages.gis.rasterLayers')" required>
+              <ElInput v-model="form.layers" />
+            </ElFormItem>
+          </ElCol>
+          <template v-if="isTileset">
+            <ElCol :span="24">
+              <ElFormItem :label="$t('pages.gis.tilesetUrl')" required>
+                <ElInput v-model="form.url" :placeholder="$t('pages.gis.tilesetUrlHint')" />
+                <p v-if="hostedTilesets.length" class="gis-layer-hint">
+                  {{ $t('pages.gis.tilesetHosted') }}
+                  <ElButton
+                    data-gate-action="edit"
+                    v-for="code in hostedTilesets"
+                    :key="code"
+                    link
+                    type="primary"
+                    @click="form.url = `hosted:${code}`"
+                  >
+                    hosted:{{ code }}
+                  </ElButton>
+                </p>
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.gis.tilesetSse')">
+                <ElInputNumber
+                  v-model="form.sse"
+                  :min="1"
+                  :max="64"
+                  :step="1"
+                  controls-position="right"
+                  style="width: 100%"
+                />
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('pages.gis.tilesetHeightOffset')">
+                <ElInputNumber
+                  v-model="form.heightOffset"
+                  :min="-5000"
+                  :max="5000"
+                  :step="1"
+                  controls-position="right"
+                  style="width: 100%"
+                />
+              </ElFormItem>
+            </ElCol>
+          </template>
+          <ElCol v-if="isPayload" :span="24">
+            <ElFormItem :label="$t('pages.gis.layerPayload')">
+              <ElInput
+                v-model="form.payload"
+                type="textarea"
+                :rows="6"
+                :placeholder="$t('pages.gis.layerPayloadHint')"
+              />
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
         <input
           ref="fileRef"
           class="gis-file"
@@ -152,14 +186,16 @@
           accept=".json,.geojson,.wkt,.csv,.kml,.gpx,application/json,text/csv"
           @change="onFile"
         />
-        <ElButton data-gate-action="import" v-if="isPayload" @click="fileRef?.click()"
-          ><ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
-            $t('pages.gis.importJson')
-          }}</ElButton
-        >
-        <span v-if="previewCount != null" class="gis-preview">{{
-          $t('pages.gis.layerPreview', { n: previewCount })
-        }}</span>
+        <div v-if="isPayload" class="gis-import-row">
+          <ElButton data-gate-action="import" @click="fileRef?.click()"
+            ><ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
+              $t('pages.gis.importJson')
+            }}</ElButton
+          >
+          <span v-if="previewCount != null" class="gis-preview">{{
+            $t('pages.gis.layerPreview', { n: previewCount })
+          }}</span>
+        </div>
       </ElForm>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="dialog = false">{{
@@ -218,7 +254,8 @@
 
   defineOptions({ name: 'GisLayer' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '148px' : '96px'))
   const router = useRouter()
   const mapHost = ref<HTMLElement>()
   const panelOpen = ref(false)
@@ -502,9 +539,20 @@
 
 <style src="../gis-shell.css"></style>
 <style scoped>
-  .gis-layer-hint,
-  .gis-preview {
+  .gis-layer-hint {
     margin: 0 0 12px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .gis-import-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .gis-preview {
     font-size: 12px;
     color: var(--el-text-color-secondary);
   }

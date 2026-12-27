@@ -468,7 +468,7 @@
     align-items: center;
     justify-content: center;
     font-size: 22px;
-    color: #fff;
+    color: var(--el-color-white);
     user-select: none;
     background: var(--theme-color);
   }
@@ -481,7 +481,7 @@
 
   .uc-force-pwd-alert :deep(.el-alert__title),
   .uc-force-pwd-alert :deep(.el-alert__description) {
-    color: #b45309;
+    color: var(--el-color-warning);
   }
 
   .uc-inline-block {
@@ -492,13 +492,20 @@
   .uc-force-lock-wrap :deep(.el-button.is-disabled),
   .uc-force-lock-wrap :deep(.el-button.is-force-locked),
   .is-force-locked.el-button.is-disabled {
-    color: #a8abb2 !important;
+    color: var(--el-disabled-text-color, var(--el-text-color-placeholder)) !important;
     pointer-events: none;
     cursor: not-allowed !important;
-    background-color: #f5f7fa !important;
-    border-color: #e4e7ed !important;
+    background-color: var(--el-disabled-bg-color, var(--art-surface-subtle)) !important;
+    border-color: var(--el-disabled-border-color, var(--default-border)) !important;
     box-shadow: none !important;
     opacity: 1;
+  }
+
+  .uc-social {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
   }
 
   .uc-force-lock-wrap {

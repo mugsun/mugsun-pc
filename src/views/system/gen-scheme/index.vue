@@ -10,9 +10,11 @@
           :placeholder="$t('pages.system.genScheme.namePlaceholder')"
           @keyup.enter="handleSearch"
         />
-        <ElButton data-gate-action="query" @click="handleSearch">{{
-          $t('pages.system.genScheme.search')
-        }}</ElButton>
+        <ElButton data-gate-action="query" @click="handleSearch"
+          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+            $t('pages.system.genScheme.search')
+          }}</ElButton
+        >
         <ElButton data-gate-action="query" @click="reset">{{
           $t('pages.system.genScheme.reset')
         }}</ElButton>
@@ -44,40 +46,49 @@
         :title="$t('pages.system.genScheme.empty')"
       />
       <div class="gen-scheme-table-wrap">
-        <ElTable v-loading="loading" :data="rows" border height="100%" @selection-change="onSelect">
-          <ElTableColumn type="selection" width="48" />
-          <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
+        <ElTable v-loading="loading" :data="rows" height="100%" @selection-change="onSelect">
+          <ElTableColumn type="selection" width="48" :fixed="fixedLeft" />
+          <ElTableColumn
+            type="index"
+            :label="$t('table.column.index')"
+            width="64"
+            :fixed="fixedLeft"
+          />
           <ElTableColumn
             prop="schemeName"
             :label="$t('pages.system.genScheme.name')"
-            min-width="120"
+            min-width="130"
             show-overflow-tooltip
+            :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="schemeCode"
             :label="$t('pages.system.genScheme.code')"
-            min-width="110"
+            min-width="140"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="moduleName"
             :label="$t('pages.system.genScheme.module')"
-            width="100"
+            min-width="110"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="basePackage"
             :label="$t('pages.system.genScheme.basePackage')"
-            min-width="160"
+            min-width="180"
+            class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="author"
             :label="$t('pages.system.genScheme.author')"
-            width="100"
+            width="104"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.genScheme.status')" width="90">
+          <ElTableColumn :label="$t('pages.system.genScheme.status')" width="104">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">{{
                 row.status === 1
@@ -86,7 +97,7 @@
               }}</ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('table.column.operation')" width="216" :fixed="fixedRight">
+          <ElTableColumn :label="$t('table.column.operation')" width="240" :fixed="fixedRight">
             <template #default="{ row }">
               <ElButton
                 data-gate-action="edit"
@@ -140,39 +151,58 @@
     <ElDialog
       v-model="visible"
       :title="form.id ? $t('pages.system.genScheme.edit') : $t('pages.system.genScheme.create')"
-      width="min(520px, 94vw)"
+      width="min(640px, 94vw)"
+      align-center
       append-to-body
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="96px">
-        <ElFormItem :label="$t('pages.system.genScheme.name')" prop="schemeName">
-          <ElInput v-model="form.schemeName" maxlength="64" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.genScheme.code')" prop="schemeCode">
-          <ElInput v-model="form.schemeCode" maxlength="40" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.genScheme.module')" prop="moduleName">
-          <ElInput v-model="form.moduleName" maxlength="32" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.genScheme.basePackage')" prop="basePackage">
-          <ElInput v-model="form.basePackage" maxlength="120" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.genScheme.prefix')" prop="tablePrefix">
-          <ElInput v-model="form.tablePrefix" maxlength="20" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.genScheme.author')" prop="author">
-          <ElInput v-model="form.author" maxlength="32" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.genScheme.menu')" prop="parentMenuId">
-          <ElInput
-            v-model="form.parentMenuId"
-            :placeholder="$t('pages.system.genScheme.menuPlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.genScheme.remark')" prop="remark">
-          <ElInput v-model="form.remark" maxlength="200" />
-        </ElFormItem>
+      <ElForm ref="formRef" :model="form" :rules="rules" :label-width="formLabelWidth">
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.genScheme.name')" prop="schemeName">
+              <ElInput v-model="form.schemeName" maxlength="64" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.genScheme.code')" prop="schemeCode">
+              <ElInput v-model="form.schemeCode" maxlength="40" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.genScheme.module')" prop="moduleName">
+              <ElInput v-model="form.moduleName" maxlength="32" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.genScheme.basePackage')" prop="basePackage">
+              <ElInput v-model="form.basePackage" maxlength="120" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.genScheme.prefix')" prop="tablePrefix">
+              <ElInput v-model="form.tablePrefix" maxlength="20" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.genScheme.author')" prop="author">
+              <ElInput v-model="form.author" maxlength="32" />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.genScheme.menu')" prop="parentMenuId">
+              <ElInput
+                v-model="form.parentMenuId"
+                :placeholder="$t('pages.system.genScheme.menuPlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.genScheme.remark')" prop="remark">
+              <ElInput v-model="form.remark" maxlength="200" />
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
       </ElForm>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="visible = false">{{
@@ -200,9 +230,11 @@
 
   defineOptions({ name: 'GenScheme' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: viewportWidth } = useWindowSize()
+  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '122px' : '84px'))
   const name = ref('')
   const loading = ref(false)
   const rows = ref<any[]>([])

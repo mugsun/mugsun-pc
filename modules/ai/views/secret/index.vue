@@ -2,9 +2,9 @@
   <div class="art-full-height">
     <ElCard class="art-table-card" shadow="never">
       <div class="toolbar"
-        ><ElButton data-gate-action="edit" type="primary" @click="openEdit()">{{
-          $t('aiSecret.add')
-        }}</ElButton></div
+        ><ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiSecret.add') }}</ElButton
+        ></div
       >
       <ArtTable
         :loading="loading"
@@ -104,12 +104,20 @@
     total: total.value
   }))
   const columns = computed<ColumnOption[]>(() => [
-    { type: 'index', width: 64, label: t('table.column.index') },
-    { prop: 'description', label: t('aiSecret.colDescription'), minWidth: 160 },
+    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+    {
+      prop: 'description',
+      label: t('aiSecret.colDescription'),
+      minWidth: 160,
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
     {
       prop: 'apiKeyMask',
       label: t('aiSecret.colKey'),
       minWidth: 160,
+      className: 'font-mono-code',
+      showOverflowTooltip: true,
       formatter: (r: any) => r.apiKeyMask || r.apiKey || '***'
     },
     {
@@ -126,15 +134,26 @@
     {
       prop: 'rateLimit',
       label: t('aiSecret.colRateLimit'),
-      width: 90,
+      width: 96,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums',
       formatter: (row: any) =>
         row.rateLimit && Number(row.rateLimit) > 0 ? row.rateLimit : t('aiSecret.unlimited')
     },
-    { prop: 'usedCount', label: t('aiSecret.colUsedCount'), width: 100 },
+    {
+      prop: 'usedCount',
+      label: t('aiSecret.colUsedCount'),
+      width: 100,
+      align: 'right',
+      headerAlign: 'right',
+      className: 'tabular-nums'
+    },
     {
       prop: 'status',
       label: t('aiSecret.colStatus'),
       width: 100,
+      showOverflowTooltip: false,
       formatter: (row: any) =>
         h(ElSwitch, {
           modelValue: row.status === 1,
@@ -151,10 +170,10 @@
     {
       prop: 'operation',
       label: t('aiSecret.colActions'),
-      width: 168,
+      width: 172,
       fixed: 'right',
       formatter: (row: any) =>
-        h('div', [
+        h('div', { class: 'ops' }, [
           h(
             ElButton,
             {
@@ -244,6 +263,20 @@
   .toolbar {
     display: flex;
     flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
     margin-bottom: 12px;
+  }
+
+  .toolbar :deep(.el-button + .el-button),
+  :deep(.ops .el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  :deep(.ops) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    align-items: center;
   }
 </style>

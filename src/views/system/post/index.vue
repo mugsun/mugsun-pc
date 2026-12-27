@@ -6,6 +6,7 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
+      :button-left-limit="0"
       @search="handleSearch"
       @reset="handleResetSearch"
     />
@@ -156,6 +157,7 @@
           prop: 'postName',
           label: t('pages.system.post.fields.postName'),
           minWidth: 180,
+          fixed: 'left',
           showOverflowTooltip: true
         },
         {
@@ -180,7 +182,7 @@
         {
           prop: 'operation',
           label: t('pages.system.post.fields.operation'),
-          width: 156,
+          width: 168,
           fixed: 'right',
           // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
           formatter: (row: any) =>

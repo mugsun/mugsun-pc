@@ -369,11 +369,12 @@
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, label: t('pages.track.shared.index') },
+        { type: 'index', width: 64, fixed: 'left', label: t('pages.track.shared.index') },
         {
           prop: 'summary',
           label: t('pages.track.errorIssue.summary'),
           minWidth: 220,
+          fixed: 'left',
           showOverflowTooltip: true,
           formatter: (row: any) => errorIssueSummary(row)
         },
@@ -381,6 +382,7 @@
           prop: 'status',
           label: t('pages.track.shared.status'),
           width: 100,
+          showOverflowTooltip: false,
           formatter: (row: any) =>
             h(
               ElTag,
@@ -392,6 +394,7 @@
           prop: 'releaseFlag',
           label: t('pages.track.errorIssue.releaseFlagLabel'),
           width: 100,
+          showOverflowTooltip: false,
           formatter: (row: any) => {
             const key = errorIssueReleaseFlagKey(row.releaseFlag)
             if (!key) return row.regressed ? releaseFlagLabel('REGRESSED') : '-'
@@ -410,6 +413,7 @@
           prop: 'lastRelease',
           label: 'Release',
           width: 120,
+          className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => row.lastRelease || row.firstRelease || '-'
         },
@@ -423,7 +427,8 @@
         {
           prop: 'lastSeenAt',
           label: t('pages.track.shared.lastSeen'),
-          minWidth: 150,
+          width: 176,
+          className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTime(row.lastSeenAt)
         },
         {
@@ -431,7 +436,8 @@
           label: t('pages.track.shared.count'),
           width: 90,
           align: 'right',
-          headerAlign: 'right'
+          headerAlign: 'right',
+          className: 'tabular-nums'
         },
         {
           prop: 'operation',
@@ -545,7 +551,9 @@
         {
           prop: 'time',
           label: t('pages.track.shared.time'),
-          width: 160,
+          width: 176,
+          fixed: 'left',
+          className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTime(row.time)
         },
         {
@@ -557,10 +565,17 @@
         {
           prop: 'urlPath',
           label: t('pages.track.shared.page'),
-          minWidth: 140,
+          minWidth: 180,
+          className: 'font-mono-code',
           showOverflowTooltip: true
         },
-        { prop: 'release', label: 'Release', width: 110, showOverflowTooltip: true }
+        {
+          prop: 'release',
+          label: 'Release',
+          width: 110,
+          className: 'font-mono-code',
+          showOverflowTooltip: true
+        }
       ]
     },
     transform: {
