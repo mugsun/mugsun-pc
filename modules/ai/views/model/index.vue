@@ -1,5 +1,5 @@
 <template>
-  <div class="ai-model-page art-full-height">
+  <div class="art-card-page ai-model-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
       <ElTabs v-model="modelType" @tab-change="onTabChange">
         <ElTabPane :label="$t('aiModelList.tabChat')" name="chat" />
@@ -8,87 +8,124 @@
         <ElTabPane :label="$t('aiModelList.tabAudio')" name="audio" />
       </ElTabs>
 
-      <div class="ai-model-toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('aiModelList.searchPlaceholder')"
-          style="width: 220px"
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
-        <ElButton data-gate-action="query" @click="onSearch">{{
-          $t('aiModelList.search')
-        }}</ElButton>
-        <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiModelList.add') }}</ElButton
-        >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('aiModelList.searchPlaceholder')"
+            style="width: 220px"
+            @keyup.enter="onSearch"
+            @clear="onSearch"
+          />
+          <ElButton data-gate-action="query" @click="onSearch"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('aiModelList.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="onReset"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('common.reset')
+            }}</ElButton
+          >
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiModelList.add') }}</ElButton
+          >
+        </div>
       </div>
 
-      <div v-loading="loading" class="ai-model-grid">
-        <ElCard v-for="row in records" :key="row.id" class="ai-model-card" shadow="hover">
-          <div class="ai-model-card__hd">
-            <img v-if="row.icon" :src="row.icon" class="ai-model-card__icon" alt="" />
-            <div class="ai-model-card__icon placeholder" v-else>{{ (row.provider || '?')[0] }}</div>
-            <div class="ai-model-card__titles">
-              <div class="name">
-                {{ row.modelName }}
-                <ElTag v-if="row.defaultFlag === 1" size="small" type="success">{{
+      <div v-loading="loading" class="art-card-grid">
+        <div v-for="row in records" :key="row.id" class="art-resource-card">
+          <div class="art-resource-card__head">
+            <div class="art-resource-card__icon">
+              <img v-if="row.icon" :src="row.icon" alt="" />
+              <ArtSvgIcon v-else icon="ri:cpu-line" />
+            </div>
+            <div class="art-resource-card__title-wrap">
+              <div class="art-resource-card__title" :title="row.modelName">{{ row.modelName }}</div>
+              <div v-if="row.modelCode" class="art-resource-card__sub font-mono-code">
+                {{ row.modelCode }}
+              </div>
+              <div class="art-resource-card__tags">
+                <ElTag
+                  :type="row.activateFlag === 1 ? 'success' : 'info'"
+                  size="small"
+                  effect="light"
+                >
+                  {{
+                    row.activateFlag === 1
+                      ? $t('aiModelList.activated')
+                      : $t('aiModelList.inactive')
+                  }}
+                </ElTag>
+                <ElTag v-if="row.defaultFlag === 1" size="small" type="success" effect="light">{{
                   $t('aiModelList.default')
                 }}</ElTag>
-                <ElTag v-if="row.builtinFlag === 1" size="small">{{
+                <ElTag v-if="row.builtinFlag === 1" size="small" type="primary" effect="light">{{
                   $t('aiModelList.builtin')
                 }}</ElTag>
               </div>
-              <div class="sub">
-                <ElTag size="small" effect="plain">{{ row.provider }}</ElTag>
-                <span>{{ row.modelCode }}</span>
-              </div>
             </div>
-            <ElTag :type="row.activateFlag === 1 ? 'success' : 'info'" size="small">
-              {{
-                row.activateFlag === 1 ? $t('aiModelList.activated') : $t('aiModelList.inactive')
-              }}
-            </ElTag>
           </div>
-          <div class="ai-model-card__price">
-            {{
-              $t('aiModelList.price', {
-                input: row.priceInput ?? '-',
-                output: row.priceOutput ?? '-'
-              })
-            }}
+          <div class="art-resource-card__meta">
+            <span v-if="row.provider" class="art-resource-card__meta-item">
+              <ArtSvgIcon icon="ri:server-line" />
+              <span>{{ row.provider }}</span>
+            </span>
+            <span class="art-resource-card__meta-item tabular-nums">
+              <ArtSvgIcon icon="ri:wallet-line" />
+              <span>{{
+                $t('aiModelList.price', {
+                  input: row.priceInput ?? '-',
+                  output: row.priceOutput ?? '-'
+                })
+              }}</span>
+            </span>
           </div>
-          <div class="ai-model-card__ops">
-            <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)">{{
-              $t('aiModelList.edit')
-            }}</ElButton>
-            <ElButton data-gate-action="edit" link @click="setDefault(row)">{{
-              $t('aiModelList.setDefault')
-            }}</ElButton>
-            <ElButton data-gate-action="query" link @click="testModel(row)">{{
-              $t('aiModelList.test')
-            }}</ElButton>
+          <div class="art-resource-card__footer">
+            <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)"
+              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                $t('aiModelList.edit')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="edit" link @click="setDefault(row)"
+              ><ArtSvgIcon icon="ri:star-line" class="btn-icon" />{{
+                $t('aiModelList.setDefault')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" link @click="testModel(row)"
+              ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                $t('aiModelList.test')
+              }}</ElButton
+            >
             <ElButton
               data-gate-action="delete"
+              class="card-action-danger"
               link
               type="danger"
               :disabled="row.builtinFlag === 1"
               @click="remove(row)"
             >
-              {{ $t('aiModelList.delete') }}
+              <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('aiModelList.delete')
+              }}
             </ElButton>
           </div>
-        </ElCard>
-        <ArtEmptyState
-          scene="empty-ai"
-          v-if="!loading && !records.length"
-          :description="emptyText"
-        />
+        </div>
+        <ArtEmptyState scene="empty-ai" v-if="!loading && !records.length" :description="emptyText">
+          <template v-if="!searching" #actions>
+            <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('aiModelList.add')
+              }}</ElButton
+            >
+          </template>
+        </ArtEmptyState>
       </div>
 
-      <div class="ai-model-pager">
+      <div v-if="total > 0" class="art-card-page__pager">
         <ElPagination
           v-model:current-page="pageNum"
           v-model:page-size="pageSize"
@@ -408,18 +445,6 @@
 </script>
 
 <style scoped>
-  .ai-model-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 8px 0 16px;
-  }
-
-  .ai-model-toolbar :deep(.el-button + .el-button),
-  .ai-model-card__ops :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
   :global(.ai-model-dialog) {
     margin: 16px auto 0 !important;
   }
@@ -433,78 +458,7 @@
     margin-bottom: 18px;
   }
 
-  .ai-model-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 12px;
-    min-height: 200px;
-  }
-
-  .ai-model-grid :deep(.el-empty) {
-    grid-column: 1 / -1;
-  }
-
-  .ai-model-card__hd {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-  }
-
-  .ai-model-card__icon {
-    width: 40px;
-    height: 40px;
-    object-fit: cover;
-    border-radius: 8px;
-  }
-
-  .ai-model-card__icon.placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    color: #fff;
-    text-transform: uppercase;
-    background: var(--el-color-primary);
-  }
-
-  .ai-model-card__titles {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .ai-model-card__titles .name {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-    font-weight: 600;
-  }
-
-  .ai-model-card__titles .sub {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .ai-model-card__price {
-    margin-top: 10px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .ai-model-card__ops {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
-  }
-
-  .ai-model-pager {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 16px;
+  .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
+    margin-left: auto;
   }
 </style>

@@ -2,98 +2,105 @@
 <template>
   <div class="art-full-height">
     <ElCard class="art-table-card">
-      <div class="online-toolbar">
-        <span class="online-label">{{ $t('pages.system.onlineForm.formLabel') }}</span>
-        <ElSelect
-          v-model="tableId"
-          filterable
-          :placeholder="$t('pages.system.onlineForm.formPlaceholder')"
-          style="width: 220px"
-          @change="onSelect"
-        >
-          <ElOption
-            v-for="f in forms"
-            :key="f.id"
-            :label="f.functionName || f.tableName"
-            :value="f.id"
-          />
-        </ElSelect>
-        <template v-for="col in queryColumns" :key="col.columnName">
-          <span class="online-label">{{ col.columnComment || col.javaField }}</span>
-          <!-- 查询控件按列类型渲染：数值/日期时间/字典下拉/文本 -->
-          <ElInputNumber
-            v-if="col.htmlType === 'number'"
-            v-model="query[col.columnName]"
-            :controls="false"
-            :placeholder="col.columnComment || col.javaField"
-            style="width: 150px"
-          />
-          <ElDatePicker
-            v-else-if="col.htmlType === 'datetime'"
-            v-model="query[col.columnName]"
-            type="datetime"
-            value-format="YYYY-MM-DD HH:mm:ss"
-            :placeholder="col.columnComment || col.javaField"
-            style="width: 190px"
-          />
+      <div class="art-page-toolbar online-toolbar">
+        <div class="art-page-toolbar__left">
+          <span class="online-label">{{ $t('pages.system.onlineForm.formLabel') }}</span>
           <ElSelect
-            v-else-if="col.htmlType === 'select' && col.dictType"
-            v-model="query[col.columnName]"
-            :placeholder="col.columnComment || col.javaField"
-            style="width: 150px"
-            clearable
+            v-model="tableId"
+            filterable
+            :placeholder="$t('pages.system.onlineForm.formPlaceholder')"
+            style="width: 220px"
+            @change="onSelect"
           >
             <ElOption
-              v-for="opt in dictOptions(col.dictType)"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
+              v-for="f in forms"
+              :key="f.id"
+              :label="f.functionName || f.tableName"
+              :value="f.id"
             />
           </ElSelect>
-          <ElInput
-            v-else
-            v-model="query[col.columnName]"
-            :placeholder="col.columnComment || col.javaField"
-            style="width: 150px"
-            clearable
-          />
-        </template>
-        <ElButton data-gate-action="query" v-if="tableId" @click="reload"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('table.searchBar.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" v-if="tableId" @click="resetQuery">{{
-          $t('table.searchBar.reset')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="create"
-          v-if="tableId"
-          v-perm="'sys:online:edit'"
-          type="primary"
-          @click="openAdd"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.onlineForm.add')
-          }}</ElButton
-        >
+          <template v-for="col in queryColumns" :key="col.columnName">
+            <span class="online-label">{{ col.columnComment || col.javaField }}</span>
+            <!-- 查询控件按列类型渲染：数值/日期时间/字典下拉/文本 -->
+            <ElInputNumber
+              v-if="col.htmlType === 'number'"
+              v-model="query[col.columnName]"
+              :controls="false"
+              :placeholder="col.columnComment || col.javaField"
+              style="width: 150px"
+            />
+            <ElDatePicker
+              v-else-if="col.htmlType === 'datetime'"
+              v-model="query[col.columnName]"
+              type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              :placeholder="col.columnComment || col.javaField"
+              style="width: 190px"
+            />
+            <ElSelect
+              v-else-if="col.htmlType === 'select' && col.dictType"
+              v-model="query[col.columnName]"
+              :placeholder="col.columnComment || col.javaField"
+              style="width: 150px"
+              clearable
+            >
+              <ElOption
+                v-for="opt in dictOptions(col.dictType)"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </ElSelect>
+            <ElInput
+              v-else
+              v-model="query[col.columnName]"
+              :placeholder="col.columnComment || col.javaField"
+              style="width: 150px"
+              clearable
+            />
+          </template>
+          <ElButton data-gate-action="query" v-if="tableId" type="primary" plain @click="reload"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('table.searchBar.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" v-if="tableId" @click="resetQuery">{{
+            $t('table.searchBar.reset')
+          }}</ElButton>
+        </div>
+        <div v-if="tableId" class="art-page-toolbar__right">
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:online:edit'"
+            type="primary"
+            @click="openAdd"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.onlineForm.add')
+            }}</ElButton
+          >
+        </div>
       </div>
 
-      <!-- 未选表单时无列可渲（只剩孤立「#」表头），以空态替代表格 -->
+      <!-- 未选表单时无列可渲（只剩孤立「#」表头），以居中空态替代表格 -->
       <ArtEmptyState
         scene="empty-data"
         v-if="!tableId"
+        class="online-empty"
         :description="$t('pages.system.onlineForm.emptyDesc')"
-        style="margin-top: 12px"
       />
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，分页器固定在壳外，防矮视口裁切 -->
       <div v-else class="online-table-wrap">
         <ElTable :data="rows" height="100%" v-loading="loading">
           <template #empty>
-            <span>{{
-              searching
-                ? $t('pages.system.onlineForm.emptySearch')
-                : $t('pages.system.onlineForm.emptyList')
-            }}</span>
+            <ArtEmptyState
+              :scene="searching ? 'empty-search' : 'empty-data'"
+              size="compact"
+              :description="
+                searching
+                  ? $t('pages.system.onlineForm.emptySearch')
+                  : $t('pages.system.onlineForm.emptyList')
+              "
+            />
           </template>
           <ElTableColumn
             type="index"
@@ -468,15 +475,7 @@
 
 <style scoped>
   .online-toolbar {
-    display: flex;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .online-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
+    margin-bottom: 0;
   }
 
   .online-label {
@@ -489,6 +488,10 @@
   .art-table-card :deep(.el-card__body) {
     display: flex;
     flex-direction: column;
+  }
+
+  .online-empty {
+    flex: 1;
   }
 
   .online-table-wrap {

@@ -1,24 +1,34 @@
 <template>
   <div class="ai-crud-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
-      <div class="toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('aiDatasourceList.searchPh')"
-          style="width: 200px"
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
-        <ElButton data-gate-action="query" @click="onSearch">{{
-          $t('aiDatasourceList.search')
-        }}</ElButton>
-        <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('aiDatasourceList.add')
-          }}</ElButton
-        >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('aiDatasourceList.searchPh')"
+            style="width: 220px"
+            @keyup.enter="onSearch"
+            @clear="onSearch"
+          />
+          <ElButton data-gate-action="query" @click="onSearch"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('aiDatasourceList.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="onReset"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('common.reset')
+            }}</ElButton
+          >
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('aiDatasourceList.add')
+            }}</ElButton
+          >
+        </div>
       </div>
       <ArtTable
         :loading="loading"
@@ -91,7 +101,7 @@
   import { requiredRule } from '../shared/formRules'
   import type { ColumnOption } from '@/types/component'
   import { computed, h, onMounted, reactive, ref, nextTick } from 'vue'
-  import { ElButton, ElMessageBox } from 'element-plus'
+  import { ElButton, ElMessageBox, ElTag } from 'element-plus'
   import {
     fetchAiDatasourcePage,
     fetchRemoveAiDatasource,
@@ -138,11 +148,27 @@
     {
       prop: 'dbType',
       label: t('aiDatasourceList.colType'),
-      width: 120,
-      formatter: (row: any) =>
-        DB_LABEL_KEYS[row.dbType]
+      width: 132,
+      showOverflowTooltip: false,
+      formatter: (row: any) => {
+        const label = DB_LABEL_KEYS[row.dbType]
           ? t(DB_LABEL_KEYS[row.dbType])
           : TYPE_LABEL[row.dbType] || row.dbType || ''
+        if (!label) return '-'
+        const tagTypes: Record<string, 'primary' | 'success' | 'warning' | 'info'> = {
+          postgresql: 'primary',
+          mysql: 'success',
+          mariadb: 'success',
+          kingbase: 'warning',
+          dm: 'warning',
+          starrocks: 'info'
+        }
+        return h(
+          ElTag,
+          { size: 'small', type: tagTypes[row.dbType] || 'info', effect: 'light' },
+          () => label
+        )
+      }
     },
     {
       prop: 'jdbcUrl',
@@ -277,17 +303,6 @@
   onMounted(reload)
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
   :deep(.ops) {
     display: flex;
     flex-wrap: nowrap;

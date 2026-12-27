@@ -7,7 +7,7 @@
         :loading="loading"
         @click="load"
         data-testid="track-health-refresh"
-        ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />
+        ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />
         {{ $t('pages.track.app.healthRefresh') }}
       </ElButton>
     </div>
@@ -28,9 +28,11 @@
       data-testid="track-health-error"
     >
       <template #extra>
-        <ElButton data-gate-action="query" type="primary" @click="load">{{
-          $t('pages.track.app.healthRetry')
-        }}</ElButton>
+        <ElButton data-gate-action="query" type="primary" @click="load"
+          ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+            $t('pages.track.app.healthRetry')
+          }}</ElButton
+        >
       </template>
     </ElResult>
     <ArtEmptyState
@@ -39,53 +41,63 @@
       :description="$t('pages.track.app.healthEmpty')"
       data-testid="track-health-empty"
     />
-    <div v-else v-loading="loading" class="track-health-list">
-      <ElCard
+    <div v-else v-loading="loading" class="art-card-grid track-health-list">
+      <div
         v-for="a in apps"
         :key="a.appKey"
-        shadow="never"
-        class="track-health-card"
+        class="art-resource-card track-health-card"
         data-testid="track-health-card"
         :data-app-key="a.appKey"
       >
-        <div class="track-health-head">
-          <span class="track-health-name">{{ a.appName }}</span>
-          <ElTag v-if="!a.enabled" type="info" size="small">{{
-            $t('pages.track.app.healthDisabled')
-          }}</ElTag>
-          <code class="track-health-key">{{ a.appKey }}</code>
-          <span class="track-health-counts">
-            <ElTag :type="a.fail7d > 0 ? 'danger' : 'info'" size="small" effect="plain">
+        <div class="art-resource-card__head track-health-head">
+          <div
+            class="art-resource-card__icon"
+            :class="{
+              'is-info': !a.enabled,
+              'is-danger': a.enabled && a.fail7d > 0,
+              'is-warning': a.enabled && a.fail7d === 0 && (a.warn7d > 0 || isStale(a)),
+              'is-success': a.enabled && a.fail7d === 0 && a.warn7d === 0 && !isStale(a)
+            }"
+          >
+            <ArtSvgIcon
+              :icon="a.fail7d > 0 || isStale(a) ? 'ri:alarm-warning-line' : 'ri:plug-line'"
+            />
+          </div>
+          <div class="art-resource-card__title-wrap">
+            <div class="art-resource-card__title track-health-name">{{ a.appName }}</div>
+            <code class="art-resource-card__sub track-health-key">{{ a.appKey }}</code>
+          </div>
+          <div class="art-resource-card__tags track-health-counts">
+            <ElTag v-if="!a.enabled" type="info" size="small" effect="light">{{
+              $t('pages.track.app.healthDisabled')
+            }}</ElTag>
+            <ElTag :type="a.fail7d > 0 ? 'danger' : 'info'" size="small" effect="light">
               {{ $t('pages.track.app.healthFail7d') }} {{ a.fail7d }}
             </ElTag>
-            <ElTag :type="a.warn7d > 0 ? 'warning' : 'info'" size="small" effect="plain">
+            <ElTag :type="a.warn7d > 0 ? 'warning' : 'info'" size="small" effect="light">
               {{ $t('pages.track.app.healthWarn7d') }} {{ a.warn7d }}
             </ElTag>
-            <ElButton
-              data-gate-action="query"
-              link
-              type="primary"
-              size="small"
-              @click="openDetail(a)"
-              data-testid="track-health-detail"
-            >
-              {{ $t('pages.track.app.healthDetail') }}
-            </ElButton>
-          </span>
+          </div>
         </div>
-        <div class="track-health-received">
-          {{ $t('pages.track.app.healthLastReceived') }}：
-          <ElTooltip
-            v-if="a.lastReceivedAt"
-            :content="fmtTrackTimeAuto(a.lastReceivedAt)"
-            placement="top"
+        <div class="art-resource-card__meta track-health-received">
+          <span class="art-resource-card__meta-item">
+            <ArtSvgIcon icon="ri:time-line" />
+            <span>{{ $t('pages.track.app.healthLastReceived') }}：</span>
+            <ElTooltip
+              v-if="a.lastReceivedAt"
+              :content="fmtTrackTimeAuto(a.lastReceivedAt)"
+              placement="top"
+            >
+              <span data-testid="track-health-last">{{ relative(a.lastReceivedAt) }}</span>
+            </ElTooltip>
+            <span v-else data-testid="track-health-last">{{
+              $t('pages.track.app.healthNever')
+            }}</span>
+          </span>
+          <span
+            v-if="a.lastReceivedSource === 'event_def'"
+            class="art-resource-card__meta-item track-health-muted"
           >
-            <span data-testid="track-health-last">{{ relative(a.lastReceivedAt) }}</span>
-          </ElTooltip>
-          <span v-else data-testid="track-health-last">{{
-            $t('pages.track.app.healthNever')
-          }}</span>
-          <span v-if="a.lastReceivedSource === 'event_def'" class="track-health-muted">
             {{ $t('pages.track.app.healthSourceEventDef') }}
           </span>
         </div>
@@ -107,7 +119,20 @@
           "
           data-testid="track-health-stale"
         />
-      </ElCard>
+        <div class="art-resource-card__footer track-health-footer">
+          <ElButton
+            data-gate-action="query"
+            link
+            type="primary"
+            size="small"
+            @click="openDetail(a)"
+            data-testid="track-health-detail"
+          >
+            <ArtSvgIcon icon="ri:eye-line" class="btn-icon" />
+            {{ $t('pages.track.app.healthDetail') }}
+          </ElButton>
+        </div>
+      </div>
     </div>
 
     <ElDrawer
@@ -116,12 +141,14 @@
       size="60%"
       data-testid="track-health-drawer"
     >
-      <div v-loading="detailLoading">
+      <div v-loading="detailLoading" class="track-health-drawer-body">
         <ElResult v-if="detailError" icon="error" :title="$t('pages.track.app.healthLoadFailed')">
           <template #extra>
-            <ElButton data-gate-action="query" type="primary" @click="loadDetail">{{
-              $t('pages.track.app.healthRetry')
-            }}</ElButton>
+            <ElButton data-gate-action="query" type="primary" @click="loadDetail"
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                $t('pages.track.app.healthRetry')
+              }}</ElButton
+            >
           </template>
         </ElResult>
         <ArtEmptyState
@@ -166,9 +193,10 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { computed, onMounted, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
-  import { ElAlert, ElButton, ElCard, ElDrawer, ElResult, ElTag, ElTooltip } from 'element-plus'
+  import { ElAlert, ElButton, ElDrawer, ElResult, ElTag, ElTooltip } from 'element-plus'
   import { fetchTrackAppHealth, fetchTrackAppHealthSummary } from '@/api/track'
   import { fmtTrackTimeAuto } from '@/views/track/shared/useTrackApp'
 
@@ -248,6 +276,16 @@
 </script>
 
 <style scoped lang="scss">
+  .track-health {
+    display: flex;
+    flex-direction: column;
+    min-height: 280px;
+
+    :deep(.art-empty-state) {
+      margin: auto;
+    }
+  }
+
   .track-health-note {
     margin: 0 0 12px;
     font-size: 12px;
@@ -259,21 +297,7 @@
   }
 
   .track-health-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .track-health-head {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 8px;
-  }
-
-  .track-health-name {
-    font-weight: 600;
+    grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
   }
 
   .track-health-key,
@@ -282,15 +306,18 @@
     color: var(--el-text-color-secondary);
   }
 
-  .track-health-counts {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    margin-left: auto;
+  .track-health-footer {
+    justify-content: flex-end;
   }
 
-  .track-health-received {
-    margin-bottom: 8px;
+  .track-health-drawer-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 240px;
+
+    :deep(.art-empty-state) {
+      margin: auto;
+    }
   }
 
   .track-health-reason {

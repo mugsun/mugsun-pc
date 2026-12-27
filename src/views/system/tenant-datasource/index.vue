@@ -9,41 +9,60 @@
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="tds-toolbar">
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:tenant-datasource:save'"
-          type="primary"
-          @click="showCreate"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.tenantDatasource.create')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:tenant-datasource:remove'"
-          type="danger"
-          :disabled="!selectedRows.length"
-          plain
-          @click="removeSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.tenantDatasource.deleteSelected')
-          }}</ElButton
-        >
-        <ElAlert
-          class="tds-alert"
-          type="info"
-          :closable="false"
-          :title="$t('pages.system.tenantDatasource.alertTip')"
-        />
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:tenant-datasource:save'"
+            type="primary"
+            @click="showCreate"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.tenantDatasource.create')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:tenant-datasource:remove'"
+            type="danger"
+            :disabled="!selectedRows.length"
+            plain
+            @click="removeSelected"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.tenantDatasource.deleteSelected')
+            }}</ElButton
+          >
+        </div>
       </div>
 
-      <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
-           内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
+      <ElAlert
+        class="tds-info-banner"
+        type="info"
+        show-icon
+        :closable="false"
+        :title="$t('pages.system.tenantDatasource.alertTip')"
+      />
+
       <div v-loading="loading" class="tds-table-wrap">
-        <ElTable :data="tableData" @selection-change="onSelectionChange">
+        <ElTable :data="tableData" height="100%" @selection-change="onSelectionChange">
           <template #empty>
-            <span>{{ emptyText }}</span>
+            <ArtEmptyState
+              :scene="filtering ? 'empty-search' : 'empty-data'"
+              size="compact"
+              :description="emptyText"
+            >
+              <template v-if="!filtering" #actions>
+                <ElButton
+                  data-gate-action="create"
+                  v-perm="'sys:tenant-datasource:save'"
+                  type="primary"
+                  size="small"
+                  @click="showCreate"
+                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                    $t('pages.system.tenantDatasource.create')
+                  }}</ElButton
+                >
+              </template>
+            </ArtEmptyState>
           </template>
           <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
@@ -62,10 +81,23 @@
           <ElTableColumn
             prop="dsUrl"
             :label="$t('pages.system.tenantDatasource.dsUrl')"
-            min-width="220"
-            class-name="font-mono-code"
+            min-width="260"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <div class="tds-url-cell">
+                <ElTag
+                  v-if="detectDbDialect(row.dsUrl)"
+                  :type="detectDbDialect(row.dsUrl)!.type"
+                  size="small"
+                  class="tds-dialect-tag"
+                >
+                  {{ detectDbDialect(row.dsUrl)!.label }}
+                </ElTag>
+                <span class="font-mono-code tds-url-text">{{ row.dsUrl }}</span>
+              </div>
+            </template>
+          </ElTableColumn>
           <ElTableColumn
             prop="dsUsername"
             :label="$t('pages.system.tenantDatasource.username')"
@@ -142,16 +174,18 @@
           </ElTableColumn>
         </ElTable>
       </div>
-      <ElPagination
-        v-model:current-page="pageNum"
-        v-model:page-size="pageSize"
-        class="tds-pager"
-        :page-sizes="[10, 20, 50, 100]"
-        :total="total"
-        :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-        @current-change="loadData"
-        @size-change="handleSizeChange"
-      />
+      <div v-if="total > 0" class="tds-pager">
+        <ElPagination
+          v-model:current-page="pageNum"
+          v-model:page-size="pageSize"
+          background
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
+          @current-change="loadData"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </ElCard>
 
     <ElDialog
@@ -261,9 +295,11 @@
         <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
           $t('common.cancel')
         }}</ElButton>
-        <ElButton data-gate-action="query" :loading="testing" @click="testForm">{{
-          $t('pages.system.tenantDatasource.testConnection')
-        }}</ElButton>
+        <ElButton data-gate-action="query" :loading="testing" @click="testForm"
+          ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+            $t('pages.system.tenantDatasource.testConnection')
+          }}</ElButton
+        >
         <ElButton data-gate-action="edit" type="primary" :loading="dialogSaving" @click="submit">{{
           $t('pages.system.tenantDatasource.save')
         }}</ElButton>
@@ -273,6 +309,7 @@
 </template>
 
 <script setup lang="ts">
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, ref, reactive, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -309,6 +346,28 @@
       }
     }
   ])
+  type DialectTag = {
+    label: string
+    type: 'primary' | 'success' | 'warning' | 'danger' | 'info'
+  }
+
+  const detectDbDialect = (jdbcUrl?: string): DialectTag | null => {
+    const raw = (jdbcUrl || '').trim().toLowerCase()
+    if (!raw.startsWith('jdbc:')) return null
+    if (raw.startsWith('jdbc:postgresql:')) return { label: 'PostgreSQL', type: 'primary' }
+    if (raw.startsWith('jdbc:opengauss:')) return { label: 'openGauss', type: 'primary' }
+    if (raw.startsWith('jdbc:kingbase')) return { label: 'KingbaseES', type: 'primary' }
+    if (raw.startsWith('jdbc:mysql:') || raw.startsWith('jdbc:mariadb:'))
+      return { label: 'MySQL', type: 'success' }
+    if (raw.startsWith('jdbc:dm:')) return { label: 'DM8', type: 'warning' }
+    if (raw.startsWith('jdbc:oracle:')) return { label: 'Oracle', type: 'danger' }
+    if (raw.startsWith('jdbc:sqlserver:')) return { label: 'SQL Server', type: 'warning' }
+    if (raw.startsWith('jdbc:h2:') || raw.startsWith('jdbc:sqlite:'))
+      return { label: 'H2 / SQLite', type: 'info' }
+    const match = /^jdbc:([a-z0-9_-]+):/.exec(raw)
+    return match ? { label: match[1].toUpperCase(), type: 'info' } : null
+  }
+
   const emptyText = computed(() =>
     filtering.value
       ? t('pages.system.tenantDatasource.emptySearch')
@@ -578,37 +637,42 @@
 </script>
 
 <style scoped>
-  /* 卡片体改为纵向 flex，表格滚动区占满剩余高度（滚动区见模板注释） */
   .tds-page :deep(.art-table-card > .el-card__body) {
     display: flex;
     flex-direction: column;
   }
 
-  .tds-toolbar {
-    display: flex;
+  .tds-info-banner {
     flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: center;
     margin-bottom: 12px;
-  }
-
-  .tds-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .tds-alert {
-    flex: 1 1 260px;
-    min-width: 0;
   }
 
   .tds-table-wrap {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
+  }
+
+  .tds-url-cell {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .tds-dialect-tag {
+    flex-shrink: 0;
+  }
+
+  .tds-url-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tds-pager {
+    display: flex;
     flex-shrink: 0;
     justify-content: flex-end;
     margin-top: 12px;

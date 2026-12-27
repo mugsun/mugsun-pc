@@ -1,22 +1,34 @@
 <template>
   <div class="art-full-height">
     <ElCard class="art-table-card" shadow="never">
-      <div class="toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('aiChannelList.searchPh')"
-          style="width: 200px"
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
-        <ElButton data-gate-action="query" @click="onSearch">{{
-          $t('aiChannelList.search')
-        }}</ElButton>
-        <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiChannelList.add') }}</ElButton
-        >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('aiChannelList.searchPh')"
+            style="width: 220px"
+            @keyup.enter="onSearch"
+            @clear="onSearch"
+          />
+          <ElButton data-gate-action="query" @click="onSearch"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('aiChannelList.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="onReset"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('common.reset')
+            }}</ElButton
+          >
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('aiChannelList.add')
+            }}</ElButton
+          >
+        </div>
       </div>
       <ArtTable
         :loading="loading"
@@ -96,7 +108,7 @@
   import { toChannelForm } from './channelForm'
   import type { ColumnOption } from '@/types/component'
   import { computed, h, onMounted, reactive, ref, nextTick } from 'vue'
-  import { ElButton, ElMessageBox } from 'element-plus'
+  import { ElButton, ElMessageBox, ElTag } from 'element-plus'
   import {
     fetchAiChannelPage,
     fetchDebugAiChannel,
@@ -138,8 +150,23 @@
     {
       prop: 'channelType',
       label: t('aiChannelList.colType'),
-      width: 120,
-      formatter: (row: any) => typeLabel(row.channelType)
+      width: 128,
+      showOverflowTooltip: false,
+      formatter: (row: any) => {
+        const label = typeLabel(row.channelType)
+        if (!label) return '-'
+        const tagTypes: Record<string, 'primary' | 'success' | 'warning' | 'info'> = {
+          wecom: 'success',
+          dingtalk: 'primary',
+          feishu: 'warning',
+          webhook: 'info'
+        }
+        return h(
+          ElTag,
+          { size: 'small', type: tagTypes[row.channelType] || 'info', effect: 'light' },
+          () => label
+        )
+      }
     },
     {
       prop: 'webhookUrl',
@@ -151,9 +178,14 @@
     {
       prop: 'status',
       label: t('aiChannelList.colStatus'),
-      width: 100,
+      width: 104,
+      showOverflowTooltip: false,
       formatter: (r: any) =>
-        r.status === 1 ? t('aiChannelList.enabled') : t('aiChannelList.disabled')
+        h(
+          ElTag,
+          { size: 'small', type: r.status === 1 ? 'success' : 'info', effect: 'light' },
+          () => (r.status === 1 ? t('aiChannelList.enabled') : t('aiChannelList.disabled'))
+        )
     },
     {
       prop: 'operation',
@@ -284,17 +316,6 @@
   onMounted(reload)
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
   :deep(.ops) {
     display: flex;
     flex-wrap: nowrap;

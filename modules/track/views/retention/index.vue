@@ -242,16 +242,24 @@
     }
 
     .track-retention-card {
-      flex-shrink: 0;
-      min-height: 240px;
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+      min-height: 280px;
       padding: 16px;
 
+      :deep(.art-empty-state) {
+        margin: auto;
+      }
+
       .track-retention-card-title {
+        flex-shrink: 0;
         font-size: 16px;
         font-weight: 500;
       }
 
       .track-retention-scroll {
+        min-width: 0;
         margin-top: 12px;
         overflow-x: auto;
       }

@@ -176,3 +176,86 @@ describe('核心表格与顶栏无遮挡基线守卫', () => {
     expect(byKey.get('operation')?.width).toBe(200)
   })
 })
+
+describe('路由容器原地更新、全局空态居中、资源卡片体系与双态菜单守卫', () => {
+  it('ArtEmptyState 必须默认跨满 CSS Grid 全列且宽度 100%，防止落入首列左上角', () => {
+    const emptyVue = fs.readFileSync(
+      path.join(root, 'src/components/core/others/art-empty-state/index.vue'),
+      'utf8'
+    )
+    expect(emptyVue).toContain('grid-column: 1 / -1;')
+    expect(emptyVue).toContain('width: 100%;')
+    expect(emptyVue).toContain('box-sizing: border-box;')
+  })
+
+  it('ArtPageContent 必须按 route.path 建键，且路由守卫在同路径 query 切换时跳过进度条与滚顶', () => {
+    const pageContent = fs.readFileSync(
+      path.join(root, 'src/components/core/layouts/art-page-content/index.vue'),
+      'utf8'
+    )
+    const beforeEach = fs.readFileSync(path.join(root, 'src/router/guards/beforeEach.ts'), 'utf8')
+    const afterEach = fs.readFileSync(path.join(root, 'src/router/guards/afterEach.ts'), 'utf8')
+
+    expect(pageContent).not.toContain(':key="route.fullPath"')
+    expect((pageContent.match(/:key="route\.path"/g) || []).length).toBe(2)
+    expect(beforeEach).toContain('to.path === from.path')
+    expect(afterEach).toContain('to.path === from.path')
+  })
+
+  it('冻结资源卡片样式表 resource-card.scss 必须被主入口引入、覆盖核心契约且零 :deep()', () => {
+    const indexScss = fs.readFileSync(path.join(root, 'src/assets/styles/index.scss'), 'utf8')
+    const cardScss = fs.readFileSync(
+      path.join(root, 'src/assets/styles/core/resource-card.scss'),
+      'utf8'
+    )
+
+    expect(indexScss).toContain("@use './core/resource-card.scss';")
+    expect(cardScss).not.toContain(':deep(')
+    for (const token of [
+      '.art-card-page',
+      '.art-page-toolbar',
+      '.art-page-toolbar__left',
+      '.art-page-toolbar__right',
+      '.art-card-grid',
+      ':has(> .art-empty-state)',
+      '.art-resource-card',
+      '.art-resource-card__head',
+      '.art-resource-card__icon',
+      '.art-resource-card__title-wrap',
+      '.art-resource-card__title',
+      '.art-resource-card__sub',
+      '.art-resource-card__tags',
+      '.art-resource-card__desc',
+      '.art-resource-card__meta',
+      '.art-resource-card__meta-item',
+      '.art-resource-card__footer',
+      '.is-clickable',
+      'var(--art-primary-text)'
+    ]) {
+      expect(cardScss, `resource-card.scss 缺少 ${token}`).toContain(token)
+    }
+  })
+
+  it('侧边栏与水平菜单均必须接入 resolveMenuIcon 与实心徽章降级', () => {
+    const sidebar = fs.readFileSync(
+      path.join(
+        root,
+        'src/components/core/layouts/art-menus/art-sidebar-menu/widget/SidebarSubmenu.vue'
+      ),
+      'utf8'
+    )
+    const horizontal = fs.readFileSync(
+      path.join(
+        root,
+        'src/components/core/layouts/art-menus/art-horizontal-menu/widget/HorizontalSubmenu.vue'
+      ),
+      'utf8'
+    )
+
+    expect(sidebar).toContain('resolveMenuIcon(')
+    expect(sidebar).toContain('shouldUseActiveIconBadge(')
+    expect(sidebar).toContain('menu-icon--solid-badge')
+    expect(horizontal).toContain('resolveMenuIcon(')
+    expect(horizontal).toContain('shouldUseActiveIconBadge(')
+  })
+})

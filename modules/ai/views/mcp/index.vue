@@ -1,5 +1,5 @@
 <template>
-  <div class="ai-mcp-page art-full-height">
+  <div class="art-card-page ai-mcp-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
       <ElTabs v-model="category" @tab-change="reload">
         <ElTabPane :label="$t('aiMcpList.tabAll')" name="" />
@@ -11,71 +11,98 @@
         <ElTabPane :label="$t('aiMcpList.tabServer')" name="server" />
       </ElTabs>
       <template v-if="category !== 'server'">
-        <div class="toolbar">
-          <ElInput
-            v-model="keyword"
-            clearable
-            :placeholder="$t('aiMcpList.searchPlaceholder')"
-            style="width: 200px"
-            @keyup.enter="reload"
-            @clear="reload"
-          />
-          <ElButton data-gate-action="query" @click="reload"
-            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-              $t('aiMcpList.search')
-            }}</ElButton
-          >
-          <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-          <ElButton data-gate-action="edit" type="primary" @click="openEdit()">
-            <ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiMcpList.add') }}
-          </ElButton>
+        <div class="art-page-toolbar">
+          <div class="art-page-toolbar__left">
+            <ElInput
+              v-model="keyword"
+              clearable
+              :placeholder="$t('aiMcpList.searchPlaceholder')"
+              style="width: 220px"
+              @keyup.enter="reload"
+              @clear="reload"
+            />
+            <ElButton data-gate-action="query" @click="reload"
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('aiMcpList.search')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" @click="onReset"
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                $t('common.reset')
+              }}</ElButton
+            >
+          </div>
+          <div class="art-page-toolbar__right">
+            <ElButton data-gate-action="edit" type="primary" @click="openEdit()">
+              <ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiMcpList.add') }}
+            </ElButton>
+          </div>
         </div>
-        <div v-loading="loading && !loadError" class="card-grid">
-          <ElCard v-for="row in records" :key="row.id" shadow="hover" data-test="mcp-card">
-            <div class="title"
-              >{{ row.name }}
-              <ElTag size="small">{{ row.protocolType }}</ElTag>
-              <ElTag v-if="row.defaultFlag === 1" size="small" type="success">{{
-                $t('aiMcpList.default')
-              }}</ElTag>
-              <ElTag v-if="row.lockFlag === 1" size="small" type="warning">{{
-                $t('aiMcpList.locked')
-              }}</ElTag>
+        <div v-loading="loading && !loadError" class="art-card-grid">
+          <div v-for="row in records" :key="row.id" class="art-resource-card" data-test="mcp-card">
+            <div class="art-resource-card__head">
+              <div class="art-resource-card__icon">
+                <ArtSvgIcon icon="ri:plug-line" />
+              </div>
+              <div class="art-resource-card__title-wrap">
+                <div class="art-resource-card__title" :title="row.name">{{ row.name }}</div>
+                <div class="art-resource-card__tags">
+                  <ElTag size="small" type="info" effect="light">{{ row.protocolType }}</ElTag>
+                  <ElTag v-if="row.defaultFlag === 1" size="small" type="success" effect="light">{{
+                    $t('aiMcpList.default')
+                  }}</ElTag>
+                  <ElTag v-if="row.lockFlag === 1" size="small" type="warning" effect="light">{{
+                    $t('aiMcpList.locked')
+                  }}</ElTag>
+                </div>
+              </div>
             </div>
             <div v-if="cardMetaOf(row, t)" class="meta" data-test="mcp-card-meta">
-              {{ cardMetaOf(row, t) }}
+              <span class="art-resource-card__meta-item">
+                <ArtSvgIcon icon="ri:tools-line" />
+                <span>{{ cardMetaOf(row, t) }}</span>
+              </span>
             </div>
             <div v-if="row.lockFlag === 1" class="locked-hint" data-test="mcp-locked-hint">
-              {{ $t('aiMcpList.lockedHint') }}
+              <ArtSvgIcon icon="ri:lock-line" class="locked-hint__icon" />
+              <span>{{ $t('aiMcpList.lockedHint') }}</span>
             </div>
-            <div class="ops">
+            <div class="art-resource-card__footer">
               <ElButton
                 data-gate-action="edit"
                 v-if="row.lockFlag !== 1"
                 link
                 type="primary"
                 @click="openEdit(row)"
-                >{{ $t('aiMcpList.edit') }}</ElButton
               >
-              <ElButton data-gate-action="edit" link @click="debug(row)">{{
-                $t('aiMcpList.debug')
-              }}</ElButton>
-              <ElButton data-gate-action="edit" link @click="setDefault(row)">{{
-                $t('aiMcpList.setDefault')
-              }}</ElButton>
-              <ElButton data-gate-action="toggle" link @click="toggleLock(row)">{{
-                row.lockFlag === 1 ? $t('aiMcpList.unlock') : $t('aiMcpList.lock')
-              }}</ElButton>
+                <ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{ $t('aiMcpList.edit') }}
+              </ElButton>
+              <ElButton data-gate-action="edit" link @click="debug(row)">
+                <ArtSvgIcon icon="ri:bug-line" class="btn-icon" />{{ $t('aiMcpList.debug') }}
+              </ElButton>
+              <ElButton data-gate-action="edit" link @click="setDefault(row)">
+                <ArtSvgIcon icon="ri:star-line" class="btn-icon" />{{ $t('aiMcpList.setDefault') }}
+              </ElButton>
+              <ElButton data-gate-action="toggle" link @click="toggleLock(row)">
+                <ArtSvgIcon
+                  :icon="row.lockFlag === 1 ? 'ri:key-2-line' : 'ri:lock-line'"
+                  class="btn-icon"
+                />{{ row.lockFlag === 1 ? $t('aiMcpList.unlock') : $t('aiMcpList.lock') }}
+              </ElButton>
               <ElButton
                 data-gate-action="delete"
+                class="card-action-danger"
                 v-if="row.lockFlag !== 1"
                 link
                 type="danger"
                 @click="remove(row)"
-                >{{ $t('aiMcpList.delete') }}</ElButton
               >
+                <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('aiMcpList.delete')
+                }}
+              </ElButton>
             </div>
-          </ElCard>
+          </div>
           <!-- 加载失败：沿用空态的位置和尺寸，切换错误态定制双色插画；后端原文只进 console -->
           <ArtEmptyState v-if="loadError" error class="mcp-load-error" data-test="mcp-load-error">
             <template #description>
@@ -92,7 +119,9 @@
                 :loading="loading"
                 data-test="mcp-retry"
                 @click="reload"
-                >{{ $t('aiMcpList.retry') }}</ElButton
+                ><ArtSvgIcon v-if="!loading" icon="ri:refresh-line" class="btn-icon" />{{
+                  $t('aiMcpList.retry')
+                }}</ElButton
               >
             </template>
           </ArtEmptyState>
@@ -100,7 +129,13 @@
             scene="empty-ai"
             v-else-if="!loading && !records.length"
             :description="filtered ? $t('aiMcpList.emptySearched') : $t('aiMcpList.empty')"
-          />
+          >
+            <template v-if="!filtered" #actions>
+              <ElButton data-gate-action="edit" type="primary" @click="openEdit()">
+                <ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiMcpList.add') }}
+              </ElButton>
+            </template>
+          </ArtEmptyState>
         </div>
         <!-- 读屏：错误出现时 polite 读一次（不用 role=alert） -->
         <div class="visually-hidden" aria-live="polite" data-test="mcp-live">{{ liveText }}</div>
@@ -112,7 +147,9 @@
           :data="servers"
           :columns="serverColumns"
         />
-        <ArtEmptyState scene="empty-ai" v-else :description="$t('aiMcpList.emptyServer')" />
+        <div v-else class="mcp-server-empty">
+          <ArtEmptyState scene="empty-ai" :description="$t('aiMcpList.emptyServer')" />
+        </div>
       </template>
     </ElCard>
 
@@ -505,57 +542,44 @@
   onMounted(reload)
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 8px 0 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button),
-  .ops :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .card-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 12px;
-    min-height: 160px;
-  }
-
-  .card-grid :deep(.art-empty-state) {
-    grid-column: 1 / -1;
-  }
-
-  .title {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-    font-weight: 600;
-  }
-
   .meta {
-    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    align-items: center;
+    padding: 8px 10px;
     font-size: 12px;
-    color: var(--el-text-color-secondary);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
+    color: var(--art-gray-600);
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--art-radius-sm, 6px);
   }
 
   .locked-hint {
-    margin-top: 6px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
     font-size: 12px;
-    color: var(--el-text-color-secondary);
+    color: var(--el-color-warning);
   }
 
-  .mcp-load-error__icon {
-    font-size: 64px;
-    color: var(--el-color-danger);
+  .locked-hint__icon {
+    flex-shrink: 0;
+    font-size: 13px;
   }
 
-  /* ElEmpty 给 .el-empty__image svg 设了灰色，这里让错误图标保持红色 */
-  .mcp-load-error__icon :deep(svg) {
-    color: var(--el-color-danger);
+  .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
+    margin-left: auto;
+  }
+
+  .mcp-server-empty {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 320px;
   }
 
   /*
@@ -580,20 +604,6 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
     border: 0;
-  }
-
-  /* 窄屏下「添加 MCP 工具」换行后不留左侧缩进，与搜索框左对齐（间距由 gap 负责） */
-  @media (width <= 640px) {
-    .toolbar .el-button + .el-button {
-      margin-left: 0;
-    }
-  }
-
-  .ops {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
   }
 
   .debug-out {

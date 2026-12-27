@@ -1,27 +1,38 @@
 <!-- 缓存管理：按前缀分组查看 Redis 键、查看值/TTL、清除 -->
 <template>
   <div class="cache-page art-full-height">
-    <ElRow :gutter="12" class="cache-row">
+    <div class="cache-split">
       <!-- 左：缓存分组 -->
-      <ElCol :xs="24" :lg="8">
-        <ElCard class="art-table-card" shadow="never">
-          <div class="panel-toolbar">
+      <ElCard class="art-table-card cache-panel" shadow="never">
+        <div class="art-page-toolbar panel-toolbar">
+          <div class="art-page-toolbar__left panel-heading">
+            <span class="panel-badge panel-badge--primary">
+              <ArtSvgIcon icon="ri:database-2-line" />
+            </span>
             <span class="panel-title">{{ $t('pages.system.cache.groupTitle') }}</span>
-            <ElButton data-gate-action="query" @click="loadGroups"
+            <ElTag size="small" type="info" class="tabular-nums">{{ groups.length }}</ElTag>
+          </div>
+          <div class="art-page-toolbar__right">
+            <ElButton data-gate-action="query" :loading="groupLoading" @click="loadGroups"
               ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('pages.system.cache.refreshBtn')
               }}</ElButton
             >
           </div>
+        </div>
+        <div class="cache-table-wrap">
           <ElTable
             ref="groupTableRef"
             v-loading="groupLoading"
             :data="groups"
-            max-height="calc(100vh - 220px)"
+            height="100%"
             row-key="name"
             highlight-current-row
             @row-click="onGroupSelect"
           >
+            <template #empty>
+              <ArtEmptyState scene="empty-data" size="compact" :description="$t('common.noData')" />
+            </template>
             <ElTableColumn
               prop="name"
               :label="$t('pages.system.cache.colName')"
@@ -39,23 +50,24 @@
               <template #default="{ row }">{{ Number(row.count ?? 0).toLocaleString() }}</template>
             </ElTableColumn>
           </ElTable>
-        </ElCard>
-      </ElCol>
+        </div>
+      </ElCard>
 
       <!-- 右：键列表 -->
-      <ElCol :xs="24" :lg="16">
-        <ElCard class="art-table-card" shadow="never">
-          <div class="panel-toolbar">
-            <span class="panel-title">
-              {{
-                selectedGroup
-                  ? $t('pages.system.cache.keyListTitle', {
-                      name: selectedGroup.name,
-                      count: keys.length
-                    })
-                  : $t('pages.system.cache.keyListEmpty')
-              }}
+      <ElCard class="art-table-card cache-panel" shadow="never">
+        <div class="art-page-toolbar panel-toolbar">
+          <div class="art-page-toolbar__left panel-heading">
+            <span class="panel-badge panel-badge--accent">
+              <ArtSvgIcon icon="ri:key-2-line" />
             </span>
+            <span class="panel-title" :class="{ 'font-mono-code': !!selectedGroup }">
+              {{ selectedGroup ? selectedGroup.name : $t('pages.system.cache.keyListEmpty') }}
+            </span>
+            <ElTag v-if="selectedGroup" size="small" type="primary" class="tabular-nums">{{
+              keys.length
+            }}</ElTag>
+          </div>
+          <div class="art-page-toolbar__right">
             <ElButton
               data-gate-action="delete"
               v-perm="'sys:cache:manage'"
@@ -63,11 +75,23 @@
               plain
               :disabled="!keys.length"
               @click="clearGroup"
-              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />
-              {{ $t('pages.system.cache.clearGroupBtn') }}
-            </ElButton>
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.cache.clearGroupBtn')
+              }}</ElButton
+            >
           </div>
-          <ElTable v-loading="keyLoading" :data="keys" max-height="calc(100vh - 220px)">
+        </div>
+        <div class="cache-table-wrap">
+          <ElTable v-loading="keyLoading" :data="keys" height="100%">
+            <template #empty>
+              <ArtEmptyState
+                scene="empty-data"
+                size="compact"
+                :description="
+                  selectedGroup ? $t('common.noData') : $t('pages.system.cache.keyListEmpty')
+                "
+              />
+            </template>
             <ElTableColumn type="index" :label="$t('table.column.index')" width="64" fixed="left" />
             <ElTableColumn
               :label="$t('pages.system.cache.colKey')"
@@ -103,9 +127,9 @@
               </template>
             </ElTableColumn>
           </ElTable>
-        </ElCard>
-      </ElCol>
-    </ElRow>
+        </div>
+      </ElCard>
+    </div>
 
     <ElDialog
       v-if="viewVisible"
@@ -152,6 +176,7 @@
 </template>
 
 <script setup lang="ts">
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, reactive, ref, onMounted, onDeactivated } from 'vue'
   import { useClipboard } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -303,23 +328,80 @@
 
 <style lang="scss" scoped>
   .cache-page {
-    overflow-y: auto;
+    .cache-split {
+      display: grid;
+      flex: 1;
+      grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
+      gap: 12px;
+      height: 100%;
+      min-height: 0;
 
-    .cache-row {
-      row-gap: 12px;
+      @media (width <= 992px) {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+    }
+
+    .cache-panel {
+      height: 100%;
+      margin-top: 0;
+
+      :deep(.el-card__body) {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+
+      @media (width <= 992px) {
+        min-height: 320px;
+      }
     }
 
     .panel-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      justify-content: space-between;
       margin-bottom: 12px;
+    }
 
-      .panel-title {
-        font-weight: 500;
+    .panel-heading {
+      flex-wrap: nowrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .panel-badge {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      font-size: 15px;
+      border-radius: 7px;
+
+      &--primary {
+        color: var(--el-color-primary);
+        background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+        border: 1px solid color-mix(in srgb, var(--el-color-primary) 20%, transparent);
       }
+
+      &--accent {
+        color: var(--el-color-warning);
+        background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+        border: 1px solid color-mix(in srgb, var(--el-color-warning) 22%, transparent);
+      }
+    }
+
+    .panel-title {
+      overflow: hidden;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--art-gray-900);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .cache-table-wrap {
+      flex: 1;
+      min-height: 0;
     }
 
     :deep(.el-table__body tr) {

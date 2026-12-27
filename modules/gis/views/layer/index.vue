@@ -11,36 +11,48 @@
         class="gis-mobile-toggle"
         @click="panelOpen = !panelOpen"
       >
+        <ArtSvgIcon :icon="panelOpen ? 'ri:close-line' : 'ri:menu-line'" class="btn-icon" />
         {{ panelOpen ? $t('pages.gis.panelToggleClose') : $t('pages.gis.panelToggleOpen') }}
       </ElButton>
       <aside class="gis-hud gis-hud-panel" :class="{ 'is-mobile-collapsed': !panelOpen }">
         <div class="gis-hud-head">
-          <ElInput
-            v-model="keyword"
-            clearable
-            size="small"
-            :placeholder="$t('pages.gis.layerSearch')"
-            class="gis-hud-search"
-            @keyup.enter="onSearch"
-            @clear="onSearch"
-          />
-          <ElButton data-gate-action="query" size="small" @click="onSearch">{{
-            $t('table.searchBar.search')
-          }}</ElButton>
+          <div class="gis-hud-search-row">
+            <ElInput
+              v-model="keyword"
+              clearable
+              size="small"
+              :placeholder="$t('pages.gis.layerSearch')"
+              class="gis-hud-search"
+              @keyup.enter="onSearch"
+              @clear="onSearch"
+            />
+            <ElButton data-gate-action="query" size="small" @click="onSearch"
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('table.searchBar.search')
+              }}</ElButton
+            >
+          </div>
           <ElButton
             data-gate-action="create"
             v-perm="'gis:layer:save'"
             size="small"
             type="primary"
+            class="gis-w-full"
             @click="openCreate"
             ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
               $t('pages.gis.layerAdd')
             }}</ElButton
           >
         </div>
-        <p v-if="!loading && !rows.length" class="gis-list-empty">
-          {{ searching ? $t('pages.gis.emptyLayerSearch') : $t('pages.gis.emptyLayerList') }}
-        </p>
+        <div v-if="!loading && !rows.length" class="gis-panel-empty">
+          <ArtEmptyState
+            :scene="searching ? 'empty-search' : 'empty-data'"
+            size="compact"
+            :description="
+              searching ? $t('pages.gis.emptyLayerSearch') : $t('pages.gis.emptyLayerList')
+            "
+          />
+        </div>
         <ul v-else v-loading="loading" class="gis-list">
           <li
             v-for="row in rows"
@@ -52,9 +64,11 @@
             <span class="gis-list-meta">{{ kindText(row.kind) }}</span>
             <span class="gis-list-name" :title="row.name">{{ row.name }}</span>
             <span class="gis-list-meta">{{ row.featureCount ?? 0 }}</span>
-            <ElButton data-gate-action="edit" link type="primary" @click.stop="openOnMap(row)">{{
-              $t('pages.gis.overlay')
-            }}</ElButton>
+            <ElButton data-gate-action="edit" link type="primary" @click.stop="openOnMap(row)"
+              ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
+                $t('pages.gis.overlay')
+              }}</ElButton
+            >
             <ElButton
               data-gate-action="delete"
               v-perm="'gis:layer:remove'"
@@ -62,11 +76,13 @@
               type="danger"
               @click.stop="remove(row)"
             >
-              {{ $t('pages.gis.featDelete') }}
+              <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.gis.featDelete')
+              }}
             </ElButton>
           </li>
         </ul>
-        <div class="gis-hud-pager">
+        <div v-if="total > 0" class="gis-hud-pager">
           <ElPagination
             background
             small
@@ -206,7 +222,9 @@
           v-if="isPayload"
           :loading="ingesting"
           @click="previewIngest"
-          >{{ $t('pages.gis.layerIngest') }}</ElButton
+          ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
+            $t('pages.gis.layerIngest')
+          }}</ElButton
         >
         <ElButton
           data-gate-action="create"
@@ -225,6 +243,7 @@
   import GisBasemapEmpty from '../../components/GisBasemapEmpty.vue'
   import GisTileErrorHint from '../../components/GisTileErrorHint.vue'
   import GisCoach from '../../components/GisCoach.vue'
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
     computed,
     nextTick,
@@ -575,15 +594,17 @@
     display: none;
   }
 
-  .gis-hud-head :deep(.gis-hud-search) {
-    width: 132px;
+  .gis-hud-search-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    width: 100%;
   }
 
-  .gis-list-empty {
-    margin: 12px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--el-text-color-secondary);
+  .gis-hud-head :deep(.gis-hud-search) {
+    flex: 1;
+    width: auto;
+    min-width: 0;
   }
 </style>
 <style>

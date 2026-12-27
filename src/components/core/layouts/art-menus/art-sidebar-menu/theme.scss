@@ -127,6 +127,7 @@ $popup-menu-radius: 6px;
 
   // 菜单图标（22x22 光学居中槽位 + 16px 线性/实心双态图标）
   .menu-icon {
+    position: relative;
     flex-shrink: 0;
     width: $menu-icon-box;
     height: $menu-icon-box;
@@ -141,6 +142,37 @@ $popup-menu-radius: 6px;
     .art-svg-icon {
       color: currentcolor;
     }
+
+    // 无独立 -fill 变体的单体/纯描边图标：激活态以 18×18 实心主题胶囊承托反白字形，与相邻 -fill 图标光学等重
+    &.menu-icon--solid-badge {
+      &::before {
+        position: absolute;
+        inset: 2px;
+        content: '';
+        background-color: var(--theme-color);
+        border-radius: 5px;
+      }
+
+      .art-svg-icon {
+        position: relative;
+        z-index: 1;
+        font-size: 12px;
+        color: #fff !important;
+      }
+    }
+  }
+
+  // 高特异性覆盖各主题 menu-active / collapse 对 .art-svg-icon 的 !important 着色
+  .el-menu .el-menu-item.is-active .menu-icon.menu-icon--solid-badge .art-svg-icon,
+  .el-menu
+    .el-sub-menu.is-active
+    > .el-sub-menu__title
+    .menu-icon.menu-icon--solid-badge
+    .art-svg-icon {
+    position: relative;
+    z-index: 1;
+    font-size: 12px;
+    color: #fff !important;
   }
 
   // 菜单高度
@@ -212,6 +244,20 @@ $popup-menu-radius: 6px;
     }
   }
 
+  .el-menu.el-menu-dark .el-menu-item.is-active .menu-icon.menu-icon--solid-badge,
+  .el-menu.el-menu-dark
+    .el-sub-menu.is-active
+    > .el-sub-menu__title
+    .menu-icon.menu-icon--solid-badge {
+    &::before {
+      background-color: #93c5fd;
+    }
+
+    .art-svg-icon {
+      color: #0b0d12 !important;
+    }
+  }
+
   // ---------------------- Light theme menu ----------------------
   .el-menu-light {
     .el-sub-menu__title,
@@ -271,6 +317,25 @@ $popup-menu-radius: 6px;
     var(--theme-color),
     color-mix(in srgb, var(--el-color-primary) 10%, transparent)
   );
+
+  .el-menu--popup .menu-icon.menu-icon--solid-badge {
+    position: relative;
+
+    &::before {
+      position: absolute;
+      inset: 2px;
+      content: '';
+      background-color: var(--theme-color);
+      border-radius: 5px;
+    }
+
+    .art-svg-icon {
+      position: relative;
+      z-index: 1;
+      font-size: 12px;
+      color: #fff !important;
+    }
+  }
 }
 
 // 暗黑模式菜单样式
@@ -282,6 +347,16 @@ $popup-menu-radius: 6px;
       var(--art-dark-theme-text, var(--theme-color)),
       color-mix(in srgb, var(--el-color-primary) 16%, transparent)
     );
+
+    .el-menu--popup .menu-icon.menu-icon--solid-badge {
+      &::before {
+        background-color: var(--art-dark-theme-text, var(--theme-color));
+      }
+
+      .art-svg-icon {
+        color: #0b0d12 !important;
+      }
+    }
   }
 
   .layout-sidebar {
@@ -324,6 +399,17 @@ $popup-menu-radius: 6px;
       .menu-name {
         font-weight: 500;
         color: var(--art-dark-theme-text, var(--theme-color)) !important;
+      }
+    }
+
+    .el-menu .el-menu-item.is-active .menu-icon.menu-icon--solid-badge,
+    .el-menu .el-sub-menu.is-active > .el-sub-menu__title .menu-icon.menu-icon--solid-badge {
+      &::before {
+        background-color: var(--art-dark-theme-text, var(--theme-color));
+      }
+
+      .art-svg-icon {
+        color: #0b0d12 !important;
       }
     }
 

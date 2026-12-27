@@ -71,9 +71,11 @@
           :sub-title="loadErrorText"
         >
           <template #extra>
-            <ElButton data-gate-action="query" type="primary" @click="retryLoad">{{
-              $t('pages.track.user.loadFailedRetry')
-            }}</ElButton>
+            <ElButton data-gate-action="query" type="primary" @click="retryLoad"
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                $t('pages.track.user.loadFailedRetry')
+              }}</ElButton
+            >
           </template>
         </ElResult>
         <ArtEmptyState
@@ -109,6 +111,7 @@
                 class="track-session-replay"
                 @click="openReplay(group.sessionId)"
               >
+                <ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />
                 {{ $t('pages.track.shared.replay') }}
               </ElButton>
             </div>
@@ -185,6 +188,7 @@
                       class="track-api-body-btn"
                       @click="loadBody(e)"
                     >
+                      <ArtSvgIcon icon="ri:eye-line" class="btn-icon" />
                       {{ $t('pages.track.user.viewBody') }}
                     </ElButton>
                     <span v-else class="track-body-hint">
@@ -217,6 +221,7 @@
               class="track-load-more-btn"
               @click="loadMore"
             >
+              <ArtSvgIcon icon="ri:arrow-down-s-line" class="btn-icon" />
               {{ $t('pages.track.user.loadMore') }}
             </ElButton>
           </div>
@@ -297,25 +302,52 @@
   /** 时间范围（默认近 1 天；查询时硬校验 ≤7 天） */
   const timeRange = ref<[Date, Date]>([new Date(Date.now() - 24 * 3600 * 1000), new Date()])
 
-  // 问题单等入口跳转：?userId= / ?distinctId= / ?appKey= 预填一次（不自动发起查询）
+  // 问题单等入口跳转：?userId= / ?distinctId= / ?appKey= 预填（不自动发起查询）；
+  // 路由复用 (:key="route.path") 与 KeepAlive 下切换查询参数时同步更新表单并清旧结果
   const route = useRoute()
-  const qUserId = route.query.userId
-  const qDistinctId = route.query.distinctId
-  const qAppKey = route.query.appKey
-  if (typeof qAppKey === 'string' && qAppKey.trim()) {
-    appKey.value = qAppKey.trim()
-  }
-  if (typeof qUserId === 'string' && qUserId.trim()) {
-    const rawId = qUserId.trim()
-    if (/^\d+$/.test(rawId)) {
-      idMode.value = 'user'
-      userId.value = rawId
-      userOptions.value = [{ id: rawId, label: rawId }]
+  const initialRoutePath = route.path
+  const applyRouteQuery = (resetOnChange: boolean): void => {
+    if (route.path !== initialRoutePath) return
+    const qUserId = route.query.userId
+    const qDistinctId = route.query.distinctId
+    const qAppKey = route.query.appKey
+    let changed = false
+    if (typeof qAppKey === 'string' && qAppKey.trim()) {
+      const nextApp = qAppKey.trim()
+      if (appKey.value !== nextApp) {
+        appKey.value = nextApp
+        changed = true
+      }
     }
-  } else if (typeof qDistinctId === 'string' && qDistinctId.trim()) {
-    idMode.value = 'guest'
-    distinctId.value = qDistinctId.trim()
+    if (typeof qUserId === 'string' && qUserId.trim()) {
+      const rawId = qUserId.trim()
+      if (/^\d+$/.test(rawId)) {
+        if (idMode.value !== 'user' || String(userId.value ?? '') !== rawId) {
+          changed = true
+        }
+        idMode.value = 'user'
+        userId.value = rawId
+        if (!userOptions.value.some((u) => String(u.id) === rawId)) {
+          userOptions.value = [{ id: rawId, label: rawId }, ...userOptions.value]
+        }
+      }
+    } else if (typeof qDistinctId === 'string' && qDistinctId.trim()) {
+      const nextDistinct = qDistinctId.trim()
+      if (idMode.value !== 'guest' || distinctId.value !== nextDistinct) {
+        changed = true
+      }
+      idMode.value = 'guest'
+      distinctId.value = nextDistinct
+    }
+    if (resetOnChange && changed) {
+      resetTimeline()
+    }
   }
+  applyRouteQuery(false)
+  watch(
+    () => [route.path, route.query.userId, route.query.distinctId, route.query.appKey],
+    () => applyRouteQuery(true)
+  )
 
   /** 用户选择器远程搜索：既有 /system/user/page?username=（records 含 id/username/nickname） */
   const searchUsers = async (keyword: string): Promise<void> => {
@@ -556,15 +588,17 @@
     }
   }
 
-  // 应用或身份口径切换：旧时间线结果与翻页快照立即作废，防误导展示及脏参数翻页
-  watch([appKey, idMode], () => {
+  const resetTimeline = (): void => {
     records.value = []
     nextCursor.value = null
     committedQuery.value = null
     devicesTruncated.value = false
     searched.value = false
     expandedId.value = ''
-  })
+  }
+
+  // 应用或身份口径切换：旧时间线结果与翻页快照立即作废，防误导展示及脏参数翻页
+  watch([appKey, idMode], resetTimeline)
 
   // ===== api_request 展开 + 响应体查看 =====
   const expandedId = ref('')
@@ -640,14 +674,29 @@
       }
     }
 
+    > .art-table-card {
+      :deep(.el-card__body) {
+        display: flex;
+        flex-direction: column;
+      }
+    }
+
     .track-timeline {
       // 时间线为自由增长内容，须自备滚动：全局 .art-table-card .el-card__body 是
       // height:100% + overflow:hidden 裁剪，内部不提供滚动则长列表整体够不到
-      height: 100%;
+      display: flex;
+      flex: 1;
+      flex-direction: column;
       min-height: 240px;
       overflow-y: auto;
 
+      :deep(.art-empty-state),
+      .track-load-error {
+        margin: auto;
+      }
+
       .track-session {
+        flex-shrink: 0;
         margin-bottom: 16px;
         overflow: hidden;
         border: 1px solid var(--el-border-color-lighter);
@@ -797,6 +846,7 @@
       }
 
       .track-load-more {
+        flex-shrink: 0;
         padding: 8px 0 4px;
         text-align: center;
       }

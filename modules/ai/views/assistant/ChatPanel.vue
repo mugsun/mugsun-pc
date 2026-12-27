@@ -5,9 +5,11 @@
         <ElButton data-gate-action="create" type="primary" size="small" @click="createSession"
           ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiChat.newChat') }}</ElButton
         >
-        <ElButton data-gate-action="query" text size="small" @click="collapsed = true">{{
-          $t('aiChat.collapse')
-        }}</ElButton>
+        <ElButton data-gate-action="query" text size="small" @click="collapsed = true"
+          ><ArtSvgIcon icon="ri:arrow-left-s-line" class="btn-icon" />{{
+            $t('aiChat.collapse')
+          }}</ElButton
+        >
       </div>
       <div v-loading="sessionLoading" class="ai-chat-sessions__list">
         <div
@@ -49,9 +51,11 @@
 
     <section class="ai-chat-main">
       <header class="ai-chat-main__hd">
-        <ElButton data-gate-action="query" v-if="collapsed" text @click="collapsed = false">{{
-          $t('aiChat.sessions')
-        }}</ElButton>
+        <ElButton data-gate-action="query" v-if="collapsed" text @click="collapsed = false"
+          ><ArtSvgIcon icon="ri:chat-history-line" class="btn-icon" />{{
+            $t('aiChat.sessions')
+          }}</ElButton
+        >
         <span class="ai-chat-main__title">{{
           activeSession?.title
             ? displaySessionTitle(activeSession.title, t)

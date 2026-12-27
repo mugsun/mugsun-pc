@@ -2,13 +2,13 @@
 <template>
   <div class="sms-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="sms-toolbar">
-        <div class="sms-filters">
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
           <ElInput
             v-model="keyword"
             clearable
+            class="sms-search-input"
             :placeholder="$t('pages.system.sms.colName')"
-            style="width: 220px"
             @keyup.enter="loadData"
             @clear="loadData"
           />
@@ -21,7 +21,7 @@
             $t('common.reset')
           }}</ElButton>
         </div>
-        <div class="sms-actions">
+        <div class="art-page-toolbar__right">
           <ElButton
             data-gate-action="create"
             type="primary"
@@ -34,17 +34,29 @@
           >
         </div>
       </div>
-      <ElAlert
-        v-if="!loading && tableData.length === 0"
-        :title="$t('pages.system.sms.empty')"
-        type="info"
-        show-icon
-        :closable="false"
-        style="margin-bottom: 12px"
-      />
 
       <div class="sms-table-scroll">
-        <ElTable :data="tableData" v-loading="loading">
+        <ElTable :data="tableData" height="100%" v-loading="loading">
+          <template #empty>
+            <ArtEmptyState
+              :scene="keyword.trim() ? 'empty-search' : 'empty-data'"
+              size="compact"
+              :description="$t('pages.system.sms.empty')"
+            >
+              <template v-if="!keyword.trim()" #actions>
+                <ElButton
+                  data-gate-action="create"
+                  v-perm="'sys:sms:save'"
+                  type="primary"
+                  size="small"
+                  @click="showDialog('add')"
+                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                    $t('pages.system.sms.addBtn')
+                  }}</ElButton
+                >
+              </template>
+            </ArtEmptyState>
+          </template>
           <ElTableColumn
             type="index"
             :label="$t('pages.system.sms.colIndex')"
@@ -65,8 +77,12 @@
             class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="category" :label="$t('pages.system.sms.colCategory')" width="112">
-            <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
+          <ElTableColumn prop="category" :label="$t('pages.system.sms.colCategory')" width="124">
+            <template #default="{ row }">
+              <ElTag :type="categoryTagType(row.category)" size="small">
+                {{ categoryLabel(row.category) }}
+              </ElTag>
+            </template>
           </ElTableColumn>
           <ElTableColumn
             prop="signature"
@@ -155,7 +171,9 @@
             type="primary"
             :loading="debugSending"
             @click="submitDebug"
-            >{{ $t('pages.system.sms.debugBtn') }}</ElButton
+            ><ArtSvgIcon icon="ri:send-plane-line" class="btn-icon" />{{
+              $t('pages.system.sms.debugBtn')
+            }}</ElButton
           >
         </template>
       </ElDialog>
@@ -173,6 +191,7 @@
 </template>
 
 <script setup lang="ts">
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, ref, onMounted, onDeactivated } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import {
@@ -196,6 +215,22 @@
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
+
+  const categoryTagType = (category?: string): 'primary' | 'success' | 'warning' | 'info' => {
+    switch (category) {
+      case 'alibaba':
+      case 'huawei':
+        return 'warning'
+      case 'tencent':
+      case 'ctyun':
+        return 'primary'
+      case 'qiniu':
+      case 'yunpian':
+        return 'success'
+      default:
+        return 'info'
+    }
+  }
 
   const categoryLabel = (category: string): string => {
     switch (category) {
@@ -382,33 +417,13 @@
 </script>
 
 <style scoped>
-  /* 表格为自由增长内容：.art-table-card 定高 + .el-card__body 裁剪，
-     须自备内部滚动，否则矮视口多行时底部行被切断不可达（范式同 monitor/track-user） */
   .art-table-card :deep(.el-card__body) {
     display: flex;
     flex-direction: column;
   }
 
-  .sms-toolbar {
-    display: flex;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-  }
-
-  .sms-filters,
-  .sms-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .sms-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
+  .sms-search-input {
+    width: min(220px, 100%);
   }
 
   .sms-row-ops {
@@ -426,6 +441,5 @@
   .sms-table-scroll {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
   }
 </style>

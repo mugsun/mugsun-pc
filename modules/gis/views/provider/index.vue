@@ -10,6 +10,7 @@
         class="gis-mobile-toggle"
         @click="panelOpen = !panelOpen"
       >
+        <ArtSvgIcon :icon="panelOpen ? 'ri:close-line' : 'ri:menu-line'" class="btn-icon" />
         {{ panelOpen ? $t('pages.gis.panelToggleClose') : $t('pages.gis.panelToggleOpen') }}
       </ElButton>
       <aside
@@ -25,8 +26,13 @@
           @click="pick(card.provider)"
         >
           <div class="gis-provider-head">
-            <strong>{{ $t(`pages.gis.provider${cap(card.provider)}`) }}</strong>
-            <ElTag :type="card.configured ? 'success' : 'info'" size="small">
+            <div class="gis-provider-title">
+              <span class="gis-provider-badge" :class="{ 'is-ready': card.configured }">
+                <ArtSvgIcon :icon="providerIcon(card.provider)" />
+              </span>
+              <strong>{{ $t(`pages.gis.provider${cap(card.provider)}`) }}</strong>
+            </div>
+            <ElTag :type="card.configured ? 'success' : 'info'" effect="light" size="small">
               {{
                 card.provider === 'xyz' && !card.id && card.configured
                   ? $t('pages.gis.defaultReady')
@@ -37,11 +43,18 @@
             </ElTag>
           </div>
           <template v-if="selected === card.provider">
-            <ElForm label-position="top" size="small" autocomplete="off" @click.stop>
+            <ElForm
+              class="gis-provider-form"
+              label-position="top"
+              size="small"
+              autocomplete="off"
+              @click.stop
+            >
               <template v-if="card.provider === 'xyz'">
                 <ElFormItem :label="$t('pages.gis.xyzPreset')">
                   <ElSelect
                     v-model="xyzForm.preset"
+                    class="gis-w-full"
                     :placeholder="$t('pages.gis.xyzPresetCustom')"
                     clearable
                     @change="applyXyzPreset"
@@ -72,6 +85,8 @@
                     :min="1"
                     :max="22"
                     controls-position="right"
+                    class="gis-w-full"
+                    style="width: 100%"
                   />
                 </ElFormItem>
                 <p class="gis-xyz-hosts">
@@ -113,7 +128,7 @@
                 :loading="saving === card.provider"
                 @click="save(card.provider)"
               >
-                {{ $t('pages.gis.save') }}
+                <ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{ $t('pages.gis.save') }}
               </ElButton>
               <ElButton
                 data-gate-action="edit"
@@ -123,7 +138,9 @@
                 :loading="testing"
                 @click="testXyz"
               >
-                {{ $t('pages.gis.xyzTest') }}
+                <ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                  $t('pages.gis.xyzTest')
+                }}
               </ElButton>
               <ElButton
                 data-gate-action="delete"
@@ -277,6 +294,14 @@
     return 'Google'
   }
 
+  const providerIcon = (code: string): string => {
+    if (code === 'tianditu') return 'ri:earth-line'
+    if (code === 'amap') return 'ri:map-2-line'
+    if (code === 'baidu') return 'ri:map-pin-line'
+    if (code === 'xyz') return 'ri:stack-line'
+    return 'ri:global-line'
+  }
+
   const applyPreview = (): void => {
     if (!bag) {
       return
@@ -406,47 +431,112 @@
     overflow: auto;
   }
 
+  .gis-map-shell--panel :deep(.ol-zoom),
+  .gis-map-shell--panel :deep(.gis-hud-status) {
+    left: 392px;
+  }
+
   .gis-xyz-hosts {
     margin: 0 0 8px;
     font-size: 12px;
-    line-height: 1.4;
+    line-height: 1.45;
     color: var(--el-text-color-secondary);
     word-break: break-all;
   }
 
   .gis-panel-lead {
-    margin: 0 0 4px;
+    padding-bottom: 8px;
+    margin: 0 0 10px;
     font-size: 12px;
-    line-height: 1.4;
+    line-height: 1.5;
     color: var(--el-text-color-secondary);
+    border-bottom: 1px solid var(--el-border-color-extra-light);
   }
 
   .gis-provider-card {
-    padding: 6px;
-    margin-bottom: 4px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
     cursor: pointer;
-    border: 1px solid var(--el-border-color-extra-light);
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
     border-radius: 8px;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+
+  .gis-provider-card:hover {
+    border-color: var(--el-color-primary-light-7);
   }
 
   .gis-provider-card.is-on {
-    background: var(--el-color-primary-light-9);
-    border-color: var(--el-color-primary-light-7);
+    background: color-mix(in srgb, var(--el-color-primary-light-9) 65%, var(--el-bg-color));
+    border-color: var(--el-color-primary-light-5);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--el-color-primary) 10%, transparent);
   }
 
   .gis-provider-head {
     display: flex;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
   }
 
+  .gis-provider-title {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--el-text-color-primary);
+  }
+
+  .gis-provider-badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
+    color: var(--el-text-color-secondary);
+    background: var(--el-fill-color-light);
+    border-radius: 6px;
+  }
+
+  .gis-provider-badge.is-ready,
+  .gis-provider-card.is-on .gis-provider-badge {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-8);
+  }
+
+  .gis-provider-form {
+    padding-top: 10px;
+    margin-top: 10px;
+    border-top: 1px solid var(--el-border-color-extra-light);
+  }
+
   .gis-provider-card :deep(.el-form-item) {
-    margin-bottom: 8px;
+    margin-bottom: 10px;
+  }
+
+  .gis-provider-card :deep(.el-form-item__label) {
+    margin-bottom: 2px;
+    line-height: 1.4;
   }
 
   .gis-provider-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
+    padding-top: 10px;
+    margin-top: 8px;
+    border-top: 1px solid var(--el-border-color-extra-light);
+  }
+
+  .gis-provider-actions .el-button + .el-button {
+    margin-left: 0;
   }
 
   .gis-style-select {
@@ -454,10 +544,22 @@
   }
 
   .gis-help-mini {
-    padding-left: 16px;
-    margin: 2px 0 0;
+    padding: 8px 0 0 16px;
+    margin: 4px 0 0;
     font-size: 12px;
-    line-height: 1.35;
+    line-height: 1.5;
     color: var(--el-text-color-secondary);
+    border-top: 1px solid var(--el-border-color-extra-light);
+  }
+
+  @media (width <= 768px) {
+    .gis-hud-panel-wide {
+      width: auto;
+    }
+
+    .gis-map-shell--panel :deep(.ol-zoom),
+    .gis-map-shell--panel :deep(.gis-hud-status) {
+      left: 12px;
+    }
   }
 </style>

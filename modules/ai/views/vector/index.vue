@@ -1,63 +1,111 @@
 <template>
-  <div class="ai-crud-page art-full-height">
+  <div class="art-card-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
-      <div class="toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('aiVector.searchPlaceholder')"
-          style="width: 200px"
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
-        <ElButton data-gate-action="query" @click="onSearch">{{ $t('aiVector.search') }}</ElButton>
-        <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiVector.create') }}</ElButton
-        >
-      </div>
-      <div v-loading="loading" class="card-grid">
-        <ElCard v-for="row in records" :key="row.id" shadow="hover">
-          <div class="title"
-            >{{ row.name }}
-            <ElTag v-if="row.builtinFlag === 1" size="small">{{ $t('aiVector.builtin') }}</ElTag>
-            <ElTag size="small" effect="plain">{{ typeLabel(row.storeType || row.type) }}</ElTag>
-          </div>
-          <div class="meta"
-            >{{ row.host || row.url || '-' }} · {{ $t('aiVector.dimensions') }}
-            {{ row.dimensions || '-' }}</div
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('aiVector.searchPlaceholder')"
+            style="width: 220px"
+            @keyup.enter="onSearch"
+            @clear="onSearch"
+          />
+          <ElButton data-gate-action="query" @click="onSearch"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('aiVector.search')
+            }}</ElButton
           >
-          <div class="ops">
-            <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)">{{
-              $t('aiVector.edit')
-            }}</ElButton>
-            <ElButton data-gate-action="query" link @click="test(row)">{{
-              $t('aiVector.testConnection')
-            }}</ElButton>
+          <ElButton data-gate-action="query" @click="onReset"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('common.reset')
+            }}</ElButton
+          >
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiVector.create') }}</ElButton
+          >
+        </div>
+      </div>
+      <div v-loading="loading" class="art-card-grid">
+        <div v-for="row in records" :key="row.id" class="art-resource-card">
+          <div class="art-resource-card__head">
+            <div class="art-resource-card__icon">
+              <ArtSvgIcon icon="ri:database-2-line" />
+            </div>
+            <div class="art-resource-card__title-wrap">
+              <div class="art-resource-card__title" :title="row.name">{{ row.name }}</div>
+              <div class="art-resource-card__tags">
+                <ElTag v-if="row.builtinFlag === 1" size="small" type="primary" effect="light">{{
+                  $t('aiVector.builtin')
+                }}</ElTag>
+                <ElTag size="small" type="info" effect="light">{{
+                  typeLabel(row.storeType || row.type)
+                }}</ElTag>
+              </div>
+            </div>
+          </div>
+          <div v-if="row.remark" class="art-resource-card__desc" :title="row.remark">
+            {{ row.remark }}
+          </div>
+          <div class="art-resource-card__meta">
+            <span
+              v-if="endpointOf(row)"
+              class="art-resource-card__meta-item font-mono-code"
+              :title="endpointOf(row)"
+            >
+              <ArtSvgIcon icon="ri:link" />
+              <span>{{ endpointOf(row) }}</span>
+            </span>
+            <span class="art-resource-card__meta-item tabular-nums">
+              <ArtSvgIcon icon="ri:stack-line" />
+              <span>{{ $t('aiVector.dimensions') }} {{ row.dimensions || '-' }}</span>
+            </span>
+          </div>
+          <div class="art-resource-card__footer">
+            <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)"
+              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                $t('aiVector.edit')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" link @click="test(row)"
+              ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                $t('aiVector.testConnection')
+              }}</ElButton
+            >
             <ElButton
               data-gate-action="delete"
+              class="card-action-danger"
               link
               type="danger"
               :disabled="row.builtinFlag === 1"
               @click="remove(row)"
-              >{{ $t('aiVector.delete') }}</ElButton
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('aiVector.delete')
+              }}</ElButton
             >
           </div>
-        </ElCard>
-        <ArtEmptyState
-          scene="empty-ai"
-          v-if="!loading && !records.length"
-          :description="emptyText"
+        </div>
+        <ArtEmptyState scene="empty-ai" v-if="!loading && !records.length" :description="emptyText">
+          <template v-if="!searched" #actions>
+            <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('aiVector.create')
+              }}</ElButton
+            >
+          </template>
+        </ArtEmptyState>
+      </div>
+      <div v-if="total > 0" class="art-card-page__pager">
+        <ElPagination
+          v-model:current-page="pageNum"
+          :page-size="pageSize"
+          :total="total"
+          layout="total, prev, pager, next"
+          @current-change="reload"
         />
       </div>
-      <ElPagination
-        class="pager"
-        v-model:current-page="pageNum"
-        :page-size="pageSize"
-        :total="total"
-        layout="total, prev, pager, next"
-        @current-change="reload"
-      />
     </ElCard>
     <ElDialog
       v-model="visible"
@@ -143,6 +191,9 @@
   const emptyText = computed(() =>
     searched.value ? t('aiVector.emptySearched') : t('aiVector.empty')
   )
+  function endpointOf(row: any) {
+    return String(row.host || row.url || '').trim()
+  }
   function typeLabel(type?: string) {
     if (type === 'custom') return t('aiVector.typeCustom')
     return TYPE_LABEL[type || ''] || type || ''
@@ -224,53 +275,7 @@
   onMounted(reload)
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button),
-  .ops :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .card-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 12px;
-    min-height: 160px;
-  }
-
-  .card-grid :deep(.el-empty) {
-    grid-column: 1 / -1;
-  }
-
-  .title {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    font-weight: 600;
-  }
-
-  .meta {
-    margin-top: 8px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .ops {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-top: 10px;
-  }
-
-  .pager {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 12px;
+  .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
+    margin-left: auto;
   }
 </style>

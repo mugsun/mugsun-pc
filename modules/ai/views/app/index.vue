@@ -1,5 +1,5 @@
 <template>
-  <div class="art-full-height">
+  <div class="art-card-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
       <ElTabs v-model="appType" @tab-change="reload">
         <ElTabPane :label="$t('aiAppList.tabAll')" name="" />
@@ -8,55 +8,91 @@
         <ElTabPane :label="$t('aiAppList.typeChat')" name="chat" />
         <ElTabPane :label="$t('aiAppList.typeChatflow')" name="chatflow" />
       </ElTabs>
-      <div class="toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('aiAppList.searchPlaceholder')"
-          style="width: 200px"
-          @keyup.enter="reload"
-          @clear="reload"
-        />
-        <ElButton data-gate-action="query" @click="reload"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('aiAppList.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiAppList.add') }}</ElButton
-        >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('aiAppList.searchPlaceholder')"
+            style="width: 220px"
+            @keyup.enter="reload"
+            @clear="reload"
+          />
+          <ElButton data-gate-action="query" @click="reload"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('aiAppList.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="onReset"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('common.reset')
+            }}</ElButton
+          >
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiAppList.add') }}</ElButton
+          >
+        </div>
       </div>
-      <div v-loading="loading" class="card-grid">
-        <ElCard v-for="row in records" :key="row.id" shadow="hover">
-          <div class="title">
-            <span class="title-text" :title="row.name">{{ row.name }}</span>
-            <ElTag size="small">{{ typeLabel(row.appType) }}</ElTag>
+      <div v-loading="loading" class="art-card-grid">
+        <div v-for="row in records" :key="row.id" class="art-resource-card">
+          <div class="art-resource-card__head">
+            <div class="art-resource-card__icon">
+              <ArtSvgIcon icon="ri:flow-chart" />
+            </div>
+            <div class="art-resource-card__title-wrap">
+              <div class="art-resource-card__title" :title="row.name">{{ row.name }}</div>
+              <div class="art-resource-card__tags">
+                <ElTag size="small" :type="appTypeTag(row.appType)" effect="light">{{
+                  typeLabel(row.appType)
+                }}</ElTag>
+              </div>
+            </div>
           </div>
-          <div class="desc">{{ row.description || $t('aiAppList.noDescription') }}</div>
-          <div class="ops">
-            <ElButton data-gate-action="edit" link type="primary" @click="design(row)">{{
-              $t('aiAppList.design')
-            }}</ElButton>
-            <ElButton data-gate-action="edit" link @click="openEdit(row)">{{
-              $t('aiAppList.edit')
-            }}</ElButton>
-            <ElButton data-gate-action="query" link @click="copy(row)">{{
-              $t('aiAppList.copy')
-            }}</ElButton>
-            <ElButton data-gate-action="export" link @click="doExport(row)">{{
-              $t('aiAppList.export')
-            }}</ElButton>
-            <ElButton data-gate-action="delete" link type="danger" @click="remove(row)">{{
-              $t('aiAppList.delete')
-            }}</ElButton>
+          <div class="art-resource-card__desc" :title="row.description || ''">
+            {{ row.description || $t('aiAppList.noDescription') }}
           </div>
-        </ElCard>
-        <ArtEmptyState
-          scene="empty-ai"
-          v-if="!loading && !records.length"
-          :description="emptyText"
-        />
+          <div class="art-resource-card__footer">
+            <ElButton data-gate-action="edit" link type="primary" @click="design(row)"
+              ><ArtSvgIcon icon="ri:flow-chart" class="btn-icon" />{{
+                $t('aiAppList.design')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="edit" link @click="openEdit(row)"
+              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                $t('aiAppList.edit')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" link @click="copy(row)"
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('aiAppList.copy')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="export" link @click="doExport(row)"
+              ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
+                $t('aiAppList.export')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              class="card-action-danger"
+              link
+              type="danger"
+              @click="remove(row)"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('aiAppList.delete')
+              }}</ElButton
+            >
+          </div>
+        </div>
+        <ArtEmptyState scene="empty-ai" v-if="!loading && !records.length" :description="emptyText">
+          <template v-if="!searching" #actions>
+            <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiAppList.add') }}</ElButton
+            >
+          </template>
+        </ArtEmptyState>
       </div>
     </ElCard>
     <ElDialog
@@ -132,6 +168,15 @@
   const visible = ref(false)
   const saving = ref(false)
   const form = reactive<Record<string, any>>({})
+  function appTypeTag(type: string): 'primary' | 'success' | 'warning' | 'info' {
+    const map: Record<string, 'primary' | 'success' | 'warning' | 'info'> = {
+      workflow: 'primary',
+      chatflow: 'success',
+      chat: 'warning',
+      text: 'info'
+    }
+    return map[type] || 'info'
+  }
   function typeLabel(type: string) {
     return (
       (
@@ -222,59 +267,7 @@
   onMounted(reload)
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 8px 0 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button),
-  .ops :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .card-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 12px;
-  }
-
-  .card-grid :deep(.el-empty) {
-    grid-column: 1 / -1;
-  }
-
-  .title {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    min-width: 0;
-    font-weight: 600;
-  }
-
-  .title-text {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .title :deep(.el-tag) {
-    flex-shrink: 0;
-  }
-
-  .desc {
-    min-height: 40px;
-    margin-top: 8px;
-    font-size: 13px;
-    color: var(--el-text-color-regular);
-  }
-
-  .ops {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 10px;
+  .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
+    margin-left: auto;
   }
 </style>

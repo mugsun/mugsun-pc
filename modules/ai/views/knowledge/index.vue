@@ -1,64 +1,102 @@
 <template>
-  <div class="art-full-height">
+  <div class="art-card-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
-      <div class="toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('aiKbList.searchPlaceholder')"
-          style="width: 200px"
-          @keyup.enter="reload"
-          @clear="reload"
-        />
-        <ElButton data-gate-action="query" @click="reload"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('aiKbList.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiKbList.add') }}</ElButton
-        >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('aiKbList.searchPlaceholder')"
+            style="width: 220px"
+            @keyup.enter="reload"
+            @clear="reload"
+          />
+          <ElButton data-gate-action="query" @click="reload"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('aiKbList.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="onReset"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('common.reset')
+            }}</ElButton
+          >
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiKbList.add') }}</ElButton
+          >
+        </div>
       </div>
-      <div v-loading="loading" class="card-grid">
-        <ElCard
+      <div v-loading="loading" class="art-card-grid">
+        <div
           v-for="row in records"
           :key="row.id"
-          shadow="hover"
-          class="kb-card"
+          class="art-resource-card is-clickable"
           @click="goDetail(row)"
         >
-          <div class="title">
-            {{ row.name }}
-            <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small">{{
-              row.status === 1 ? $t('aiKbList.enabled') : $t('aiKbList.disabled')
-            }}</ElTag>
+          <div class="art-resource-card__head">
+            <div class="art-resource-card__icon">
+              <ArtSvgIcon icon="ri:book-2-line" />
+            </div>
+            <div class="art-resource-card__title-wrap">
+              <div class="art-resource-card__title" :title="row.name">{{ row.name }}</div>
+              <div class="art-resource-card__tags">
+                <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small" effect="light">{{
+                  row.status === 1 ? $t('aiKbList.enabled') : $t('aiKbList.disabled')
+                }}</ElTag>
+              </div>
+            </div>
           </div>
-          <div class="meta"
-            >{{ $t('aiKbList.meta', { docs: row.docCount ?? 0, segs: row.segmentCount ?? 0 }) }}
-            {{ modeLabel(row.retrievalMode) }}</div
-          >
-          <div class="desc">{{ row.description || $t('aiKbList.noDescription') }}</div>
-          <div class="ops" @click.stop>
-            <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)">{{
-              $t('aiKbList.edit')
-            }}</ElButton>
-            <ElButton data-gate-action="query" link @click="copy(row)">{{
-              $t('aiKbList.copy')
-            }}</ElButton>
-            <ElButton data-gate-action="query" link @click="test(row)">{{
-              $t('aiKbList.test')
-            }}</ElButton>
-            <ElButton data-gate-action="delete" link type="danger" @click="remove(row)">{{
-              $t('aiKbList.delete')
-            }}</ElButton>
+          <div class="art-resource-card__desc" :title="row.description || ''">
+            {{ row.description || $t('aiKbList.noDescription') }}
           </div>
-        </ElCard>
-        <ArtEmptyState
-          scene="empty-ai"
-          v-if="!loading && !records.length"
-          :description="emptyText"
-        />
+          <div class="art-resource-card__meta">
+            <span class="art-resource-card__meta-item tabular-nums">
+              <ArtSvgIcon icon="ri:file-list-3-line" />
+              <span
+                >{{
+                  $t('aiKbList.meta', { docs: row.docCount ?? 0, segs: row.segmentCount ?? 0 })
+                }}
+                {{ modeLabel(row.retrievalMode) }}</span
+              >
+            </span>
+          </div>
+          <div class="art-resource-card__footer" @click.stop>
+            <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)"
+              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                $t('aiKbList.edit')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" link @click="copy(row)"
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('aiKbList.copy')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" link @click="test(row)"
+              ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                $t('aiKbList.test')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              class="card-action-danger"
+              link
+              type="danger"
+              @click="remove(row)"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('aiKbList.delete')
+              }}</ElButton
+            >
+          </div>
+        </div>
+        <ArtEmptyState scene="empty-ai" v-if="!loading && !records.length" :description="emptyText">
+          <template v-if="!searching" #actions>
+            <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiKbList.add') }}</ElButton
+            >
+          </template>
+        </ArtEmptyState>
       </div>
     </ElCard>
 
@@ -317,56 +355,8 @@
   })
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button),
-  .ops :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .card-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 12px;
-  }
-
-  .card-grid :deep(.el-empty) {
-    grid-column: 1 / -1;
-  }
-
-  .kb-card {
-    cursor: pointer;
-  }
-
-  .title {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    font-weight: 600;
-  }
-
-  .meta {
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .desc {
-    min-height: 40px;
-    margin-top: 8px;
-    font-size: 13px;
-  }
-
-  .ops {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
+  .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
+    margin-left: auto;
   }
 
   .test-q {

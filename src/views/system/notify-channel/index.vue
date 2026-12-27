@@ -3,8 +3,8 @@
   <div class="notify-channel-page art-full-height">
     <ElCard class="art-table-card">
       <div class="nc-body">
-        <div class="nc-toolbar">
-          <div class="nc-filters">
+        <div class="art-page-toolbar">
+          <div class="art-page-toolbar__left">
             <ElInput
               v-model="keyword"
               clearable
@@ -22,7 +22,7 @@
               $t('pages.system.notifyChannel.reset')
             }}</ElButton>
           </div>
-          <div class="nc-actions">
+          <div class="art-page-toolbar__right">
             <ElButton
               data-gate-action="create"
               v-perm="'sys:notify-channel:save'"
@@ -50,9 +50,15 @@
             v-loading="loading"
             :data="tableData"
             height="100%"
-            :empty-text="emptyText"
             @selection-change="onSelectionChange"
           >
+            <template #empty>
+              <ArtEmptyState
+                :scene="filtering ? 'empty-search' : 'empty-data'"
+                size="compact"
+                :description="emptyText"
+              />
+            </template>
             <ElTableColumn
               type="selection"
               width="48"
@@ -65,7 +71,11 @@
               width="124"
               :fixed="narrow ? false : 'left'"
             >
-              <template #default="{ row }">{{ channelLabel(row.channel) }}</template>
+              <template #default="{ row }">
+                <ElTag :type="channelTagType(row.channel)" size="small">
+                  {{ channelLabel(row.channel) }}
+                </ElTag>
+              </template>
             </ElTableColumn>
             <ElTableColumn
               prop="name"
@@ -115,7 +125,7 @@
             </ElTableColumn>
           </ElTable>
         </div>
-        <div class="nc-pager">
+        <div v-if="total > 0" class="nc-pager">
           <ElPagination
             v-model:current-page="pageNum"
             v-model:page-size="pageSize"
@@ -191,6 +201,7 @@
 </template>
 
 <script setup lang="ts">
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, nextTick, onMounted, reactive, ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -208,6 +219,19 @@
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
   const BUILTIN = new Set(['in_app', 'mail', 'sms'])
+  const channelTagType = (channel?: string): 'primary' | 'success' | 'warning' | 'info' => {
+    switch (channel) {
+      case 'in_app':
+        return 'primary'
+      case 'mail':
+        return 'success'
+      case 'sms':
+        return 'warning'
+      default:
+        return 'info'
+    }
+  }
+
   const channelLabel = (channel?: string): string => {
     switch (channel) {
       case 'in_app':
@@ -368,33 +392,13 @@
     min-height: 0;
   }
 
-  .nc-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-
-    :deep(.el-button + .el-button) {
-      margin-left: 0;
-    }
-  }
-
-  .nc-filters,
-  .nc-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-
   .nc-search {
-    width: 220px;
+    width: min(220px, 100%);
   }
 
   .nc-pager {
     display: flex;
+    flex-shrink: 0;
     justify-content: flex-end;
     margin-top: 12px;
   }

@@ -2497,7 +2497,12 @@
         "keyMismatch": "前端构建期密钥与后端不一致，请删除 VITE_CRYPTO_API_KEY 或改成与后端相同的值",
         "buildKeyInvalid": "构建期 VITE_CRYPTO_API_KEY 格式无效（须 32 位 hex 或解码后 16 字节 base64），已禁用加密",
         "bootstrapFailed": "获取接口传输密钥失败，已禁用加密发送",
-        "bootstrapKeyInvalid": "后端下发的接口传输密钥格式无效，已禁用加密发送"
+        "bootstrapKeyInvalid": "后端下发的接口传输密钥格式无效，已禁用加密发送",
+        "fillSampleBtn": "填充 JSON 示例",
+        "clearResultBtn": "清空结果",
+        "protocolSpecBtn": "加密协议说明",
+        "protocolSpecTitle": "国密 SM4-GCM 传输加解密协议说明",
+        "protocolSpecBody": "前端登录建立会话后通过服务端安全通道下发会话传输密钥，敏感业务请求采用 SM4-GCM 认证加密（含随机 IV 与 128-bit 认证标签），响应密文由前端自动验签解密回显，防止中间人窃听与篡改。"
       },
       "apiKey": {
         "generateBtn": "生成密钥",

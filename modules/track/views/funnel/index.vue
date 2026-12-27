@@ -91,7 +91,11 @@
     </div>
 
     <!-- 结果区：未查询/全 0 空态；有数据时左右布局（lg 以下堆叠） -->
-    <div class="track-funnel-result" v-loading="loading">
+    <div
+      class="track-funnel-result"
+      :class="{ 'is-empty art-card': !searched || allZero }"
+      v-loading="loading"
+    >
       <ArtEmptyState
         scene="empty-chart"
         v-if="!searched"
@@ -463,9 +467,20 @@
     }
 
     .track-funnel-result {
-      flex-shrink: 0;
-      min-height: 240px;
+      flex: 1 0 auto;
+      min-height: 260px;
       margin-top: 16px;
+
+      &.is-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+
+        :deep(.art-empty-state) {
+          margin: auto;
+        }
+      }
 
       .track-funnel-chart-card,
       .track-funnel-table-card {

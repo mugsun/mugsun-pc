@@ -1,24 +1,34 @@
 <template>
   <div class="art-full-height">
     <ElCard class="art-table-card" shadow="never">
-      <div class="toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('aiConversation.searchPlaceholder')"
-          style="width: 200px"
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
-        <ElButton data-gate-action="query" @click="onSearch">{{
-          $t('aiConversation.search')
-        }}</ElButton>
-        <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="export" @click="doExport"
-          ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
-            $t('aiConversation.export')
-          }}</ElButton
-        >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('aiConversation.searchPlaceholder')"
+            style="width: 220px"
+            @keyup.enter="onSearch"
+            @clear="onSearch"
+          />
+          <ElButton data-gate-action="query" @click="onSearch"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('aiConversation.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="onReset"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('common.reset')
+            }}</ElButton
+          >
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="export" @click="doExport"
+            ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
+              $t('aiConversation.export')
+            }}</ElButton
+          >
+        </div>
       </div>
       <ArtTable
         :loading="loading"
@@ -56,7 +66,7 @@
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
   import { computed, h, onMounted, ref } from 'vue'
-  import { ElButton } from 'element-plus'
+  import { ElButton, ElTag } from 'element-plus'
   import {
     fetchAiConversationDetail,
     fetchAiConversationPage,
@@ -86,9 +96,18 @@
       fixed: 'left',
       showOverflowTooltip: true
     },
-    { prop: 'source', label: t('aiConversation.colSource'), width: 100 },
+    {
+      prop: 'source',
+      label: t('aiConversation.colSource'),
+      width: 112,
+      showOverflowTooltip: false,
+      formatter: (row: any) =>
+        row.source
+          ? h(ElTag, { size: 'small', type: 'info', effect: 'light' }, () => row.source)
+          : '-'
+    },
     { prop: 'userName', label: t('aiConversation.colUser'), width: 120 },
-    { prop: 'modelName', label: t('aiConversation.colModel'), width: 140 },
+    { prop: 'modelName', label: t('aiConversation.colModel'), minWidth: 140 },
     {
       prop: 'totalTokens',
       label: 'Tokens',
@@ -167,17 +186,6 @@
   onMounted(reload)
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
   .msg {
     padding: 8px;
     margin-bottom: 12px;

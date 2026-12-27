@@ -11,6 +11,7 @@
         class="gis-mobile-toggle"
         @click="panelOpen = !panelOpen"
       >
+        <ArtSvgIcon :icon="panelOpen ? 'ri:close-line' : 'ri:menu-line'" class="btn-icon" />
         {{ panelOpen ? $t('pages.gis.panelToggleClose') : $t('pages.gis.panelToggleOpen') }}
       </ElButton>
       <aside class="gis-hud gis-hud-panel" :class="{ 'is-mobile-collapsed': !panelOpen }">
@@ -24,9 +25,11 @@
             @keyup.enter="onSearch"
             @clear="onSearch"
           />
-          <ElButton data-gate-action="query" size="small" @click="onSearch">{{
-            $t('table.searchBar.search')
-          }}</ElButton>
+          <ElButton data-gate-action="query" size="small" @click="onSearch"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('table.searchBar.search')
+            }}</ElButton
+          >
           <ElButton
             data-gate-action="create"
             v-perm="'gis:scene:save'"
@@ -38,9 +41,15 @@
             }}</ElButton
           >
         </div>
-        <p v-if="!loading && !rows.length" class="gis-list-empty">
-          {{ searching ? $t('pages.gis.emptySceneSearch') : $t('pages.gis.emptySceneList') }}
-        </p>
+        <div v-if="!loading && !rows.length" class="gis-panel-empty">
+          <ArtEmptyState
+            :scene="searching ? 'empty-search' : 'empty-data'"
+            size="compact"
+            :description="
+              searching ? $t('pages.gis.emptySceneSearch') : $t('pages.gis.emptySceneList')
+            "
+          />
+        </div>
         <ul v-else v-loading="loading" class="gis-list">
           <li
             v-for="row in rows"
@@ -52,9 +61,11 @@
             <span class="gis-list-name" :title="row.name">{{ row.name }}</span>
             <span class="gis-list-meta">{{ overlayHint(row) }}</span>
             <span class="gis-scene-ops">
-              <ElButton data-gate-action="edit" link type="primary" @click.stop="open(row)">{{
-                $t('pages.gis.openScene')
-              }}</ElButton>
+              <ElButton data-gate-action="edit" link type="primary" @click.stop="open(row)"
+                ><ArtSvgIcon icon="ri:external-link-line" class="btn-icon" />{{
+                  $t('pages.gis.openScene')
+                }}</ElButton
+              >
               <ElButton
                 data-gate-action="delete"
                 v-perm="'gis:scene:remove'"
@@ -62,12 +73,14 @@
                 type="danger"
                 @click.stop="remove(row)"
               >
-                {{ $t('pages.gis.featDelete') }}
+                <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.gis.featDelete')
+                }}
               </ElButton>
             </span>
           </li>
         </ul>
-        <div class="gis-hud-pager">
+        <div v-if="total > 0" class="gis-hud-pager">
           <ElPagination
             background
             small
@@ -88,6 +101,7 @@
   import GisBasemapEmpty from '../../components/GisBasemapEmpty.vue'
   import GisTileErrorHint from '../../components/GisTileErrorHint.vue'
   import GisCoach from '../../components/GisCoach.vue'
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useRouter, onBeforeRouteLeave } from 'vue-router'
@@ -237,6 +251,11 @@
     width: 340px;
   }
 
+  .gis-map-shell--panel :deep(.ol-zoom),
+  .gis-map-shell--panel :deep(.gis-hud-status) {
+    left: 364px;
+  }
+
   .gis-list-row {
     flex-wrap: wrap;
     row-gap: 4px;
@@ -255,13 +274,19 @@
   }
 
   .gis-hud-head :deep(.gis-hud-search) {
-    width: 120px;
+    flex: 1;
+    width: auto;
+    min-width: 100px;
   }
 
-  .gis-list-empty {
-    margin: 12px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--el-text-color-secondary);
+  @media (width <= 768px) {
+    .gis-hud-panel {
+      width: auto;
+    }
+
+    .gis-map-shell--panel :deep(.ol-zoom),
+    .gis-map-shell--panel :deep(.gis-hud-status) {
+      left: 12px;
+    }
   }
 </style>

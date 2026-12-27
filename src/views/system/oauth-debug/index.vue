@@ -57,9 +57,11 @@
                   :placeholder="$t('pages.system.oauthDebug.codePlaceholder')"
                 >
                   <template #append>
-                    <ElButton data-gate-action="edit" @click="doAuthorize" :loading="authorizing">{{
-                      $t('pages.system.oauthDebug.browserAuth')
-                    }}</ElButton>
+                    <ElButton data-gate-action="edit" @click="doAuthorize" :loading="authorizing"
+                      ><ArtSvgIcon icon="ri:external-link-line" class="btn-icon" />{{
+                        $t('pages.system.oauthDebug.browserAuth')
+                      }}</ElButton
+                    >
                   </template>
                 </ElInput>
               </ElFormItem>
@@ -71,7 +73,9 @@
                   type="primary"
                   @click="doToken"
                   :loading="tokenLoading"
-                  >{{ $t('pages.system.oauthDebug.getToken') }}</ElButton
+                  ><ArtSvgIcon icon="ri:key-2-line" class="btn-icon" />{{
+                    $t('pages.system.oauthDebug.getToken')
+                  }}</ElButton
                 >
                 <span v-if="token" class="oauth-token-tip">{{
                   $t('pages.system.oauthDebug.tokenTip')
@@ -127,7 +131,9 @@
                   @click="callApi"
                   :loading="apiLoading"
                   :disabled="!token"
-                  >{{ $t('pages.system.oauthDebug.callApi') }}</ElButton
+                  ><ArtSvgIcon icon="ri:send-plane-line" class="btn-icon" />{{
+                    $t('pages.system.oauthDebug.callApi')
+                  }}</ElButton
                 >
               </ElFormItem>
             </ElCol>
@@ -171,7 +177,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, onMounted, watch } from 'vue'
   import { useClipboard } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { useRoute } from 'vue-router'
@@ -217,17 +223,28 @@
   /** 本页 URL 作 redirect_uri，授权后带 code 回跳此页 */
   const selfRedirect = (): string => `${window.location.origin}/#/open-platform/oauth-debug`
 
-  /** 授权后回跳带回 code，自动填入 */
-  onMounted(() => {
-    const code = route.query.code as string
+  /** 授权后回跳带回 code / error，兼容 :key="route.path" 同路径 query 变更复用实例 */
+  const applyCallbackQuery = (): void => {
+    const code = typeof route.query.code === 'string' ? route.query.code : ''
+    const error = typeof route.query.error === 'string' ? route.query.error : ''
     if (code) {
       form.grantType = 'authorization_code'
       form.code = code
       ElMessage.success(t('pages.system.oauthDebug.msgCodeFromCallback'))
-    } else if (route.query.error) {
+    } else if (error) {
       ElMessage.warning(t('pages.system.oauthDebug.msgAccessDenied'))
     }
-  })
+  }
+
+  onMounted(applyCallbackQuery)
+
+  watch(
+    () => [route.query.code, route.query.error],
+    () => {
+      if (route.name !== 'OauthDebug' && !route.path.endsWith('/oauth-debug')) return
+      applyCallbackQuery()
+    }
+  )
 
   /** 跳转标准授权端点 → 同意页 → 回跳本页（浏览器授权码流） */
   const doAuthorize = (): void => {

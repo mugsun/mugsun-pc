@@ -2497,7 +2497,12 @@
         "keyMismatch": "Build-time key does not match the backend. Remove VITE_CRYPTO_API_KEY or set it to the same value as the backend.",
         "buildKeyInvalid": "Build-time VITE_CRYPTO_API_KEY is invalid (32 hex chars or base64 decoding to 16 bytes). Encryption disabled.",
         "bootstrapFailed": "Failed to fetch the transport key. Encryption disabled.",
-        "bootstrapKeyInvalid": "Transport key from the backend is invalid. Encryption disabled."
+        "bootstrapKeyInvalid": "Transport key from the backend is invalid. Encryption disabled.",
+        "fillSampleBtn": "Fill JSON Sample",
+        "clearResultBtn": "Clear Result",
+        "protocolSpecBtn": "Encryption Protocol",
+        "protocolSpecTitle": "SM4-GCM Transport Encryption Protocol",
+        "protocolSpecBody": "After signing in, the server delivers a session transport key over a secure channel. Sensitive API requests are authenticated-encrypted with SM4-GCM (random IV and 128-bit authentication tag), and encrypted responses are automatically verified and decrypted on the client to prevent eavesdropping and tampering."
       },
       "apiKey": {
         "generateBtn": "Generate Key",

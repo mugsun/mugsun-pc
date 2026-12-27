@@ -64,10 +64,13 @@
 
 <style scoped>
   .art-empty-state {
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
+    grid-column: 1 / -1;
     align-items: center;
     justify-content: center;
+    width: 100%;
     padding: 28px 16px;
     text-align: center;
   }

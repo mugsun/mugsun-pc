@@ -2,9 +2,14 @@
 <template>
   <div class="monitor-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="monitor-toolbar">
-        <span class="monitor-title">{{ $t('pages.system.monitor.title') }}</span>
-        <div class="monitor-actions">
+      <div class="art-page-toolbar monitor-toolbar">
+        <div class="art-page-toolbar__left monitor-title-wrap">
+          <span class="monitor-title-badge">
+            <ArtSvgIcon icon="ri:dashboard-line" />
+          </span>
+          <span class="monitor-title">{{ $t('pages.system.monitor.title') }}</span>
+        </div>
+        <div class="art-page-toolbar__right">
           <ElButton
             data-gate-action="edit"
             v-perm="'sys:monitor:db-doc'"
@@ -23,7 +28,11 @@
         </div>
       </div>
 
-      <div class="monitor-grid" v-loading="loading">
+      <div
+        class="monitor-grid"
+        :class="{ 'is-empty': !loading && cards.length === 0 }"
+        v-loading="loading"
+      >
         <ArtEmptyState
           scene="empty-chart"
           size="compact"
@@ -31,18 +40,30 @@
           class="monitor-empty"
           :description="$t('pages.system.monitor.emptyData')"
         />
-        <ElCard v-for="card in cards" :key="card.title" shadow="never" class="monitor-card">
-          <div class="monitor-card-title">{{ card.title }}</div>
+        <div
+          v-for="card in cards"
+          :key="card.title"
+          class="monitor-card"
+          :style="{ '--card-accent': card.accent }"
+        >
+          <div class="monitor-card-head">
+            <span class="monitor-card-title">{{ card.title }}</span>
+            <span class="monitor-card-badge">
+              <ArtSvgIcon :icon="card.icon" class="monitor-card-icon" />
+            </span>
+          </div>
           <div class="monitor-card-value">{{ card.value }}</div>
           <ElProgress
             v-if="card.percent !== undefined"
+            class="monitor-card-progress"
             :percentage="card.percent"
-            :stroke-width="8"
+            :stroke-width="6"
+            :color="card.percent > 90 ? undefined : card.accent"
             :format="card.format"
             :status="card.percent > 90 ? 'exception' : undefined"
           />
           <div class="monitor-card-sub">{{ card.sub }}</div>
-        </ElCard>
+        </div>
       </div>
 
       <ElDialog
@@ -94,6 +115,8 @@
     title: string
     value: string
     sub: string
+    icon: string
+    accent: string
     percent?: number
     format?: (percentage: number) => string
   }
@@ -153,24 +176,32 @@
           title: t('pages.system.monitor.jvmMemory'),
           value: `${(used / 1048576).toFixed(0)} MB`,
           sub: t('pages.system.monitor.jvmMemoryMax', { max: (max / 1048576).toFixed(0) }),
+          icon: 'ri:server-line',
+          accent: 'var(--el-color-primary)',
           percent: max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0
         },
         {
           title: t('pages.system.monitor.processCpu'),
           value: `${(cpu * 100).toFixed(1)}%`,
           sub: t('pages.system.monitor.cpuCores', { count: measure(cpuCount) }),
+          icon: 'ri:cpu-line',
+          accent: 'var(--el-color-warning)',
           percent: Math.min(100, Number((cpu * 100).toFixed(1))),
           format: percentLabel
         },
         {
           title: t('pages.system.monitor.jvmThreads'),
           value: String(measure(threads)),
-          sub: t('pages.system.monitor.activeThreads')
+          sub: t('pages.system.monitor.activeThreads'),
+          icon: 'ri:dashboard-line',
+          accent: '#6366f1'
         },
         {
           title: t('pages.system.monitor.uptime'),
           value: `${hours}h ${minutes}m`,
-          sub: t('pages.system.monitor.uptimeSub')
+          sub: t('pages.system.monitor.uptimeSub'),
+          icon: 'ri:timer-line',
+          accent: 'var(--el-color-success)'
         },
         {
           title: t('pages.system.monitor.httpRequests'),
@@ -178,7 +209,9 @@
           sub: t('pages.system.monitor.httpRequestsSub', {
             total: measure(httpReq, 'TOTAL_TIME').toFixed(1),
             max: measure(httpReq, 'MAX').toFixed(2)
-          })
+          }),
+          icon: 'ri:speed-line',
+          accent: '#0ea5e9'
         }
       ]
     } catch {
@@ -237,29 +270,30 @@
   }
 
   .monitor-toolbar {
-    display: flex;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    justify-content: space-between;
     margin-bottom: 16px;
   }
 
-  .monitor-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
+  .monitor-title-wrap {
+    gap: 10px;
   }
 
-  .monitor-actions :deep(.el-button + .el-button) {
-    margin-left: 0;
+  .monitor-title-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    font-size: 16px;
+    color: var(--el-color-primary);
+    background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+    border-radius: 8px;
   }
 
   .monitor-title {
     font-size: 15px;
-    font-weight: 500;
+    font-weight: 600;
+    color: var(--art-gray-900);
   }
 
   .monitor-grid {
@@ -269,9 +303,10 @@
     gap: 14px;
     align-content: start;
     min-height: 0;
+    padding: 2px 2px 8px;
     overflow-y: auto;
 
-    @media (width <= 1200px) {
+    @media (width <= 1280px) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
@@ -284,29 +319,95 @@
     }
   }
 
+  .monitor-grid.is-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .monitor-empty {
     grid-column: 1 / -1;
+    margin: auto;
+  }
+
+  .monitor-card {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-height: 156px;
+    padding: 16px 18px;
+    background: var(--default-box-color);
+    border: 1px solid var(--art-card-border, var(--default-border));
+    border-radius: 10px;
+    box-shadow: var(--art-card-shadow);
+    transition:
+      transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .monitor-card:hover {
+    border-color: color-mix(in srgb, var(--card-accent) 34%, var(--art-card-border));
+    box-shadow: var(--art-card-shadow-hover);
+    transform: translateY(-2px);
+  }
+
+  .monitor-card-head {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
   }
 
   .monitor-card-title {
     font-size: 13px;
     font-weight: 500;
-    color: var(--art-gray-500);
+    color: var(--el-text-color-secondary);
+  }
+
+  .monitor-card-badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    color: var(--card-accent);
+    background: color-mix(in srgb, var(--card-accent) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--card-accent) 22%, transparent);
+    border-radius: 9px;
+    transition: transform 0.2s ease;
+  }
+
+  .monitor-card:hover .monitor-card-badge {
+    transform: scale(1.06);
+  }
+
+  .monitor-card-icon {
+    font-size: 18px;
   }
 
   .monitor-card-value {
-    margin: 10px 0 8px;
-    font-size: 24px;
+    margin: 14px 0 10px;
+    font-size: 28px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+    line-height: 1.15;
     color: var(--art-gray-900);
     letter-spacing: -0.02em;
   }
 
+  .monitor-card-progress {
+    margin-bottom: 10px;
+  }
+
   .monitor-card-sub {
-    margin-top: 8px;
+    padding-top: 10px;
+    margin-top: auto;
     font-size: 12px;
+    line-height: 1.5;
     color: var(--el-text-color-secondary);
+    border-top: 1px solid var(--el-border-color-lighter);
   }
 
   .monitor-docbar {

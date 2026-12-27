@@ -60,6 +60,11 @@
 
   const { appOptions, selectedApp, appKey, appsLoading } = useTrackApp()
   const route = useRoute()
+  const initialRoutePath = route.path
+  const initialQueryApp = String(route.query.appKey || '').trim()
+  if (initialQueryApp && initialQueryApp !== appKey.value) {
+    appKey.value = initialQueryApp
+  }
   /** 错误会话筛选（undefined=全部） */
   const hasError = ref<number | undefined>(undefined)
   const emptyText = computed(() =>
@@ -228,8 +233,9 @@
     playerVisible.value = true
   }
 
-  /** 问数据等入口：?sessionId=&appKey= → 对齐应用并打开播放抽屉 */
+  /** 问数据等入口：?sessionId=&appKey= → 对齐应用并打开播放抽屉（KeepAlive + :key="route.path" 复用下仅本页路径响应） */
   const applyReplayQuery = (): void => {
+    if (route.path !== initialRoutePath) return
     const qApp = String(route.query.appKey || '').trim()
     if (qApp && qApp !== appKey.value) appKey.value = qApp
     const sid = String(route.query.sessionId || '').trim()
@@ -241,7 +247,7 @@
 
   onMounted(applyReplayQuery)
   watch(
-    () => [route.query.sessionId, route.query.appKey],
+    () => [route.path, route.query.sessionId, route.query.appKey],
     () => applyReplayQuery()
   )
 

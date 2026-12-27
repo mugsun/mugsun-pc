@@ -2,57 +2,76 @@
 <template>
   <div class="report-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="report-toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          class="report-keyword"
-          :placeholder="$t('pages.system.report.searchName')"
-          @keyup.enter="loadData"
-          @clear="loadData"
-        />
-        <ElButton data-gate-action="query" @click="loadData"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('pages.system.report.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="resetSearch">{{
-          $t('table.searchBar.reset')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:report:save'"
-          type="primary"
-          @click="showDialog()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.report.createReport')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:report:remove'"
-          type="danger"
-          :disabled="!selected.length"
-          plain
-          @click="removeSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.report.removeSelected')
-          }}</ElButton
-        >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="keyword"
+            clearable
+            class="report-keyword"
+            :placeholder="$t('pages.system.report.searchName')"
+            @keyup.enter="loadData"
+            @clear="loadData"
+          />
+          <ElButton data-gate-action="query" type="primary" plain @click="loadData"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('pages.system.report.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="resetSearch">{{
+            $t('table.searchBar.reset')
+          }}</ElButton>
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:report:save'"
+            type="primary"
+            @click="showDialog()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.report.createReport')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:report:remove'"
+            type="danger"
+            :disabled="!selected.length"
+            plain
+            @click="removeSelected"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.report.removeSelected')
+            }}</ElButton
+          >
+        </div>
       </div>
-      <ElAlert
-        v-if="!loading && tableData.length === 0"
-        class="report-empty"
-        type="info"
-        :closable="false"
-        :title="
-          keyword.trim() ? $t('pages.system.report.emptySearch') : $t('pages.system.report.empty')
-        "
-      />
 
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，防矮视口裁切 -->
       <div class="report-table-wrap">
         <ElTable :data="tableData" height="100%" v-loading="loading" @selection-change="onSelect">
+          <template #empty>
+            <ArtEmptyState
+              :scene="keyword.trim() ? 'empty-search' : 'empty-data'"
+              size="compact"
+              :description="
+                keyword.trim()
+                  ? $t('pages.system.report.emptySearch')
+                  : $t('pages.system.report.empty')
+              "
+            >
+              <template v-if="!keyword.trim()" #actions>
+                <ElButton
+                  data-gate-action="create"
+                  v-perm="'sys:report:save'"
+                  type="primary"
+                  size="small"
+                  @click="showDialog()"
+                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                    $t('pages.system.report.createReport')
+                  }}</ElButton
+                >
+              </template>
+            </ArtEmptyState>
+          </template>
           <ElTableColumn type="selection" width="48" :fixed="fixedLeft" />
           <ElTableColumn
             type="index"
@@ -73,7 +92,9 @@
             align="center"
             class-name="tabular-nums"
           >
-            <template #default="{ row }">{{ chartCount(row) }}</template>
+            <template #default="{ row }">
+              <ElTag type="info" size="small" class="tabular-nums">{{ chartCount(row) }}</ElTag>
+            </template>
           </ElTableColumn>
           <ElTableColumn
             prop="remark"
@@ -138,9 +159,11 @@
           />
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.report.charts')">
-          <ElButton data-gate-action="edit" size="small" type="primary" @click="addChart">{{
-            $t('pages.system.report.addChart')
-          }}</ElButton>
+          <ElButton data-gate-action="edit" size="small" type="primary" plain @click="addChart"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.report.addChart').replace(/^\+\s*/, '')
+            }}</ElButton
+          >
         </ElFormItem>
         <div class="chart-list">
           <div v-for="(c, idx) in form.charts" :key="idx" class="chart-row">
@@ -169,7 +192,9 @@
               type="danger"
               size="small"
               @click="removeChart(idx)"
-              >{{ $t('pages.system.report.remove') }}</ElButton
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.report.remove')
+              }}</ElButton
             >
           </div>
         </div>
@@ -213,6 +238,7 @@
 </template>
 
 <script setup lang="ts">
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
     computed,
     nextTick,
@@ -520,24 +546,8 @@
 </script>
 
 <style scoped>
-  .report-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-
-  .report-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
   .report-keyword {
     width: min(220px, 100%);
-  }
-
-  .report-empty {
-    margin-bottom: 12px;
   }
 
   .chart-list {

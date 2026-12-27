@@ -11,6 +11,7 @@
         class="gis-mobile-toggle"
         @click="panelOpen = !panelOpen"
       >
+        <ArtSvgIcon :icon="panelOpen ? 'ri:close-line' : 'ri:menu-line'" class="btn-icon" />
         {{ panelOpen ? $t('pages.gis.panelToggleClose') : $t('pages.gis.panelToggleOpen') }}
       </ElButton>
       <aside
@@ -18,7 +19,7 @@
         :class="{ 'is-mobile-collapsed': !panelOpen }"
       >
         <p class="gis-panel-lead">{{ $t('pages.gis.analyzeHint') }}</p>
-        <ElForm label-position="top" size="small">
+        <ElForm class="gis-analyze-form" label-position="top" size="small">
           <ElFormItem :label="$t('pages.gis.analyzeSource')">
             <ElSelect v-model="sourceId" clearable filterable class="gis-w-full">
               <ElOption
@@ -85,7 +86,9 @@
             size="small"
             :loading="running"
             @click="run"
-            >{{ $t('pages.gis.analyzeRun') }}</ElButton
+            ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
+              $t('pages.gis.analyzeRun')
+            }}</ElButton
           >
           <ElButton
             data-gate-action="edit"
@@ -95,11 +98,18 @@
             :loading="saving"
             @click="save"
           >
-            {{ $t('pages.gis.analyzeSave') }}
+            <ArtSvgIcon icon="ri:save-line" class="btn-icon" />{{ $t('pages.gis.analyzeSave') }}
           </ElButton>
-          <ElButton data-gate-action="edit" size="small" :disabled="!savedId" @click="openOnMap">{{
-            $t('pages.gis.overlay')
-          }}</ElButton>
+          <ElButton data-gate-action="edit" size="small" :disabled="!savedId" @click="openOnMap"
+            ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
+              $t('pages.gis.overlay')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" size="small" @click="reset"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('common.reset')
+            }}</ElButton
+          >
         </div>
         <GisSkippedHint :count="skipped" />
         <dl v-if="metricsText.length" class="gis-metrics">
@@ -317,6 +327,17 @@
     router.push({ path: '/gis/workspace', query: { layerId: String(savedId.value) } })
   }
 
+  const reset = (): void => {
+    sourceId.value = ''
+    otherId.value = ''
+    payload.value = ''
+    distance.value = 500
+    tolerance.value = 0.0001
+    result.value = null
+    savedId.value = undefined
+    bag?.overlays.clear()
+  }
+
   onMounted(async () => {
     try {
       catalog.value = ((await fetchGisLayerList()) ?? []).filter(
@@ -350,23 +371,44 @@
   }
 
   .gis-panel-lead {
-    margin: 0 0 8px;
+    padding-bottom: 8px;
+    margin: 0 0 10px;
     font-size: 12px;
-    line-height: 1.6;
+    line-height: 1.55;
     color: var(--el-text-color-secondary);
+    border-bottom: 1px solid var(--el-border-color-extra-light);
+  }
+
+  .gis-analyze-form :deep(.el-form-item) {
+    margin-bottom: 10px;
+  }
+
+  .gis-analyze-form :deep(.el-form-item__label) {
+    margin-bottom: 2px;
+    line-height: 1.4;
   }
 
   .gis-analyze-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    padding-top: 10px;
     margin-bottom: 12px;
+    border-top: 1px solid var(--el-border-color-extra-light);
+  }
+
+  .gis-analyze-actions .el-button + .el-button {
+    margin-left: 0;
   }
 
   .gis-metrics {
+    padding: 10px 12px;
     margin: 0;
     font-size: 13px;
     line-height: 1.7;
     color: var(--el-text-color-regular);
+    background: var(--el-fill-color-lighter);
+    border: 1px solid var(--el-border-color-extra-light);
+    border-radius: 8px;
   }
 </style>

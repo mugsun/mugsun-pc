@@ -145,6 +145,7 @@
 
           <div class="track-issue-actions">
             <ElButton data-gate-action="edit" v-if="canEdit" type="primary" @click="openAssign">
+              <ArtSvgIcon icon="ri:user-add-line" class="btn-icon" />
               {{ $t('pages.track.errorIssue.assign') }}
             </ElButton>
             <ElButton
@@ -153,6 +154,7 @@
               type="success"
               @click="doResolve"
             >
+              <ArtSvgIcon icon="ri:check-line" class="btn-icon" />
               {{ $t('pages.track.errorIssue.resolve') }}
             </ElButton>
             <ElButton
@@ -160,6 +162,7 @@
               v-if="canEdit && detail.status === 'RESOLVED'"
               @click="doReopen"
             >
+              <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />
               {{ $t('pages.track.errorIssue.reopen') }}
             </ElButton>
             <ElButton
@@ -169,6 +172,7 @@
               link
               @click="openReplay(String(detail.latestSessionId))"
             >
+              <ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />
               {{ $t('pages.track.errorIssue.openReplay') }}
             </ElButton>
             <ElTooltip
@@ -177,9 +181,11 @@
               placement="top"
             >
               <span>
-                <ElButton data-gate-action="query" type="primary" link disabled>{{
-                  $t('pages.track.errorIssue.openReplay')
-                }}</ElButton>
+                <ElButton data-gate-action="query" type="primary" link disabled
+                  ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
+                    $t('pages.track.errorIssue.openReplay')
+                  }}</ElButton
+                >
               </span>
             </ElTooltip>
             <ElButton
@@ -189,13 +195,16 @@
               link
               @click="goUser"
             >
+              <ArtSvgIcon icon="ri:user-search-line" class="btn-icon" />
               {{ $t('pages.track.errorIssue.openUser') }}
             </ElButton>
             <ElTooltip v-else :content="$t('pages.track.errorIssue.noUser')" placement="top">
               <span>
-                <ElButton data-gate-action="edit" type="primary" link disabled>{{
-                  $t('pages.track.errorIssue.openUser')
-                }}</ElButton>
+                <ElButton data-gate-action="edit" type="primary" link disabled
+                  ><ArtSvgIcon icon="ri:user-search-line" class="btn-icon" />{{
+                    $t('pages.track.errorIssue.openUser')
+                  }}</ElButton
+                >
               </span>
             </ElTooltip>
           </div>
@@ -258,6 +267,7 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { computed, h, onDeactivated, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave, useRouter } from 'vue-router'
@@ -784,6 +794,16 @@
 
     .track-backend-missing {
       margin-bottom: 12px;
+    }
+
+    .track-issue-detail {
+      display: flex;
+      flex-direction: column;
+      min-height: 240px;
+
+      :deep(.art-empty-state) {
+        margin: auto;
+      }
     }
 
     .track-detail-meta {

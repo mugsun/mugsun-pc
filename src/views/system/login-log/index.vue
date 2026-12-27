@@ -355,13 +355,23 @@
     await fetchData()
   }
 
-  // KeepAlive 复用时，从用户管理切换查看另一用户的认证记录，仅在 query 变化时刷新
+  // KeepAlive / :key="route.path" 复用时，query 变更（切换用户或清空 query）同步筛选并刷新
   watch(
     () => [route.query.username, route.query.exact],
-    async ([u, exact]) => {
-      if (route.name !== 'LoginLog') return
+    async ([u, exact], [oldU]) => {
+      if (route.name !== 'LoginLog' && !route.path.endsWith('/login-log')) return
       const username = typeof u === 'string' ? u : ''
-      if (!username) return
+      const prevUsername = typeof oldU === 'string' ? oldU : ''
+      if (!username) {
+        if (!prevUsername) return
+        searchForm.value.username = ''
+        replaceSearchParams({
+          pageNum: 1,
+          pageSize: pagination.size || 20
+        })
+        await fetchData()
+        return
+      }
       searchForm.value.username = username
       replaceSearchParams({
         username,

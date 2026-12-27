@@ -2,51 +2,70 @@
 <template>
   <div class="gen-ds-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="toolbar">
-        <ElInput
-          v-model="name"
-          clearable
-          class="name-input"
-          :placeholder="$t('pages.system.genDatasource.namePlaceholder')"
-          @keyup.enter="handleSearch"
-        />
-        <ElButton data-gate-action="query" @click="handleSearch"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('pages.system.genDatasource.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="reset">{{
-          $t('pages.system.genDatasource.reset')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:gen-ds:save'"
-          type="primary"
-          @click="openCreate"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.genDatasource.create')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:gen-ds:remove'"
-          type="danger"
-          :disabled="!selected.length"
-          plain
-          @click="removeSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.genDatasource.removeBatch')
-          }}</ElButton
-        >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="name"
+            clearable
+            class="name-input"
+            :placeholder="$t('pages.system.genDatasource.namePlaceholder')"
+            @keyup.enter="handleSearch"
+            @clear="handleSearch"
+          />
+          <ElButton data-gate-action="query" type="primary" plain @click="handleSearch"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('pages.system.genDatasource.search')
+            }}</ElButton
+          >
+          <ElButton data-gate-action="query" @click="reset">{{
+            $t('pages.system.genDatasource.reset')
+          }}</ElButton>
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:gen-ds:save'"
+            type="primary"
+            @click="openCreate"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.genDatasource.create')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:gen-ds:remove'"
+            type="danger"
+            :disabled="!selected.length"
+            plain
+            @click="removeSelected"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.genDatasource.removeBatch')
+            }}</ElButton
+          >
+        </div>
       </div>
-      <ElAlert
-        v-if="!loading && rows.length === 0"
-        type="info"
-        :closable="false"
-        :title="$t('pages.system.genDatasource.empty')"
-      />
       <div class="gen-ds-table-wrap">
         <ElTable v-loading="loading" :data="rows" height="100%" @selection-change="onSelect">
+          <template #empty>
+            <ArtEmptyState
+              :scene="name.trim() ? 'empty-search' : 'empty-data'"
+              size="compact"
+              :description="$t('pages.system.genDatasource.empty')"
+            >
+              <template v-if="!name.trim()" #actions>
+                <ElButton
+                  data-gate-action="create"
+                  v-perm="'sys:gen-ds:save'"
+                  type="primary"
+                  size="small"
+                  @click="openCreate"
+                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                    $t('pages.system.genDatasource.create')
+                  }}</ElButton
+                >
+              </template>
+            </ArtEmptyState>
+          </template>
           <ElTableColumn type="selection" width="48" :fixed="fixedLeft" />
           <ElTableColumn
             type="index"
@@ -64,10 +83,23 @@
           <ElTableColumn
             prop="jdbcUrl"
             :label="$t('pages.system.genDatasource.url')"
-            min-width="240"
-            class-name="font-mono-code"
+            min-width="280"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <div class="ds-url-cell">
+                <ElTag
+                  v-if="detectDbDialect(row.jdbcUrl)"
+                  :type="detectDbDialect(row.jdbcUrl)!.type"
+                  size="small"
+                  class="ds-dialect-tag"
+                >
+                  {{ detectDbDialect(row.jdbcUrl)!.label }}
+                </ElTag>
+                <span class="font-mono-code ds-url-text">{{ row.jdbcUrl }}</span>
+              </div>
+            </template>
+          </ElTableColumn>
           <ElTableColumn
             prop="username"
             :label="$t('pages.system.genDatasource.username')"
@@ -197,6 +229,7 @@
 </template>
 
 <script setup lang="ts">
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, onDeactivated, onMounted, reactive, ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -254,6 +287,28 @@
       }
     ]
   }))
+
+  type DialectTag = {
+    label: string
+    type: 'primary' | 'success' | 'warning' | 'danger' | 'info'
+  }
+
+  function detectDbDialect(jdbcUrl?: string): DialectTag | null {
+    const raw = (jdbcUrl || '').trim().toLowerCase()
+    if (!raw.startsWith('jdbc:')) return null
+    if (raw.startsWith('jdbc:postgresql:')) return { label: 'PostgreSQL', type: 'primary' }
+    if (raw.startsWith('jdbc:opengauss:')) return { label: 'openGauss', type: 'primary' }
+    if (raw.startsWith('jdbc:kingbase')) return { label: 'KingbaseES', type: 'primary' }
+    if (raw.startsWith('jdbc:mysql:') || raw.startsWith('jdbc:mariadb:'))
+      return { label: 'MySQL', type: 'success' }
+    if (raw.startsWith('jdbc:dm:')) return { label: 'DM8', type: 'warning' }
+    if (raw.startsWith('jdbc:oracle:')) return { label: 'Oracle', type: 'danger' }
+    if (raw.startsWith('jdbc:sqlserver:')) return { label: 'SQL Server', type: 'warning' }
+    if (raw.startsWith('jdbc:h2:') || raw.startsWith('jdbc:sqlite:'))
+      return { label: 'H2 / SQLite', type: 'info' }
+    const match = /^jdbc:([a-z0-9_-]+):/.exec(raw)
+    return match ? { label: match[1].toUpperCase(), type: 'info' } : null
+  }
 
   function statusLabel(status?: number) {
     if (status === 1) return t('pages.system.genDatasource.connected')
@@ -389,19 +444,6 @@
     flex-direction: column;
   }
 
-  .toolbar {
-    display: flex;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
   .name-input {
     width: min(220px, 100%);
   }
@@ -411,15 +453,29 @@
     min-height: 0;
   }
 
+  .ds-url-cell {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .ds-dialect-tag {
+    flex-shrink: 0;
+  }
+
+  .ds-url-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .gen-ds-pager {
     display: flex;
     flex-shrink: 0;
     justify-content: flex-end;
     margin-top: 12px;
-  }
-
-  .art-table-card :deep(.el-alert) {
-    flex-shrink: 0;
-    margin-bottom: 12px;
   }
 </style>

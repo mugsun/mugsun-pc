@@ -12,12 +12,16 @@ import { getPendingLoading, resetPendingLoading } from './beforeEach'
 export function setupAfterEachGuard(router: Router) {
   const { scrollToTop } = useCommon()
 
-  router.afterEach(() => {
-    scrollToTop()
+  router.afterEach((to, from) => {
+    const isSamePathQueryNav = from.matched.length > 0 && to.path === from.path
 
-    // 关闭进度条
+    if (!isSamePathQueryNav) {
+      scrollToTop()
+    }
+
+    // 关闭进度条（同路径仅 query/hash 变更未开启进度条，无需闪烁或延迟移除）
     const settingStore = useSettingStore()
-    if (settingStore.showNprogress) {
+    if (settingStore.showNprogress && !isSamePathQueryNav) {
       NProgress.done()
       // 确保进度条完全移除，避免残影
       setTimeout(() => {

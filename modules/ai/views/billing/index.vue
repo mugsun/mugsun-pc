@@ -1,23 +1,27 @@
 <template>
   <div class="art-full-height">
     <ElCard class="art-table-card" shadow="never">
-      <div class="toolbar">
-        <ElSelect v-model="days" style="width: 120px" @change="loadTrend">
-          <ElOption :value="7" :label="$t('aiBilling.lastDays', { n: 7 })" /><ElOption
-            :value="30"
-            :label="$t('aiBilling.lastDays', { n: 30 })"
-          />
-        </ElSelect>
-        <ElButton data-gate-action="query" @click="refreshAll"
-          ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-            $t('aiBilling.refresh')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="export" @click="doExport"
-          ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
-            $t('aiBilling.export')
-          }}</ElButton
-        >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElSelect v-model="days" style="width: 132px" @change="loadTrend">
+            <ElOption :value="7" :label="$t('aiBilling.lastDays', { n: 7 })" /><ElOption
+              :value="30"
+              :label="$t('aiBilling.lastDays', { n: 30 })"
+            />
+          </ElSelect>
+          <ElButton data-gate-action="query" @click="refreshAll"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('aiBilling.refresh')
+            }}</ElButton
+          >
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="export" @click="doExport"
+            ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
+              $t('aiBilling.export')
+            }}</ElButton
+          >
+        </div>
       </div>
       <div class="chart-wrap">
         <div ref="chartRef" class="chart" :class="{ 'is-hidden': trendEmpty }" />
@@ -56,7 +60,8 @@
   import { useI18n } from 'vue-i18n'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import type { ColumnOption } from '@/types/component'
-  import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+  import { computed, h, nextTick, onMounted, onUnmounted, ref } from 'vue'
+  import { ElTag } from 'element-plus'
   import { echarts } from '@/plugins/echarts'
   import { fetchAiBillingPage, fetchAiBillingTrend, fetchExportAiBilling } from '../../api'
   defineOptions({ name: 'AiBilling' })
@@ -111,7 +116,16 @@
       headerAlign: 'right',
       className: 'tabular-nums'
     },
-    { prop: 'bizType', label: t('aiBilling.colSource'), width: 104 }
+    {
+      prop: 'bizType',
+      label: t('aiBilling.colSource'),
+      width: 112,
+      showOverflowTooltip: false,
+      formatter: (row: any) =>
+        row.bizType
+          ? h(ElTag, { size: 'small', type: 'info', effect: 'light' }, () => row.bizType)
+          : '-'
+    }
   ])
   async function reload() {
     loading.value = true
@@ -165,21 +179,13 @@
   })
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
   .chart-wrap {
     position: relative;
     height: 220px;
     margin-bottom: 12px;
+    background: var(--el-fill-color-extra-light);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--art-radius-sm, 6px);
   }
 
   .chart {
@@ -193,5 +199,11 @@
   .chart-empty {
     position: absolute;
     inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 12px;
   }
 </style>

@@ -30,12 +30,10 @@
           $t('pages.track.journey.startEntry')
         }}</ElRadioButton>
       </ElRadioGroup>
-      <ElButton
-        data-gate-action="query"
-        :loading="reloading"
-        :disabled="!appKey"
-        @click="reloadAll"
-        >{{ $t('pages.track.shared.refresh') }}</ElButton
+      <ElButton data-gate-action="query" :loading="reloading" :disabled="!appKey" @click="reloadAll"
+        ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+          $t('pages.track.shared.refresh')
+        }}</ElButton
       >
       <span class="track-journey-hint">{{ $t('pages.track.journey.hint') }}</span>
     </div>
@@ -48,9 +46,11 @@
         :sub-title="errorText(appsError)"
       >
         <template #extra>
-          <ElButton data-gate-action="query" type="primary" @click="() => loadApps(true)">{{
-            $t('pages.track.journey.retry')
-          }}</ElButton>
+          <ElButton data-gate-action="query" type="primary" @click="() => loadApps(true)"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('pages.track.journey.retry')
+            }}</ElButton
+          >
         </template>
       </ElResult>
       <ArtEmptyState
@@ -94,7 +94,9 @@
                 type="primary"
                 data-testid="track-journey-clear"
                 @click="keepSteps(0)"
-                >{{ $t('pages.track.journey.clear') }}</ElButton
+                ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
+                  $t('pages.track.journey.clear')
+                }}</ElButton
               >
             </span>
           </template>
@@ -121,7 +123,9 @@
                   type="primary"
                   size="small"
                   @click="loadColumn(col)"
-                  >{{ $t('pages.track.journey.retry') }}</ElButton
+                  ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                    $t('pages.track.journey.retry')
+                  }}</ElButton
                 >
               </div>
               <ArtEmptyState
@@ -168,7 +172,9 @@
                   class="track-journey-more"
                   :loading="col.loading"
                   @click="showMore(col)"
-                  >{{ $t('pages.track.journey.showMore') }}</ElButton
+                  ><ArtSvgIcon icon="ri:arrow-down-s-line" class="btn-icon" />{{
+                    $t('pages.track.journey.showMore')
+                  }}</ElButton
                 >
                 <p v-if="ci >= JOURNEY_STEPS_MAX" class="track-journey-note">
                   {{ $t('pages.track.journey.maxSteps', { n: JOURNEY_STEPS_MAX }) }}
@@ -203,6 +209,7 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { fetchTrackJourney } from '@/api/track'
   import { useI18n } from 'vue-i18n'
   import { useTrackApp } from '@/views/track/shared/useTrackApp'
@@ -632,10 +639,17 @@
     }
 
     .track-journey-list {
+      display: flex;
       flex: 1;
+      flex-direction: column;
       min-height: 120px;
       padding: 4px;
       overflow-y: auto;
+
+      :deep(.art-empty-state),
+      .track-journey-state {
+        margin: auto;
+      }
 
       .track-journey-state {
         padding: 24px 12px;
@@ -651,10 +665,12 @@
 
       .track-journey-more {
         display: flex;
+        flex-shrink: 0;
         margin: 4px auto;
       }
 
       .track-journey-note {
+        flex-shrink: 0;
         padding: 8px 8px 4px;
         font-size: 12px;
         color: var(--el-text-color-secondary);
@@ -669,6 +685,7 @@
 
     .track-journey-row {
       display: block;
+      flex-shrink: 0;
       width: 100%;
       padding: 8px;
       font: inherit;

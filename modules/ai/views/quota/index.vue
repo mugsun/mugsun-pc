@@ -1,11 +1,15 @@
 <template>
   <div class="art-full-height">
     <ElCard class="art-table-card" shadow="never">
-      <div class="toolbar"
-        ><ElButton data-gate-action="edit" type="primary" @click="openEdit()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiQuota.configure') }}</ElButton
-        ></div
-      >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('aiQuota.configure')
+            }}</ElButton
+          >
+        </div>
+      </div>
       <ArtTable
         :loading="loading"
         :data="records"
@@ -84,7 +88,7 @@
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
   import { computed, h, onMounted, reactive, ref } from 'vue'
-  import { ElButton, ElMessage } from 'element-plus'
+  import { ElButton, ElMessage, ElTag } from 'element-plus'
   import { fetchAiQuotaPage, fetchSaveAiQuota } from '../../api'
   defineOptions({ name: 'AiQuota' })
   const { t } = useI18n()
@@ -128,20 +132,27 @@
     {
       prop: 'scopeType',
       label: t('aiQuota.colScope'),
-      width: 96,
+      width: 108,
       fixed: 'left',
-      formatter: (row: any) => scopeLabel(row.scopeType)
+      showOverflowTooltip: false,
+      formatter: (row: any) => {
+        const type =
+          row.scopeType === 'user' ? 'success' : row.scopeType === 'app' ? 'warning' : 'primary'
+        return h(ElTag, { size: 'small', type, effect: 'light' }, () => scopeLabel(row.scopeType))
+      }
     },
     {
       prop: 'period',
       label: t('aiQuota.colPeriod'),
-      width: 90,
-      formatter: (row: any) => periodLabel(row.period)
+      width: 96,
+      showOverflowTooltip: false,
+      formatter: (row: any) =>
+        h(ElTag, { size: 'small', type: 'info', effect: 'light' }, () => periodLabel(row.period))
     },
     {
       prop: 'tokenLimit',
       label: t('aiQuota.colTokenLimit'),
-      width: 120,
+      minWidth: 128,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
@@ -153,7 +164,7 @@
     {
       prop: 'usedTokens',
       label: t('aiQuota.colUsedTokens'),
-      width: 110,
+      minWidth: 116,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums'
@@ -161,7 +172,7 @@
     {
       prop: 'amountLimit',
       label: t('aiQuota.colAmountLimit'),
-      width: 110,
+      minWidth: 116,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
@@ -173,7 +184,7 @@
     {
       prop: 'usedAmount',
       label: t('aiQuota.colUsedAmount'),
-      width: 110,
+      minWidth: 116,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums'
@@ -190,8 +201,15 @@
     {
       prop: 'overAction',
       label: t('aiQuota.colOverAction'),
-      width: 110,
-      formatter: (row: any) => overActionLabel(row.overAction)
+      minWidth: 120,
+      showOverflowTooltip: false,
+      formatter: (row: any) => {
+        const label = overActionLabel(row.overAction)
+        if (!label || label === '-') return '-'
+        const norm = (row.overAction || '').toLowerCase()
+        const type = norm === 'warn' || norm === 'warn_only' ? 'warning' : 'danger'
+        return h(ElTag, { size: 'small', type, effect: 'light' }, () => label)
+      }
     },
     {
       prop: 'operation',
@@ -247,8 +265,4 @@
   }
   onMounted(reload)
 </script>
-<style scoped>
-  .toolbar {
-    margin-bottom: 12px;
-  }
-</style>
+<style scoped></style>

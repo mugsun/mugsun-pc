@@ -44,7 +44,7 @@
               :loading="saving"
               @click="saveScene"
             >
-              {{ $t('pages.gis.saveScene') }}
+              <ArtSvgIcon icon="ri:save-line" class="btn-icon" />{{ $t('pages.gis.saveScene') }}
             </ElButton>
           </div>
 
@@ -64,13 +64,12 @@
                   :disabled="!searchAvailable"
                   :trigger-on-focus="false"
                   :fetch-suggestions="queryPoi"
-                  :placeholder="
-                    searchAvailable
-                      ? $t('pages.gis.searchPlaceholder')
-                      : $t('pages.gis.searchXyzTip')
-                  "
+                  :placeholder="$t('pages.gis.searchPlaceholder')"
                   @select="onPoiSelect"
                 >
+                  <template #prefix>
+                    <ArtSvgIcon icon="ri:search-line" class="gis-search-icon" />
+                  </template>
                   <template #default="{ item }">
                     <div class="gis-poi">
                       <div>{{ item.name }}</div>
@@ -82,9 +81,11 @@
                 </ElAutocomplete>
               </span>
             </ElTooltip>
-            <ElButton data-gate-action="edit" text size="small" @click="gotoOpen = true">{{
-              $t('pages.gis.goto')
-            }}</ElButton>
+            <ElButton data-gate-action="edit" text size="small" @click="gotoOpen = true"
+              ><ArtSvgIcon icon="ri:map-pin-line" class="btn-icon" />{{
+                $t('pages.gis.goto')
+              }}</ElButton
+            >
           </div>
 
           <div class="gis-hud gis-hud-tr">
@@ -1931,6 +1932,28 @@
     return path === '/gis/workspace' || route.name === 'GisWorkspace'
   }
 
+  let routeQuerySeq = 0
+
+  const applyLayerIdQuery = async (rawLayerId: unknown): Promise<void> => {
+    if (!onWorkspacePage() || !olMap) {
+      return
+    }
+    const layerIdQ = queryId(rawLayerId)
+    if (!layerIdQ) {
+      return
+    }
+    const seq = ++routeQuerySeq
+    try {
+      const row = await fetchGisLayerDetail(layerIdQ)
+      if (seq !== routeQuerySeq || !olMap) {
+        return
+      }
+      await addOverlay(row)
+    } catch {
+      /* HTTP 拦截器已提示错误 */
+    }
+  }
+
   const applyRouteQuery = async (): Promise<void> => {
     if (!onWorkspacePage()) {
       return
@@ -1939,8 +1962,15 @@
     const layerIdQ = queryId(route.query.layerId)
     const demoQ = typeof route.query.demo === 'string' ? route.query.demo.trim() : ''
     if (sceneIdQ) {
+      const seq = ++routeQuerySeq
       sceneId.value = sceneIdQ
       await onSelectScene(sceneIdQ)
+      if (seq !== routeQuerySeq) {
+        return
+      }
+      if (layerIdQ) {
+        await applyLayerIdQuery(layerIdQ)
+      }
       return
     }
     if (demoQ) {
@@ -1948,16 +1978,24 @@
       return
     }
     if (layerIdQ) {
-      const row = await fetchGisLayerDetail(layerIdQ)
-      await addOverlay(row)
+      await applyLayerIdQuery(layerIdQ)
     }
   }
 
   watch(
-    () =>
-      `${queryId(route.query.sceneId)}:${queryId(route.query.layerId)}:${String(route.query.demo || '')}`,
+    () => route.query.layerId,
+    (nextLayerId) => {
+      if (!olMap || !onWorkspacePage()) {
+        return
+      }
+      void applyLayerIdQuery(nextLayerId)
+    }
+  )
+
+  watch(
+    () => `${queryId(route.query.sceneId)}:${String(route.query.demo || '')}`,
     () => {
-      if (!olMap) {
+      if (!olMap || !onWorkspacePage()) {
         return
       }
       void applyRouteQuery()
@@ -2095,7 +2133,7 @@
     left: 12px;
     z-index: 5;
     display: flex;
-    gap: 12px;
+    gap: 8px;
     align-items: flex-start;
     justify-content: space-between;
     pointer-events: none;
@@ -2108,8 +2146,9 @@
   }
 
   .gis-hud-top > .gis-hud-tc {
-    flex: 0 1 360px;
-    min-width: 0;
+    flex: 1 1 280px;
+    min-width: 220px;
+    max-width: 440px;
   }
 
   .gis-hud-tc > .el-button {
@@ -2225,18 +2264,18 @@
   .gis-scene-select,
   .gis-name-input {
     flex-shrink: 0;
-    width: 132px;
+    width: 118px;
   }
 
   .gis-provider-select,
   .gis-style-select {
     flex-shrink: 0;
-    width: 108px;
+    width: 98px;
   }
 
-  /* 「自定义瓦片」五个字在 108px 里显示不全 */
+  /* 「自定义瓦片」五个字在 98px 里显示不全 */
   .gis-provider-select {
-    width: 124px;
+    width: 118px;
   }
 
   .gis-engine-tag {
@@ -2246,7 +2285,12 @@
 
   .gis-search {
     flex: 1;
-    min-width: 0;
+    min-width: 140px;
+  }
+
+  .gis-search-icon {
+    font-size: 14px;
+    color: var(--el-text-color-placeholder);
   }
 
   /* tooltip 包裹层吃下搜索条的伸缩：置灰时禁用控件不冒 hover，靠这层冒泡出提示 */

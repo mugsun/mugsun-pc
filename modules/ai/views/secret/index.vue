@@ -1,11 +1,13 @@
 <template>
   <div class="art-full-height">
     <ElCard class="art-table-card" shadow="never">
-      <div class="toolbar"
-        ><ElButton data-gate-action="edit" type="primary" @click="openEdit()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiSecret.add') }}</ElButton
-        ></div
-      >
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiSecret.add') }}</ElButton
+          >
+        </div>
+      </div>
       <ArtTable
         :loading="loading"
         :data="records"
@@ -84,7 +86,7 @@
   import { requiredRule } from '../shared/formRules'
   import type { ColumnOption } from '@/types/component'
   import { computed, h, onMounted, reactive, ref, nextTick } from 'vue'
-  import { ElButton, ElMessageBox, ElSwitch } from 'element-plus'
+  import { ElButton, ElMessageBox, ElSwitch, ElTag } from 'element-plus'
   import { showOneTimeCredentials } from '@/utils/security/oneTimePassword'
   import {
     fetchAiSecretPage,
@@ -128,13 +130,19 @@
     {
       prop: 'scopeType',
       label: t('aiSecret.colScope'),
-      width: 100,
-      formatter: (row: any) =>
-        row.scopeType === 'user'
-          ? t('aiSecret.scopeUser')
-          : row.scopeType === 'app'
-            ? t('aiSecret.scopeApp')
-            : t('aiSecret.scopeTenant')
+      width: 108,
+      showOverflowTooltip: false,
+      formatter: (row: any) => {
+        const label =
+          row.scopeType === 'user'
+            ? t('aiSecret.scopeUser')
+            : row.scopeType === 'app'
+              ? t('aiSecret.scopeApp')
+              : t('aiSecret.scopeTenant')
+        const type =
+          row.scopeType === 'user' ? 'success' : row.scopeType === 'app' ? 'warning' : 'primary'
+        return h(ElTag, { size: 'small', type, effect: 'light' }, () => label)
+      }
     },
     {
       prop: 'rateLimit',
@@ -265,15 +273,6 @@
   onMounted(reload)
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button),
   :deep(.ops .el-button + .el-button) {
     margin-left: 0;
   }

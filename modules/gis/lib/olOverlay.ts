@@ -2,6 +2,8 @@ import type OlMap from 'ol/Map'
 import Feature from 'ol/Feature'
 import GeoJSON from 'ol/format/GeoJSON'
 import type Geometry from 'ol/geom/Geometry'
+import type ImageTile from 'ol/ImageTile'
+import type Tile from 'ol/Tile'
 import Heatmap from 'ol/layer/Heatmap'
 import TileLayer from 'ol/layer/Tile'
 import VectorLayer from 'ol/layer/Vector'
@@ -19,7 +21,7 @@ import XYZ from 'ol/source/XYZ'
 import { Fill, Stroke, Style, Circle as CircleStyle, Text } from 'ol/style'
 import type { FeatureLike } from 'ol/Feature'
 import { fromDisplayLonLat, mapLonLatCoords, toDisplayLonLat } from './coord'
-import { loadAuthedTileBuffer } from './authTile'
+import { loadAuthedTileBlob, loadAuthedTileBuffer, TileEmptyError } from './authTile'
 import { OL_ROLE_OVERLAY } from './olMap'
 import { parseRasterSpec, type OverlayKind, type RasterSpec } from './raster'
 import {
@@ -30,6 +32,44 @@ import {
 } from './types'
 
 const FORMAT = new GeoJSON()
+
+/** 仅对同源后端代理路径（/api/...）挂认证瓦片加载，外部公开瓦片沿用浏览器原生 img 请求避免跨域预检失败 */
+export function needsAuthedTile(url: string): boolean {
+  const trimmed = url.trim()
+  if (trimmed.startsWith('/api/')) {
+    return true
+  }
+  if (/^https?:\/\//i.test(trimmed) && typeof globalThis.location?.origin === 'string') {
+    try {
+      const parsed = new URL(trimmed)
+      return parsed.origin === globalThis.location.origin && parsed.pathname.startsWith('/api/')
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+function authedImageTileLoad(tileItem: Tile, src: string): void {
+  const imageTile = tileItem as ImageTile
+  loadAuthedTileBlob(src)
+    .then((objectUrl) => {
+      const img = imageTile.getImage() as HTMLImageElement
+      img.onload = () => URL.revokeObjectURL(objectUrl)
+      img.onerror = () => URL.revokeObjectURL(objectUrl)
+      img.src = objectUrl
+    })
+    .catch((e: unknown) => {
+      const img = imageTile.getImage() as HTMLImageElement
+      if (e instanceof TileEmptyError) {
+        img.onload = () => URL.revokeObjectURL(e.objectUrl)
+        img.onerror = () => URL.revokeObjectURL(e.objectUrl)
+        img.src = e.objectUrl
+      } else {
+        img.src = ''
+      }
+    })
+}
 const SKIP_ATTR = new Set(['name', 'kind', 'visible', 'color', 'remark', 'text', 'label'])
 
 let webglAvailableCache: boolean | null = null
@@ -311,6 +351,7 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
         destroySlot(exist)
       }
       const opacity = clampOpacity(meta.opacity)
+      const tileLoadFunction = needsAuthedTile(spec.url) ? authedImageTileLoad : undefined
       const raster =
         spec.type === 'WMS'
           ? new TileLayer({
@@ -326,7 +367,8 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
                   FORMAT: spec.format || 'image/png'
                 },
                 projection: 'EPSG:3857',
-                transition: 0
+                transition: 0,
+                tileLoadFunction
               })
             })
           : new TileLayer({
@@ -334,7 +376,7 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
               zIndex: 12,
               opacity,
               visible: meta.visible !== false,
-              source: new XYZ({ url: spec.url, wrapX: true, maxZoom: 18 })
+              source: new XYZ({ url: spec.url, wrapX: true, maxZoom: 18, tileLoadFunction })
             })
       raster.set('mugsunRole', OL_ROLE_OVERLAY)
       map.addLayer(raster)

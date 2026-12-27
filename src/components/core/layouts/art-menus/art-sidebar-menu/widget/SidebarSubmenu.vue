@@ -14,7 +14,15 @@
       :level="level"
     >
       <template #title>
-        <div class="menu-icon flex-cc">
+        <div
+          class="menu-icon flex-cc"
+          :class="{
+            'menu-icon--solid-badge': shouldUseActiveIconBadge(
+              entry.item.meta.icon,
+              isSubMenuActive(entry.item)
+            )
+          }"
+        >
           <ArtSvgIcon :icon="resolveMenuIcon(entry.item.meta.icon, isSubMenuActive(entry.item))" />
         </div>
         <span class="menu-name">
@@ -38,7 +46,15 @@
       :level-item="level + 1"
       @click="goPage(entry.item)"
     >
-      <div class="menu-icon flex-cc">
+      <div
+        class="menu-icon flex-cc"
+        :class="{
+          'menu-icon--solid-badge': shouldUseActiveIconBadge(
+            entry.item.meta.icon,
+            isItemActive(entry.item)
+          )
+        }"
+      >
         <ArtSvgIcon :icon="resolveMenuIcon(entry.item.meta.icon, isItemActive(entry.item))" />
       </div>
       <div
@@ -67,7 +83,7 @@
   import type { AppRouteRecord } from '@/types/router'
   import { formatMenuTitle } from '@/utils/router'
   import { handleMenuJump } from '@/utils/navigation'
-  import { resolveMenuIcon } from '@/utils/icon'
+  import { resolveMenuIcon, shouldUseActiveIconBadge } from '@/utils/icon'
   import { useSettingStore } from '@/store/modules/setting'
 
   interface MenuTheme {

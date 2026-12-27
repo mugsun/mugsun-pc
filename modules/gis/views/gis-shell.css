@@ -46,7 +46,7 @@
   padding: 6px 8px;
   background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
   backdrop-filter: blur(8px);
-  border: 1px solid var(--el-border-color-extra-light);
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 10px;
   box-shadow: var(--el-box-shadow-light);
 }
@@ -75,7 +75,7 @@
   flex-direction: column;
   align-items: stretch;
   width: 280px;
-  padding: 10px;
+  padding: 12px;
   overflow: hidden;
 }
 
@@ -103,6 +103,14 @@
   justify-content: center;
 }
 
+.gis-panel-empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+}
+
 .gis-empty-desc {
   max-width: 480px;
   margin: 0 0 16px;
@@ -127,9 +135,15 @@
   cursor: pointer;
   border-bottom: 1px solid var(--el-border-color-extra-light);
   border-radius: 6px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
-.gis-list-row:hover,
+.gis-list-row:hover {
+  background: var(--el-fill-color-light);
+}
+
 .gis-list-row.is-on {
   background: var(--el-color-primary-light-9);
 }
@@ -166,12 +180,18 @@
   margin-left: 0;
 }
 
-.gis-mobile-toggle {
+/* 特异性须高于 :root .el-button (0,2,0)，防止桌面端按钮盖住左侧面板标题 */
+.gis-map-shell .el-button.gis-mobile-toggle {
   position: absolute;
   top: 12px;
   left: 12px;
   z-index: 8;
   display: none;
+  margin-left: 0;
+  background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-color: var(--el-border-color-light);
+  box-shadow: var(--el-box-shadow-light);
 }
 
 .gis-hud-pager {
@@ -179,6 +199,7 @@
   flex-shrink: 0;
   justify-content: flex-end;
   padding-top: 8px;
+  border-top: 1px solid var(--el-border-color-extra-light);
 }
 
 .gis-w-full {
@@ -193,7 +214,7 @@
 
 /* 宽面板页（空间分析）上方的 left: 324px 特异性更高，这里同样带上 :has 选择器才能覆盖，否则 390px 下提示被挤成一列竖排 */
 @media (width <= 768px) {
-  .gis-mobile-toggle {
+  .gis-map-shell .el-button.gis-mobile-toggle {
     display: inline-flex;
   }
 
@@ -211,15 +232,17 @@
     overflow-y: auto;
   }
 
-  .gis-hud-panel,
-  .gis-hud-panel-wide {
+  /* 面板位于收起按钮（top: 12px, height: 28px）下方 12px 处，避免与首组标题重叠 */
+  .gis-map-shell .gis-hud-panel,
+  .gis-map-shell .gis-hud-panel-wide {
     inset: 52px 12px auto;
     width: auto;
     max-height: min(56vh, calc(100% - 108px));
+    padding-top: 12px;
     overflow-y: auto;
   }
 
-  .gis-hud-panel.is-mobile-collapsed {
+  .gis-map-shell .gis-hud-panel.is-mobile-collapsed {
     display: none;
   }
 

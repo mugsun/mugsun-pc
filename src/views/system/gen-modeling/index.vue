@@ -4,205 +4,257 @@
     <ElCard class="art-table-card">
       <ElTabs v-model="activeTab">
         <ElTabPane :label="$t('pages.system.genModeling.tabModeling')" name="ai">
-          <ElInput
-            v-model="nl"
-            type="textarea"
-            :rows="3"
-            :placeholder="$t('pages.system.genModeling.nlPlaceholder')"
-          />
-          <div class="modeling-actions">
-            <ElButton
-              data-gate-action="edit"
-              type="primary"
-              :loading="drafting"
-              @click="genDraft"
-              >{{ $t('pages.system.genModeling.genDraft') }}</ElButton
-            >
-            <ElButton data-gate-action="edit" @click="startBlank">{{
-              $t('pages.system.genModeling.startBlank')
-            }}</ElButton>
-            <span class="modeling-tip">{{ $t('pages.system.genModeling.ruleTip') }}</span>
-          </div>
-
-          <div v-if="candidate" class="candidate-box">
-            <ElForm ref="candidateFormRef" :model="candidate.table" :rules="candidateRules" inline>
-              <ElFormItem :label="$t('pages.system.genModeling.tableName')" prop="tableName">
-                <ElInput v-model="candidate.table.tableName" style="width: 200px" />
-              </ElFormItem>
-              <ElFormItem :label="$t('pages.system.genModeling.tableComment')" prop="tableComment">
-                <ElInput v-model="candidate.table.tableComment" style="width: 220px" />
-              </ElFormItem>
-            </ElForm>
-            <ElTable :data="candidate.columns" size="small">
-              <ElTableColumn
-                type="index"
-                :label="$t('table.column.index')"
-                width="64"
-                :fixed="fixedLeft"
+          <div class="modeling-pane">
+            <div class="modeling-composer">
+              <ElInput
+                v-model="nl"
+                type="textarea"
+                :rows="3"
+                :placeholder="$t('pages.system.genModeling.nlPlaceholder')"
               />
-              <ElTableColumn
-                :label="$t('pages.system.genModeling.colColumnName')"
-                min-width="150"
-                :fixed="fixedLeft"
-              >
-                <template #default="{ row }">
-                  <ElInput v-model="row.columnName" size="small" />
-                </template>
-              </ElTableColumn>
-              <ElTableColumn :label="$t('pages.system.genModeling.colComment')" min-width="150">
-                <template #default="{ row }">
-                  <ElInput v-model="row.columnComment" size="small" />
-                </template>
-              </ElTableColumn>
-              <ElTableColumn :label="$t('pages.system.genModeling.colType')" width="140">
-                <template #default="{ row }">
-                  <ElSelect v-model="row.javaType" size="small">
-                    <ElOption v-for="t in javaTypes" :key="t" :label="t" :value="t" />
-                  </ElSelect>
-                </template>
-              </ElTableColumn>
-              <ElTableColumn
-                :label="$t('pages.system.genModeling.colList')"
-                width="72"
-                align="center"
-              >
-                <template #default="{ row }">
-                  <ElCheckbox v-model="row.isList" :true-value="1" :false-value="0" />
-                </template>
-              </ElTableColumn>
-              <ElTableColumn
-                :label="$t('pages.system.genModeling.colRequired')"
-                width="84"
-                align="center"
-              >
-                <template #default="{ row }">
-                  <ElCheckbox v-model="row.isRequired" :true-value="1" :false-value="0" />
-                </template>
-              </ElTableColumn>
-              <ElTableColumn
-                :label="$t('pages.system.genModeling.colQuery')"
-                width="76"
-                align="center"
-              >
-                <template #default="{ row }">
-                  <ElCheckbox v-model="row.isQuery" :true-value="1" :false-value="0" />
-                </template>
-              </ElTableColumn>
-              <ElTableColumn
-                :label="$t('pages.system.genModeling.colOperation')"
-                width="96"
-                :fixed="fixedRight"
-              >
-                <template #default="{ $index }">
+              <div class="modeling-actions">
+                <ElButton
+                  data-gate-action="edit"
+                  type="primary"
+                  :loading="drafting"
+                  @click="genDraft"
+                  ><ArtSvgIcon icon="ri:magic-line" class="btn-icon" />{{
+                    $t('pages.system.genModeling.genDraft')
+                  }}</ElButton
+                >
+                <ElButton data-gate-action="edit" @click="startBlank"
+                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                    $t('pages.system.genModeling.startBlank')
+                  }}</ElButton
+                >
+                <span class="modeling-tip">{{ $t('pages.system.genModeling.ruleTip') }}</span>
+              </div>
+            </div>
+
+            <div v-if="candidate" class="candidate-box">
+              <div class="candidate-head">
+                <span class="candidate-badge">
+                  <ArtSvgIcon icon="ri:table-line" />
+                </span>
+                <ElForm
+                  ref="candidateFormRef"
+                  :model="candidate.table"
+                  :rules="candidateRules"
+                  inline
+                  class="candidate-form"
+                >
+                  <ElFormItem :label="$t('pages.system.genModeling.tableName')" prop="tableName">
+                    <ElInput v-model="candidate.table.tableName" style="width: 200px" />
+                  </ElFormItem>
+                  <ElFormItem
+                    :label="$t('pages.system.genModeling.tableComment')"
+                    prop="tableComment"
+                  >
+                    <ElInput v-model="candidate.table.tableComment" style="width: 220px" />
+                  </ElFormItem>
+                </ElForm>
+              </div>
+              <ElTable :data="candidate.columns" size="small" border>
+                <ElTableColumn
+                  type="index"
+                  :label="$t('table.column.index')"
+                  width="64"
+                  :fixed="fixedLeft"
+                />
+                <ElTableColumn
+                  :label="$t('pages.system.genModeling.colColumnName')"
+                  min-width="150"
+                  :fixed="fixedLeft"
+                >
+                  <template #default="{ row }">
+                    <ElInput v-model="row.columnName" size="small" />
+                  </template>
+                </ElTableColumn>
+                <ElTableColumn :label="$t('pages.system.genModeling.colComment')" min-width="150">
+                  <template #default="{ row }">
+                    <ElInput v-model="row.columnComment" size="small" />
+                  </template>
+                </ElTableColumn>
+                <ElTableColumn :label="$t('pages.system.genModeling.colType')" width="140">
+                  <template #default="{ row }">
+                    <ElSelect v-model="row.javaType" size="small">
+                      <ElOption v-for="t in javaTypes" :key="t" :label="t" :value="t" />
+                    </ElSelect>
+                  </template>
+                </ElTableColumn>
+                <ElTableColumn
+                  :label="$t('pages.system.genModeling.colList')"
+                  width="72"
+                  align="center"
+                >
+                  <template #default="{ row }">
+                    <ElCheckbox v-model="row.isList" :true-value="1" :false-value="0" />
+                  </template>
+                </ElTableColumn>
+                <ElTableColumn
+                  :label="$t('pages.system.genModeling.colRequired')"
+                  width="84"
+                  align="center"
+                >
+                  <template #default="{ row }">
+                    <ElCheckbox v-model="row.isRequired" :true-value="1" :false-value="0" />
+                  </template>
+                </ElTableColumn>
+                <ElTableColumn
+                  :label="$t('pages.system.genModeling.colQuery')"
+                  width="76"
+                  align="center"
+                >
+                  <template #default="{ row }">
+                    <ElCheckbox v-model="row.isQuery" :true-value="1" :false-value="0" />
+                  </template>
+                </ElTableColumn>
+                <ElTableColumn
+                  :label="$t('pages.system.genModeling.colOperation')"
+                  width="96"
+                  :fixed="fixedRight"
+                >
+                  <template #default="{ $index }">
+                    <ElButton
+                      data-gate-action="delete"
+                      link
+                      type="danger"
+                      size="small"
+                      @click="candidate.columns.splice($index, 1)"
+                      ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                        $t('pages.system.genModeling.removeShort')
+                      }}</ElButton
+                    >
+                  </template>
+                </ElTableColumn>
+              </ElTable>
+              <div class="candidate-footer">
+                <ElButton data-gate-action="edit" @click="addCol"
+                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                    $t('pages.system.genModeling.addColumn')
+                  }}</ElButton
+                >
+                <div class="candidate-footer-right">
                   <ElButton
-                    data-gate-action="delete"
-                    link
-                    type="danger"
-                    size="small"
-                    @click="candidate.columns.splice($index, 1)"
-                    ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                      $t('pages.system.genModeling.removeShort')
+                    data-gate-action="edit"
+                    v-perm="'sys:gen:ddl'"
+                    :loading="confirming"
+                    @click="confirmBuild(false)"
+                    ><ArtSvgIcon icon="ri:save-line" class="btn-icon" />{{
+                      $t('pages.system.genModeling.saveOnly')
+                    }}</ElButton
+                  >
+                  <ElButton
+                    data-gate-action="edit"
+                    v-perm="'sys:gen:ddl'"
+                    type="success"
+                    :loading="confirming"
+                    @click="confirmBuild(true)"
+                    ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+                      $t('pages.system.genModeling.confirmBuild')
+                    }}</ElButton
+                  >
+                </div>
+              </div>
+            </div>
+
+            <div v-else class="modeling-empty-stage">
+              <ArtEmptyState
+                scene="empty-data"
+                :title="$t('pages.system.genModeling.tabModeling')"
+                :description="$t('pages.system.genModeling.emptyManage')"
+              >
+                <template #actions>
+                  <ElButton data-gate-action="edit" type="primary" plain @click="startBlank"
+                    ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                      $t('pages.system.genModeling.startBlank')
                     }}</ElButton
                   >
                 </template>
-              </ElTableColumn>
-            </ElTable>
-            <div class="modeling-actions">
-              <ElButton data-gate-action="edit" @click="addCol">{{
-                $t('pages.system.genModeling.addColumn')
-              }}</ElButton>
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:gen:ddl'"
-                type="success"
-                :loading="confirming"
-                @click="confirmBuild(true)"
-                >{{ $t('pages.system.genModeling.confirmBuild') }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:gen:ddl'"
-                :loading="confirming"
-                @click="confirmBuild(false)"
-                >{{ $t('pages.system.genModeling.saveOnly') }}</ElButton
-              >
+              </ArtEmptyState>
             </div>
           </div>
         </ElTabPane>
 
         <ElTabPane :label="$t('pages.system.genModeling.tabManage')" name="manage">
-          <div class="manage-toolbar">
-            <ElButton data-gate-action="query" :loading="loading" @click="loadTables"
-              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-                $t('pages.system.genModeling.refresh')
-              }}</ElButton
-            >
-          </div>
-          <ElAlert
-            v-if="!loading && tables.length === 0"
-            class="modeling-empty"
-            type="info"
-            :closable="false"
-            :title="$t('pages.system.genModeling.emptyManage')"
-          />
-          <ElTable :data="tables" v-loading="loading">
-            <ElTableColumn
-              type="index"
-              :label="$t('table.column.index')"
-              width="64"
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="tableName"
-              :label="$t('pages.system.genModeling.tableName')"
-              min-width="180"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="functionName"
-              :label="$t('pages.system.genModeling.colFunction')"
-              min-width="140"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              :label="$t('pages.system.genModeling.colOperation')"
-              width="268"
-              :fixed="fixedRight"
-            >
-              <template #default="{ row }">
-                <div class="op-actions">
-                  <ElButton
-                    data-gate-action="edit"
-                    link
-                    type="primary"
-                    size="small"
-                    @click="openColumns(row)"
-                    ><ArtSvgIcon icon="ri:settings-3-line" class="btn-icon" />{{
-                      $t('pages.system.genModeling.columnsConfig')
-                    }}</ElButton
-                  >
-                  <ElButton
-                    data-gate-action="query"
-                    v-perm="'sys:gen:preview'"
-                    link
-                    type="primary"
-                    size="small"
-                    @click="preview(row)"
-                    ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
-                      $t('pages.system.genModeling.previewDdl')
-                    }}</ElButton
-                  >
-                  <ArtButtonMore
-                    :list="manageMoreActions"
-                    :text="$t('common.more')"
-                    @click="(item) => handleManageMore(item, row)"
+          <div class="manage-pane">
+            <div class="art-page-toolbar">
+              <div class="art-page-toolbar__left">
+                <ElButton data-gate-action="query" :loading="loading" @click="loadTables"
+                  ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                    $t('pages.system.genModeling.refresh')
+                  }}</ElButton
+                >
+              </div>
+            </div>
+            <div class="manage-table-wrap">
+              <ElTable :data="tables" height="100%" v-loading="loading">
+                <template #empty>
+                  <ArtEmptyState
+                    scene="empty-data"
+                    size="compact"
+                    :description="$t('pages.system.genModeling.emptyManage')"
                   />
-                </div>
-              </template>
-            </ElTableColumn>
-          </ElTable>
+                </template>
+                <ElTableColumn
+                  type="index"
+                  :label="$t('table.column.index')"
+                  width="64"
+                  :fixed="fixedLeft"
+                />
+                <ElTableColumn
+                  prop="tableName"
+                  :label="$t('pages.system.genModeling.tableName')"
+                  min-width="180"
+                  class-name="font-mono-code"
+                  show-overflow-tooltip
+                  :fixed="fixedLeft"
+                />
+                <ElTableColumn
+                  prop="functionName"
+                  :label="$t('pages.system.genModeling.colFunction')"
+                  min-width="140"
+                  show-overflow-tooltip
+                />
+                <ElTableColumn
+                  :label="$t('pages.system.genModeling.colOperation')"
+                  width="268"
+                  :fixed="fixedRight"
+                >
+                  <template #default="{ row }">
+                    <div class="op-actions">
+                      <ElButton
+                        data-gate-action="edit"
+                        link
+                        type="primary"
+                        size="small"
+                        @click="openColumns(row)"
+                        ><ArtSvgIcon icon="ri:settings-3-line" class="btn-icon" />{{
+                          $t('pages.system.genModeling.columnsConfig')
+                        }}</ElButton
+                      >
+                      <ElButton
+                        data-gate-action="query"
+                        v-perm="'sys:gen:preview'"
+                        link
+                        type="primary"
+                        size="small"
+                        @click="preview(row)"
+                        ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
+                          $t('pages.system.genModeling.previewDdl')
+                        }}</ElButton
+                      >
+                      <ArtButtonMore
+                        :list="manageMoreActions"
+                        :text="$t('common.more')"
+                        @click="(item) => handleManageMore(item, row)"
+                      />
+                    </div>
+                  </template>
+                </ElTableColumn>
+              </ElTable>
+            </div>
+          </div>
         </ElTabPane>
       </ElTabs>
 
@@ -320,16 +372,20 @@
           </ElTableColumn>
         </ElTable>
         <template #footer>
-          <ElButton data-gate-action="edit" @click="addEditCol">{{
-            $t('pages.system.genModeling.addColumn')
-          }}</ElButton>
+          <ElButton data-gate-action="edit" @click="addEditCol"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.genModeling.addColumn')
+            }}</ElButton
+          >
           <ElButton
             data-gate-action="edit"
             v-perm="'sys:gen:edit'"
             type="primary"
             :loading="colSaving"
             @click="saveColumns(false)"
-            >{{ $t('pages.system.genModeling.saveConfig') }}</ElButton
+            ><ArtSvgIcon icon="ri:save-line" class="btn-icon" />{{
+              $t('pages.system.genModeling.saveConfig')
+            }}</ElButton
           >
           <ElButton
             data-gate-action="edit"
@@ -337,7 +393,9 @@
             type="warning"
             :loading="colSaving"
             @click="saveColumns(true)"
-            >{{ $t('pages.system.genModeling.saveAndSync') }}</ElButton
+            ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+              $t('pages.system.genModeling.saveAndSync')
+            }}</ElButton
           >
         </template>
       </ElDialog>
@@ -346,6 +404,7 @@
 </template>
 
 <script setup lang="ts">
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, onDeactivated, onMounted, ref } from 'vue'
   import { useClipboard, useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
@@ -676,6 +735,21 @@
 </script>
 
 <style scoped>
+  .modeling-pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 100%;
+  }
+
+  .modeling-composer {
+    flex-shrink: 0;
+    padding: 14px 16px;
+    background: color-mix(in srgb, var(--el-fill-color-light) 55%, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: 10px;
+  }
+
   .modeling-actions {
     display: flex;
     flex-wrap: wrap;
@@ -700,16 +774,93 @@
     }
   }
 
-  .manage-toolbar {
+  .modeling-empty-stage {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 280px;
+    padding: 24px;
+    margin-top: 16px;
+    background: color-mix(in srgb, var(--el-fill-color-light) 35%, transparent);
+    border: 1px dashed var(--default-border);
+    border-radius: 10px;
+  }
+
+  .candidate-box {
+    padding: 16px;
+    margin-top: 16px;
+    background: var(--default-box-color);
+    border: 1px solid var(--default-border);
+    border-radius: 10px;
+  }
+
+  .candidate-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  .candidate-badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+    color: var(--el-color-primary);
+    background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+    border-radius: 8px;
+  }
+
+  .candidate-form {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .candidate-form :deep(.el-form-item) {
+    margin-bottom: 0;
+  }
+
+  .candidate-footer {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
-    margin-bottom: 12px;
+    justify-content: space-between;
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid var(--el-border-color-lighter);
   }
 
-  .manage-toolbar :deep(.el-button + .el-button) {
+  .candidate-footer-right {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .candidate-footer :deep(.el-button + .el-button) {
     margin-left: 0;
+  }
+
+  .manage-pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .manage-table-wrap {
+    flex: 1;
+    min-height: 0;
   }
 
   .op-actions {
@@ -720,14 +871,6 @@
 
   .op-actions :deep(.el-button + .el-button) {
     margin-left: 0;
-  }
-
-  .modeling-empty {
-    margin-bottom: 12px;
-  }
-
-  .candidate-box {
-    margin-top: 16px;
   }
 
   .ddl-code-block {
@@ -769,8 +912,17 @@
   }
 
   .art-table-card :deep(.el-tabs__content) {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-height: 0;
     overflow-y: auto;
+  }
+
+  .art-table-card :deep(.el-tab-pane) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 100%;
   }
 </style>

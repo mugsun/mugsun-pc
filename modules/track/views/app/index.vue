@@ -92,9 +92,11 @@
               @keyup.enter="loadSourcemaps"
               @clear="loadSourcemaps"
             />
-            <ElButton data-gate-action="query" @click="searchSourcemaps" v-ripple>{{
-              $t('pages.track.shared.search')
-            }}</ElButton>
+            <ElButton data-gate-action="query" @click="searchSourcemaps" v-ripple
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.track.shared.search')
+              }}</ElButton
+            >
             <ElButton
               data-gate-action="edit"
               v-perm="'sys:track-app:edit'"
@@ -137,7 +139,7 @@
               @click="enterVisual"
               v-ripple
             >
-              <ArtSvgIcon icon="ri:crosshair-2-line" class="track-visual-enter-icon" />{{
+              <ArtSvgIcon icon="ri:crosshair-2-line" class="btn-icon" />{{
                 $t('pages.track.app.enterVisual')
               }}
             </ElButton>
@@ -150,9 +152,11 @@
               <ElOption :label="$t('pages.track.shared.enabled')" :value="1" />
               <ElOption :label="$t('pages.track.shared.disabled')" :value="0" />
             </ElSelect>
-            <ElButton data-gate-action="query" @click="searchVisualRules" v-ripple>{{
-              $t('pages.track.shared.search')
-            }}</ElButton>
+            <ElButton data-gate-action="query" @click="searchVisualRules" v-ripple
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.track.shared.search')
+              }}</ElButton
+            >
             <span class="track-visual-hint">{{ $t('pages.track.app.visualHint') }}</span>
           </div>
 
@@ -174,6 +178,7 @@
                 class="track-visual-bar-end"
                 @click="endVisual"
               >
+                <ArtSvgIcon icon="ri:close-line" class="btn-icon" />
                 {{ $t('pages.track.app.endVisual') }}
               </ElButton>
             </template>
@@ -202,6 +207,7 @@
                   size="small"
                   @click="confirmDraft(d)"
                 >
+                  <ArtSvgIcon icon="ri:check-line" class="btn-icon" />
                   {{ $t('pages.track.app.confirmDraft') }}
                 </ElButton>
                 <ElButton
@@ -212,6 +218,7 @@
                   size="small"
                   @click="discardDraft(d)"
                 >
+                  <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />
                   {{ $t('pages.track.app.discardDraft') }}
                 </ElButton>
               </span>
@@ -287,7 +294,7 @@
         <pre class="track-created-snippet">{{ createdSnippet }}</pre>
         <template #footer>
           <ElButton data-gate-action="create" type="primary" @click="createdVisible = false"
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+            ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
               $t('pages.track.app.gotIt')
             }}</ElButton
           >
@@ -1195,10 +1202,6 @@ const track = createTracker({
       .track-appkey-copy {
         flex-shrink: 0;
       }
-    }
-
-    .track-visual-enter-icon {
-      margin-right: 4px;
     }
 
     .track-visual-hint {

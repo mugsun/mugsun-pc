@@ -22,22 +22,23 @@
       <div class="gis-hud gis-hud-tr gis-lab-chip">
         <strong>{{ meta?.title || code }}</strong>
         <span>{{ meta?.summary }}</span>
-        <ElButton
-          data-gate-action="edit"
-          size="small"
-          type="primary"
-          plain
-          @click="srcOpen = true"
-          >{{ $t('pages.gis.labCode') }}</ElButton
+        <ElButton data-gate-action="edit" size="small" type="primary" plain @click="srcOpen = true"
+          ><ArtSvgIcon icon="ri:code-box-line" class="btn-icon" />{{
+            $t('pages.gis.labCode')
+          }}</ElButton
         >
       </div>
       <div v-if="code === 'playback'" class="gis-hud gis-playbar">
         <ElButton data-gate-action="query" size="small" type="primary" @click="togglePlay">
-          {{ playing ? $t('pages.gis.labPause') : $t('pages.gis.labPlay') }}
+          <ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
+            playing ? $t('pages.gis.labPause') : $t('pages.gis.labPlay')
+          }}
         </ElButton>
-        <ElButton data-gate-action="query" size="small" @click="stopPlay">{{
-          $t('pages.gis.labStop')
-        }}</ElButton>
+        <ElButton data-gate-action="query" size="small" @click="stopPlay"
+          ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+            $t('pages.gis.labStop')
+          }}</ElButton
+        >
         <ElSlider
           v-model="ratioPct"
           :min="0"
@@ -59,13 +60,15 @@
           <ElRadioButton value="length">{{ $t('pages.gis.opLength') }}</ElRadioButton>
           <ElRadioButton value="area">{{ $t('pages.gis.opArea') }}</ElRadioButton>
         </ElRadioGroup>
-        <ElButton data-gate-action="query" size="small" @click="resetMeasure">{{
-          $t('pages.gis.featClear')
-        }}</ElButton>
+        <ElButton data-gate-action="query" size="small" @click="resetMeasure"
+          ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+            $t('pages.gis.featClear')
+          }}</ElButton
+        >
       </div>
       <div v-else-if="code === 'ops'" class="gis-hud gis-playbar" data-test="lab-ops-bar">
         <span class="gis-bar-label">{{ $t('pages.gis.labOpsPick') }}</span>
-        <ElSelect v-model="opsOp" size="small" class="gis-ops-select" @change="runOps">
+        <ElSelect v-model="opsOp" size="small" class="gis-ops-select" @change="() => runOps()">
           <ElOption v-for="item in OPS_DEMO" :key="item" :value="item" :label="opLabel(item)" />
         </ElSelect>
         <span class="gis-clock" data-test="lab-ops-metrics">{{
@@ -103,7 +106,9 @@
             :loading="ingesting"
             @click="runIngest"
           >
-            {{ $t('pages.gis.labIngestRun') }}
+            <ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
+              $t('pages.gis.labIngestRun')
+            }}
           </ElButton>
           <span class="gis-clock" data-test="lab-ingest-count">{{ ingestText }}</span>
         </div>
@@ -128,9 +133,11 @@
       <ElTabs v-model="tab">
         <ElTabPane :label="$t('pages.gis.labCode')" name="code">
           <pre class="art-code-pre gis-pre">{{ snippet }}</pre>
-          <ElButton data-gate-action="query" size="small" @click="copy(snippet)">{{
-            $t('pages.gis.labCopy')
-          }}</ElButton>
+          <ElButton data-gate-action="query" size="small" @click="copy(snippet)"
+            ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+              $t('pages.gis.labCopy')
+            }}</ElButton
+          >
         </ElTabPane>
         <ElTabPane :label="$t('pages.gis.labData')" name="data">
           <pre class="art-code-pre gis-pre">{{ jsonView || $t('pages.gis.labDataEmpty') }}</pre>
@@ -149,7 +156,7 @@
               :disabled="!jsonView"
               @click="copy(jsonView)"
             >
-              {{ $t('pages.gis.labCopy') }}
+              <ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ $t('pages.gis.labCopy') }}
             </ElButton>
           </div>
         </ElTabPane>
@@ -270,6 +277,18 @@
   let cesiumMod: CesiumMod | undefined
   let cesiumViewer: CesiumViewer | undefined
   let cesiumHandler: InstanceType<CesiumMod['ScreenSpaceEventHandler']> | undefined
+  let sceneSeq = 0
+  let opsSeq = 0
+
+  const disposeCesium = (): void => {
+    loading3d.value = false
+    webgl3dError.value = ''
+    pick3d.value = undefined
+    cesiumHandler?.destroy()
+    cesiumHandler = undefined
+    cesiumViewer?.destroy()
+    cesiumViewer = undefined
+  }
 
   const meta = computed(() => props.catalog.find((row) => row.code === props.code))
   const is3d = computed(() => uiOf(props.code) === 'tileset')
@@ -334,7 +353,7 @@
     return hit ? { type: 'FeatureCollection', features: [hit] } : undefined
   }
 
-  const runOps = async (): Promise<void> => {
+  const runOps = async (sceneToken = sceneSeq): Promise<void> => {
     if (!bag) {
       return
     }
@@ -343,13 +362,26 @@
     if (!source || !other) {
       return
     }
+    const currentOpsSeq = ++opsSeq
     opsText.value = ''
-    const analyzed = await fetchGisAnalyze({
-      op: opsOp.value,
-      payload: source,
-      other,
-      tolerance: 0.002
-    })
+    let analyzed: Awaited<ReturnType<typeof fetchGisAnalyze>>
+    try {
+      analyzed = await fetchGisAnalyze({
+        op: opsOp.value,
+        payload: source,
+        other,
+        tolerance: 0.002
+      })
+    } catch {
+      if (unmounted || sceneToken !== sceneSeq || currentOpsSeq !== opsSeq) {
+        return
+      }
+      opsText.value = t('pages.gis.labOpsNoMetrics')
+      return
+    }
+    if (unmounted || !bag || sceneToken !== sceneSeq || currentOpsSeq !== opsSeq) {
+      return
+    }
     payload.value = analyzed
     const m = analyzed.metrics || {}
     const parts: string[] = []
@@ -425,9 +457,13 @@
       ElMessage.warning(t('pages.gis.labIngestEmpty'))
       return
     }
+    const ingestSeq = sceneSeq
     ingesting.value = true
     try {
       const parsed = await fetchGisLayerIngestText(ingestRaw.value)
+      if (unmounted || !bag || ingestSeq !== sceneSeq) {
+        return
+      }
       payload.value = parsed
       const feats = collectionToSketch(parsed)
       bag.overlays.set('lab-ingest', feats, bag.provider, {
@@ -443,9 +479,14 @@
         parsed.count ?? feats.length
       )
     } catch {
+      if (unmounted || ingestSeq !== sceneSeq) {
+        return
+      }
       ingestText.value = t('pages.gis.labIngestFailed')
     } finally {
-      ingesting.value = false
+      if (ingestSeq === sceneSeq) {
+        ingesting.value = false
+      }
     }
   }
 
@@ -538,12 +579,29 @@
   }
 
   const mountScene = async (): Promise<void> => {
+    const seq = ++sceneSeq
+    const activeCode = props.code
+    const ui = uiOf(activeCode)
+    const isStale = (): boolean => unmounted || seq !== sceneSeq || !bag
+
     srcOpen.value = false
     playback?.destroy()
     playback = undefined
     playing.value = false
+    ratioPct.value = 0
+    clock.value = 0
+    speed.value = 1
     hits.value = []
     lines.value = []
+    opsText.value = ''
+    ingestText.value = ''
+    ingesting.value = false
+    rawCollection = undefined
+    rasterSpecRaw = undefined
+    payload.value = null
+    if (ui !== 'tileset') {
+      disposeCesium()
+    }
     if (!bag) {
       return
     }
@@ -557,15 +615,23 @@
     extraLayer?.getSource()?.clear()
     jsonOpen.value = false
     tab.value = 'code'
-    const data = await fetchGisDemo(props.code)
-    if (unmounted || !bag) {
+    let data: unknown
+    try {
+      data = await fetchGisDemo(activeCode)
+    } catch {
+      return
+    }
+    if (isStale()) {
       return
     }
     rawCollection = data
     payload.value = data
-    const ui = uiOf(props.code)
     if (ui === 'tileset') {
-      await renderTileset(data)
+      await renderTileset(data, seq)
+      return
+    }
+    await nextTick()
+    if (isStale()) {
       return
     }
     if (ui === 'playback') {
@@ -574,6 +640,9 @@
       playback = attachOlPlayback(bag.map, pack.samples, bag.provider, {
         durationSec: pack.durationSec,
         onTick: (s) => {
+          if (seq !== sceneSeq) {
+            return
+          }
           ratioPct.value = Math.round(s.ratio * 100)
           clock.value = s.clock
           if (s.ratio >= 1) {
@@ -583,6 +652,7 @@
       })
       playback.play()
       playing.value = true
+      bag.map.updateSize()
       return
     }
     if (ui === 'geocode' || ui === 'measure') {
@@ -613,18 +683,26 @@
     }
     if (ui === 'ops') {
       bag.overlays.set('lab', collectionToSketch(data), bag.provider, {
-        name: meta.value?.title || props.code,
+        name: meta.value?.title || activeCode,
         kind: 'vector',
         color: '#2563eb'
       })
       bag.overlays.fit('lab')
-      await runOps()
+      await runOps(seq)
       return
     }
     let collection: unknown = data
-    let kind: 'vector' | 'heatmap' = ui === 'heatmap' ? 'heatmap' : 'vector'
+    const kind: 'vector' | 'heatmap' = ui === 'heatmap' ? 'heatmap' : 'vector'
     if (ui === 'buffer') {
-      const analyzed = await fetchGisAnalyze({ op: 'buffer', distance: 500, payload: data })
+      let analyzed: Awaited<ReturnType<typeof fetchGisAnalyze>>
+      try {
+        analyzed = await fetchGisAnalyze({ op: 'buffer', distance: 500, payload: data })
+      } catch {
+        return
+      }
+      if (isStale()) {
+        return
+      }
       collection = analyzed.collection
       payload.value = analyzed
       const area = analyzed.metrics?.areaSqMeters
@@ -632,8 +710,11 @@
         lines.value = [t('pages.gis.metricsArea', { n: Math.round(area) })]
       }
     }
+    if (isStale()) {
+      return
+    }
     bag.overlays.set('lab', collectionToSketch(collection), bag.provider, {
-      name: meta.value?.title || props.code,
+      name: meta.value?.title || activeCode,
       kind,
       color: ui === 'buffer' ? '#db2777' : '#2563eb'
     })
@@ -648,7 +729,8 @@
   }
 
   /** 三维示例：先探测 WebGL，不可用时给中文降级卡片而非让 Cesium 弹英文阻塞弹窗 */
-  const renderTileset = async (data: unknown): Promise<void> => {
+  const renderTileset = async (data: unknown, seq: number): Promise<void> => {
+    const stale = (): boolean => unmounted || seq !== sceneSeq || !cesiumHost.value
     webgl3dError.value = ''
     const spec = parseTilesetSpec(data)
     if (!spec) {
@@ -656,7 +738,7 @@
       return
     }
     await nextTick()
-    if (!cesiumHost.value) {
+    if (stale()) {
       return
     }
     if (!isWebglAvailable()) {
@@ -667,31 +749,41 @@
     try {
       cesiumApi = await import('@/gis/cesiumMap')
       cesiumMod = cesiumMod ?? (await cesiumApi.loadCesium())
-      if (unmounted || !cesiumHost.value) {
+      if (stale()) {
         return
       }
       if (!cesiumViewer) {
-        cesiumViewer = cesiumApi.createCesiumViewer(cesiumHost.value, cesiumMod)
+        cesiumViewer = cesiumApi.createCesiumViewer(cesiumHost.value!, cesiumMod)
         const provider = rememberedOrFirst((await fetchGisStatus()).providers)
-        if (unmounted || !cesiumViewer) {
+        if (stale() || !cesiumViewer) {
+          disposeCesium()
           return
         }
         cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, provider, 'img_label')
         bindTilesetPick(cesiumMod, cesiumViewer)
       }
       const tileset = await cesiumApi.loadCesiumTileset(cesiumMod, cesiumViewer, spec)
-      if (unmounted || !cesiumViewer) {
+      if (stale() || !cesiumViewer) {
+        if (seq !== sceneSeq) {
+          disposeCesium()
+        }
         return
       }
       cesiumApi.flyToCesiumTileset(cesiumMod, cesiumViewer, tileset)
     } catch {
+      if (seq !== sceneSeq) {
+        disposeCesium()
+        return
+      }
       cesiumViewer = undefined
       if (cesiumHost.value) {
         cesiumHost.value.innerHTML = ''
       }
       webgl3dError.value = t('pages.gis.webgl3dUnavailable')
     } finally {
-      loading3d.value = false
+      if (seq === sceneSeq) {
+        loading3d.value = false
+      }
     }
   }
 
@@ -717,7 +809,16 @@
       return
     }
     if (props.code === 'geocode') {
-      const info = await fetchGisReverse(wgs[0], wgs[1], bag.provider)
+      const clickSeq = sceneSeq
+      let info: Awaited<ReturnType<typeof fetchGisReverse>>
+      try {
+        info = await fetchGisReverse(wgs[0], wgs[1], bag.provider)
+      } catch {
+        return
+      }
+      if (unmounted || !bag || clickSeq !== sceneSeq || props.code !== 'geocode') {
+        return
+      }
       lines.value = [
         `${wgs[0].toFixed(6)}, ${wgs[1].toFixed(6)}`,
         info.address || [info.province, info.city, info.county, info.poi].filter(Boolean).join(' ')
@@ -790,6 +891,7 @@
 
   onBeforeUnmount(() => {
     unmounted = true
+    sceneSeq++
     closeOverlays()
     playback?.destroy()
     if (draw && bag) {
@@ -797,10 +899,7 @@
     }
     bag?.destroy()
     bag = undefined
-    cesiumHandler?.destroy()
-    cesiumHandler = undefined
-    cesiumViewer?.destroy()
-    cesiumViewer = undefined
+    disposeCesium()
   })
 </script>
 

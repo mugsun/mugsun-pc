@@ -12,14 +12,23 @@
         >
           <ElOption v-for="m in models" :key="m.id" :label="m.modelName" :value="m.id" />
         </ElSelect>
-        <ElButton data-gate-action="edit" @click="fillDemo">{{ $t('aiGen.fillDemo') }}</ElButton>
-        <ElButton data-gate-action="query" @click="reset">{{ $t('aiGen.reset') }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="streaming" @click="generate">{{
-          $t('aiGen.generate')
-        }}</ElButton>
-        <ElButton data-gate-action="export" :disabled="!output" @click="doExport"
-          ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{ $t('aiGen.export') }}</ElButton
-        >
+        <ElButton data-gate-action="edit" @click="fillDemo">
+          <ArtSvgIcon icon="ri:file-text-line" class="btn-icon" />{{ $t('aiGen.fillDemo') }}
+        </ElButton>
+        <ElButton data-gate-action="query" @click="reset">
+          <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{ $t('aiGen.reset') }}
+        </ElButton>
+        <ElButton data-gate-action="edit" type="primary" :loading="streaming" @click="generate">
+          <ArtSvgIcon v-if="!streaming" icon="ri:magic-line" class="btn-icon" />{{
+            $t('aiGen.generate')
+          }}
+        </ElButton>
+        <ElButton data-gate-action="query" :disabled="!output" @click="copyOutput">
+          <ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ $t('common.copy') }}
+        </ElButton>
+        <ElButton data-gate-action="export" :disabled="!output" @click="doExport">
+          <ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{ $t('aiGen.export') }}
+        </ElButton>
       </div>
       <div class="ai-gen-body" :class="{ stacked: type === 'layout' }">
         <div class="ai-gen-settings">
@@ -76,9 +85,19 @@
               </ElSelect>
             </ElFormItem>
             <ElFormItem v-if="type === 'layout'" :label="$t('aiGen.size')">
-              <div style="display: flex; gap: 8px; width: 100%">
-                <ElInputNumber v-model="form.width" :min="100" :max="2000" />
-                <ElInputNumber v-model="form.height" :min="100" :max="2000" />
+              <div class="ai-gen-size-row">
+                <ElInputNumber
+                  v-model="form.width"
+                  :min="100"
+                  :max="2000"
+                  controls-position="right"
+                />
+                <ElInputNumber
+                  v-model="form.height"
+                  :min="100"
+                  :max="2000"
+                  controls-position="right"
+                />
               </div>
             </ElFormItem>
             <ElFormItem :label="$t('aiGen.extra')">
@@ -93,10 +112,15 @@
         </div>
         <div class="ai-gen-preview">
           <div class="ai-gen-preview__label">{{ $t('aiGen.preview') }}</div>
-          <div v-if="type === 'svg' && svgSafe" class="ai-gen-preview__svg" v-html="svgSafe" />
-          <pre v-else class="ai-gen-preview__body">{{
-            output || $t('aiGen.outputPlaceholder')
-          }}</pre>
+          <div v-if="!output" class="ai-gen-preview__empty">
+            <ArtEmptyState
+              scene="empty-ai"
+              size="compact"
+              :description="$t('aiGen.outputPlaceholder')"
+            />
+          </div>
+          <div v-else-if="type === 'svg' && svgSafe" class="ai-gen-preview__svg" v-html="svgSafe" />
+          <pre v-else class="ai-gen-preview__body">{{ output }}</pre>
         </div>
       </div>
     </ElCard>
@@ -104,8 +128,10 @@
 </template>
 
 <script setup lang="ts">
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
-  import { computed, onMounted, reactive, ref } from 'vue'
+  import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
   import DOMPurify from 'dompurify'
   import { fetchAiGenExport, fetchAiGenStream, fetchAiModelPage } from '../../api'
@@ -241,6 +267,18 @@
     )
   }
 
+  const { copy: writeClipboard } = useClipboard({ legacy: true })
+
+  async function copyOutput() {
+    if (!output.value) return
+    try {
+      await writeClipboard(output.value)
+      ElMessage.success(t('common.copied'))
+    } catch {
+      ElMessage.error(t('common.copyFailed'))
+    }
+  }
+
   async function doExport() {
     await fetchAiGenExport(props.type, {
       content: output.value,
@@ -263,10 +301,25 @@
     margin-bottom: 12px;
   }
 
+  .ai-gen-toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
   .ai-gen-toolbar h3 {
     margin: 0;
     margin-right: auto;
     font-size: 16px;
+    font-weight: 600;
+  }
+
+  .ai-gen-size-row {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .ai-gen-size-row :deep(.el-input-number) {
+    flex: 1;
   }
 
   .ai-gen-page :deep(.el-card) {
@@ -308,19 +361,31 @@
   }
 
   .ai-gen-preview {
+    display: flex;
+    flex-direction: column;
     height: 100%;
     min-height: 0;
-    padding: 12px;
+    padding: 14px 16px;
     overflow: auto;
-    background: var(--el-fill-color-blank);
-    border: 1px solid var(--el-border-color);
-    border-radius: 8px;
+    background: var(--el-fill-color-extra-light);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--art-radius-md, 8px);
   }
 
   .ai-gen-preview__label {
+    flex-shrink: 0;
     margin-bottom: 8px;
     font-size: 12px;
+    font-weight: 500;
     color: var(--el-text-color-secondary);
+  }
+
+  .ai-gen-preview__empty {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 220px;
   }
 
   .ai-gen-preview__body {

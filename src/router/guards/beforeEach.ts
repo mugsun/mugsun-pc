@@ -157,7 +157,9 @@ async function handleRouteGuard(
   const settingStore = useSettingStore()
   const userStore = useUserStore()
 
-  if (settingStore.showNprogress) {
+  // 同路径仅 query/hash 变更时原地响应，不触发顶部进度条闪烁
+  const isSamePathQueryNav = from.matched.length > 0 && to.path === from.path
+  if (settingStore.showNprogress && !isSamePathQueryNav) {
     NProgress.start()
   }
 

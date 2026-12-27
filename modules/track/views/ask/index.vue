@@ -58,9 +58,11 @@
               {{ sample }}
             </ElButton>
           </div>
-          <ElButton data-gate-action="query" type="primary" :loading="loading" @click="submit">{{
-            $t('pages.track.ask.ask')
-          }}</ElButton>
+          <ElButton data-gate-action="query" type="primary" :loading="loading" @click="submit"
+            ><ArtSvgIcon icon="ri:send-plane-line" class="btn-icon" />{{
+              $t('pages.track.ask.ask')
+            }}</ElButton
+          >
         </div>
       </div>
 
@@ -464,6 +466,7 @@
 
     .track-toolbar {
       display: flex;
+      flex-shrink: 0;
       flex-wrap: wrap;
       gap: 12px;
       align-items: center;
@@ -475,10 +478,12 @@
     }
 
     .track-ask-alert {
+      flex-shrink: 0;
       margin-bottom: 12px;
     }
 
     .track-ask-input {
+      flex-shrink: 0;
       padding: 16px;
       margin-bottom: 16px;
 
@@ -504,11 +509,19 @@
     }
 
     .track-ask-body {
-      min-height: 200px;
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+      min-height: 240px;
+
+      :deep(.art-empty-state) {
+        margin: auto;
+      }
     }
 
     .track-ask-result,
     .track-ask-replays {
+      flex-shrink: 0;
       padding: 16px;
       margin-bottom: 16px;
     }

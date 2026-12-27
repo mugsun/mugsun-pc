@@ -58,7 +58,9 @@
         :loading="loading"
         :disabled="!canList"
         @click="search"
-        >{{ $t('pages.track.shared.search') }}</ElButton
+        ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+          $t('pages.track.shared.search')
+        }}</ElButton
       >
     </div>
 
@@ -149,9 +151,11 @@
               :disabled="!canGoReplay"
               @click="goReplay"
             >
+              <ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />
               {{ $t('pages.track.spatial.openReplay') }}
             </ElButton>
             <ElButton data-gate-action="edit" :disabled="!canGoUser" @click="goUser">
+              <ArtSvgIcon icon="ri:user-search-line" class="btn-icon" />
               {{ $t('pages.track.spatial.openUser') }}
             </ElButton>
           </div>
@@ -164,6 +168,7 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { computed, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
@@ -437,16 +442,30 @@
       flex-direction: column;
       min-height: 0;
       padding: 16px;
+
+      :deep(.el-card__body) {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+        padding: 0;
+      }
+
+      :deep(.art-empty-state) {
+        margin: auto;
+      }
     }
 
     .track-spatial-map-head {
       display: flex;
+      flex-shrink: 0;
       gap: 12px;
       align-items: baseline;
       margin-bottom: 8px;
     }
 
     .track-spatial-card-title {
+      flex-shrink: 0;
       margin: 0;
       font-size: 16px;
       font-weight: 500;
@@ -458,8 +477,14 @@
     }
 
     .track-spatial-map-wrap {
+      display: flex;
       flex: 1;
+      flex-direction: column;
       min-height: 360px;
+
+      :deep(.gis-spatial-wrap) {
+        flex: 1;
+      }
     }
 
     .track-spatial-kv {

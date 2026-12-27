@@ -1,5 +1,5 @@
 <template>
-  <div class="ai-prompt-page art-full-height">
+  <div class="art-card-page ai-prompt-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
       <ElTabs v-model="category" @tab-change="onSearch">
         <ElTabPane :label="$t('aiPromptList.tabAll')" name="" />
@@ -8,64 +8,106 @@
         <ElTabPane :label="$t('aiPromptList.catAnalyze')" name="analyze" />
         <ElTabPane :label="$t('aiPromptList.catCreative')" name="creative" />
       </ElTabs>
-      <div class="toolbar">
-        <ElInput
-          v-model="keyword"
-          clearable
-          :placeholder="$t('aiPromptList.searchPlaceholder')"
-          style="width: 200px"
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
-        <ElButton data-gate-action="query" @click="onSearch">{{
-          $t('aiPromptList.search')
-        }}</ElButton>
-        <ElButton data-gate-action="query" @click="onReset">{{ $t('common.reset') }}</ElButton>
-        <ElButton data-gate-action="create" type="primary" @click="openEdit()"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiPromptList.add') }}</ElButton
-        >
-      </div>
-      <div v-loading="loading" class="card-grid">
-        <ElCard v-for="row in records" :key="row.id" shadow="hover">
-          <div class="title"
-            >{{ row.name }}
-            <ElTag size="small">{{ categoryLabel(row.category) }}</ElTag>
-            <ElTag size="small" effect="plain">v{{ row.version || 1 }}</ElTag>
-          </div>
-          <div class="scene">{{ row.scene || '-' }}</div>
-          <div class="summary"
-            >{{ (row.content || '').slice(0, 80)
-            }}{{ (row.content || '').length > 80 ? '…' : '' }}</div
+      <div class="art-page-toolbar">
+        <div class="art-page-toolbar__left">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :placeholder="$t('aiPromptList.searchPlaceholder')"
+            style="width: 220px"
+            @keyup.enter="onSearch"
+            @clear="onSearch"
+          />
+          <ElButton data-gate-action="query" @click="onSearch"
+            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              $t('aiPromptList.search')
+            }}</ElButton
           >
-          <div class="ops">
-            <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)">{{
-              $t('aiPromptList.edit')
-            }}</ElButton>
-            <ElButton data-gate-action="edit" link @click="optimize(row)">{{
-              $t('aiPromptList.optimize')
-            }}</ElButton>
-            <ElButton data-gate-action="query" link @click="copyContent(row)">{{
-              $t('aiPromptList.copyContent')
-            }}</ElButton>
-            <ElButton data-gate-action="delete" link type="danger" @click="remove(row)">{{
-              $t('aiPromptList.delete')
-            }}</ElButton>
+          <ElButton data-gate-action="query" @click="onReset"
+            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+              $t('common.reset')
+            }}</ElButton
+          >
+        </div>
+        <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="create" type="primary" @click="openEdit()"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('aiPromptList.add')
+            }}</ElButton
+          >
+        </div>
+      </div>
+      <div v-loading="loading" class="art-card-grid">
+        <div v-for="row in records" :key="row.id" class="art-resource-card">
+          <div class="art-resource-card__head">
+            <div class="art-resource-card__icon">
+              <ArtSvgIcon icon="ri:quill-pen-line" />
+            </div>
+            <div class="art-resource-card__title-wrap">
+              <div class="art-resource-card__title" :title="row.name">{{ row.name }}</div>
+              <div v-if="row.scene" class="art-resource-card__sub" :title="row.scene">
+                {{ row.scene }}
+              </div>
+              <div class="art-resource-card__tags">
+                <ElTag size="small" type="primary" effect="light">{{
+                  categoryLabel(row.category)
+                }}</ElTag>
+                <ElTag size="small" type="info" effect="light" class="tabular-nums"
+                  >v{{ row.version || 1 }}</ElTag
+                >
+              </div>
+            </div>
           </div>
-        </ElCard>
-        <ArtEmptyState
-          scene="empty-ai"
-          v-if="!loading && !records.length"
-          :description="emptyText"
+          <div class="art-resource-card__desc">
+            {{ (row.content || '').slice(0, 100) }}{{ (row.content || '').length > 100 ? '…' : '' }}
+          </div>
+          <div class="art-resource-card__footer">
+            <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)"
+              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                $t('aiPromptList.edit')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="edit" link @click="optimize(row)"
+              ><ArtSvgIcon icon="ri:magic-line" class="btn-icon" />{{
+                $t('aiPromptList.optimize')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" link @click="copyContent(row)"
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('aiPromptList.copyContent')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              class="card-action-danger"
+              link
+              type="danger"
+              @click="remove(row)"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('aiPromptList.delete')
+              }}</ElButton
+            >
+          </div>
+        </div>
+        <ArtEmptyState scene="empty-ai" v-if="!loading && !records.length" :description="emptyText">
+          <template v-if="!searching" #actions>
+            <ElButton data-gate-action="create" type="primary" @click="openEdit()"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('aiPromptList.add')
+              }}</ElButton
+            >
+          </template>
+        </ArtEmptyState>
+      </div>
+      <div v-if="total > 0" class="art-card-page__pager">
+        <ElPagination
+          v-model:current-page="pageNum"
+          :page-size="pageSize"
+          :total="total"
+          layout="total, prev, pager, next"
+          @current-change="reload"
         />
       </div>
-      <ElPagination
-        class="pager"
-        v-model:current-page="pageNum"
-        :page-size="pageSize"
-        :total="total"
-        layout="total, prev, pager, next"
-        @current-change="reload"
-      />
     </ElCard>
 
     <ElDialog
@@ -293,61 +335,8 @@
   onMounted(reload)
 </script>
 <style scoped>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 8px 0 12px;
-  }
-
-  .toolbar :deep(.el-button + .el-button),
-  .ops :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .card-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 12px;
-    min-height: 160px;
-  }
-
-  .card-grid :deep(.el-empty) {
-    grid-column: 1 / -1;
-  }
-
-  .title {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-    font-weight: 600;
-  }
-
-  .scene {
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .summary {
-    margin-top: 8px;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--el-text-color-regular);
-  }
-
-  .ops {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 10px;
-  }
-
-  .pager {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 12px;
+  .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
+    margin-left: auto;
   }
 
   .opt-grid {

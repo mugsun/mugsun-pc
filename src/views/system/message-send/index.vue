@@ -23,7 +23,7 @@
           </ElFormItem>
 
           <ElFormItem :label="$t('pages.system.messageSend.typeLabel')">
-            <ElSelect v-model="form.msgType" style="width: 200px">
+            <ElSelect v-model="form.msgType" style="width: 100%">
               <ElOption :label="$t('pages.system.messageSend.typeSystem')" value="system" />
               <ElOption :label="$t('pages.system.messageSend.typeNotice')" value="notice" />
               <ElOption :label="$t('pages.system.messageSend.typeTodo')" value="todo" />
@@ -65,9 +65,10 @@
           </template>
           <ElFormItem v-else :label="$t('pages.system.messageSend.templatePreviewLabel')">
             <div class="tpl-preview">
-              <div
-                ><b>{{ tplPreview.title }}</b></div
-              >
+              <div class="tpl-preview-head">
+                <ArtSvgIcon icon="ri:mail-open-line" class="tpl-preview-icon" />
+                <span class="tpl-preview-title">{{ tplPreview.title }}</span>
+              </div>
               <div class="tpl-content">{{ stripHtml(tplPreview.content) }}</div>
             </div>
           </ElFormItem>
@@ -78,20 +79,22 @@
                 <ElInput
                   v-model="v.key"
                   :placeholder="$t('pages.system.messageSend.varKeyPlaceholder')"
-                  style="width: 180px"
+                  class="var-key-input"
                 />
                 <span class="var-eq">=</span>
                 <ElInput
                   v-model="v.value"
                   :placeholder="$t('pages.system.messageSend.varValuePlaceholder')"
-                  style="width: 260px"
+                  class="var-val-input"
                 />
                 <ElButton
                   data-gate-action="delete"
                   link
                   type="danger"
                   @click="form.vars.splice(i, 1)"
-                  >{{ $t('pages.system.messageSend.varDeleteBtn') }}</ElButton
+                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                    $t('pages.system.messageSend.varDeleteBtn')
+                  }}</ElButton
                 >
               </div>
               <ElButton
@@ -99,9 +102,10 @@
                 link
                 type="primary"
                 @click="form.vars.push({ key: '', value: '' })"
+                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                  $t('pages.system.messageSend.varAddBtn').replace(/^\+\s*/, '')
+                }}</ElButton
               >
-                {{ $t('pages.system.messageSend.varAddBtn') }}
-              </ElButton>
             </div>
           </ElFormItem>
 
@@ -112,7 +116,9 @@
               type="primary"
               :loading="sending"
               @click="send"
-              >{{ $t('pages.system.messageSend.sendBtn') }}</ElButton
+              ><ArtSvgIcon icon="ri:send-plane-line" class="btn-icon" />{{
+                $t('pages.system.messageSend.sendBtn')
+              }}</ElButton
             >
           </ElFormItem>
         </ElForm>
@@ -197,9 +203,15 @@
 
 <style lang="scss" scoped>
   .message-send-page {
+    .art-table-card :deep(.el-card__body) {
+      display: flex;
+      flex-direction: column;
+    }
+
     .send-form-wrap {
-      height: auto;
-      max-height: calc(100vh - 180px);
+      flex: 1;
+      min-height: 0;
+      padding: 4px 2px;
       overflow-y: auto;
 
       /* 仅占位文字不拦截点击，避免点空白处无法展开下拉 */
@@ -220,20 +232,54 @@
       margin-bottom: 8px;
     }
 
+    .var-key-input {
+      flex: 1 1 160px;
+      min-width: 140px;
+    }
+
+    .var-val-input {
+      flex: 2 1 220px;
+      min-width: 180px;
+    }
+
     .var-eq {
+      flex-shrink: 0;
       color: var(--el-text-color-secondary);
     }
 
     .tpl-preview {
       width: 100%;
-      padding: 10px 12px;
-      background: var(--el-fill-color-light);
+      padding: 12px 14px;
+      background: color-mix(in srgb, var(--el-fill-color-light) 65%, var(--default-box-color));
+      border: 1px solid var(--default-border);
       border-radius: 8px;
 
-      .tpl-content {
-        margin-top: 6px;
+      .tpl-preview-head {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--el-border-color-lighter);
+      }
+
+      .tpl-preview-icon {
+        flex-shrink: 0;
+        font-size: 15px;
+        color: var(--el-color-primary);
+      }
+
+      .tpl-preview-title {
         font-size: 13px;
+        font-weight: 600;
+        color: var(--art-gray-900);
+      }
+
+      .tpl-content {
+        margin-top: 8px;
+        font-size: 13px;
+        line-height: 1.65;
         color: var(--el-text-color-secondary);
+        white-space: pre-wrap;
       }
     }
   }
