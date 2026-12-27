@@ -6,7 +6,9 @@
       }}</ElButton>
       <h3
         >{{ app?.name || $t('aiAppDesign.titleFallback') }}
-        <ElTag size="small">{{ app?.appType }}</ElTag></h3
+        <ElTag v-if="app?.appType" size="small" effect="light">{{
+          appTypeLabel(app.appType)
+        }}</ElTag></h3
       >
       <ElButton data-gate-action="export" @click="exportDsl"
         ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
@@ -81,12 +83,16 @@
             class="palette-item"
             draggable="true"
             @dragstart="onDragStart($event, n)"
-            >{{ n.label }}</div
+            @click="appendNode(n)"
           >
+            <span>{{ n.label }}</span>
+            <ArtSvgIcon icon="ri:add-line" class="palette-item__add" />
+          </div>
         </div>
       </aside>
       <div class="canvas" @drop="onDrop" @dragover.prevent>
         <VueFlow
+          id="ai-app-design-flow"
           v-model:nodes="nodes"
           v-model:edges="edges"
           fit-view-on-init
@@ -98,19 +104,31 @@
           <template #node-custom="{ data, id }">
             <div class="flow-node" :class="{ active: selected?.id === id }">
               <Handle type="target" :position="Position.Left" />
-              <div class="n-type">{{ data.type }}</div>
+              <div class="n-type">{{ nodeSubLabel(data) }}</div>
               <div class="n-label">{{ displayLabel(data.type, data.label, t) }}</div>
               <Handle type="source" :position="Position.Right" />
             </div>
           </template>
         </VueFlow>
+        <div class="canvas-controls">
+          <button type="button" class="canvas-ctrl-btn" aria-label="Zoom out" @click="onZoomOut">
+            <span>−</span>
+          </button>
+          <span class="canvas-ctrl-zoom tabular-nums">{{ zoomPercent }}%</span>
+          <button type="button" class="canvas-ctrl-btn" aria-label="Zoom in" @click="onZoomIn">
+            <ArtSvgIcon icon="ri:add-line" />
+          </button>
+          <button type="button" class="canvas-ctrl-btn" aria-label="Fit view" @click="onFitView">
+            <ArtSvgIcon icon="ri:fullscreen-line" />
+          </button>
+        </div>
       </div>
       <aside class="props">
         <template v-if="selected">
           <h4>{{ $t('aiAppDesign.nodeProps') }}</h4>
           <ElForm label-width="auto" size="small">
             <ElFormItem :label="$t('aiAppDesign.type')"
-              ><ElInput :model-value="selected.data.type" disabled
+              ><ElInput :model-value="displayLabel(selected.data.type, '', t)" disabled
             /></ElFormItem>
             <ElFormItem :label="$t('aiAppDesign.name')"
               ><ElInput
@@ -322,9 +340,14 @@
                 :placeholder="$t('aiAppDesign.optional')"
               />
             </ElFormItem>
-            <ElButton data-gate-action="delete" type="danger" link @click="removeSelected">{{
-              $t('aiAppDesign.removeNode')
-            }}</ElButton>
+            <ElButton
+              v-if="selected.data.type !== 'start' && selected.data.type !== 'end'"
+              data-gate-action="delete"
+              type="danger"
+              link
+              @click="removeSelected"
+              >{{ $t('aiAppDesign.removeNode') }}</ElButton
+            >
           </ElForm>
         </template>
         <ArtEmptyState
@@ -340,7 +363,7 @@
       <h4>{{ $t('aiAppDesign.runControlDetail') }}</h4>
       <div v-for="c in controlOutputs" :key="c.nodeId + c.nodeType" class="control-card">
         <div class="control-hd">
-          <ElTag size="small">{{ c.nodeType }}</ElTag>
+          <ElTag size="small">{{ displayLabel(c.nodeType, '', t) }}</ElTag>
           <span class="cid">{{ c.nodeId }}</span>
           <ElTag v-if="c.truncated" type="warning" size="small">{{
             $t('aiAppDesign.truncated')
@@ -378,6 +401,7 @@
     Handle,
     Position,
     MarkerType,
+    useVueFlow,
     type Connection,
     type Edge,
     type Node
@@ -407,6 +431,59 @@
 
   defineOptions({ name: 'AiAppDesign' })
   const { t } = useI18n()
+  const { viewport, zoomIn, zoomOut, fitView } = useVueFlow('ai-app-design-flow')
+  const zoomPercent = computed(() => Math.round((viewport.value?.zoom ?? 0.9) * 100))
+
+  function onZoomIn() {
+    void zoomIn({ duration: 150 })
+  }
+
+  function onZoomOut() {
+    void zoomOut({ duration: 150 })
+  }
+
+  function onFitView() {
+    void fitView({ padding: 0.25, duration: 200 })
+  }
+
+  function appTypeLabel(type?: string): string {
+    const map: Record<string, string> = {
+      workflow: t('aiAppList.typeWorkflow'),
+      text: t('aiAppList.typeText'),
+      chat: t('aiAppList.typeChat'),
+      chatflow: t('aiAppList.typeChatflow')
+    }
+    return (type && map[type]) || type || ''
+  }
+
+  const NODE_GROUP_KEYS: Record<string, string> = {
+    start: 'aiAppDesign.groupFlow',
+    end: 'aiAppDesign.groupFlow',
+    switch: 'aiAppDesign.groupFlow',
+    foreach: 'aiAppDesign.groupFlow',
+    parallel: 'aiAppDesign.groupFlow',
+    llm: 'aiAppDesign.groupAi',
+    rag: 'aiAppDesign.groupAi',
+    question: 'aiAppDesign.groupAi',
+    extract: 'aiAppDesign.groupAi',
+    optimize: 'aiAppDesign.groupAi',
+    db: 'aiAppDesign.groupData',
+    code: 'aiAppDesign.groupData',
+    text: 'aiAppDesign.groupData',
+    updateVar: 'aiAppDesign.groupData',
+    http: 'aiAppDesign.groupTools',
+    mcp: 'aiAppDesign.groupTools',
+    notice: 'aiAppDesign.groupNotice'
+  }
+
+  function nodeSubLabel(data: Record<string, any>): string {
+    const type = String(data?.type || '')
+    const typeName = displayLabel(type, '', t)
+    const shownName = displayLabel(type, data?.label, t)
+    if (shownName !== typeName) return typeName
+    const groupKey = NODE_GROUP_KEYS[type]
+    return groupKey ? t(groupKey) : typeName
+  }
 
   const route = useRoute()
   const appId = computed(() => route.params.id as string)
@@ -539,10 +616,7 @@
     e.dataTransfer?.setData('application/vueflow', JSON.stringify(n))
   }
 
-  function onDrop(e: DragEvent) {
-    const raw = e.dataTransfer?.getData('application/vueflow')
-    if (!raw) return
-    const n = JSON.parse(raw) as { type: string; label: string }
+  function createFlowNode(n: { type: string; label: string }, position: { x: number; y: number }) {
     // 开始 / 结束只能各有一个
     if (
       (n.type === 'start' || n.type === 'end') &&
@@ -551,14 +625,28 @@
       ElMessage.warning(t('aiAppDesign.onlyOne', { label: n.label }))
       return
     }
-    const bounds = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const id = `${n.type}_${Date.now()}`
-    nodes.value.push({
+    const created: Node = {
       id,
       type: 'custom',
-      position: { x: e.clientX - bounds.left - 60, y: e.clientY - bounds.top - 20 },
+      position,
       data: defaultDataForType(n.type)
-    })
+    }
+    nodes.value.push(created)
+    selected.value = created
+  }
+
+  function appendNode(n: { type: string; label: string }) {
+    const idx = nodes.value.length
+    createFlowNode(n, { x: 180 + (idx % 5) * 48, y: 100 + (idx % 5) * 44 })
+  }
+
+  function onDrop(e: DragEvent) {
+    const raw = e.dataTransfer?.getData('application/vueflow')
+    if (!raw) return
+    const n = JSON.parse(raw) as { type: string; label: string }
+    const bounds = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    createFlowNode(n, { x: e.clientX - bounds.left - 60, y: e.clientY - bounds.top - 20 })
   }
 
   /**
@@ -619,6 +707,8 @@
 
   function removeSelected() {
     if (!selected.value) return
+    const nodeType = selected.value.data?.type
+    if (nodeType === 'start' || nodeType === 'end') return
     const id = selected.value.id
     nodes.value = nodes.value.filter((n) => n.id !== id)
     edges.value = edges.value.filter((e) => e.source !== id && e.target !== id)
@@ -800,9 +890,10 @@
   .flow-layout {
     display: grid;
     flex: 1;
-    grid-template-columns: minmax(160px, 180px) minmax(280px, 1fr) minmax(260px, 300px);
-    gap: 8px;
-    min-height: 520px;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(168px, 188px) minmax(280px, 1fr) minmax(260px, 300px);
+    gap: 0;
+    min-height: 0;
     overflow: auto hidden;
     background: var(--el-bg-color);
     border: 1px solid var(--el-border-color);
@@ -810,36 +901,126 @@
   }
 
   .palette {
-    padding: 8px;
-    overflow: auto;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    padding: 8px 10px 28px;
+    overflow-y: auto;
     background: var(--el-fill-color-blank);
     border-right: 1px solid var(--el-border-color);
   }
 
   .g-title {
-    margin: 8px 0 4px;
+    margin: 10px 0 6px;
     font-size: 12px;
+    font-weight: 500;
     color: var(--el-text-color-secondary);
   }
 
+  .group:first-child .g-title {
+    margin-top: 2px;
+  }
+
   .palette-item {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
     padding: 6px 8px;
-    margin-bottom: 4px;
+    margin-bottom: 5px;
     font-size: 13px;
     cursor: grab;
     background: var(--el-bg-color);
     border: 1px dashed var(--el-border-color);
     border-radius: 6px;
+    transition:
+      border-color 0.15s ease,
+      color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .palette-item:hover {
+    color: var(--art-primary-text, var(--el-color-primary));
+    background: color-mix(in srgb, var(--el-color-primary) 6%, var(--el-bg-color));
+    border-color: var(--art-primary-text, var(--el-color-primary));
+  }
+
+  .palette-item__add {
+    flex-shrink: 0;
+    font-size: 13px;
+    color: var(--el-text-color-placeholder);
+    transition: color 0.15s ease;
+  }
+
+  .palette-item:hover .palette-item__add {
+    color: var(--art-primary-text, var(--el-color-primary));
   }
 
   .canvas {
     position: relative;
-    min-height: 520px;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background-color: var(--art-surface-subtle, var(--el-fill-color-extra-light));
+    background-image: radial-gradient(
+      color-mix(in srgb, var(--el-text-color-placeholder) 38%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 18px 18px;
+  }
+
+  .canvas-controls {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 5;
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    padding: 3px 4px;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
+  }
+
+  .canvas-ctrl-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    font-size: 14px;
+    color: var(--el-text-color-regular);
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  .canvas-ctrl-btn:hover {
+    color: var(--art-primary-text, var(--el-color-primary));
+    background: var(--art-hover-color, var(--el-fill-color-light));
+  }
+
+  .canvas-ctrl-zoom {
+    min-width: 40px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    text-align: center;
+    user-select: none;
   }
 
   .props {
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
     padding: 12px;
-    overflow: auto;
+    overflow-y: auto;
     border-left: 1px solid var(--el-border-color);
   }
 
@@ -871,21 +1052,26 @@
   }
 
   .flow-node {
-    min-width: 120px;
-    padding: 8px 10px;
+    min-width: 132px;
+    padding: 8px 12px;
     background: var(--el-bg-color);
-    border: 1px solid var(--el-color-primary-light-5);
+    border: 1px solid var(--el-border-color);
     border-radius: 8px;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
   }
 
   .flow-node.active {
-    border-color: var(--el-color-primary);
+    border-color: var(--art-primary-text, var(--el-color-primary));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--el-color-primary) 24%, transparent);
   }
 
   .n-type {
     font-size: 11px;
-    color: var(--el-color-primary);
+    font-weight: 500;
+    color: var(--art-primary-text, var(--el-color-primary));
   }
 
   .n-label {

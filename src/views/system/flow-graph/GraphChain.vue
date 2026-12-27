@@ -359,10 +359,28 @@
   }
 
   .g-add {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 30px;
+    height: 44px;
+  }
+
+  .g-add::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 2px;
+    pointer-events: none;
+    content: '';
+    background: var(--el-border-color-darker, var(--default-border));
+    transform: translateX(-50%);
+  }
+
+  .g-add :deep(.el-dropdown) {
+    position: relative;
+    z-index: 1;
   }
 
   .g-node {

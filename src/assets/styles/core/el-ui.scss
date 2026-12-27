@@ -611,6 +611,13 @@ html.dark .el-card {
     background-color: var(--art-table-header-bg);
     border-bottom: 1px solid var(--default-border);
 
+    // 表格列 class-name="font-mono-code" 仅作用于数据 td，表头 th 保持无衬线正文字体
+    &.font-mono-code,
+    &.font-mono-code .cell {
+      font-family: var(--art-font-sans);
+      font-size: 13px;
+    }
+
     .cell {
       line-height: 20px;
       word-break: keep-all;
@@ -1297,8 +1304,13 @@ html.dark .el-table {
 // 处理移动端组件兼容性
 @media screen and (width <= 640px) {
   .el-message-box,
-  .el-dialog {
+  .el-dialog:not(.captcha-dialog, .slider-captcha-dialog) {
     width: calc(100% - 24px) !important;
+  }
+
+  .el-dialog.captcha-dialog,
+  .el-dialog.slider-captcha-dialog {
+    max-width: calc(100vw - 24px) !important;
   }
 
   .el-date-picker.has-sidebar.has-time {

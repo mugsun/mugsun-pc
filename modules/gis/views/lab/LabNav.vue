@@ -120,13 +120,13 @@
 
   .gis-lab-item.is-on {
     font-weight: 600;
-    color: var(--el-color-primary);
+    color: var(--art-primary-text, var(--el-color-primary));
     background: var(--el-color-primary-light-9);
-    box-shadow: inset 2px 0 0 var(--el-color-primary);
+    box-shadow: inset 2px 0 0 var(--art-primary-text, var(--el-color-primary));
   }
 
   .gis-lab-item:focus-visible {
-    outline: 2px solid var(--el-color-primary);
+    outline: 2px solid var(--art-primary-text, var(--el-color-primary));
     outline-offset: -2px;
   }
 </style>

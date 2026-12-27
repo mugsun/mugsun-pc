@@ -9,15 +9,29 @@
     />
     <ElCard v-else class="art-table-card" shadow="never">
       <div class="hd">
-        <ElButton data-gate-ignore="shell" @click="$router.back()">{{
-          $t('aiDatasetRun.back')
-        }}</ElButton>
-        <h3>{{ $t('aiDatasetRun.title', { id: datasetId }) }}</h3>
+        <ElButton data-gate-ignore="shell" @click="$router.back()"
+          ><ArtSvgIcon icon="ri:arrow-left-line" class="btn-icon" />{{
+            $t('aiDatasetRun.back')
+          }}</ElButton
+        >
+        <div class="hd-main">
+          <h3>{{ dataset?.name || $t('aiDatasetList.run') }}</h3>
+          <p v-if="dataset?.description" class="hd-desc">{{ dataset.description }}</p>
+        </div>
       </div>
-      <div class="suggest">
-        <ElTag v-for="s in suggests" :key="s" class="tag" @click="ask(s)">{{ s }}</ElTag>
+      <div v-if="suggests.length" class="suggest">
+        <ElTag v-for="s in suggests" :key="s" class="tag" effect="plain" @click="ask(s)">{{
+          s
+        }}</ElTag>
       </div>
       <div ref="boxRef" class="msgs">
+        <div v-if="!messages.length" class="msgs-empty">
+          <ArtEmptyState
+            scene="empty-ai"
+            :title="dataset?.name || $t('aiDatasetList.run')"
+            :description="$t('aiDatasetRun.askPlaceholder')"
+          />
+        </div>
         <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
           <div class="role">{{
             m.role === 'user' ? $t('aiDatasetRun.question') : $t('aiDatasetRun.answer')
@@ -72,14 +86,17 @@
           :placeholder="$t('aiDatasetRun.askPlaceholder')"
           @keydown.enter.exact.prevent="ask()"
         />
-        <ElButton data-gate-action="query" type="primary" :loading="asking" @click="ask()">{{
-          $t('aiDatasetRun.ask')
-        }}</ElButton>
+        <ElButton data-gate-action="query" type="primary" :loading="asking" @click="ask()"
+          ><ArtSvgIcon v-if="!asking" icon="ri:send-plane-line" class="btn-icon" />{{
+            $t('aiDatasetRun.ask')
+          }}</ElButton
+        >
       </div>
     </ElCard>
   </div>
 </template>
 <script setup lang="ts">
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
   import { computed, nextTick, onMounted, ref } from 'vue'
   import { analyzeQuestion, predictQuestion } from './askText'
@@ -87,12 +104,12 @@
   import { useRoute } from 'vue-router'
   import { ElMessageBox } from 'element-plus'
   import {
+    fetchAiDatasetDetail,
     fetchDatasetAnalyze,
     fetchDatasetAsk,
     fetchDatasetPredict,
     fetchDatasetSqlRerun,
-    fetchDatasetSuggest,
-    aiDatasetExists
+    fetchDatasetSuggest
   } from '../../api'
   defineOptions({ name: 'AiDatasetRun' })
   const { t } = useI18n()
@@ -100,6 +117,7 @@
   const notFound = ref(false)
   const route = useRoute()
   const datasetId = computed(() => route.params.id as string)
+  const dataset = ref<{ id?: string | number; name?: string; description?: string } | null>(null)
   const suggests = ref<string[]>([])
   const messages = ref<any[]>([])
   const question = ref('')
@@ -194,7 +212,18 @@
     }
   }
   onMounted(async () => {
-    if (!(await aiDatasetExists(datasetId.value))) {
+    if (!/^\d{1,19}$/.test(String(datasetId.value || ''))) {
+      notFound.value = true
+      return
+    }
+    try {
+      const detail = await fetchAiDatasetDetail(datasetId.value, { showErrorMessage: false })
+      if (!detail?.id) {
+        notFound.value = true
+        return
+      }
+      dataset.value = detail
+    } catch {
       notFound.value = true
       return
     }
@@ -212,29 +241,62 @@
     display: flex;
     gap: 12px;
     align-items: center;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
+  }
+
+  .hd-main {
+    min-width: 0;
   }
 
   .hd h3 {
     margin: 0;
     font-size: 16px;
+    font-weight: 600;
+  }
+
+  .hd-desc {
+    margin: 2px 0 0;
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .suggest {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
 
   .tag {
     cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  .tag:hover {
+    color: var(--art-primary-text, var(--el-color-primary));
+    border-color: var(--art-primary-text, var(--el-color-primary));
   }
 
   .msgs {
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    min-height: 0;
     padding: 8px 0;
     overflow: auto;
+  }
+
+  .msgs-empty {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 220px;
   }
 
   .msg {

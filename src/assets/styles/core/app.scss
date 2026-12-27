@@ -114,13 +114,17 @@
   }
 }
 
-// 盒子阴影
+// 盒子阴影（与边框模式形成清晰视觉区隔：隐去硬描边，改用柔和多层投影表达层级）
 [data-box-mode='shadow-mode'] {
   .page-content,
   .el-card.art-table-card,
   .art-table-card {
-    border: 1px solid var(--art-gray-200) !important;
-    box-shadow: 0 1px 3px 0 rgb(15 23 42 / 4%) !important;
+    --el-card-border-color: transparent !important;
+
+    border: 1px solid transparent !important;
+    box-shadow:
+      0 4px 16px -2px rgb(15 23 42 / 8%),
+      0 2px 6px -2px rgb(15 23 42 / 5%) !important;
   }
 
   .layout-sidebar {
@@ -129,26 +133,86 @@
 
   .art-card {
     @include art-card-base(
-      var(--art-gray-200),
-      (0 1px 3px 0 rgb(0 0 0 / 3%), 0 1px 2px -1px rgb(0 0 0 / 8%)),
+      transparent,
+      (0 4px 16px -2px rgb(15 23 42 / 8%), 0 2px 6px -2px rgb(15 23 42 / 5%)),
       2px
     );
+
+    --el-card-border-color: transparent !important;
   }
 
-  .art-card-sm {
+  .art-card-sm,
+  .art-resource-card {
     @include art-card-base(
-      var(--art-gray-200),
-      (0 1px 3px 0 rgb(0 0 0 / 3%), 0 1px 2px -1px rgb(0 0 0 / 8%)),
+      transparent,
+      (0 4px 14px -2px rgb(15 23 42 / 7%), 0 2px 5px -2px rgb(15 23 42 / 4%)),
       0
     );
+
+    --el-card-border-color: transparent !important;
   }
 
   .art-card-xs {
     @include art-card-base(
-      var(--art-gray-200),
-      (0 1px 2px 0 rgb(0 0 0 / 3%), 0 1px 1px -1px rgb(0 0 0 / 8%)),
+      transparent,
+      (0 2px 8px -1px rgb(15 23 42 / 6%), 0 1px 3px -1px rgb(15 23 42 / 4%)),
       0
     );
+
+    --el-card-border-color: transparent !important;
+  }
+}
+
+.dark[data-box-mode='shadow-mode'] {
+  .page-content,
+  .el-card.art-table-card,
+  .art-table-card {
+    --el-card-border-color: rgb(255 255 255 / 4%) !important;
+
+    border: 1px solid rgb(255 255 255 / 4%) !important;
+    box-shadow:
+      0 8px 24px -4px rgb(0 0 0 / 52%),
+      0 2px 8px -2px rgb(0 0 0 / 32%),
+      inset 0 1px 0 rgb(255 255 255 / 5%) !important;
+  }
+
+  .art-card {
+    @include art-card-base(
+      rgb(255 255 255 / 4%),
+      (
+        0 8px 24px -4px rgb(0 0 0 / 52%),
+        0 2px 8px -2px rgb(0 0 0 / 32%),
+        inset 0 1px 0 rgb(255 255 255 / 5%)
+      ),
+      2px
+    );
+
+    --el-card-border-color: rgb(255 255 255 / 4%) !important;
+  }
+
+  .art-card-sm,
+  .art-resource-card {
+    @include art-card-base(
+      rgb(255 255 255 / 4%),
+      (
+        0 6px 20px -4px rgb(0 0 0 / 48%),
+        0 2px 6px -2px rgb(0 0 0 / 28%),
+        inset 0 1px 0 rgb(255 255 255 / 4%)
+      ),
+      0
+    );
+
+    --el-card-border-color: rgb(255 255 255 / 4%) !important;
+  }
+
+  .art-card-xs {
+    @include art-card-base(
+      rgb(255 255 255 / 4%),
+      (0 4px 12px -2px rgb(0 0 0 / 42%), 0 1px 4px -1px rgb(0 0 0 / 26%)),
+      0
+    );
+
+    --el-card-border-color: rgb(255 255 255 / 4%) !important;
   }
 }
 

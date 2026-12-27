@@ -121,7 +121,7 @@
                     link
                     type="success"
                     @click="generate(row)"
-                    ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
+                    ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
                       $t('pages.system.serialNumber.generateBtn')
                     }}</ElButton
                   >

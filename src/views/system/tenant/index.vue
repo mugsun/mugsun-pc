@@ -51,13 +51,13 @@
           <ElTableColumn
             type="index"
             :label="$t('table.column.index')"
-            width="64"
+            width="56"
             :fixed="narrow ? false : 'left'"
           />
           <ElTableColumn
             prop="tenantCode"
             :label="$t('pages.system.tenant.tenantCode')"
-            min-width="112"
+            min-width="96"
             :fixed="narrow ? false : 'left'"
             class-name="font-mono-code"
             show-overflow-tooltip
@@ -65,11 +65,11 @@
           <ElTableColumn
             prop="tenantName"
             :label="$t('pages.system.tenant.tenantName')"
-            min-width="124"
+            min-width="112"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.tenant.package')" min-width="116">
+          <ElTableColumn :label="$t('pages.system.tenant.package')" min-width="96">
             <template #default="{ row }">
               <ElTag v-if="row.packageId" type="success">{{ packageName(row.packageId) }}</ElTag>
               <ElTag v-else type="info">{{ $t('pages.system.tenant.noLimitFeature') }}</ElTag>
@@ -77,14 +77,14 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.contactUser')"
-            min-width="88"
+            min-width="76"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.contactUser || '—' }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.contactPhone')"
-            min-width="136"
+            min-width="118"
             class-name="font-mono-code tabular-nums"
             show-overflow-tooltip
           >
@@ -92,7 +92,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.accountLimit')"
-            min-width="92"
+            min-width="80"
             align="center"
             header-align="center"
             class-name="tabular-nums"
@@ -107,7 +107,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.status')"
-            width="92"
+            width="78"
             align="center"
             header-align="center"
           >
@@ -120,7 +120,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.expireTime')"
-            min-width="120"
+            min-width="176"
             class-name="tenant-expire-col tabular-nums"
           >
             <template #default="{ row }">
@@ -133,7 +133,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.actions')"
-            width="244"
+            width="224"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">

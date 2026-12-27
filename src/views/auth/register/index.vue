@@ -63,9 +63,11 @@
             <ElFormItem prop="agreement">
               <ElCheckbox v-model="formData.agreement">
                 {{ $t('register.agreeText') }}
-                <RouterLink class="text-theme underline underline-offset-2" to="/privacy-policy">{{
-                  $t('register.privacyPolicy')
-                }}</RouterLink>
+                <RouterLink
+                  class="font-medium text-theme hover:underline underline-offset-2"
+                  to="/privacy-policy"
+                  >{{ $t('register.privacyPolicy') }}</RouterLink
+                >
               </ElCheckbox>
             </ElFormItem>
 
@@ -83,13 +85,15 @@
               </ElButton>
             </div>
 
-            <div class="mt-5 text-sm text-g-600">
+            <div class="mt-5 text-[13px] text-g-500">
               <span :class="{ 'mr-1': locale !== LanguageEnum.ZH }">{{
                 $t('register.hasAccount')
               }}</span>
-              <RouterLink class="text-theme underline underline-offset-2" :to="{ name: 'Login' }">{{
-                $t('register.toLogin')
-              }}</RouterLink>
+              <RouterLink
+                class="font-medium text-theme hover:underline underline-offset-2"
+                :to="{ name: 'Login' }"
+                >{{ $t('register.toLogin') }}</RouterLink
+              >
             </div>
           </ElForm>
         </div>
@@ -237,9 +241,10 @@
    */
   const register = async () => {
     if (!formRef.value) return
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) return
 
     try {
-      await formRef.value.validate()
       loading.value = true
       await captchaGate.run(async (captchaToken) =>
         fetchRegister({
@@ -251,22 +256,18 @@
         })
       )
       ElMessage.success(t('pages.auth.register.successMessage'))
-      loading.value = false
       router.push({ name: 'Login' })
     } catch (error) {
-      if (isCaptchaCancelled(error)) {
-        loading.value = false
-        return
-      }
+      if (isCaptchaCancelled(error)) return
       if (isCaptchaNotReady(error)) {
         ElMessage.warning(t('pages.auth.captchaConfig.notReady'))
-        loading.value = false
         return
       }
       console.error('注册失败:', error)
       if (isGmEncryptError(error)) {
         ElMessage.error(t('pages.auth.login.gmEncryptFailed'))
       }
+    } finally {
       loading.value = false
     }
   }

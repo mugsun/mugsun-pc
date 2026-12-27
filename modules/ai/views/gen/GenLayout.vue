@@ -92,6 +92,7 @@
                   :max="2000"
                   controls-position="right"
                 />
+                <span class="ai-gen-size-sep" aria-hidden="true">×</span>
                 <ElInputNumber
                   v-model="form.height"
                   :min="100"
@@ -313,13 +314,28 @@
   }
 
   .ai-gen-size-row {
-    display: flex;
+    display: inline-flex;
     gap: 8px;
+    align-items: center;
     width: 100%;
+    max-width: 360px;
   }
 
   .ai-gen-size-row :deep(.el-input-number) {
     flex: 1;
+    min-width: 120px;
+  }
+
+  .ai-gen-size-row :deep(.el-input__inner) {
+    text-align: left;
+  }
+
+  .ai-gen-size-sep {
+    flex-shrink: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--el-text-color-secondary);
+    user-select: none;
   }
 
   .ai-gen-page :deep(.el-card) {
@@ -357,6 +373,7 @@
   }
 
   .ai-gen-body.stacked {
+    grid-template-rows: auto minmax(260px, 1fr);
     grid-template-columns: 1fr;
   }
 

@@ -4,7 +4,7 @@
 -->
 <template>
   <div ref="panelRef" class="cp-panel">
-    <div class="cp-click-hint">
+    <div class="cp-click-hint" :style="{ width: `${width}px` }">
       <span class="cp-click-label">{{
         challenge.type === 'WORD_CLICK'
           ? t('pages.auth.slider.wordHint')

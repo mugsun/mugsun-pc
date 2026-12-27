@@ -26,7 +26,6 @@
  *
  * @module utils/theme/animation
  */
-import { useCommon } from '@/hooks/core/useCommon'
 import { useTheme } from '@/hooks/core/useTheme'
 import { SystemThemeEnum } from '@/enums/appEnum'
 import { useSettingStore } from '@/store/modules/setting'
@@ -72,11 +71,10 @@ export const themeAnimation = (e: any) => {
 }
 
 /**
- * 切换主题
+ * 切换主题（无破坏性切换：不重建当前路由，保留已打开弹窗/抽屉与未保存草稿）
  */
 const toggleTheme = () => {
   useTheme().switchThemeStyles(useSettingStore().systemThemeType === LIGHT ? DARK : LIGHT)
-  useCommon().refresh()
 }
 
 /**

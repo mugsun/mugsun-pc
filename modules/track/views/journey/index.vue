@@ -572,7 +572,7 @@
         font-size: 12px;
         font-weight: 600;
         line-height: 20px;
-        color: var(--el-color-primary);
+        color: var(--art-primary-text, var(--el-color-primary));
         text-align: center;
         background: var(--el-color-primary-light-8);
         border-radius: 50%;
@@ -714,7 +714,7 @@
 
         .track-journey-row-page {
           font-weight: 500;
-          color: var(--el-color-primary);
+          color: var(--art-primary-text, var(--el-color-primary));
         }
       }
 

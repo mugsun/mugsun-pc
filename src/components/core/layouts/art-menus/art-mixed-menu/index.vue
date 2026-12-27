@@ -1,20 +1,37 @@
 <!-- 混合菜单 -->
 <template>
-  <div class="relative box-border flex-c w-full overflow-hidden">
+  <div
+    ref="containerRef"
+    class="relative box-border flex-c flex-1 min-w-0 w-full gap-1 overflow-hidden"
+  >
     <!-- 左侧滚动按钮 -->
-    <div v-show="showLeftArrow" class="button-arrow" @click="scroll('left')">
+    <button
+      v-show="showLeftArrow"
+      type="button"
+      class="button-arrow"
+      :aria-label="t('worktab.btn.scrollLeft')"
+      @click="scroll('left')"
+    >
       <ArtSvgIcon icon="ri:arrow-left-s-line" class="text-base" />
-    </div>
+    </button>
 
     <!-- 滚动容器 -->
     <ElScrollbar
       ref="scrollbarRef"
+      class="mixed-menu-scrollbar flex-1 min-w-0"
+      :class="{
+        'fade-left': showLeftArrow,
+        'fade-right': showRightArrow
+      }"
       wrap-class="scrollbar-wrapper"
       :horizontal="true"
       @scroll="handleScroll"
       @wheel="handleWheel"
     >
-      <div class="box-border flex-c flex-shrink-0 flex-nowrap gap-1 h-12 whitespace-nowrap">
+      <div
+        ref="contentRef"
+        class="box-border flex-c flex-shrink-0 flex-nowrap gap-1 h-12 w-max whitespace-nowrap"
+      >
         <template v-for="item in processedMenuList" :key="item.meta.title">
           <div
             v-if="!item.meta.isHide"
@@ -49,15 +66,22 @@
     </ElScrollbar>
 
     <!-- 右侧滚动按钮 -->
-    <div v-show="showRightArrow" class="button-arrow right-0" @click="scroll('right')">
+    <button
+      v-show="showRightArrow"
+      type="button"
+      class="button-arrow"
+      :aria-label="t('worktab.btn.scrollRight')"
+      @click="scroll('right')"
+    >
       <ArtSvgIcon icon="ri:arrow-right-s-line" class="text-base" />
-    </div>
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
   import { ref, computed, onMounted, nextTick, watch } from 'vue'
-  import { useThrottleFn } from '@vueuse/core'
+  import { useI18n } from 'vue-i18n'
+  import { useResizeObserver, useThrottleFn } from '@vueuse/core'
   import { formatMenuTitle } from '@/utils/router'
   import { handleMenuJump } from '@/utils/navigation'
   import { resolveMenuIcon } from '@/utils/icon'
@@ -78,11 +102,14 @@
   type ScrollDirection = 'left' | 'right'
 
   const route = useRoute()
+  const { t, locale } = useI18n()
 
   const props = withDefaults(defineProps<Props>(), {
     list: () => []
   })
 
+  const containerRef = ref<HTMLElement | null>(null)
+  const contentRef = ref<HTMLElement | null>(null)
   const scrollbarRef = ref<any>()
   const showLeftArrow = ref(false)
   const showRightArrow = ref(false)
@@ -135,6 +162,8 @@
    * 缓存每个菜单项的激活状态和格式化标题
    */
   const processedMenuList = computed<ProcessedMenuItem[]>(() => {
+    // 显式依赖 locale，确保语言切换后标题与溢出检测即时刷新
+    void locale.value
     return props.list.map((item) => ({
       ...item,
       isActive: isMenuItemActive(item),
@@ -147,15 +176,14 @@
    * 根据滚动位置显示/隐藏滚动按钮
    */
   const handleScrollCore = (): void => {
-    if (!scrollbarRef.value?.wrapRef) return
+    const wrap = scrollbarRef.value?.wrapRef
+    if (!wrap) return
 
-    const { scrollLeft, scrollWidth, clientWidth } = scrollbarRef.value.wrapRef
+    const { scrollLeft, scrollWidth, clientWidth } = wrap
 
-    // 判断是否显示左侧滚动按钮
-    showLeftArrow.value = scrollLeft > 0
-
-    // 判断是否显示右侧滚动按钮
-    showRightArrow.value = scrollLeft + clientWidth < scrollWidth
+    // 1px 容差兼容高分屏小数像素舍入
+    showLeftArrow.value = scrollLeft > 1
+    showRightArrow.value = scrollLeft + clientWidth < scrollWidth - 1
   }
 
   /**
@@ -225,39 +253,48 @@
     })
   }
 
-  /**
-   * 初始化滚动状态
-   */
-  const initScrollState = (): void => {
-    scrollActiveIntoView()
+  const syncOverflow = (): void => {
+    nextTick(() => {
+      scrollbarRef.value?.update?.()
+      handleScrollCore()
+    })
   }
 
+  useResizeObserver(containerRef, syncOverflow)
+  useResizeObserver(contentRef, syncOverflow)
+
   watch(currentActivePath, scrollActiveIntoView)
-  onMounted(initScrollState)
+  watch([() => props.list, locale], syncOverflow)
+  onMounted(() => {
+    scrollActiveIntoView()
+    syncOverflow()
+  })
 </script>
 
 <style scoped>
   @reference '@styles/core/tailwind.css';
 
   .button-arrow {
-    @apply absolute
-    top-1/2
-    z-2
+    @apply shrink-0
     flex
     items-center
     justify-center
     size-7
+    p-0
     text-g-600
-    bg-box/95
+    bg-box
     border
     border-[var(--default-border)]
     cursor-pointer
     rounded-md
+    outline-none
     transition-colors
     duration-150
-    -translate-y-1/2
     hover:text-g-900
-    hover:bg-hover-color;
+    hover:bg-hover-color
+    focus:outline-none
+    focus-visible:ring-2
+    focus-visible:ring-primary/40;
   }
 </style>
 
@@ -271,7 +308,33 @@
   :deep(.scrollbar-wrapper) {
     flex: 1;
     min-width: 0;
-    margin: 0 4px;
+  }
+
+  .mixed-menu-scrollbar.fade-left:not(.fade-right) {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+  }
+
+  .mixed-menu-scrollbar.fade-right:not(.fade-left) {
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 20px), transparent 100%);
+  }
+
+  .mixed-menu-scrollbar.fade-left.fade-right {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 18px,
+      #000 calc(100% - 20px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 18px,
+      #000 calc(100% - 20px),
+      transparent 100%
+    );
   }
 
   .menu-item-active {

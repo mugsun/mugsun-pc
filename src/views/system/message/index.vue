@@ -50,71 +50,75 @@
         </div>
       </div>
 
-      <ElTable
-        v-loading="loading"
-        :data="rows"
-        @selection-change="(list: any[]) => (selected = list)"
-      >
-        <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
-        <ElTableColumn
-          prop="title"
-          :label="$t('pages.system.message.colTitle')"
-          min-width="220"
-          :fixed="narrow ? false : 'left'"
-          show-overflow-tooltip
-        />
-        <ElTableColumn :label="$t('pages.system.message.colType')" width="96">
-          <template #default="{ row }">{{ typeLabel(row.msgType) }}</template>
-        </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.message.colStatus')" width="92">
-          <template #default="{ row }">
-            <ElTag :type="row.isRead === 1 ? 'info' : 'danger'">
-              {{
-                row.isRead === 1
-                  ? $t('pages.system.message.statusRead')
-                  : $t('pages.system.message.statusUnread')
-              }}
-            </ElTag>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn
-          :label="$t('pages.system.message.colSendTime')"
-          width="176"
-          class-name="tabular-nums"
+      <div class="msg-table-wrap">
+        <ElTable
+          v-loading="loading"
+          :data="rows"
+          height="100%"
+          @selection-change="(list: any[]) => (selected = list)"
         >
-          <template #default="{ row }">{{ formatTableTime(row.sendTime) }}</template>
-        </ElTableColumn>
-        <ElTableColumn
-          :label="$t('pages.system.message.colOperation')"
-          width="164"
-          :fixed="narrow ? false : 'right'"
-        >
-          <template #default="{ row }">
-            <ElButton data-gate-action="query" link type="primary" @click="view(row)"
-              ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
-                $t('pages.system.message.viewBtn')
-              }}</ElButton
-            >
-            <ElButton data-gate-action="delete" link type="danger" @click="removeOne(row)"
-              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                $t('pages.system.message.deleteBtn')
-              }}</ElButton
-            >
+          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+          <ElTableColumn
+            prop="title"
+            :label="$t('pages.system.message.colTitle')"
+            min-width="220"
+            :fixed="narrow ? false : 'left'"
+            show-overflow-tooltip
+          />
+          <ElTableColumn :label="$t('pages.system.message.colType')" width="96">
+            <template #default="{ row }">{{ typeLabel(row.msgType) }}</template>
+          </ElTableColumn>
+          <ElTableColumn :label="$t('pages.system.message.colStatus')" width="92">
+            <template #default="{ row }">
+              <ElTag :type="row.isRead === 1 ? 'info' : 'danger'">
+                {{
+                  row.isRead === 1
+                    ? $t('pages.system.message.statusRead')
+                    : $t('pages.system.message.statusUnread')
+                }}
+              </ElTag>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            :label="$t('pages.system.message.colSendTime')"
+            width="176"
+            class-name="tabular-nums"
+          >
+            <template #default="{ row }">{{ formatTableTime(row.sendTime) }}</template>
+          </ElTableColumn>
+          <ElTableColumn
+            :label="$t('pages.system.message.colOperation')"
+            width="164"
+            :fixed="narrow ? false : 'right'"
+          >
+            <template #default="{ row }">
+              <ElButton data-gate-action="query" link type="primary" @click="view(row)"
+                ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
+                  $t('pages.system.message.viewBtn')
+                }}</ElButton
+              >
+              <ElButton data-gate-action="delete" link type="danger" @click="removeOne(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.message.deleteBtn')
+                }}</ElButton
+              >
+            </template>
+          </ElTableColumn>
+          <template #empty>
+            <span>{{
+              keyword || readFilter === 0 || readFilter === 1
+                ? $t('pages.system.message.emptySearch')
+                : $t('pages.system.message.emptyList')
+            }}</span>
           </template>
-        </ElTableColumn>
-        <template #empty>
-          <span>{{
-            keyword || readFilter === 0 || readFilter === 1
-              ? $t('pages.system.message.emptySearch')
-              : $t('pages.system.message.emptyList')
-          }}</span>
-        </template>
-      </ElTable>
+        </ElTable>
+      </div>
 
-      <div class="pager">
+      <div v-if="total > 0" class="pager">
         <ElPagination
           v-model:current-page="pageNum"
           v-model:page-size="pageSize"
+          background
           :page-sizes="[10, 20, 50, 100]"
           :total="total"
           :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
@@ -264,13 +268,24 @@
 </script>
 
 <style lang="scss" scoped>
+  .art-table-card :deep(.el-card__body) {
+    display: flex;
+    flex-direction: column;
+  }
+
   .toolbar {
     display: flex;
+    flex-shrink: 0;
     flex-wrap: wrap;
     gap: 8px 12px;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 12px;
+  }
+
+  .msg-table-wrap {
+    flex: 1;
+    min-height: 0;
   }
 
   .toolbar-filters,
@@ -287,6 +302,7 @@
 
   .pager {
     display: flex;
+    flex-shrink: 0;
     justify-content: flex-end;
     margin-top: 12px;
   }

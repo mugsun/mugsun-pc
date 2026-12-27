@@ -48,6 +48,8 @@
       <div class="apikey-table-scroll">
         <ElTable
           :data="tableData"
+          class="apikey-table"
+          height="100%"
           v-loading="loading"
           :empty-text="emptyText"
           @selection-change="onSelectionChange"
@@ -56,53 +58,59 @@
           <ElTableColumn
             type="index"
             :label="$t('pages.system.apiKey.colIndex')"
-            width="64"
+            width="54"
             :fixed="narrow ? false : 'left'"
           />
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.apiKey.colName')"
-            min-width="130"
+            min-width="108"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="accessKey"
             label="AccessKey"
-            min-width="160"
+            min-width="124"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="secretKey"
             label="SecretKey"
-            min-width="140"
+            min-width="112"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="scope"
             :label="$t('pages.system.apiKey.colScope')"
-            min-width="120"
+            min-width="96"
             class-name="font-mono-code"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">{{ row.scope || '—' }}</template>
+          </ElTableColumn>
           <ElTableColumn
             prop="apiPath"
             :label="$t('pages.system.apiKey.colPath')"
-            min-width="180"
+            min-width="116"
             class-name="font-mono-code"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">{{ row.apiPath || '—' }}</template>
+          </ElTableColumn>
           <ElTableColumn
             prop="expireTime"
             :label="$t('pages.system.apiKey.colExpire')"
-            width="176"
+            width="162"
             class-name="tabular-nums"
           >
-            <template #default="{ row }">{{ formatTableTime(row.expireTime) }}</template>
+            <template #default="{ row }">{{
+              row.expireTime ? formatTableTime(row.expireTime) : '—'
+            }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.apiKey.colStatus')" width="92">
+          <ElTableColumn :label="$t('pages.system.apiKey.colStatus')" width="84" align="center">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -115,7 +123,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.apiKey.colOperation')"
-            width="244"
+            width="216"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -160,7 +168,7 @@
         </ElTable>
       </div>
 
-      <div class="apikey-pager">
+      <div v-if="total > 0" class="apikey-pager">
         <ElPagination
           v-model:current-page="pageNum"
           v-model:page-size="pageSize"
@@ -756,7 +764,14 @@
   .apikey-table-scroll {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
+  }
+
+  .apikey-table :deep(.el-table__header .cell) {
+    white-space: nowrap;
+  }
+
+  .apikey-table :deep(.el-table__cell .cell) {
+    padding: 0 8px;
   }
 
   .apikey-pager {

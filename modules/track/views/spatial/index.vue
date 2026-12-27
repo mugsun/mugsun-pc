@@ -35,23 +35,58 @@
       >
         <ElOption v-for="name in eventNameOptions" :key="name" :label="name" :value="name" />
       </ElSelect>
-      <ElInput
-        v-model="funnelId"
-        clearable
-        :placeholder="$t('pages.track.spatial.funnelIdPlaceholder')"
-        class="track-funnel-id"
-      />
-      <ElInput
-        v-model="funnelStepsText"
-        clearable
-        :placeholder="$t('pages.track.spatial.funnelStepsPlaceholder')"
-        class="track-funnel-steps"
-      />
-      <ElSelect v-model="windowHours" class="track-window-select">
-        <ElOption :value="1" :label="$t('pages.track.funnel.window1h')" />
-        <ElOption :value="24" :label="$t('pages.track.funnel.window24h')" />
-        <ElOption :value="168" :label="$t('pages.track.funnel.window7d')" />
-      </ElSelect>
+      <ElPopover
+        v-model:visible="funnelFilterOpen"
+        trigger="click"
+        placement="bottom-end"
+        :width="300"
+      >
+        <template #reference>
+          <ElButton
+            data-gate-action="query"
+            :type="hasFunnelFilter ? 'primary' : undefined"
+            :plain="hasFunnelFilter"
+            class="track-funnel-trigger"
+          >
+            <ArtSvgIcon icon="ri:filter-3-line" class="btn-icon" />
+            {{ $t('pages.track.ask.intentFunnel') }}
+            <span v-if="funnelFilterCount" class="track-funnel-badge">{{ funnelFilterCount }}</span>
+          </ElButton>
+        </template>
+        <div class="track-spatial-funnel-popover">
+          <ElInput
+            v-model="funnelId"
+            clearable
+            :placeholder="$t('pages.track.spatial.funnelIdPlaceholder')"
+          />
+          <ElInput
+            v-model="funnelStepsText"
+            clearable
+            :placeholder="$t('pages.track.spatial.funnelStepsPlaceholder')"
+          />
+          <ElSelect v-model="windowHours" style="width: 100%">
+            <ElOption :value="1" :label="$t('pages.track.funnel.window1h')" />
+            <ElOption :value="24" :label="$t('pages.track.funnel.window24h')" />
+            <ElOption :value="168" :label="$t('pages.track.funnel.window7d')" />
+          </ElSelect>
+          <div class="track-spatial-funnel-popover__actions">
+            <ElButton data-gate-action="query" size="small" @click="resetFunnelFilter">
+              <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{ $t('common.reset') }}
+            </ElButton>
+            <ElButton
+              data-gate-action="query"
+              size="small"
+              type="primary"
+              :disabled="!canList"
+              @click="applyFunnelFilter"
+            >
+              <ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.track.shared.search')
+              }}
+            </ElButton>
+          </div>
+        </div>
+      </ElPopover>
       <ElButton
         data-gate-action="query"
         type="primary"
@@ -221,6 +256,22 @@
   /** 漏斗步骤号：正整数逗号分隔，对齐 boot parseFunnelSteps（非事件名） */
   const funnelStepsText = ref('')
   const windowHours = ref(24)
+  const funnelFilterOpen = ref(false)
+  const funnelFilterCount = computed(
+    () => (funnelId.value.trim() ? 1 : 0) + (funnelStepsText.value.trim() ? 1 : 0)
+  )
+  const hasFunnelFilter = computed(() => funnelFilterCount.value > 0)
+
+  const resetFunnelFilter = (): void => {
+    funnelId.value = ''
+    funnelStepsText.value = ''
+    windowHours.value = 24
+  }
+
+  const applyFunnelFilter = (): void => {
+    funnelFilterOpen.value = false
+    void search()
+  }
   const viewport = ref<Partial<TrackSpatialViewport>>({})
 
   const loading = ref(false)
@@ -395,30 +446,49 @@
 
     .track-toolbar {
       display: flex;
-      flex-wrap: wrap;
+      flex-shrink: 0;
+      flex-wrap: nowrap;
       gap: 8px;
       align-items: center;
 
+      :deep(.el-button) {
+        flex-shrink: 0;
+      }
+
+      :deep(.el-button + .el-button) {
+        margin-left: 0;
+      }
+
       .track-app-select {
-        width: 180px;
+        flex-shrink: 0;
+        width: 176px;
       }
 
-      // 宽度按中英文的提示文字 / 最长选项都能完整显示来定（原先 110 / 140 / 120 会把提示文字切掉一半）
       .track-event-names {
-        min-width: 220px;
-        max-width: 280px;
+        flex: 0 1 220px;
+        min-width: 176px;
       }
 
-      .track-funnel-id {
-        width: 180px;
+      .track-funnel-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        margin-left: 4px;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+        color: #fff;
+        background: var(--el-color-primary);
+        border-radius: 999px;
       }
+    }
 
-      .track-funnel-steps {
-        width: 220px;
-      }
-
-      .track-window-select {
-        width: 220px;
+    @media (width <= 1180px) {
+      .track-toolbar {
+        flex-wrap: wrap;
       }
     }
 
@@ -518,5 +588,19 @@
     .track-spatial-page .track-spatial-body {
       grid-template-columns: 1fr;
     }
+  }
+</style>
+<style lang="scss">
+  .track-spatial-funnel-popover {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .track-spatial-funnel-popover__actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    padding-top: 4px;
   }
 </style>

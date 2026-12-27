@@ -34,9 +34,11 @@
                 $t('aiKbDetail.upload')
               }}</ElButton
             >
-            <ElButton data-gate-action="query" @click="() => loadAssets()">{{
-              $t('aiKbDetail.refresh')
-            }}</ElButton>
+            <ElButton data-gate-action="query" @click="() => loadAssets()"
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                $t('aiKbDetail.refresh')
+              }}</ElButton
+            >
             <span v-if="polling" class="hint">{{ $t('aiKbDetail.polling') }}</span>
           </div>
           <ArtTable
@@ -78,7 +80,7 @@
               />
             </ElSelect>
             <ElButton data-gate-action="query" @click="() => loadSegs()"
-              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('aiKbDetail.refresh')
               }}</ElButton
             >
@@ -139,7 +141,7 @@
               type="warning"
               :loading="vecActing === 'rebuild'"
               @click="vec('rebuild')"
-              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />
+              ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />
               {{ $t('aiKbDetail.vecRebuild') }}
             </ElButton>
             <ElButton data-gate-action="query" @click="() => loadVecStats()"
@@ -160,10 +162,18 @@
           />
           <div class="toolbar" style="margin-top: 8px">
             <span>TopK</span>
-            <ElInputNumber v-model="hitTopK" :min="1" :max="20" size="small" />
-            <ElButton data-gate-action="query" type="primary" :loading="hitting" @click="runHit">{{
-              $t('aiKbDetail.tabHit')
-            }}</ElButton>
+            <ElInputNumber
+              v-model="hitTopK"
+              :min="1"
+              :max="20"
+              size="small"
+              controls-position="right"
+            />
+            <ElButton data-gate-action="query" type="primary" :loading="hitting" @click="runHit"
+              ><ArtSvgIcon v-if="!hitting" icon="ri:search-line" class="btn-icon" />{{
+                $t('aiKbDetail.tabHit')
+              }}</ElButton
+            >
           </div>
           <ElTable
             :data="hitResults"
@@ -182,9 +192,15 @@
             <ElTableColumn
               prop="source"
               :label="$t('aiKbDetail.source')"
-              width="140"
-              show-overflow-tooltip
-            />
+              width="132"
+              :show-overflow-tooltip="false"
+            >
+              <template #default="{ row }">
+                <ElTag :type="hitSourceTag(row.source).type" size="small" effect="light">
+                  {{ hitSourceTag(row.source).label }}
+                </ElTag>
+              </template>
+            </ElTableColumn>
             <ElTableColumn
               prop="content"
               :label="$t('aiKbDetail.content')"
@@ -339,12 +355,22 @@
   defineOptions({ name: 'AiKnowledgeDetail' })
   const { t } = useI18n()
 
+  /** 将上传成功提示末尾的原始英文向量状态枚举替换为本地化文案 */
+  function localizeNoticeMessage(message: string): string {
+    return message.replace(/(?<=\s)(success|pending|keyword)$/i, (matched) => {
+      const lower = matched.toLowerCase()
+      if (lower === 'success') return t('aiKbDetail.statSuccess')
+      if (lower === 'pending') return t('aiKbDetail.statPending')
+      return t('aiKbDetail.statKeyword')
+    })
+  }
+
   /** 警告里带着失败原因，字多，多留一会儿 */
   function showNotice(notice: KbNotice) {
     if (notice.type === 'warning') {
       ElMessage.warning({ message: notice.message, duration: 8000, showClose: true })
     } else {
-      ElMessage.success(notice.message)
+      ElMessage.success(localizeNoticeMessage(notice.message))
     }
   }
 
@@ -383,6 +409,20 @@
     return { type: 'info' as const, label: st || t('aiKbDetail.unknown') }
   }
 
+  const hitSourceTag = (
+    source?: string
+  ): { type: 'primary' | 'success' | 'info'; label: string } => {
+    const raw = String(source || '').trim()
+    const s = raw.toLowerCase()
+    if (!s) return { type: 'info', label: t('aiKbDetail.unknown') }
+    if (s === 'hybrid' || (s.includes('vector') && s.includes('keyword'))) {
+      return { type: 'primary', label: t('aiKbList.modeHybrid') }
+    }
+    if (s.includes('vector')) return { type: 'success', label: t('aiKbList.modeVector') }
+    if (s.includes('keyword')) return { type: 'info', label: t('aiKbList.modeKeyword') }
+    return { type: 'info', label: raw }
+  }
+
   const assetCols = computed<ColumnOption[]>(() => [
     {
       prop: 'fileName',
@@ -407,7 +447,7 @@
       showOverflowTooltip: false,
       formatter: (row: any) => {
         const tag = statusTag(row.vectorStatus)
-        return h(ElTag, { type: tag.type, size: 'small' }, () => tag.label)
+        return h(ElTag, { type: tag.type, size: 'small', effect: 'light' }, () => tag.label)
       }
     },
     {
@@ -472,7 +512,7 @@
               onClick: () => reseg(row)
             },
             () => [
-              h(ArtSvgIcon, { icon: 'ri:edit-line', class: 'btn-icon' }),
+              h(ArtSvgIcon, { icon: 'ri:refresh-line', class: 'btn-icon' }),
               t('aiKbDetail.reseg')
             ]
           ),

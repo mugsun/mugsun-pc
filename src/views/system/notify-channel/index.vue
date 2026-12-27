@@ -159,7 +159,11 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.notifyChannel.colName')" prop="name">
-          <ElInput v-model="form.name" maxlength="64" />
+          <ElInput
+            v-model="form.name"
+            maxlength="64"
+            :placeholder="$t('pages.system.notifyChannel.ruleName')"
+          />
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.notifyChannel.colStatus')" prop="status">
           <ElSelect v-model="form.status" class="nc-full">
@@ -185,7 +189,11 @@
           />
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.notifyChannel.remarkLabel')">
-          <ElInput v-model="form.remark" maxlength="255" />
+          <ElInput
+            v-model="form.remark"
+            maxlength="255"
+            :placeholder="$t('pages.system.notifyChannel.remarkLabel')"
+          />
         </ElFormItem>
       </ElForm>
       <template #footer>

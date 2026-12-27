@@ -484,6 +484,17 @@
     background: var(--el-color-info);
   }
 
+  /* 暗黑模式开始/结束胶囊对比度校准：#047857/#fff (5.48:1 >= AA)、#475569/#f8fafc (7.29:1 >= AAA) */
+  html.dark .fg-terminal--start {
+    color: #fff;
+    background: #047857;
+  }
+
+  html.dark .fg-terminal--end {
+    color: #f8fafc;
+    background: #475569;
+  }
+
   /* 表格自由增长：卡片体改 flex 列布局 + 表格壳 flex:1 定高，
      表格 height="100%" 内部滚动，防矮视口下行被 .el-card__body 裁切不可达 */
   .art-table-card :deep(.el-card__body) {

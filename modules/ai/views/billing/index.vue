@@ -23,9 +23,17 @@
           >
         </div>
       </div>
-      <div class="chart-wrap">
+      <div v-if="allEmpty" class="billing-empty">
+        <ArtEmptyState
+          scene="empty-chart"
+          icon="ri:line-chart-line"
+          :title="$t('aiBilling.emptyTitle', { n: days })"
+          :description="$t('aiBilling.emptyDesc')"
+        />
+      </div>
+      <div v-show="!allEmpty" class="chart-wrap">
         <div ref="chartRef" class="chart" :class="{ 'is-hidden': trendEmpty }" />
-        <!-- 无数据时显示空状态，避免仅剩空坐标轴 -->
+        <!-- 仅趋势无数据时显示紧凑空状态；图表和明细皆空时走上方统一空态，避免双重空插画 -->
         <ArtEmptyState
           v-if="trendEmpty"
           class="chart-empty"
@@ -35,24 +43,26 @@
           :description="$t('aiBilling.emptyDesc')"
         />
       </div>
-      <ArtTable
-        :loading="loading"
-        :data="records"
-        :columns="columns"
-        :pagination="pager"
-        @pagination:size-change="
-          (s: number) => {
-            pageSize = s
-            reload()
-          }
-        "
-        @pagination:current-change="
-          (p: number) => {
-            pageNum = p
-            reload()
-          }
-        "
-      />
+      <div v-show="!allEmpty" class="billing-table-wrap">
+        <ArtTable
+          :loading="loading"
+          :data="records"
+          :columns="columns"
+          :pagination="pager"
+          @pagination:size-change="
+            (s: number) => {
+              pageSize = s
+              reload()
+            }
+          "
+          @pagination:current-change="
+            (p: number) => {
+              pageNum = p
+              reload()
+            }
+          "
+        />
+      </div>
     </ElCard>
   </div>
 </template>
@@ -68,6 +78,7 @@
   const { t } = useI18n()
   const days = ref(30)
   const loading = ref(false)
+  const trendLoading = ref(true)
   const records = ref<any[]>([])
   const pageNum = ref(1)
   const pageSize = ref(20)
@@ -76,6 +87,9 @@
   let chart: echarts.ECharts | null = null
   let resizeObserver: ResizeObserver | null = null
   const trendEmpty = ref(false)
+  const allEmpty = computed(
+    () => !loading.value && !trendLoading.value && trendEmpty.value && records.value.length === 0
+  )
   const pager = computed(() => ({
     current: pageNum.value,
     size: pageSize.value,
@@ -138,9 +152,11 @@
     }
   }
   async function loadTrend() {
+    trendLoading.value = true
     try {
       const list = (await fetchAiBillingTrend({ days: days.value })) || []
       trendEmpty.value = !list.some((x: any) => Number(x.tokens ?? 0) > 0)
+      trendLoading.value = false
       await nextTick()
       if (!chartRef.value) return
       if (!chart) {
@@ -156,8 +172,11 @@
         yAxis: { type: 'value', name: 'Tokens' },
         series: [{ type: 'line', data: list.map((x: any) => x.tokens ?? 0), smooth: true }]
       })
+      chart.resize()
     } catch {
       /* 失败提示由请求层展示 */
+    } finally {
+      trendLoading.value = false
     }
   }
   async function refreshAll() {
@@ -179,6 +198,21 @@
   })
 </script>
 <style scoped>
+  .billing-empty {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 360px;
+  }
+
+  .billing-table-wrap {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .chart-wrap {
     position: relative;
     height: 220px;

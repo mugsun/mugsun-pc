@@ -422,9 +422,10 @@
   // 短信登录提交
   const handleSmsSubmit = async () => {
     if (!smsFormRef.value) return
+    const valid = await smsFormRef.value.validate().catch(() => false)
+    if (!valid) return
+
     try {
-      const valid = await smsFormRef.value.validate()
-      if (!valid) return
       loading.value = true
       const resp = await fetchSmsLogin({
         phone: smsForm.phone,
@@ -473,12 +474,10 @@
   // 登录
   const handleSubmit = async () => {
     if (!formRef.value) return
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) return
 
     try {
-      // 表单验证
-      const valid = await formRef.value.validate()
-      if (!valid) return
-
       loginError.value = ''
       loading.value = true
 

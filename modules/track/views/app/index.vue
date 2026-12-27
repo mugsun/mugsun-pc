@@ -11,7 +11,6 @@
               type="primary"
               v-perm="'sys:track-app:add'"
               @click="showDialog('add')"
-              v-ripple
               ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />
               {{ $t('pages.track.app.addApp') }}
             </ElButton>
@@ -56,7 +55,7 @@
               <ElOption :label="$t('pages.track.shared.enabled')" :value="1" />
               <ElOption :label="$t('pages.track.shared.disabled')" :value="0" />
             </ElSelect>
-            <ElButton data-gate-action="query" @click="loadDefs" v-ripple
+            <ElButton data-gate-action="query" @click="loadDefs"
               ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
                 $t('pages.track.shared.search')
               }}</ElButton
@@ -92,7 +91,7 @@
               @keyup.enter="loadSourcemaps"
               @clear="loadSourcemaps"
             />
-            <ElButton data-gate-action="query" @click="searchSourcemaps" v-ripple
+            <ElButton data-gate-action="query" @click="searchSourcemaps"
               ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
                 $t('pages.track.shared.search')
               }}</ElButton
@@ -102,7 +101,6 @@
               v-perm="'sys:track-app:edit'"
               type="primary"
               @click="smUploadVisible = true"
-              v-ripple
             >
               <ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
                 $t('pages.track.app.uploadSourcemap')
@@ -137,7 +135,6 @@
               v-perm="'sys:track-visual:edit'"
               type="primary"
               @click="enterVisual"
-              v-ripple
             >
               <ArtSvgIcon icon="ri:crosshair-2-line" class="btn-icon" />{{
                 $t('pages.track.app.enterVisual')
@@ -152,7 +149,7 @@
               <ElOption :label="$t('pages.track.shared.enabled')" :value="1" />
               <ElOption :label="$t('pages.track.shared.disabled')" :value="0" />
             </ElSelect>
-            <ElButton data-gate-action="query" @click="searchVisualRules" v-ripple
+            <ElButton data-gate-action="query" @click="searchVisualRules"
               ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
                 $t('pages.track.shared.search')
               }}</ElButton
@@ -1156,6 +1153,11 @@ const track = createTracker({
       gap: 8px;
       align-items: center;
       margin-bottom: 12px;
+
+      :deep(.el-button) {
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
 
       :deep(.el-button + .el-button) {
         margin-left: 0;

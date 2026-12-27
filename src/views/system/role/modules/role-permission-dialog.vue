@@ -2,7 +2,7 @@
 <template>
   <ElDialog
     v-model="dialogVisible"
-    :title="$t('pages.system.role.grantTitle')"
+    :title="dialogTitle"
     width="min(560px, 94vw)"
     align-center
     :close-on-click-modal="false"
@@ -14,7 +14,7 @@
           size="small"
           clearable
           class="perm-tree-filter"
-          :placeholder="$t('pages.system.genDatasource.namePlaceholder')"
+          :placeholder="$t('pages.system.menu.placeholder.menuName')"
         >
           <template #prefix>
             <ArtSvgIcon icon="ri:search-line" class="perm-tree-search-icon" />
@@ -96,6 +96,13 @@
   const dialogVisible = computed({
     get: () => props.visible,
     set: (value) => emit('update:visible', value)
+  })
+
+  const dialogTitle = computed(() => {
+    const roleName = props.roleData?.roleName
+    return roleName
+      ? `${t('pages.system.role.grantTitle')} — ${roleName}`
+      : t('pages.system.role.grantTitle')
   })
 
   const treeRef = ref<any>()

@@ -63,22 +63,6 @@
     )
   })
 
-  const maxValue = computed(() => {
-    if (isMultipleData.value) {
-      const multiData = props.data as LineDataItem[]
-      return multiData.reduce((max, item) => {
-        if (item.data?.length) {
-          const itemMax = Math.max(...item.data)
-          return Math.max(max, itemMax)
-        }
-        return max
-      }, 0)
-    } else {
-      const singleData = props.data as number[]
-      return singleData?.length ? Math.max(...singleData) : 0
-    }
-  })
-
   const initAnimationData = (): number[] | LineDataItem[] => {
     if (isMultipleData.value) {
       const multiData = props.data as LineDataItem[]
@@ -198,7 +182,6 @@
       yAxis: {
         type: 'value',
         min: 0,
-        max: maxValue.value,
         axisLabel: getAxisLabelStyle(props.showAxisLabel),
         axisLine: getAxisLineStyle(props.showAxisLine),
         splitLine: getSplitLineStyle(props.showSplitLine)

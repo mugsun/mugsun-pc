@@ -14,7 +14,10 @@
         <ArtSvgIcon :icon="panelOpen ? 'ri:close-line' : 'ri:menu-line'" class="btn-icon" />
         {{ panelOpen ? $t('pages.gis.panelToggleClose') : $t('pages.gis.panelToggleOpen') }}
       </ElButton>
-      <aside class="gis-hud gis-hud-panel" :class="{ 'is-mobile-collapsed': !panelOpen }">
+      <aside
+        class="gis-hud gis-hud-panel gis-hud-panel-wide"
+        :class="{ 'is-mobile-collapsed': !panelOpen }"
+      >
         <div class="gis-hud-head">
           <div class="gis-hud-search-row">
             <ElInput
@@ -57,29 +60,33 @@
           <li
             v-for="row in rows"
             :key="String(row.id)"
-            class="gis-list-row"
+            class="gis-list-row gis-layer-row"
             :class="{ 'is-on': String(row.id) === selectedId }"
             @click="preview(row)"
           >
-            <span class="gis-list-meta">{{ kindText(row.kind) }}</span>
             <span class="gis-list-name" :title="row.name">{{ row.name }}</span>
-            <span class="gis-list-meta">{{ row.featureCount ?? 0 }}</span>
-            <ElButton data-gate-action="edit" link type="primary" @click.stop="openOnMap(row)"
-              ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
-                $t('pages.gis.overlay')
-              }}</ElButton
-            >
-            <ElButton
-              data-gate-action="delete"
-              v-perm="'gis:layer:remove'"
-              link
-              type="danger"
-              @click.stop="remove(row)"
-            >
-              <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                $t('pages.gis.featDelete')
-              }}
-            </ElButton>
+            <div class="gis-layer-sub">
+              <span class="gis-layer-kind">{{ kindText(row.kind) }}</span>
+              <span class="gis-list-meta">{{ row.featureCount ?? 0 }}</span>
+              <span class="gis-layer-ops">
+                <ElButton data-gate-action="edit" link type="primary" @click.stop="openOnMap(row)"
+                  ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
+                    $t('pages.gis.overlay')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="delete"
+                  v-perm="'gis:layer:remove'"
+                  link
+                  type="danger"
+                  @click.stop="remove(row)"
+                >
+                  <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                    $t('pages.gis.featDelete')
+                  }}
+                </ElButton>
+              </span>
+            </div>
           </li>
         </ul>
         <div v-if="total > 0" class="gis-hud-pager">
@@ -605,6 +612,53 @@
     flex: 1;
     width: auto;
     min-width: 0;
+  }
+
+  .gis-layer-row {
+    flex-direction: column;
+    gap: 4px;
+    align-items: stretch;
+    padding: 8px;
+  }
+
+  .gis-layer-row .gis-list-name {
+    flex: none;
+    width: 100%;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+  }
+
+  .gis-layer-row.is-on .gis-list-name {
+    color: var(--art-primary-text, var(--el-color-primary));
+  }
+
+  .gis-layer-sub {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    width: 100%;
+  }
+
+  .gis-layer-kind {
+    flex-shrink: 0;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 18px;
+    color: var(--el-text-color-secondary);
+    background: var(--el-fill-color-light);
+    border-radius: 4px;
+  }
+
+  .gis-layer-ops {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 8px;
+    align-items: center;
+    margin-left: auto;
+  }
+
+  .gis-layer-ops .el-button + .el-button {
+    margin-left: 0;
   }
 </style>
 <style>

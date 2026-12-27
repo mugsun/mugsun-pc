@@ -414,10 +414,16 @@
     })
   }
 
-  // ===== 第三方账号：mock 绑定区门控与登录页对齐（DEV 且后端允许 mock） =====
+  // ===== 第三方账号：mock 绑定区门控与登录页对齐（仅 DEV 且显式开启 VITE_ENABLE_MOCK_SOCIAL=true 且后端允许） =====
   const showMockBind = ref(false)
   onMounted(async () => {
-    if (!import.meta.env.DEV || needChangePassword.value) return
+    if (
+      !import.meta.env.DEV ||
+      import.meta.env.VITE_ENABLE_MOCK_SOCIAL !== 'true' ||
+      needChangePassword.value
+    ) {
+      return
+    }
     try {
       const data = await fetchSocialSources()
       showMockBind.value = !!data.mockEnabled

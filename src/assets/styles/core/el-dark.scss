@@ -27,3 +27,71 @@
 
 // 导入暗黑主题
 @use 'element-plus/theme-chalk/src/dark/css-vars.scss' as *;
+
+// 暗黑模式实心语义按钮 WCAG 2.1 AA 对比度校准：
+// 保留 --el-color-success(#34d399) / --el-color-warning(#fbbf24) / --el-color-danger(#f87171) /
+// --el-color-info(#94a3b8) 用于深底文本、标签与描边，实心白字按钮独立采用高对比度深饱和填充。
+html.dark {
+  .el-button.el-button--success:not(.is-plain, .is-link, .is-text) {
+    --el-button-text-color: #fff;
+    --el-button-bg-color: #047857;
+    --el-button-border-color: #047857;
+    --el-button-hover-text-color: #fff;
+    --el-button-hover-bg-color: #065f46;
+    --el-button-hover-border-color: #065f46;
+    --el-button-active-text-color: #fff;
+    --el-button-active-bg-color: #064e3b;
+    --el-button-active-border-color: #064e3b;
+    --el-button-disabled-text-color: rgb(255 255 255 / 55%);
+    --el-button-disabled-bg-color: rgb(4 120 87 / 45%);
+    --el-button-disabled-border-color: rgb(4 120 87 / 45%);
+  }
+
+  .el-button.el-button--warning:not(.is-plain, .is-link, .is-text),
+  .el-message-box
+    .el-message-box__btns
+    .el-button.el-button--warning:not(.is-plain, .is-link, .is-text) {
+    --el-button-text-color: #fff;
+    --el-button-bg-color: #b45309;
+    --el-button-border-color: #b45309;
+    --el-button-hover-text-color: #fff;
+    --el-button-hover-bg-color: #92400e;
+    --el-button-hover-border-color: #92400e;
+    --el-button-active-text-color: #fff;
+    --el-button-active-bg-color: #78350f;
+    --el-button-active-border-color: #78350f;
+    --el-button-disabled-text-color: rgb(255 255 255 / 55%);
+    --el-button-disabled-bg-color: rgb(180 83 9 / 45%);
+    --el-button-disabled-border-color: rgb(180 83 9 / 45%);
+  }
+
+  .el-button.el-button--danger:not(.is-plain, .is-link, .is-text) {
+    --el-button-text-color: #fff;
+    --el-button-bg-color: #dc2626;
+    --el-button-border-color: #dc2626;
+    --el-button-hover-text-color: #fff;
+    --el-button-hover-bg-color: #b91c1c;
+    --el-button-hover-border-color: #b91c1c;
+    --el-button-active-text-color: #fff;
+    --el-button-active-bg-color: #991b1b;
+    --el-button-active-border-color: #991b1b;
+    --el-button-disabled-text-color: rgb(255 255 255 / 55%);
+    --el-button-disabled-bg-color: rgb(220 38 38 / 45%);
+    --el-button-disabled-border-color: rgb(220 38 38 / 45%);
+  }
+
+  .el-button.el-button--info:not(.is-plain, .is-link, .is-text) {
+    --el-button-text-color: #fff;
+    --el-button-bg-color: #475569;
+    --el-button-border-color: #475569;
+    --el-button-hover-text-color: #fff;
+    --el-button-hover-bg-color: #334155;
+    --el-button-hover-border-color: #334155;
+    --el-button-active-text-color: #fff;
+    --el-button-active-bg-color: #1e293b;
+    --el-button-active-border-color: #1e293b;
+    --el-button-disabled-text-color: rgb(255 255 255 / 50%);
+    --el-button-disabled-bg-color: rgb(71 85 105 / 45%);
+    --el-button-disabled-border-color: rgb(71 85 105 / 45%);
+  }
+}

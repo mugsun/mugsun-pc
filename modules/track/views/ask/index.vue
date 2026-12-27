@@ -139,11 +139,15 @@
                   v-for="(col, idx) in tableCols"
                   :key="col"
                   :prop="col"
-                  :label="col"
+                  :label="tableColLabel(col)"
                   :fixed="idx === 0 && tableCols.length >= 6 ? 'left' : undefined"
-                  min-width="120"
+                  :min-width="tableColMinWidth(col)"
+                  :align="isNumericCol(col) ? 'right' : undefined"
+                  :class-name="tableColClass(col)"
                   show-overflow-tooltip
-                />
+                >
+                  <template #default="{ row }">{{ formatTableCell(col, row[col]) }}</template>
+                </ElTableColumn>
                 <template #empty>
                   <ArtEmptyState
                     scene="empty-chart"
@@ -166,11 +170,15 @@
                   v-for="(col, idx) in rawPreview.cols"
                   :key="col"
                   :prop="col"
-                  :label="col"
+                  :label="tableColLabel(col)"
                   :fixed="idx === 0 && rawPreview.cols.length >= 6 ? 'left' : undefined"
-                  min-width="120"
+                  :min-width="tableColMinWidth(col)"
+                  :align="isNumericCol(col) ? 'right' : undefined"
+                  :class-name="tableColClass(col)"
                   show-overflow-tooltip
-                />
+                >
+                  <template #default="{ row }">{{ formatTableCell(col, row[col]) }}</template>
+                </ElTableColumn>
               </ElTable>
               <pre v-else class="art-code-pre track-ask-raw-json">{{ rawPreview.text }}</pre>
             </div>
@@ -362,6 +370,128 @@
       displayValue: formatMetricValue(key, m[key])
     }))
   })
+
+  const EPOCH_MS_MIN = 1_700_000_000_000
+  const EPOCH_MS_MAX = 2_100_000_000_000
+
+  const pad2 = (n: number): string => String(n).padStart(2, '0')
+
+  const fmtEpochYmdHms = (ms: number): string => {
+    const d = new Date(ms)
+    if (Number.isNaN(d.getTime())) return String(ms)
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+  }
+
+  const parseEpochMs = (val: unknown): number | null => {
+    if (
+      typeof val === 'number' &&
+      Number.isInteger(val) &&
+      val >= EPOCH_MS_MIN &&
+      val <= EPOCH_MS_MAX
+    ) {
+      return val
+    }
+    if (typeof val === 'string' && /^\d{13}$/.test(val.trim())) {
+      const n = Number(val.trim())
+      if (n >= EPOCH_MS_MIN && n <= EPOCH_MS_MAX) return n
+    }
+    return null
+  }
+
+  const tableColLabel = (col: string): string => {
+    const map: Record<string, string> = {
+      fingerprint: t('pages.track.error.fingerprint'),
+      eventCount: t('pages.track.shared.eventCount'),
+      sessionCount: t('pages.track.shared.sessionCount'),
+      firstTime: t('pages.track.error.firstSeen'),
+      firstSeen: t('pages.track.error.firstSeen'),
+      firstSeenTime: t('pages.track.error.firstSeen'),
+      lastTime: t('pages.track.shared.lastSeen'),
+      lastSeen: t('pages.track.shared.lastSeen'),
+      lastSeenTime: t('pages.track.shared.lastSeen'),
+      message: t('pages.track.error.message'),
+      eventName: t('pages.track.shared.eventName'),
+      pv: t('pages.track.overview.pvLabel'),
+      uv: t('pages.track.overview.uvLabel'),
+      userCount: t('pages.track.overview.uvLabel'),
+      visitorCount: t('pages.track.overview.uvLabel'),
+      users: t('pages.track.funnel.peopleCol'),
+      count: t('pages.track.shared.count'),
+      duration: t('pages.track.shared.duration'),
+      durationMs: t('pages.track.shared.duration'),
+      avgDuration: t('pages.track.overview.avgStay'),
+      avgDurationMs: t('pages.track.overview.avgStay'),
+      avgStay: t('pages.track.overview.avgStay'),
+      avgStayMs: t('pages.track.overview.avgStay'),
+      avgSessionDurationMs: t('pages.track.ask.metricAvgDuration'),
+      bounceRate: t('pages.track.overview.bounceRate'),
+      exitRate: t('pages.track.overview.exitRate'),
+      entrySessions: t('pages.track.overview.entrySessions'),
+      exitSessions: t('pages.track.overview.exitSessions'),
+      bounces: t('pages.track.overview.bounces'),
+      page: t('pages.track.overview.pagePath'),
+      pagePath: t('pages.track.overview.pagePath'),
+      urlPath: t('pages.track.overview.pagePath'),
+      routePath: t('pages.track.overview.pagePath'),
+      entryPath: t('pages.track.ask.entryPath'),
+      startTime: t('pages.track.ask.startTime'),
+      ts: t('pages.track.shared.time'),
+      time: t('pages.track.shared.time'),
+      sessionId: t('pages.track.shared.session'),
+      eventId: t('pages.track.error.eventId'),
+      status: t('pages.track.shared.status'),
+      region: t('pages.track.overview.region'),
+      metric: t('pages.track.perf.metric'),
+      avg: t('pages.track.perf.avg'),
+      sampleCount: t('pages.track.perf.sampleCount'),
+      step: t('pages.track.funnel.stepCol'),
+      rate: t('pages.track.funnel.totalRateCol'),
+      conversionRate: t('pages.track.funnel.totalRateCol')
+    }
+    if (map[col]) return map[col]
+    return col
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/_/g, ' ')
+      .replace(/^./, (ch) => ch.toUpperCase())
+  }
+
+  const isTimeCol = (col: string): boolean => /(?:Time|Seen|At|Ts)$|^ts$/i.test(col)
+  const isDurationCol = (col: string): boolean => /(?:Duration|Stay)Ms$|^avgDuration$/i.test(col)
+  const isRateCol = (col: string): boolean => /Rate$/i.test(col)
+  const isNumericCol = (col: string): boolean =>
+    /(?:Count|Sessions|Bounces|Ms|Duration|Rate)$|^(?:pv|uv|count|users|avg|p\d+)$/i.test(col)
+  const isMonoCol = (col: string): boolean =>
+    /^(?:fingerprint|sessionId|eventId|eventName|page|pagePath|urlPath|routePath|entryPath)$/i.test(
+      col
+    )
+
+  const tableColMinWidth = (col: string): number => {
+    if (isTimeCol(col)) return 172
+    if (col === 'message') return 240
+    if (col === 'fingerprint') return 148
+    if (isMonoCol(col)) return 160
+    if (isNumericCol(col)) return 108
+    return 120
+  }
+
+  const tableColClass = (col: string): string | undefined => {
+    if (isTimeCol(col) || isNumericCol(col)) return 'tabular-nums'
+    if (isMonoCol(col)) return 'font-mono-code'
+    return undefined
+  }
+
+  const formatTableCell = (col: string, val: unknown): string => {
+    if (val === null || val === undefined || val === '') return '—'
+    const epoch = parseEpochMs(val)
+    if (epoch !== null) return fmtEpochYmdHms(epoch)
+    if (isDurationCol(col) && Number.isFinite(Number(val))) return fmtTrackDuration(Number(val))
+    if (isRateCol(col) && Number.isFinite(Number(val))) {
+      const n = Number(val)
+      return `${(n <= 1 ? n * 100 : n).toFixed(1)}%`
+    }
+    if (typeof val === 'number') return val.toLocaleString('en-US')
+    return String(val)
+  }
 
   const tableRows = computed(() => result.value?.table || [])
   const tableCols = computed(() => {

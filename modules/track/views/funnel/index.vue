@@ -108,13 +108,13 @@
       />
       <!-- v-show 而非 v-if：图表容器常驻 DOM，避免 ECharts 实例绑到已销毁节点 -->
       <ElRow v-show="searched && !allZero" :gutter="16">
-        <ElCol :xs="24" :xl="10">
+        <ElCol :xs="24" :lg="10">
           <div class="art-card track-funnel-chart-card">
             <p class="track-funnel-card-title">{{ $t('pages.track.funnel.funnelChart') }}</p>
             <div ref="chartRef" class="track-funnel-chart"></div>
           </div>
         </ElCol>
-        <ElCol :xs="24" :xl="14">
+        <ElCol :xs="24" :lg="14">
           <div class="art-card track-funnel-table-card">
             <p class="track-funnel-card-title">{{ $t('pages.track.funnel.stepDetail') }}</p>
             <ElTable :data="tableRows" size="default">
@@ -326,7 +326,11 @@
           fontSize: 12
         },
         labelLine: { length: 12, lineStyle: { color: isDark.value ? '#444' : '#ddd' } },
-        itemStyle: { borderRadius: 4 },
+        itemStyle: {
+          borderRadius: 4,
+          borderColor: isDark.value ? '#141720' : '#ffffff',
+          borderWidth: 1
+        },
         data: resultSteps.value.map((s, i) => ({
           name: s.eventName,
           value: s.count,
@@ -439,7 +443,7 @@
             padding: 2px 10px;
             font-size: 12px;
             font-weight: 600;
-            color: var(--el-color-primary);
+            color: var(--art-primary-text, var(--el-color-primary));
             text-align: center;
             background: var(--el-color-primary-light-9);
             border-radius: 10px;

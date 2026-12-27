@@ -3,7 +3,7 @@
   <ElDialog
     v-model="dialogVisible"
     :title="type === 'add' ? $t('pages.system.user.addUser') : $t('pages.system.user.editUser')"
-    width="min(680px, 94vw)"
+    width="min(720px, 94vw)"
     :close-on-click-modal="false"
     align-center
   >
@@ -123,7 +123,7 @@
             <ElInput
               v-model="formData.phone"
               autocomplete="off"
-              :placeholder="$t('pages.system.user.placeholder.phoneForm')"
+              :placeholder="$t('pages.system.user.placeholder.phone')"
             />
           </ElFormItem>
         </ElCol>
@@ -137,7 +137,7 @@
               clearable
               :remote-method="searchLeaders"
               :loading="leaderSearching"
-              :placeholder="$t('pages.system.user.placeholder.leader')"
+              :placeholder="$t('table.searchBar.searchSelectPlaceholder')"
               class="w-full"
               @change="onLeaderChange"
             >
@@ -148,6 +148,7 @@
                 :value="opt.value"
               />
             </ElSelect>
+            <div class="form-tip">{{ $t('pages.system.user.placeholder.leader') }}</div>
           </ElFormItem>
         </ElCol>
         <ElCol :xs="24" :sm="12">
@@ -181,9 +182,10 @@
               v-model="formData.password"
               type="password"
               autocomplete="new-password"
-              :placeholder="$t('pages.system.user.placeholder.password')"
+              :placeholder="$t('aiForm.phPassword')"
               show-password
             />
+            <div class="form-tip">{{ $t('pages.system.user.placeholder.password') }}</div>
           </ElFormItem>
         </ElCol>
         <ElCol :xs="24" :sm="12">
@@ -459,5 +461,12 @@
     :deep(.el-form-item) {
       margin-bottom: 16px;
     }
+  }
+
+  .form-tip {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--el-text-color-secondary);
   }
 </style>

@@ -4,7 +4,7 @@
       <GisBasemapEmpty />
       <GisTileErrorHint :host="is3d ? cesiumHost : mapHost" />
       <div v-show="!is3d" ref="mapHost" class="gis-map"></div>
-      <div v-if="is3d" ref="cesiumHost" class="gis-map">
+      <div v-if="is3d" ref="cesiumHost" class="gis-map gis-map--3d">
         <div v-if="loading3d" class="gis-loading">{{ $t('pages.gis.load3d') }}</div>
         <div v-else-if="webgl3dError" class="gis-3d-fallback" role="status">
           <ElAlert :title="webgl3dError" type="warning" :closable="false" show-icon />
@@ -19,14 +19,22 @@
           </li>
         </ul>
       </aside>
-      <div class="gis-hud gis-hud-tr gis-lab-chip">
-        <strong>{{ meta?.title || code }}</strong>
-        <span>{{ meta?.summary }}</span>
-        <ElButton data-gate-action="edit" size="small" type="primary" plain @click="srcOpen = true"
-          ><ArtSvgIcon icon="ri:code-box-line" class="btn-icon" />{{
-            $t('pages.gis.labCode')
-          }}</ElButton
-        >
+      <div class="gis-lab-top">
+        <p v-if="hint" class="gis-hud gis-lab-float">{{ hint }}</p>
+        <div class="gis-hud gis-hud-tr gis-lab-chip">
+          <strong>{{ meta?.title || code }}</strong>
+          <span>{{ meta?.summary }}</span>
+          <ElButton
+            data-gate-action="edit"
+            size="small"
+            type="primary"
+            plain
+            @click="srcOpen = true"
+            ><ArtSvgIcon icon="ri:code-box-line" class="btn-icon" />{{
+              $t('pages.gis.labCode')
+            }}</ElButton
+          >
+        </div>
       </div>
       <div v-if="code === 'playback'" class="gis-hud gis-playbar">
         <ElButton data-gate-action="query" size="small" type="primary" @click="togglePlay">
@@ -43,6 +51,7 @@
           v-model="ratioPct"
           :min="0"
           :max="100"
+          tooltip-class="gis-slider-tooltip"
           class="gis-play-slider"
           @update:model-value="onSeek"
         />
@@ -55,7 +64,7 @@
           <ElOption :value="8" label="8x" />
         </ElSelect>
       </div>
-      <div v-else-if="code === 'measure'" class="gis-hud gis-playbar">
+      <div v-else-if="code === 'measure'" class="gis-hud gis-playbar gis-playbar--compact">
         <ElRadioGroup v-model="measureMode" size="small" @change="resetMeasure">
           <ElRadioButton value="length">{{ $t('pages.gis.opLength') }}</ElRadioButton>
           <ElRadioButton value="area">{{ $t('pages.gis.opArea') }}</ElRadioButton>
@@ -66,7 +75,11 @@
           }}</ElButton
         >
       </div>
-      <div v-else-if="code === 'ops'" class="gis-hud gis-playbar" data-test="lab-ops-bar">
+      <div
+        v-else-if="code === 'ops'"
+        class="gis-hud gis-playbar gis-playbar--compact"
+        data-test="lab-ops-bar"
+      >
         <span class="gis-bar-label">{{ $t('pages.gis.labOpsPick') }}</span>
         <ElSelect v-model="opsOp" size="small" class="gis-ops-select" @change="() => runOps()">
           <ElOption v-for="item in OPS_DEMO" :key="item" :value="item" :label="opLabel(item)" />
@@ -87,6 +100,7 @@
           v-model="rasterOpacity"
           :min="10"
           :max="100"
+          tooltip-class="gis-slider-tooltip"
           class="gis-play-slider"
           @update:model-value="applyRaster"
         />
@@ -120,7 +134,6 @@
           :placeholder="$t('pages.gis.labIngestPlaceholder')"
         />
       </div>
-      <p v-if="hint" class="gis-hud gis-lab-float">{{ hint }}</p>
     </div>
     <ElDrawer
       v-model="srcOpen"
@@ -189,7 +202,9 @@
   import { onBeforeRouteLeave } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import Feature from 'ol/Feature'
+  import { createEmpty, extendCoordinate, isEmpty } from 'ol/extent'
   import { circular } from 'ol/geom/Polygon'
+  import { fromLonLat } from 'ol/proj'
   import VectorLayer from 'ol/layer/Vector'
   import VectorSource from 'ol/source/Vector'
   import Draw from 'ol/interaction/Draw'
@@ -220,9 +235,12 @@
   import { toDisplayLonLat } from '@/gis/coord'
   import { parseRasterSpec, parseTilesetSpec } from '@/gis/raster'
   import type { CesiumMod, CesiumViewer, TilesetPick } from '@/gis/cesiumMap'
+  import type { GisProviderCode, GisSketchFeature } from '@/gis/types'
+  import { useSettingStore } from '@/store/modules/setting'
 
   const props = defineProps<{ code: string; catalog: GisDemoMeta[] }>()
   const { t } = useI18n()
+  const settingStore = useSettingStore()
   const mapHost = ref<HTMLElement>()
   const payload = ref<unknown>(null)
   const jsonOpen = ref(false)
@@ -288,6 +306,64 @@
     cesiumHandler = undefined
     cesiumViewer?.destroy()
     cesiumViewer = undefined
+  }
+
+  /** 三维示例暗黑模式画布与底图降亮，避免 OSM 浅米白底图在暗黑界面下刺眼 */
+  const applyCesiumTheme = (): void => {
+    if (!cesiumMod || !cesiumViewer) {
+      return
+    }
+    const dark = settingStore.isDark
+    const bg = cesiumMod.Color.fromCssColorString(dark ? '#0f131d' : '#f2efe8')
+    cesiumViewer.scene.backgroundColor = bg
+    if (cesiumViewer.scene.globe) {
+      cesiumViewer.scene.globe.baseColor = bg
+    }
+    const layers = cesiumViewer.imageryLayers
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers.get(i)
+      layer.alpha = dark ? 0.16 : 1
+      layer.brightness = dark ? 0.35 : 1
+      layer.saturation = dark ? 0.45 : 1
+    }
+    cesiumViewer.scene.requestRender()
+  }
+
+  watch(() => settingStore.isDark, applyCesiumTheme)
+
+  const walkCoords = (coords: unknown, visit: (lon: number, lat: number) => void): void => {
+    if (!Array.isArray(coords) || !coords.length) {
+      return
+    }
+    if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+      visit(coords[0], coords[1])
+      return
+    }
+    for (const item of coords) {
+      walkCoords(item, visit)
+    }
+  }
+
+  const fitClusterFeatures = (feats: GisSketchFeature[], provider: GisProviderCode): boolean => {
+    if (!bag || !feats.length) {
+      return false
+    }
+    const extent = createEmpty()
+    for (const feat of feats) {
+      walkCoords(feat.geometry?.coordinates, (lon, lat) => {
+        extendCoordinate(extent, fromLonLat(toDisplayLonLat([lon, lat], provider)))
+      })
+    }
+    if (isEmpty(extent)) {
+      return false
+    }
+    const narrow = typeof window !== 'undefined' && window.innerWidth <= 768
+    bag.map.getView().fit(extent, {
+      padding: narrow ? [72, 32, 72, 32] : [72, 72, 72, 340],
+      maxZoom: 12.2,
+      duration: 280
+    })
+    return true
   }
 
   const meta = computed(() => props.catalog.find((row) => row.code === props.code))
@@ -713,15 +789,20 @@
     if (isStale()) {
       return
     }
-    bag.overlays.set('lab', collectionToSketch(collection), bag.provider, {
+    const sketchFeats = collectionToSketch(collection)
+    bag.overlays.set('lab', sketchFeats, bag.provider, {
       name: meta.value?.title || activeCode,
       kind,
       color: ui === 'buffer' ? '#db2777' : '#2563eb'
     })
     if (ui === 'cluster') {
       bag.overlays.setCluster(true)
+      if (!fitClusterFeatures(sketchFeats, bag.provider)) {
+        bag.overlays.fit('lab')
+      }
+    } else {
+      bag.overlays.fit('lab')
     }
-    bag.overlays.fit('lab')
     if (ui === 'radius') {
       paintRadius(116.475, 39.918)
     }
@@ -760,6 +841,7 @@
           return
         }
         cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, provider, 'img_label')
+        applyCesiumTheme()
         bindTilesetPick(cesiumMod, cesiumViewer)
       }
       const tileset = await cesiumApi.loadCesiumTileset(cesiumMod, cesiumViewer, spec)
@@ -911,9 +993,26 @@
     inset: 0;
   }
 
+  .gis-loading {
+    position: absolute;
+    inset: 0 0 0 292px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+    background: color-mix(in srgb, var(--el-bg-color) 72%, transparent);
+  }
+
+  /* 示例页缩放按钮放右下角、版权归属上方，彻底避开左侧目录与底部多格式入站/回放条 */
+  .gis-lab-stage :deep(.ol-zoom) {
+    inset: auto 12px 32px auto;
+  }
+
   /* 左上角被示例导航面板占着，属性浮层放右侧信息卡下方 */
   .gis-lab-pick {
-    top: 60px;
+    top: 64px;
     right: 12px;
     flex-direction: column;
     align-items: stretch;
@@ -938,8 +1037,30 @@
     color: var(--el-text-color-secondary);
   }
 
+  /* 顶部操作提示与示例信息卡共享一行 flex，对齐且永不碰撞 */
+  .gis-lab-top {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    left: 304px;
+    z-index: 5;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    justify-content: flex-end;
+    pointer-events: none;
+  }
+
+  .gis-lab-top > .gis-hud {
+    position: static;
+    inset: auto;
+    pointer-events: auto;
+  }
+
   .gis-lab-chip {
-    max-width: min(480px, calc(100% - 320px));
+    flex: 0 1 440px;
+    min-width: 0;
+    max-width: 440px;
   }
 
   .gis-lab-chip strong {
@@ -958,10 +1079,16 @@
   }
 
   .gis-playbar {
-    right: 12px;
-    bottom: 12px;
+    right: 54px;
+    bottom: 28px;
     left: 304px;
     z-index: 5;
+  }
+
+  .gis-playbar--compact {
+    right: auto;
+    width: fit-content;
+    max-width: calc(100% - 358px);
   }
 
   .gis-play-slider {
@@ -990,10 +1117,10 @@
     width: 128px;
   }
 
-  /* 入站示例要放原文输入，改成上下两行；高度跟内容走，不加内层滚动 */
+  /* 入站示例要放原文输入，改成上下两行；右侧留出缩放按钮空间，底部让开版权归属 */
   .gis-ingest-bar {
-    right: 12px;
-    bottom: 12px;
+    right: 54px;
+    bottom: 28px;
     left: 304px;
     z-index: 5;
     flex-direction: column;
@@ -1016,10 +1143,14 @@
   }
 
   .gis-lab-float {
-    top: 72px;
-    left: 304px;
-    max-width: 360px;
-    margin: 0;
+    flex: 0 1 420px;
+    min-width: 0;
+    max-width: 420px;
+    margin: 0 auto 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--el-text-color-regular);
+    text-wrap: balance;
     pointer-events: none;
   }
 
@@ -1065,7 +1196,21 @@
   }
 
   @media (width <= 768px) {
+    .gis-lab-stage :deep(.ol-zoom) {
+      inset: 108px 12px auto auto;
+    }
+
+    .gis-lab-top {
+      right: 12px;
+      left: 12px;
+      flex-direction: column;
+      gap: 8px;
+      align-items: stretch;
+    }
+
     .gis-lab-chip {
+      flex: 0 0 auto;
+      align-self: flex-end;
       max-width: calc(100% - 108px);
     }
 
@@ -1076,14 +1221,24 @@
     .gis-playbar,
     .gis-ingest-bar {
       right: 12px;
+      bottom: 28px;
       left: 12px;
     }
 
+    .gis-playbar--compact {
+      right: auto;
+      max-width: calc(100% - 24px);
+    }
+
     .gis-lab-float {
-      top: 56px;
-      right: 12px;
-      left: 12px;
+      flex: 0 0 auto;
+      order: 2;
       max-width: none;
+      margin: 0;
+    }
+
+    .gis-loading {
+      inset: 0;
     }
   }
 </style>

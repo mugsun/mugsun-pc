@@ -1,7 +1,16 @@
 <!-- 隐私政策（注册协议链接落点，静态页） -->
 <template>
   <div class="privacy-policy-page">
+    <AuthTopBar />
+
     <div class="policy-card">
+      <div class="policy-nav">
+        <RouterLink class="back-link" to="/auth/register">
+          <ArtSvgIcon icon="ri:arrow-left-line" class="back-icon" aria-hidden="true" />
+          <span>{{ $t('pages.auth.privacyPolicy.backToRegister') }}</span>
+        </RouterLink>
+      </div>
+
       <h1 class="title">{{ $t('pages.auth.privacyPolicy.title') }}</h1>
       <p class="updated">{{ $t('pages.auth.privacyPolicy.updated') }}</p>
 
@@ -24,36 +33,68 @@
       <p>{{ $t('pages.auth.privacyPolicy.changeContent') }}</p>
 
       <div class="back">
-        <RouterLink to="/auth/register">{{
-          $t('pages.auth.privacyPolicy.backToRegister')
-        }}</RouterLink>
+        <RouterLink class="back-link" to="/auth/register">
+          <ArtSvgIcon icon="ri:arrow-left-line" class="back-icon" aria-hidden="true" />
+          <span>{{ $t('pages.auth.privacyPolicy.backToRegister') }}</span>
+        </RouterLink>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+
   defineOptions({ name: 'PrivacyPolicy' })
 </script>
 
 <style scoped lang="scss">
   .privacy-policy-page {
+    position: relative;
     min-height: 100vh;
-    padding: 48px 16px;
+    padding: 72px 16px 48px;
     background: var(--default-bg-color);
 
     .policy-card {
       max-width: 760px;
-      padding: 40px 48px;
+      padding: 36px 48px 40px;
       margin: 0 auto;
       background: var(--default-box-color);
       border: 1px solid var(--art-card-border);
       border-radius: var(--art-radius-lg, 10px);
       box-shadow: var(--art-shadow-card);
 
+      @media (width <= 640px) {
+        padding: 24px 20px 28px;
+      }
+
+      .policy-nav {
+        margin-bottom: 20px;
+      }
+
+      .back-link {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--art-primary-text, var(--theme-color));
+        text-decoration: none;
+
+        &:hover {
+          text-decoration: underline;
+          text-underline-offset: 3px;
+        }
+      }
+
+      .back-icon {
+        font-size: 15px;
+      }
+
       .title {
         margin: 0 0 8px;
         font-size: 24px;
+        font-weight: 600;
         color: var(--art-gray-900);
       }
 
@@ -66,6 +107,7 @@
       h2 {
         margin: 24px 0 8px;
         font-size: 16px;
+        font-weight: 600;
         color: var(--art-gray-900);
       }
 
@@ -77,17 +119,9 @@
       }
 
       .back {
+        padding-top: 20px;
         margin-top: 32px;
-        font-size: 14px;
-
-        a {
-          color: var(--art-primary-text, var(--theme-color));
-          text-decoration: none;
-
-          &:hover {
-            text-decoration: underline;
-          }
-        }
+        border-top: 1px solid var(--default-border);
       }
     }
   }

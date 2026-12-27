@@ -610,11 +610,13 @@
   } from '@/gis/olOverlay'
   import { attachOverview, type OlOverviewHandle } from '@/gis/olOverview'
   import { downloadDataUrl, snapshotOlMap } from '@/gis/olSnapshot'
+  import { useSettingStore } from '@/store/modules/setting'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
 
   defineOptions({ name: 'GisWorkspace' })
 
   const { t } = useI18n()
+  const settingStore = useSettingStore()
   const router = useRouter()
   const route = useRoute()
 
@@ -924,6 +926,18 @@
     }
   }
 
+  const applyCesiumBackdrop = (): void => {
+    if (!cesiumMod || !cesiumViewer) return
+    const bg = cesiumMod.Color.fromCssColorString(settingStore.isDark ? '#0f131d' : '#f2efe8')
+    cesiumViewer.scene.backgroundColor = bg
+    if (cesiumViewer.scene.globe) {
+      cesiumViewer.scene.globe.baseColor = bg
+    }
+    cesiumViewer.scene.requestRender()
+  }
+
+  watch(() => settingStore.isDark, applyCesiumBackdrop)
+
   const ensureCesium = async (): Promise<void> => {
     if (cesiumViewer || !cesiumHost.value) return
     loading3d.value = true
@@ -932,6 +946,7 @@
       cesiumMod = await cesiumApi.loadCesium()
       cesiumViewer = cesiumApi.createCesiumViewer(cesiumHost.value, cesiumMod)
       cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
+      applyCesiumBackdrop()
       cesiumApi.flyCesiumTo(cesiumMod, cesiumViewer, DEFAULT_SCENE.view3d, baseProvider.value)
       bindCesiumPick(cesiumMod, cesiumViewer)
       await refreshCesiumSketch()
@@ -2133,21 +2148,26 @@
     left: 12px;
     z-index: 5;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: flex-start;
     justify-content: space-between;
     pointer-events: none;
   }
 
+  /* 显式复位 top/right/bottom/left/transform，防止全局 gis-shell.css 载入后发生级联定位污染 */
   .gis-hud-top > .gis-hud {
     position: static;
+    inset: auto;
     flex-shrink: 0;
     pointer-events: auto;
+    transform: none;
   }
 
   .gis-hud-top > .gis-hud-tc {
-    flex: 1 1 280px;
-    min-width: 220px;
+    flex: 1 1 240px;
+    width: auto;
+    min-width: 200px;
     max-width: 440px;
   }
 
@@ -2175,7 +2195,8 @@
 
   .gis-hud-status {
     right: 12px;
-    bottom: 12px;
+    bottom: 28px;
+    left: auto;
     max-width: min(520px, calc(100% - 160px));
     font-size: 12px;
     color: var(--el-text-color-regular);
@@ -2214,7 +2235,7 @@
 
   .gis-tool:hover,
   .gis-tool.is-on {
-    color: var(--el-color-primary);
+    color: var(--art-primary-text, var(--el-color-primary));
     background: var(--el-color-primary-light-9);
   }
 
@@ -2285,7 +2306,7 @@
 
   .gis-search {
     flex: 1;
-    min-width: 140px;
+    min-width: 110px;
   }
 
   .gis-search-icon {
@@ -2465,7 +2486,7 @@
     padding: 0 4px;
     font-size: 11px;
     line-height: 16px;
-    color: var(--el-color-primary);
+    color: var(--art-primary-text, var(--el-color-primary));
     background: var(--el-color-primary-light-9);
     border-radius: 3px;
   }
@@ -2651,6 +2672,7 @@
       right: 12px;
       left: 12px;
       width: auto;
+      max-width: none;
     }
 
     .gis-hud-tr {
@@ -2711,5 +2733,66 @@
     .gis-map :deep(.ol-zoom) {
       inset: 144px 12px auto auto;
     }
+  }
+</style>
+<style>
+  /* 暗黑模式：工作台直达时不依赖 gis-shell.css，兜底 OpenLayers / Cesium 原生控件冷暗表面 */
+  html.dark .gis-workspace .gis-map-shell .ol-zoom {
+    padding: 2px;
+    background: rgb(20 23 32 / 88%);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgb(255 255 255 / 12%);
+    border-radius: 8px;
+    box-shadow: var(--el-box-shadow-light);
+  }
+
+  html.dark .gis-workspace .gis-map-shell .ol-zoom button {
+    color: #cbd5e1;
+    background: #1e2330;
+    border: 1px solid rgb(255 255 255 / 10%);
+  }
+
+  html.dark .gis-workspace .gis-map-shell .ol-zoom button:hover,
+  html.dark .gis-workspace .gis-map-shell .ol-zoom button:focus-visible {
+    color: #f1f5f9;
+    background: #283044;
+    outline: 1px solid rgb(255 255 255 / 22%);
+  }
+
+  html.dark .gis-workspace .gis-map-shell .ol-scale-line {
+    background: rgb(20 23 32 / 88%);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgb(255 255 255 / 12%);
+    border-radius: 6px;
+  }
+
+  html.dark .gis-workspace .gis-map-shell .ol-scale-line-inner {
+    color: #cbd5e1;
+    border-color: rgb(203 213 225 / 55%);
+  }
+
+  html.dark .gis-workspace .gis-map-shell .ol-attribution,
+  html.dark .gis-workspace .gis-map-shell .ol-attribution:not(.ol-collapsed) {
+    background: rgb(20 23 32 / 88%);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid rgb(255 255 255 / 12%);
+    border-left: 1px solid rgb(255 255 255 / 12%);
+  }
+
+  html.dark .gis-workspace .gis-map-shell .ol-attribution ul {
+    color: #cbd5e1;
+    text-shadow: none;
+  }
+
+  html.dark .gis-workspace .gis-map-shell .ol-attribution a {
+    color: var(--art-primary-text, #93c5fd);
+  }
+
+  html.dark .gis-workspace .gis-map-shell .gis-cesium-credit {
+    color: #cbd5e1 !important;
+    background: rgb(20 23 32 / 88%) !important;
+    border-top: 1px solid rgb(255 255 255 / 12%);
+    border-left: 1px solid rgb(255 255 255 / 12%);
+    border-radius: 4px 0 0;
   }
 </style>

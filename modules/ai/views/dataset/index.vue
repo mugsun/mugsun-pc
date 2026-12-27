@@ -65,26 +65,11 @@
                 $t('aiDatasetList.dashboard')
               }}</ElButton
             >
-            <ElButton data-gate-action="edit" link @click="openEdit(row)"
-              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                $t('aiDatasetList.edit')
-              }}</ElButton
-            >
-            <ElButton data-gate-action="query" link @click="copy(row)"
-              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-                $t('aiDatasetList.copy')
-              }}</ElButton
-            >
-            <ElButton
-              data-gate-action="delete"
-              class="card-action-danger"
-              link
-              type="danger"
-              @click="remove(row)"
-              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                $t('aiDatasetList.remove')
-              }}</ElButton
-            >
+            <ArtButtonMore
+              class="card-action-more"
+              :list="cardMoreActions"
+              @click="(item) => onCardMore(item, row)"
+            />
           </div>
         </div>
         <ArtEmptyState
@@ -141,11 +126,14 @@
   </div>
 </template>
 <script setup lang="ts">
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import type { FormInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { requiredRule } from '../shared/formRules'
-  import { onMounted, reactive, ref, nextTick } from 'vue'
+  import { computed, onMounted, reactive, ref, nextTick } from 'vue'
   import { useRouter } from 'vue-router'
   import { ElMessageBox } from 'element-plus'
   import {
@@ -235,10 +223,35 @@
       /* 失败提示由请求层展示 */
     }
   }
+  const cardMoreActions = computed<ButtonMoreItem[]>(() => [
+    { key: 'edit', label: t('aiDatasetList.edit'), icon: 'ri:edit-line' },
+    { key: 'copy', label: t('aiDatasetList.copy'), icon: 'ri:file-copy-line' },
+    {
+      key: 'remove',
+      label: t('aiDatasetList.remove'),
+      icon: 'ri:delete-bin-line',
+      color: 'var(--el-color-danger)'
+    }
+  ])
+  function onCardMore(item: ButtonMoreItem, row: any) {
+    if (item.key === 'edit') openEdit(row)
+    else if (item.key === 'copy') void copy(row)
+    else if (item.key === 'remove') void remove(row)
+  }
   onMounted(reload)
 </script>
 <style scoped>
-  .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
+  .art-resource-card__footer {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+
+  .art-resource-card__footer :deep(.el-button.is-link) {
+    padding: 0 6px;
+  }
+
+  .art-resource-card__footer .card-action-more {
+    flex-shrink: 0;
     margin-left: auto;
   }
 </style>

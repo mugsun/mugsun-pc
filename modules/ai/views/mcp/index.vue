@@ -80,27 +80,48 @@
               <ElButton data-gate-action="edit" link @click="debug(row)">
                 <ArtSvgIcon icon="ri:bug-line" class="btn-icon" />{{ $t('aiMcpList.debug') }}
               </ElButton>
-              <ElButton data-gate-action="edit" link @click="setDefault(row)">
-                <ArtSvgIcon icon="ri:star-line" class="btn-icon" />{{ $t('aiMcpList.setDefault') }}
-              </ElButton>
-              <ElButton data-gate-action="toggle" link @click="toggleLock(row)">
-                <ArtSvgIcon
-                  :icon="row.lockFlag === 1 ? 'ri:key-2-line' : 'ri:lock-line'"
-                  class="btn-icon"
-                />{{ row.lockFlag === 1 ? $t('aiMcpList.unlock') : $t('aiMcpList.lock') }}
-              </ElButton>
-              <ElButton
-                data-gate-action="delete"
-                class="card-action-danger"
-                v-if="row.lockFlag !== 1"
-                link
-                type="danger"
-                @click="remove(row)"
+              <ElPopover
+                trigger="click"
+                placement="bottom-end"
+                :width="156"
+                popper-class="mcp-card-more-popper"
               >
-                <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('aiMcpList.delete')
-                }}
-              </ElButton>
+                <template #reference>
+                  <button
+                    type="button"
+                    class="mcp-card-more-trigger"
+                    :aria-label="$t('common.more')"
+                    :title="$t('common.more')"
+                  >
+                    <ArtSvgIcon icon="ri:more-2-fill" />
+                  </button>
+                </template>
+                <div class="mcp-card-more-menu">
+                  <ElButton data-gate-action="edit" link @click="setDefault(row)">
+                    <ArtSvgIcon icon="ri:star-line" class="btn-icon" />{{
+                      $t('aiMcpList.setDefault')
+                    }}
+                  </ElButton>
+                  <ElButton data-gate-action="toggle" link @click="toggleLock(row)">
+                    <ArtSvgIcon
+                      :icon="row.lockFlag === 1 ? 'ri:key-2-line' : 'ri:lock-line'"
+                      class="btn-icon"
+                    />{{ row.lockFlag === 1 ? $t('aiMcpList.unlock') : $t('aiMcpList.lock') }}
+                  </ElButton>
+                  <ElButton
+                    data-gate-action="delete"
+                    class="card-action-danger"
+                    v-if="row.lockFlag !== 1"
+                    link
+                    type="danger"
+                    @click="remove(row)"
+                  >
+                    <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                      $t('aiMcpList.delete')
+                    }}
+                  </ElButton>
+                </div>
+              </ElPopover>
             </div>
           </div>
           <!-- 加载失败：沿用空态的位置和尺寸，切换错误态定制双色插画；后端原文只进 console -->
@@ -570,8 +591,40 @@
     font-size: 13px;
   }
 
-  .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
+  .art-resource-card__footer {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .mcp-card-more-trigger {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
     margin-left: auto;
+    font-size: 14px;
+    color: var(--art-gray-600);
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  .mcp-card-more-trigger:hover {
+    color: var(--art-gray-900);
+    background-color: var(--art-hover-color);
+  }
+
+  .mcp-card-more-trigger:focus-visible {
+    outline: none;
+    box-shadow: var(--art-focus-ring);
   }
 
   .mcp-server-empty {
@@ -622,6 +675,35 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
+  }
+
+  .mcp-card-more-popper.el-popover {
+    min-width: 140px;
+    padding: 6px;
+  }
+
+  .mcp-card-more-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mcp-card-more-menu .el-button.is-link {
+    justify-content: flex-start;
+    width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    margin-left: 0;
+    font-size: 13px;
+    border-radius: 5px;
+  }
+
+  .mcp-card-more-menu .el-button.is-link:hover {
+    background-color: var(--art-hover-color);
+  }
+
+  .mcp-card-more-menu .el-button.is-link .btn-icon {
+    margin-right: 6px;
   }
 
   /*

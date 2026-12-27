@@ -108,7 +108,7 @@
           :disabled="!importForm.tableName"
           @click="onImport"
         >
-          <ArtSvgIcon icon="ri:download-line" class="btn-icon" />
+          <ArtSvgIcon icon="ri:upload-line" class="btn-icon" />
           {{ $t('pages.system.gen.importBtn') }}
         </ElButton>
       </div>

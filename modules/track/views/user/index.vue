@@ -125,7 +125,10 @@
               >
                 <ArtSvgIcon :icon="meta(e).icon" class="track-event-icon" />
                 <span class="track-event-time">{{ fmtTrackTime(e.ts) }}</span>
-                <span class="track-event-title">{{ meta(e).title }}</span>
+                <span class="track-event-label">
+                  <span class="track-event-title">{{ meta(e).title }}</span>
+                  <code v-if="meta(e).code" class="track-event-code">{{ meta(e).code }}</code>
+                </span>
                 <span class="track-event-summary">{{ meta(e).summary }}</span>
                 <span v-if="isApi(e)" class="track-event-api-meta">
                   <ElTag :type="statusTagType(propsOf(e).status)" size="small" effect="plain">
@@ -268,7 +271,7 @@
   /** 窄屏日期框不显示秒 */
   const narrow = computed(() => viewportWidth.value <= 640)
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   /** 时间线查询范围硬限（与后端一致：7 天） */
   const RANGE_MAX_MS = 7 * 24 * 3600 * 1000
@@ -398,15 +401,24 @@
 
   const isApi = (e: any): boolean => e.eventName === 'api_request'
 
-  /** 事件 → 图标/分类/摘要（$pageview 页面 / $click 点击 / $error 错误 / api_request 接口 / 其余自定义） */
-  function meta(e: any): { icon: string; cls: string; title: string; summary: string } {
+  /** 事件 → 图标/分类/可读标题/可选原始事件代码/摘要（完整覆盖 SDK 系统事件与自定义事件） */
+  function meta(e: any): {
+    icon: string
+    cls: string
+    title: string
+    code?: string
+    summary: string
+  } {
     const p = propsOf(e)
-    switch (e.eventName) {
+    const raw = String(e.eventName || '')
+    const isEn = locale.value === 'en'
+    switch (raw) {
       case '$pageview':
         return {
           icon: 'ri:window-line',
           cls: 'pv',
           title: t('pages.track.user.eventPageview'),
+          code: raw,
           summary: p.page_title || e.routePath || e.urlPath || ''
         }
       case '$pageleave':
@@ -414,6 +426,7 @@
           icon: 'ri:door-open-line',
           cls: 'pv',
           title: t('pages.track.user.eventPageleave'),
+          code: raw,
           summary: fmtTrackDuration(p.duration_ms)
         }
       case '$click':
@@ -421,6 +434,7 @@
           icon: 'ri:cursor-line',
           cls: 'click',
           title: t('pages.track.user.eventClick'),
+          code: raw,
           summary: p.element_text || p.element_id || p.href || ''
         }
       case '$error':
@@ -428,6 +442,7 @@
           icon: 'ri:bug-line',
           cls: 'error',
           title: t('pages.track.user.eventError'),
+          code: raw,
           summary: p.message || ''
         }
       case 'api_request':
@@ -435,6 +450,7 @@
           icon: 'ri:exchange-line',
           cls: 'api',
           title: t('pages.track.user.eventApi'),
+          code: raw,
           summary: `${p.method ?? ''} ${shortUrl(p.url)}`
         }
       case '$identify':
@@ -442,10 +458,56 @@
           icon: 'ri:user-line',
           cls: 'custom',
           title: t('pages.track.user.eventIdentify'),
-          summary: ''
+          code: raw,
+          summary: p.user_id ? String(p.user_id) : ''
+        }
+      case '$session_start':
+        return {
+          icon: 'ri:play-circle-line',
+          cls: 'session',
+          title: isEn ? 'Session start' : '会话开始',
+          code: raw,
+          summary: e.routePath || e.urlPath || ''
+        }
+      case '$session_end':
+        return {
+          icon: 'ri:door-open-line',
+          cls: 'session',
+          title: isEn ? 'Session end' : '会话结束',
+          code: raw,
+          summary: fmtTrackDuration(p.duration_ms ?? e.durationMs)
+        }
+      case '$web_vitals':
+        return {
+          icon: 'ri:speed-line',
+          cls: 'perf',
+          title: isEn ? 'Web vitals' : '性能指标',
+          code: raw,
+          summary: p.name && p.value != null ? `${p.name}: ${p.value}` : ''
+        }
+      case '$exposure':
+        return {
+          icon: 'ri:eye-line',
+          cls: 'click',
+          title: isEn ? 'Exposure' : '元素曝光',
+          code: raw,
+          summary: p.element_text || p.element_id || ''
         }
       default:
-        return { icon: 'ri:flashlight-line', cls: 'custom', title: e.eventName, summary: '' }
+        if (raw.startsWith('$')) {
+          const readable = raw
+            .slice(1)
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+          return {
+            icon: 'ri:flashlight-line',
+            cls: 'custom',
+            title: readable,
+            code: raw,
+            summary: ''
+          }
+        }
+        return { icon: 'ri:flashlight-line', cls: 'custom', title: raw || '-', summary: '' }
     }
   }
 
@@ -745,9 +807,27 @@
               color: var(--el-text-color-secondary);
             }
 
+            .track-event-label {
+              display: inline-flex;
+              flex-shrink: 0;
+              gap: 6px;
+              align-items: center;
+              min-width: 172px;
+            }
+
             .track-event-title {
-              width: 64px;
               font-weight: 600;
+              white-space: nowrap;
+            }
+
+            .track-event-code {
+              padding: 1px 6px;
+              font-family: var(--art-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+              font-size: 11px;
+              line-height: 1.5;
+              color: var(--el-text-color-secondary);
+              background: var(--el-fill-color-light);
+              border-radius: 4px;
             }
 
             .track-event-summary {

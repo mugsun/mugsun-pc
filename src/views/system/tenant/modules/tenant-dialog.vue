@@ -3,7 +3,7 @@
   <ElDialog
     v-model="dialogVisible"
     :title="isEdit ? $t('pages.system.tenant.editTitle') : $t('pages.system.tenant.create')"
-    width="min(640px, 94vw)"
+    width="min(680px, 94vw)"
     align-center
     destroy-on-close
     :close-on-click-modal="false"
@@ -53,10 +53,11 @@
               v-model="formData.expireTime"
               type="datetime"
               value-format="YYYY-MM-DDTHH:mm:ss"
-              :placeholder="$t('pages.system.tenant.expirePlaceholder')"
+              :placeholder="$t('pages.system.tenant.neverExpire')"
               class="w-full"
               style="width: 100%"
             />
+            <div class="form-tip">{{ $t('pages.system.tenant.expirePlaceholder') }}</div>
           </ElFormItem>
         </ElCol>
         <ElCol :xs="24" :sm="12">

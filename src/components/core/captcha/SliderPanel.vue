@@ -21,7 +21,7 @@
       :class="{ 'is-active': dragging || offset > 0 }"
       :style="{ width: `${width}px` }"
     >
-      <div class="cp-fill" :style="{ width: `${offset + 22}px` }" />
+      <div class="cp-fill" :style="{ width: offset > 0 ? `${offset + 22}px` : '0px' }" />
       <span class="cp-track-text" aria-hidden="true">{{
         dragging ? '' : t('pages.auth.slider.hint')
       }}</span>
@@ -42,8 +42,9 @@
         @pointerup="onPointerUp"
         @pointercancel="onPointerUp"
         @keydown="onKeydown"
-        >→</div
       >
+        <ArtSvgIcon icon="ri:arrow-right-line" class="cp-handle-icon" aria-hidden="true" />
+      </div>
     </div>
     <p id="cp-slider-kbd" class="cp-sr-only">{{ t('pages.auth.slider.keyboardHint') }}</p>
   </div>
@@ -51,6 +52,7 @@
 
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { SliderChallenge } from '@/api/captcha'
   import {
     TrackRecorder,

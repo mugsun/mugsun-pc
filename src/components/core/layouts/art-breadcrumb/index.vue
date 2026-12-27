@@ -76,7 +76,21 @@
       return [createBreadcrumbItem(currentRoute)]
     }
 
-    return items
+    // 合并相邻同名面包屑（如「工作台 / 工作台」「Workbench / Workbench」），保留更具体的后一项
+    const deduped: BreadcrumbItem[] = []
+    for (const item of items) {
+      const label = formatMenuTitle((item.meta?.title as string) || '').trim()
+      if (!label) continue
+      const prev = deduped[deduped.length - 1]
+      const prevLabel = prev ? formatMenuTitle((prev.meta?.title as string) || '').trim() : ''
+      if (prev && prevLabel === label) {
+        deduped[deduped.length - 1] = item
+      } else {
+        deduped.push(item)
+      }
+    }
+
+    return deduped
   })
 
   const isWrapperContainer = (item: BreadcrumbItem): boolean =>

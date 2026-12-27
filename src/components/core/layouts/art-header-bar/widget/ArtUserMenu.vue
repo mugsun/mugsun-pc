@@ -4,7 +4,8 @@
     ref="userMenuPopover"
     placement="bottom-end"
     :width="240"
-    :hide-after="0"
+    :show-after="260"
+    :hide-after="100"
     :offset="10"
     trigger="hover"
     :show-arrow="false"
@@ -21,12 +22,19 @@
     <template #default>
       <div class="pt-2.5 pb-1">
         <div class="flex-c pb-1 px-0">
-          <ArtAvatar class="mr-3" :src="userInfo.avatar" :name="userInfo.userName" :size="38" />
-          <div class="w-[calc(100%-54px)] h-full">
+          <ArtAvatar
+            class="mr-3 shrink-0"
+            :src="userInfo.avatar"
+            :name="userInfo.userName"
+            :size="38"
+          />
+          <div class="min-w-0 flex-1 flex flex-col justify-center">
             <span class="block text-sm font-semibold text-g-900 truncate">{{
               userInfo.userName
             }}</span>
-            <span class="block mt-0.5 text-xs text-g-500 truncate">{{ userInfo.email }}</span>
+            <span v-if="userInfo.email" class="block mt-0.5 text-xs text-g-500 truncate">{{
+              userInfo.email
+            }}</span>
           </div>
         </div>
         <ul class="py-2.5 mt-2.5 border-t border-[var(--default-border)]">
@@ -70,6 +78,7 @@
    * @param {string} path - 目标路径
    */
   const goPage = (path: string): void => {
+    closeUserMenu()
     router.push(path)
   }
 
@@ -77,6 +86,7 @@
    * 打开意见反馈弹窗
    */
   const openFeedback = (): void => {
+    closeUserMenu()
     mittBus.emit('openFeedback')
   }
 
@@ -102,9 +112,7 @@
    * 关闭用户菜单弹出层
    */
   const closeUserMenu = (): void => {
-    setTimeout(() => {
-      userMenuPopover.value.hide()
-    }, 100)
+    userMenuPopover.value?.hide()
   }
 </script>
 

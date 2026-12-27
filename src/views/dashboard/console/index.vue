@@ -196,7 +196,7 @@
 
   defineOptions({ name: 'Console' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   const router = useRouter()
   const go = (path: string) => router.push(path)
@@ -337,6 +337,33 @@
       : { formatter: '{b}: {c} ({d}%)' })
   })
 
+  const formatUserStatusLabel = (item: { key?: unknown; name?: unknown }): string => {
+    const key = String(item?.key ?? '')
+      .trim()
+      .toLowerCase()
+    const raw = String(item?.name ?? '').trim()
+    if (key === 'enabled' || raw === '启用' || raw.toLowerCase() === 'enabled') {
+      return t('pages.system.user.status.enabled')
+    }
+    if (
+      key === 'disabled' ||
+      raw === '停用' ||
+      raw === '禁用' ||
+      raw.toLowerCase() === 'disabled'
+    ) {
+      return t('pages.system.user.status.disabled')
+    }
+    return raw
+  }
+
+  const formatTenantLabel = (item: { name?: unknown }): string => {
+    const raw = String(item?.name ?? '').trim()
+    if (raw === '000000' || (locale.value === 'en' && raw === '平台租户')) {
+      return t('pages.dashboard.console.platformTenant')
+    }
+    return raw
+  }
+
   const renderPie = (data: any[]) => {
     if (!pieRef.value) return
     if (!pieChart) pieChart = echarts.init(pieRef.value)
@@ -368,7 +395,7 @@
             borderRadius: activeSlices > 1 ? 6 : 0
           },
           emphasis: { scale: true, scaleSize: 4 },
-          data: data.map((d) => ({ name: d.name, value: Number(d.value) })),
+          data: data.map((d) => ({ name: formatUserStatusLabel(d), value: Number(d.value) })),
           label: {
             formatter: '{b}  {c}',
             color: textColor,
@@ -398,7 +425,7 @@
       grid: { left: 40, right: 20, top: 20, bottom: 32 },
       xAxis: {
         type: 'category',
-        data: data.map((d) => d.name),
+        data: data.map((d) => formatTenantLabel(d)),
         axisLine: { lineStyle: { color: axisLineColor } },
         axisTick: { show: false },
         axisLabel: { interval: 0, color: axisText, fontSize: 12, margin: 10 }
@@ -504,8 +531,8 @@
     }
   }
 
-  // 主题切换重绘：echarts 默认文字色在暗色下不可读，按明暗重建 option
-  watch(isDark, () => {
+  // 主题或语言切换重绘：明暗色板与状态/租户国际化标签同步刷新
+  watch([isDark, locale], () => {
     if (pieData.length) renderPie(pieData)
     if (barData.length) renderBar(barData)
   })
@@ -653,16 +680,14 @@
       row-gap: 12px;
     }
 
-    // 统计瓦片指标卡布局（亮色微提边框对比度，建立清晰卡片层次）
+    // 统计瓦片指标卡布局（边框与阴影遵循全局 [data-box-mode] .art-card 约定）
     .stat-tile {
       display: flex;
       flex-direction: column;
       gap: 12px;
       padding: 16px 20px;
       cursor: pointer;
-      border-color: #dce3ee !important;
       border-radius: 10px !important;
-      box-shadow: 0 1px 2px rgb(15 23 42 / 4%) !important;
       transition:
         transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
         border-color 0.2s ease,
@@ -871,17 +896,12 @@
     }
   }
 
-  .dark .console-page .stat-tile {
-    border-color: var(--art-card-border) !important;
-    box-shadow: var(--art-card-shadow) !important;
-
-    &:hover {
-      border-color: color-mix(
-        in srgb,
-        var(--el-color-primary) 34%,
-        var(--art-card-border)
-      ) !important;
-      box-shadow: var(--art-card-shadow-hover) !important;
-    }
+  .dark .console-page .stat-tile:hover {
+    border-color: color-mix(
+      in srgb,
+      var(--el-color-primary) 34%,
+      var(--art-card-border)
+    ) !important;
+    box-shadow: var(--art-card-shadow-hover) !important;
   }
 </style>

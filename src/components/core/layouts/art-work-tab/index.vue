@@ -253,14 +253,23 @@
 
     const getScrollBounds = () => {
       if (!scrollRef.value || !tabsRef.value) return null
-      const scrollWidth = scrollViewportWidth.value || scrollRef.value.offsetWidth
-      const ulWidth = tabsContentWidth.value || tabsRef.value.offsetWidth
+      const scrollWidth = scrollRef.value.offsetWidth || scrollViewportWidth.value
+      const ulWidth = tabsRef.value.offsetWidth || tabsContentWidth.value
       const xMin = Math.min(0, scrollWidth - ulWidth)
       return { scrollWidth, ulWidth, xMin }
     }
 
-    /** 将 translateX 钳到合法区间，并避免左侧页签半截露出 */
-    const clampAndSnapLeft = (rawTx: number): number => {
+    /**
+     * 将 translateX 钳到合法区间，并避免左侧页签半截露出
+     * @param rawTx 目标 translateX（<= 0）
+     * @param snapMode 'nearest' 就近对齐整签；'forward' 仅向左推进，绝不把右侧激活签挤出视口
+     * @param maxLeftEdge 可选左缘上限（激活签 offsetLeft），防止推进过头裁切激活签左缘
+     */
+    const clampAndSnapLeft = (
+      rawTx: number,
+      snapMode: 'nearest' | 'forward' = 'nearest',
+      maxLeftEdge?: number
+    ): number => {
       const bounds = getScrollBounds()
       if (!bounds || !tabsRef.value) return 0
       const { xMin } = bounds
@@ -272,11 +281,23 @@
       for (let i = 0; i < children.length; i++) {
         const start = children[i].offsetLeft
         const end = start + children[i].offsetWidth
-        // 视口左缘落在某个页签内部 → 半截裁切，对齐到该签起点或下一签起点
-        if (leftEdge > start + 2 && leftEdge < end - 2) {
-          const nextStart = children[i + 1]?.offsetLeft ?? end
-          const snapTo = leftEdge - start < end - leftEdge ? start : nextStart
-          tx = Math.min(0, Math.max(-snapTo, xMin))
+        const nextStart = children[i + 1]?.offsetLeft ?? end
+        // 视口左缘落在页签内部或两签间距内 → 对齐整签起点，避免半截页签或孤立关闭钮探头
+        if (leftEdge > start + 1 && leftEdge < nextStart - 1) {
+          const snapTo =
+            snapMode === 'forward'
+              ? nextStart
+              : leftEdge - start < end - leftEdge
+                ? start
+                : nextStart
+          if (maxLeftEdge !== undefined && snapTo > maxLeftEdge) {
+            break
+          }
+          const candidate = Math.min(0, Math.max(-snapTo, xMin))
+          if (snapMode === 'forward' && candidate > tx) {
+            break
+          }
+          tx = candidate
           break
         }
       }
@@ -310,45 +331,58 @@
       }
     }
 
-    const autoPositionTab = () => {
+    const ensureActiveTabVisible = () => {
       const positions = calculateScrollPosition()
       if (!positions) return
 
-      const { scrollWidth, ulWidth, offsetLeft, curTabRight, targetLeft } = positions
-
-      if (
-        (offsetLeft > Math.abs(scrollState.value.translateX) && curTabRight <= scrollWidth) ||
-        (scrollState.value.translateX < targetLeft && targetLeft < 0)
-      ) {
-        // 已可见时仍纠正左侧半截裁切
-        scrollState.value.translateX = clampAndSnapLeft(scrollState.value.translateX)
+      const { scrollWidth, ulWidth, offsetLeft, curTabRight } = positions
+      const xMin = Math.min(0, scrollWidth - ulWidth)
+      if (xMin >= 0) {
+        scrollState.value.translateX = 0
         return
       }
 
-      requestAnimationFrame(() => {
-        if (curTabRight > scrollWidth) {
-          scrollState.value.translateX = clampAndSnapLeft(
-            Math.max(targetLeft - 6, scrollWidth - ulWidth)
-          )
-        } else if (offsetLeft < Math.abs(scrollState.value.translateX)) {
-          scrollState.value.translateX = clampAndSnapLeft(-offsetLeft)
-        } else {
-          scrollState.value.translateX = clampAndSnapLeft(scrollState.value.translateX)
+      const currentTx = Math.min(0, Math.max(scrollState.value.translateX, xMin))
+      const visibleLeft = -currentTx
+      const visibleRight = visibleLeft + scrollWidth
+
+      if (curTabRight > visibleRight) {
+        const needsRightBuffer = curTabRight < ulWidth - 2
+        const rawTx = Math.max(scrollWidth - curTabRight - (needsRightBuffer ? 8 : 0), xMin)
+        let nextTx = clampAndSnapLeft(rawTx, 'forward', offsetLeft)
+        // 硬不变量：激活页签右缘绝不得被裁切在 < > v 按钮之后
+        if (-nextTx + scrollWidth < curTabRight) {
+          nextTx = Math.max(scrollWidth - curTabRight, xMin)
         }
+        scrollState.value.translateX = nextTx
+        return
+      }
+
+      if (offsetLeft < visibleLeft) {
+        scrollState.value.translateX = Math.min(0, Math.max(-offsetLeft, xMin))
+        return
+      }
+
+      // 激活页签已在视口内时，仅当对齐不把激活签挤出视口才纠正左侧半截裁切
+      const snapped = clampAndSnapLeft(currentTx, 'nearest', offsetLeft)
+      if (-snapped <= offsetLeft && -snapped + scrollWidth >= curTabRight) {
+        scrollState.value.translateX = snapped
+      } else {
+        scrollState.value.translateX = currentTx
+      }
+    }
+
+    const autoPositionTab = () => {
+      requestAnimationFrame(() => {
+        syncScrollMetrics()
+        ensureActiveTabVisible()
       })
     }
 
     const adjustPositionAfterClose = () => {
-      const positions = calculateScrollPosition()
-      if (!positions) return
-
-      const { scrollWidth, ulWidth, offsetLeft, clientWidth } = positions
-      const curTabLeft = offsetLeft + clientWidth
-
       requestAnimationFrame(() => {
-        scrollState.value.translateX = clampAndSnapLeft(
-          curTabLeft > scrollWidth ? scrollWidth - ulWidth : 0
-        )
+        syncScrollMetrics()
+        ensureActiveTabVisible()
       })
     }
 
@@ -363,9 +397,9 @@
       let targetOffset = leftEdge
 
       if (direction > 0) {
-        // 向右：把当前视口内第一个未完全露出的页签滚入，或推进下一签
+        // 向右：把当前视口内下一签推到左缘，确保可滚至最右端
         const next = children.find((li) => li.offsetLeft > leftEdge + 2)
-        if (next) targetOffset = next.offsetLeft
+        targetOffset = next ? next.offsetLeft : -bounds.xMin
       } else {
         // 向左：对齐到当前左缘之前的一签
         for (let i = children.length - 1; i >= 0; i--) {
@@ -377,12 +411,16 @@
       }
 
       setTransition()
-      scrollState.value.translateX = clampAndSnapLeft(-targetOffset)
+      scrollState.value.translateX = clampAndSnapLeft(
+        -targetOffset,
+        direction > 0 ? 'forward' : 'nearest'
+      )
     }
 
     return {
       setTransition,
       autoPositionTab,
+      ensureActiveTabVisible,
       adjustPositionAfterClose,
       clampAndSnapLeft,
       getScrollBounds,
@@ -533,7 +571,8 @@
   }
 
   const { menuItems } = useContextMenu()
-  const { setTransition, autoPositionTab, scrollTabs, getScrollBounds } = useScrolling()
+  const { setTransition, autoPositionTab, ensureActiveTabVisible, scrollTabs, getScrollBounds } =
+    useScrolling()
   const { setupEventListeners, cleanupEventListeners, adjustPositionAfterClose } =
     useEventHandlers()
   const { clickTab, closeWorktab, showMenu, handleSelect } =
@@ -549,16 +588,14 @@
     return scrollState.value.translateX > bounds.xMin + 1
   })
 
-  const { clampAndSnapLeft } = useScrolling()
-
   useResizeObserver(scrollRef, () => {
     syncScrollMetrics()
-    scrollState.value.translateX = clampAndSnapLeft(scrollState.value.translateX)
+    ensureActiveTabVisible()
   })
 
   useResizeObserver(tabsRef, () => {
     syncScrollMetrics()
-    scrollState.value.translateX = clampAndSnapLeft(scrollState.value.translateX)
+    ensureActiveTabVisible()
   })
 
   onMounted(() => {

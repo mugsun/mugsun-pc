@@ -269,8 +269,10 @@
   // 提交重置：新密码 SM2 传输；成功后回登录页用新密码登录
   const submit = async () => {
     if (!formRef.value) return
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) return
+
     try {
-      await formRef.value.validate()
       loading.value = true
       await fetchForgetReset({
         username: formData.username,

@@ -73,7 +73,7 @@
         <ArtHorizontalMenu v-if="isTopMenu" :list="displayMenuList" />
 
         <!-- 混合菜单-顶部 -->
-        <ArtMixedMenu v-if="isTopLeftMenu" :list="displayMenuList" />
+        <ArtMixedMenu v-if="isTopLeftMenu" class="mr-2" :list="displayMenuList" />
       </div>
 
       <div class="flex-c shrink-0 gap-0.5">
@@ -87,9 +87,9 @@
           @keydown.enter.prevent="openSearchDialog"
           @keydown.space.prevent="openSearchDialog"
         >
-          <div class="flex-c gap-1 min-w-0">
+          <div class="flex-c gap-1.5 min-w-0">
             <ArtSvgIcon icon="ri:search-line" class="text-[14px] text-g-500 shrink-0" />
-            <span class="text-xs font-normal text-g-500 truncate">{{
+            <span class="text-xs font-normal text-g-500 whitespace-nowrap">{{
               $t('topBar.search.title')
             }}</span>
           </div>
@@ -435,12 +435,13 @@
     box-sizing: border-box;
     display: inline-flex;
     flex-shrink: 0;
-    gap: 4px;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
-    width: 116px;
+    width: auto;
+    min-width: 128px;
     height: 32px;
-    padding: 0 6px 0 8px;
+    padding: 0 10px;
     margin-right: 2px;
     cursor: pointer;
     background: var(--art-surface-subtle);

@@ -5,21 +5,31 @@
 -->
 <template>
   <div class="cp-panel">
-    <div class="cp-stage" :style="{ width: `${width}px`, height: `${stageHeight}px` }">
-      <img class="cp-img" :src="challenge.background" alt="" draggable="false" />
-      <img
-        class="cp-rotate-piece"
-        :src="challenge.piece"
-        alt=""
-        draggable="false"
+    <div
+      class="cp-stage cp-rotate-stage"
+      :class="rotateFineHintClass(dragging, fine)"
+      :style="{ width: `${width}px`, height: `${stageHeight}px` }"
+    >
+      <div class="cp-rotate-bg-wrap">
+        <img class="cp-img cp-rotate-bg" :src="challenge.background" alt="" draggable="false" />
+      </div>
+      <div
+        class="cp-rotate-wrap"
         :style="{
           width: `${diameter}px`,
           height: `${diameter}px`,
           left: `${(width - diameter) / 2}px`,
-          top: `${(stageHeight - diameter) / 2}px`,
-          transform: `rotate(${angle}deg)`
+          top: `${(stageHeight - diameter) / 2}px`
         }"
-      />
+      >
+        <img
+          class="cp-rotate-piece"
+          :src="challenge.piece"
+          alt=""
+          draggable="false"
+          :style="{ transform: `rotate(${angle}deg)` }"
+        />
+      </div>
       <slot name="overlay" />
     </div>
     <div
@@ -28,7 +38,7 @@
       :class="{ 'is-active': dragging || offset > 0, ...rotateFineHintClass(dragging, fine) }"
       :style="{ width: `${width}px` }"
     >
-      <div class="cp-fill" :style="{ width: `${handleLeft + 22}px` }" />
+      <div class="cp-fill" :style="{ width: handleLeft > 0 ? `${handleLeft + 22}px` : '0px' }" />
       <span class="cp-track-text" aria-hidden="true">{{
         dragging ? '' : t('pages.auth.slider.rotateHint')
       }}</span>
@@ -50,8 +60,9 @@
         @pointerup="onPointerUp"
         @pointercancel="onPointerUp"
         @keydown="onKeydown"
-        >↻</div
       >
+        <ArtSvgIcon icon="ri:refresh-line" class="cp-handle-icon" aria-hidden="true" />
+      </div>
     </div>
     <p id="cp-rotate-kbd" class="cp-sr-only">{{ t('pages.auth.slider.rotateKeyboardHint') }}</p>
   </div>
@@ -59,6 +70,7 @@
 
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { RotateChallenge } from '@/api/captcha'
   import {
     TrackRecorder,

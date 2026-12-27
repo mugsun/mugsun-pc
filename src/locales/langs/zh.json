@@ -3633,7 +3633,7 @@
         "captchaTypeJIGSAW": "拼图还原",
         "captchaTypeROTATE": "旋转（辅助）",
         "captchaRotateNote": "旋转题是辅助题型：它只能部分抵御自动求解，不要单独启用，请和滑块拼图等题型一起使用",
-        "captchaLangNote": "英文界面不出文字点选；只启用文字点选时，英文用户会改用其他已启用的题型",
+        "captchaLangNote": "英文界面下图标点选的读屏名称会自动切换为英文；题型抽取严格按租户配置执行，不受界面语言影响（如需服务英文用户，建议同时启用滑块拼图、图标点选或拼图还原等非中文题型）",
         "captchaSaved": "验证码设置已保存",
         "captchaSaveFailed": "验证码设置保存失败，请稍后重试。",
         "captchaSaveNetworkError": "网络异常，验证码设置未保存，请检查网络后重试。",

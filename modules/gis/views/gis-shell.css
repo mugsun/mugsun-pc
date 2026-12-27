@@ -27,8 +27,9 @@
   left: 12px;
 }
 
-/* 带左侧面板的页面：缩放按钮挪到面板右侧，避免被面板盖住 */
+/* 带左侧面板的页面：缩放按钮挪到面板右侧并抬高，让开底部提示条与版权归属 */
 .gis-map-shell--panel .ol-zoom {
+  bottom: 72px;
   left: 304px;
 }
 
@@ -54,13 +55,6 @@
 .gis-hud-tl {
   top: 12px;
   left: 12px;
-}
-
-.gis-hud-tc {
-  top: 12px;
-  left: 50%;
-  width: min(360px, calc(100% - 520px));
-  transform: translateX(-50%);
 }
 
 .gis-hud-tr {
@@ -89,7 +83,7 @@
 
 .gis-hud-status {
   right: 12px;
-  bottom: 12px;
+  bottom: 28px;
   left: 304px;
   max-width: none;
   font-size: 12px;
@@ -225,7 +219,7 @@
   .gis-hud-status.gis-coach,
   .gis-map-shell--panel:has(.gis-hud-panel-wide) .gis-hud-status.gis-coach {
     right: 12px;
-    bottom: 12px;
+    bottom: 28px;
     left: 12px;
     align-items: flex-start;
     max-height: 28%;
@@ -248,7 +242,85 @@
 
   .gis-map-shell--panel .ol-zoom,
   .gis-map-shell--panel:has(.gis-hud-panel-wide) .ol-zoom {
-    bottom: 64px;
+    bottom: 84px;
     left: 12px;
   }
+}
+
+html.dark .gis-map-shell .gis-map--3d {
+  background: #0f131d;
+}
+
+/* 暗黑模式：OpenLayers / Cesium 原生地图控件与滑块气泡统一冷暗蓝灰表面，消除刺眼纯白块 */
+html.dark .gis-map-shell .ol-zoom {
+  padding: 2px;
+  background: rgb(20 23 32 / 88%);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 8px;
+  box-shadow: var(--el-box-shadow-light);
+}
+
+html.dark .gis-map-shell .ol-zoom button {
+  color: #cbd5e1;
+  background: #1e2330;
+  border: 1px solid rgb(255 255 255 / 10%);
+}
+
+html.dark .gis-map-shell .ol-zoom button:hover,
+html.dark .gis-map-shell .ol-zoom button:focus-visible {
+  color: #f1f5f9;
+  background: #283044;
+  outline: 1px solid rgb(255 255 255 / 22%);
+}
+
+html.dark .gis-map-shell .ol-scale-line {
+  background: rgb(20 23 32 / 88%);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 6px;
+}
+
+html.dark .gis-map-shell .ol-scale-line-inner {
+  color: #cbd5e1;
+  border-color: rgb(203 213 225 / 55%);
+}
+
+html.dark .gis-map-shell .ol-attribution,
+html.dark .gis-map-shell .ol-attribution:not(.ol-collapsed) {
+  background: rgb(20 23 32 / 88%);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  border-left: 1px solid rgb(255 255 255 / 12%);
+}
+
+html.dark .gis-map-shell .ol-attribution ul {
+  color: #cbd5e1;
+  text-shadow: none;
+}
+
+html.dark .gis-map-shell .ol-attribution a {
+  color: var(--art-primary-text, #93c5fd);
+}
+
+html.dark .gis-map-shell .gis-cesium-credit {
+  color: #cbd5e1 !important;
+  background: rgb(20 23 32 / 88%) !important;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  border-left: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 4px 0 0;
+}
+
+html.dark .gis-slider-tooltip.el-popper,
+html.dark .gis-slider-tooltip.el-popper.is-dark {
+  color: #cbd5e1;
+  background: #1e2330;
+  border: 1px solid rgb(255 255 255 / 12%);
+  box-shadow: var(--el-box-shadow-light);
+}
+
+html.dark .gis-slider-tooltip.el-popper > .el-popper__arrow::before,
+html.dark .gis-slider-tooltip.el-popper.is-dark > .el-popper__arrow::before {
+  background: #1e2330;
+  border-color: rgb(255 255 255 / 12%);
 }

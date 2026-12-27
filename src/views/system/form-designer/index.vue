@@ -612,7 +612,7 @@
   onDeactivated(closeDialogs)
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
   .form-toolbar {
     display: flex;
     flex-shrink: 0;
@@ -683,6 +683,275 @@
     flex: 1;
     min-height: 0;
   }
+
+  /* 暗黑模式 @form-create/designer 完整深色覆盖：杜绝亮白画布与浅灰字渗漏 */
+  html.dark .fc-designer-scroll {
+    background-color: #0b0d12;
+    border: 1px solid rgb(255 255 255 / 9%);
+    border-radius: 6px;
+
+    :deep(._fc-designer),
+    :deep(.fc-designer) {
+      --fc-tool-border-color: rgb(91 138 249 / 55%);
+
+      color: #e2e8f0;
+      background-color: #0b0d12;
+    }
+
+    :deep(._fc-l),
+    :deep(._fc-m),
+    :deep(._fc-r),
+    :deep(._fc-l-menu) {
+      color: #e2e8f0;
+      background-color: #141720;
+      border-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fc-l-menu) {
+      border-top-color: rgb(255 255 255 / 9%);
+      border-right-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fc-l-menu-form) {
+      border-bottom-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fc-l-menu-item) {
+      color: #94a3b8;
+
+      &:hover,
+      &.active {
+        color: #5b8af9;
+      }
+    }
+
+    :deep(._fc-l-tabs),
+    :deep(._fc-r ._fc-r-tabs) {
+      background-color: #141720;
+      border-bottom-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fc-l-tab),
+    :deep(._fc-r ._fc-r-tab) {
+      color: #94a3b8;
+
+      &.active {
+        color: #5b8af9;
+        border-bottom-color: #5b8af9;
+      }
+    }
+
+    :deep(._fc-l-group) {
+      background-color: #1b1f2b;
+      border-color: rgb(255 255 255 / 9%);
+      border-radius: 6px;
+    }
+
+    :deep(._fc-l-title) {
+      color: #e2e8f0;
+    }
+
+    :deep(._fc-l-item) {
+      color: #e2e8f0;
+      background-color: #141720;
+
+      &:hover {
+        color: #fff;
+        background-color: #2b5ae0;
+      }
+    }
+
+    :deep(._fc-m .form-create ._fc-l-item) {
+      color: #e2e8f0;
+      background-color: #1b1f2b;
+      border-color: rgb(255 255 255 / 18%);
+    }
+
+    :deep(._fc-l-label) {
+      color: #e2e8f0;
+    }
+
+    :deep(._fc-l-info) {
+      color: #94a3b8;
+    }
+
+    :deep(._fc-l-close),
+    :deep(._fc-r-close),
+    :deep(._fc-l-open),
+    :deep(._fc-r-open) {
+      color: #94a3b8;
+      background-color: #1b1f2b;
+      border: 1px solid rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fc-m-tools) {
+      color: #e2e8f0;
+      background-color: #141720;
+      border-color: rgb(255 255 255 / 9%);
+
+      .line {
+        background-color: rgb(255 255 255 / 12%);
+      }
+
+      ._fd-m-extend {
+        color: #e2e8f0;
+        background-color: #1b1f2b;
+        border-color: rgb(255 255 255 / 12%);
+      }
+    }
+
+    :deep(._fc-m-tools-l .fc-icon) {
+      color: #cbd5e1;
+
+      &.active {
+        color: #5b8af9;
+      }
+
+      &.disabled {
+        color: #475569;
+      }
+    }
+
+    :deep(._fc-m-con) {
+      background-color: #0b0d12;
+    }
+
+    :deep(._fc-m-drag),
+    :deep(.draggable-drag),
+    :deep(._fd-draggable-drag.drag-holder) {
+      color: #e2e8f0;
+      background-color: #141720;
+    }
+
+    :deep(._fd-tableFormColumn-drag.drag-holder),
+    :deep(._fd-elTabPane-drag.drag-holder),
+    :deep(._fd-group-drag.drag-holder),
+    :deep(._fd-subForm-drag.drag-holder),
+    :deep(._fd-elCard-drag.drag-holder),
+    :deep(._fd-elCollapseItem-drag.drag-holder) {
+      background-color: #1b1f2b;
+    }
+
+    :deep(._fd-draggable-drag.drag-holder::after),
+    :deep(._fc-child-empty::after) {
+      color: #64748b;
+    }
+
+    :deep(._fc-m-input-handle) {
+      background-color: #1b1f2b;
+      border: 1px solid rgb(255 255 255 / 9%);
+      box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+    }
+
+    :deep(._fc-r) {
+      --el-color-primary: #5b8af9;
+    }
+
+    :deep(._fc-r .el-tabs__nav-wrap::after) {
+      background-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fc-l .el-tree) {
+      color: #e2e8f0;
+      background-color: transparent;
+    }
+
+    :deep(._fc-r-title),
+    :deep(._fc-r .el-form-item__label),
+    :deep(._fc-m-drag .el-form-item__label),
+    :deep(._fc-l .el-tree-node__label),
+    :deep(._fc-l .el-tree-node__content > .el-tree-node__expand-icon),
+    :deep(._fd-tree-node__expand),
+    :deep(._fd-ci-label),
+    :deep(._fc-json-preview),
+    :deep(._fd-ai-name) {
+      color: #e2e8f0;
+    }
+
+    :deep(._fc-r-tools-close),
+    :deep(._fc-r-name-input .el-input-group__append),
+    :deep(._fd-config-item),
+    :deep(.fc-configured),
+    :deep(._fd-ai-welcome) {
+      color: #94a3b8;
+    }
+
+    :deep(._fc-r-sub > ._fd-config-item > ._fd-ci-head::before) {
+      background-color: #94a3b8;
+    }
+
+    :deep(._fd-ci-append),
+    :deep(._fd-validate-title > div > span) {
+      color: #e2e8f0;
+      background-color: #1b1f2b;
+    }
+
+    :deep(._fd-validate-item) {
+      border-bottom-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fd-table-form) {
+      background-color: #141720;
+      border-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fd-tf-title),
+    :deep(._fc-table-form tr > th),
+    :deep(._fc-table-form td) {
+      border-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fd-ai-panel),
+    :deep(._fd-ai-header) {
+      color: #e2e8f0;
+      background-color: #141720;
+      border-bottom-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(.CodeMirror-scroll) {
+      color: #e2e8f0;
+      caret-color: #e2e8f0;
+      background-color: #0b0d12;
+    }
+
+    :deep(.CodeMirror-gutters) {
+      background-color: #141720;
+      border-right-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(.el-input__wrapper),
+    :deep(.el-textarea__inner),
+    :deep(.el-select__wrapper) {
+      color: #e2e8f0;
+      background-color: #1b1f2b;
+      box-shadow: 0 0 0 1px rgb(255 255 255 / 12%) inset;
+    }
+
+    :deep(.el-input__inner) {
+      color: #e2e8f0;
+    }
+
+    :deep(.el-input-number__decrease),
+    :deep(.el-input-number__increase) {
+      color: #cbd5e1;
+      background-color: #141720;
+      border-color: rgb(255 255 255 / 12%);
+    }
+
+    :deep(.el-radio__label),
+    :deep(.el-checkbox__label) {
+      color: #cbd5e1;
+    }
+
+    :deep(.el-divider__text) {
+      color: #94a3b8;
+      background-color: #141720;
+    }
+
+    :deep(.el-divider--horizontal) {
+      border-top-color: rgb(255 255 255 / 9%);
+    }
+  }
 </style>
 
 <!-- 填报弹窗与全屏设计器弹窗 teleport 到 body：非 scoped 类限定滚动与全屏 100vh（消除 48px 底部露底） -->
@@ -707,5 +976,27 @@
     flex-direction: column;
     min-height: 0;
     overflow: auto;
+  }
+
+  /* 消除 FcDesigner 预览弹窗空标题头在右上角关闭按钮下方残留的 60px 分割线 */
+  .el-dialog._fd-preview-dialog .el-dialog__header,
+  .el-dialog._fd-preview-dialog .el-dialog__header.show-close {
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .el-dialog._fd-preview-dialog .el-dialog__headerbtn {
+    top: 10px;
+    right: 12px;
+    transform: none;
+  }
+
+  .el-dialog._fd-preview-dialog .el-dialog__body {
+    padding-top: 12px;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code {
+    color: #e2e8f0;
+    background-color: #0b0d12;
   }
 </style>

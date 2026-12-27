@@ -660,7 +660,7 @@
     "privacyPolicy": "Privacy policy",
     "submitBtnText": "Register",
     "hasAccount": "Already have an account?",
-    "toLogin": "To login"
+    "toLogin": "Sign in"
   },
   "lockScreen": {
     "pwdError": "Password error",
@@ -3633,7 +3633,7 @@
         "captchaTypeJIGSAW": "Jigsaw",
         "captchaTypeROTATE": "Rotate (auxiliary)",
         "captchaRotateNote": "Rotate is an auxiliary type. It only partly resists automated solving, so don't enable it on its own; use it together with the slider puzzle or other types",
-        "captchaLangNote": "The English UI never shows word click; English users get another enabled type instead",
+        "captchaLangNote": "In the English UI, screen-reader labels for Icon Click switch to English automatically. Challenge type selection strictly follows tenant settings regardless of UI language; include non-Chinese types such as Slider, Icon Click, or Jigsaw when serving English users.",
         "captchaSaved": "Captcha settings saved",
         "captchaSaveFailed": "Failed to save captcha settings. Please try again later.",
         "captchaSaveNetworkError": "Network error. Captcha settings were not saved. Check your connection and try again.",

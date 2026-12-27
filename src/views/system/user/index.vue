@@ -142,11 +142,11 @@
             $t('common.cancel')
           }}</ElButton>
           <ElButton
-            data-gate-action="delete"
+            data-gate-action="toggle"
             type="primary"
             :loading="lockSaving"
             @click="submitLock"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+            ><ArtSvgIcon icon="ri:lock-2-line" class="btn-icon" />{{
               $t('common.confirm')
             }}</ElButton
           >

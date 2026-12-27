@@ -112,10 +112,14 @@
           >
         </div>
         <GisSkippedHint :count="skipped" />
-        <dl v-if="metricsText.length" class="gis-metrics">
-          <div v-for="item in metricsText" :key="item">{{ item }}</div>
-        </dl>
       </aside>
+      <dl
+        v-if="metricsText.length"
+        class="gis-hud gis-hud-tr gis-analyze-result"
+        data-test="gis-analyze-result"
+      >
+        <div v-for="item in metricsText" :key="item" class="gis-analyze-metric">{{ item }}</div>
+      </dl>
       <GisCoach>{{ $t('pages.gis.analyzeCoach') }}</GisCoach>
     </div>
   </div>
@@ -139,6 +143,9 @@
     type GisAnalyzeResult,
     type GisLayerRow
   } from '@/api/gis'
+  import { createEmpty, extendCoordinate, isEmpty } from 'ol/extent'
+  import { fromLonLat } from 'ol/proj'
+  import { toDisplayLonLat } from '@/gis/coord'
   import { collectionToSketch } from '@/gis/olOverlay'
   import { bootLabMap, type LabMapBag } from '@/gis/labBoot'
   import { rememberedOrFirst } from '@/gis/preferProvider'
@@ -237,6 +244,19 @@
     return out
   })
 
+  const walkCoords = (coords: unknown, visit: (lon: number, lat: number) => void): void => {
+    if (!Array.isArray(coords) || !coords.length) {
+      return
+    }
+    if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+      visit(coords[0], coords[1])
+      return
+    }
+    for (const item of coords) {
+      walkCoords(item, visit)
+    }
+  }
+
   const preview = async (): Promise<void> => {
     if (!bag) {
       return
@@ -248,7 +268,22 @@
       kind: 'vector',
       color: '#db2777'
     })
-    bag.overlays.fit('analyze-preview')
+    const extent = createEmpty()
+    for (const feat of feats) {
+      walkCoords(feat.geometry?.coordinates, (lon, lat) => {
+        extendCoordinate(extent, fromLonLat(toDisplayLonLat([lon, lat], bag!.provider)))
+      })
+    }
+    if (!isEmpty(extent)) {
+      const narrow = typeof window !== 'undefined' && window.innerWidth <= 768
+      bag.map.getView().fit(extent, {
+        padding: narrow ? [80, 24, 96, 24] : [88, 48, 96, 352],
+        maxZoom: 16,
+        duration: 280
+      })
+    } else {
+      bag.overlays.fit('analyze-preview')
+    }
     bag.map.updateSize()
   }
 
@@ -389,26 +424,37 @@
   }
 
   .gis-analyze-actions {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding-top: 10px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     border-top: 1px solid var(--el-border-color-extra-light);
   }
 
-  .gis-analyze-actions .el-button + .el-button {
-    margin-left: 0;
+  .gis-analyze-actions .el-button {
+    width: 100%;
+    margin: 0;
+    white-space: nowrap;
   }
 
-  .gis-metrics {
-    padding: 10px 12px;
+  .gis-analyze-result {
+    flex-direction: column;
+    gap: 4px;
+    align-items: stretch;
+    min-width: 184px;
+    max-width: min(280px, calc(100% - 348px));
+    padding: 10px 14px;
     margin: 0;
     font-size: 13px;
-    line-height: 1.7;
-    color: var(--el-text-color-regular);
-    background: var(--el-fill-color-lighter);
-    border: 1px solid var(--el-border-color-extra-light);
-    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.6;
+    color: var(--el-text-color-primary);
+  }
+
+  .gis-analyze-metric {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

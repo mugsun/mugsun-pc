@@ -9,18 +9,21 @@
     <div
       v-if="isDualMenu"
       class="dual-menu-left"
-      :style="{ width: dualMenuShowText ? '80px' : '64px', background: getMenuTheme.background }"
+      :class="{ 'dual-menu-left--dark': getMenuTheme.theme === MenuThemeEnum.DARK }"
+      :style="{ width: dualMenuShowText ? '84px' : '64px', background: getMenuTheme.background }"
     >
-      <ArtLogo
-        class="logo"
-        :size="32"
-        :on-dark="getMenuTheme.theme === MenuThemeEnum.DARK"
-        @click="navigateToHome"
-      />
+      <div class="dual-menu-header" @click="navigateToHome">
+        <ArtLogo class="logo" :size="32" :on-dark="getMenuTheme.theme === MenuThemeEnum.DARK" />
+      </div>
 
-      <ElScrollbar style="height: calc(100% - 135px)">
+      <ElScrollbar style="height: calc(100% - 112px)">
         <ul>
-          <li v-for="menu in firstLevelMenus" :key="menu.path" @click="handleMenuJump(menu, true)">
+          <li
+            v-for="menu in firstLevelMenus"
+            :key="menu.path"
+            @click="handleMenuJump(menu, true)"
+            @mouseenter="updateDualLabelTruncation($event, menu.path)"
+          >
             <ElTooltip
               class="box-item"
               effect="dark"
@@ -28,16 +31,17 @@
               placement="right"
               :offset="15"
               :hide-after="0"
-              :disabled="dualMenuShowText"
+              :disabled="dualMenuShowText && !truncatedDualMenus[menu.path]"
             >
               <div
                 :class="{
+                  'is-show-text': dualMenuShowText,
                   'is-active': menu.meta.isFirstLevel
                     ? menu.path === route.path
                     : menu.path === firstLevelMenuPath
                 }"
                 :style="{
-                  height: dualMenuShowText ? '60px' : '46px'
+                  height: dualMenuShowText ? 'auto' : '46px'
                 }"
               >
                 <ArtSvgIcon
@@ -51,10 +55,10 @@
                     )
                   "
                   :style="{
-                    marginBottom: dualMenuShowText ? '5px' : '0'
+                    marginBottom: dualMenuShowText ? '4px' : '0'
                   }"
                 />
-                <span v-if="dualMenuShowText" class="text-md text-g-700">
+                <span v-if="dualMenuShowText" class="dual-menu-label text-g-700">
                   {{ $t(menu.meta.title) }}
                 </span>
                 <div v-if="menu.meta.showBadge" class="art-badge art-badge-dual" />
@@ -64,11 +68,20 @@
         </ul>
       </ElScrollbar>
 
-      <ArtIconButton
-        class="switch-btn size-10"
-        icon="ri:arrow-left-right-fill"
-        @click="toggleDualMenuMode"
-      />
+      <ElTooltip
+        effect="dark"
+        :content="dualMenuToggleTooltip"
+        placement="right"
+        :offset="12"
+        :hide-after="0"
+      >
+        <ArtIconButton
+          class="switch-btn size-10"
+          icon="ri:arrow-left-right-fill"
+          :aria-label="dualMenuToggleTooltip"
+          @click="toggleDualMenuMode"
+        />
+      </ElTooltip>
     </div>
 
     <!-- 左侧菜单 || 双列菜单（右侧） -->
@@ -151,6 +164,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useI18n } from 'vue-i18n'
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuThemeEnum, MenuTypeEnum, MenuWidth } from '@/enums/appEnum'
   import { useMenuStore } from '@/store/modules/menu'
@@ -171,10 +185,35 @@
 
   const route = useRoute()
   const router = useRouter()
+  const { locale } = useI18n()
   const settingStore = useSettingStore()
 
   const { getMenuOpenWidth, menuType, uniqueOpened, dualMenuShowText, menuOpen, getMenuTheme } =
     storeToRefs(settingStore)
+
+  const truncatedDualMenus = ref<Record<string, boolean>>({})
+
+  const dualMenuToggleTooltip = computed(() => {
+    if (locale.value === 'en') {
+      return dualMenuShowText.value ? 'Hide rail labels' : 'Show rail labels'
+    }
+    return dualMenuShowText.value ? '隐藏文字标签' : '显示文字标签'
+  })
+
+  const updateDualLabelTruncation = (e: MouseEvent, path: string): void => {
+    if (!dualMenuShowText.value) return
+    const labelEl = (e.currentTarget as HTMLElement | null)?.querySelector(
+      '.dual-menu-label'
+    ) as HTMLElement | null
+    if (!labelEl) return
+    truncatedDualMenus.value[path] =
+      labelEl.scrollHeight > labelEl.clientHeight + 1 ||
+      labelEl.scrollWidth > labelEl.clientWidth + 1
+  }
+
+  watch([dualMenuShowText, locale], () => {
+    truncatedDualMenus.value = {}
+  })
 
   const defaultOpenedMenus = ref<string[]>([])
   const isMobileMode = ref(false)
@@ -372,6 +411,91 @@
 
 <style lang="scss" scoped>
   @use './style';
+
+  .layout-sidebar {
+    .dual-menu-left {
+      z-index: 1;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      border-right: 1px solid var(--default-border) !important;
+
+      .dual-menu-header {
+        box-sizing: border-box;
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 48px;
+        cursor: pointer;
+        border-bottom: 1px solid var(--default-border);
+
+        .logo {
+          margin: 0;
+        }
+      }
+
+      ul li > div {
+        box-sizing: border-box;
+        padding: 4px;
+        margin: 6px;
+
+        &.is-show-text {
+          height: auto !important;
+          min-height: 58px;
+          padding: 7px 4px;
+        }
+
+        .dual-menu-label {
+          display: -webkit-box;
+          width: 100%;
+          padding: 0 2px;
+          overflow: hidden;
+          font-size: 11px;
+          line-height: 1.25;
+          text-overflow: ellipsis;
+          overflow-wrap: break-word;
+          -webkit-line-clamp: 2;
+          line-clamp: 2;
+          -webkit-box-orient: vertical;
+        }
+      }
+
+      .switch-btn {
+        bottom: 12px;
+      }
+
+      &.dual-menu-left--dark {
+        border-right-color: rgb(255 255 255 / 8%) !important;
+
+        .dual-menu-header {
+          border-bottom-color: rgb(255 255 255 / 8%);
+        }
+
+        ul li > div {
+          .art-svg-icon,
+          .dual-menu-label {
+            color: #cbd5e1;
+          }
+
+          &:not(.is-active):hover {
+            background: rgb(255 255 255 / 6%);
+          }
+
+          &.is-active {
+            background: rgb(255 255 255 / 10%);
+
+            .art-svg-icon,
+            .dual-menu-label {
+              color: #93c5fd !important;
+            }
+          }
+        }
+      }
+    }
+  }
 </style>
 
 <style lang="scss">
