@@ -40,6 +40,7 @@
         <ElTable
           v-loading="loading"
           :data="rows"
+          height="100%"
           :border="isBorder"
           :stripe="isZebra"
           :size="tableSize"

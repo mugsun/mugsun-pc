@@ -1683,7 +1683,7 @@
         "clearConfirm": "确定清空全部限流触发日志吗？清空后无法恢复。",
         "deleteTitle": "删除规则",
         "deleteConfirm": "确定删除限流规则「{name}」吗？删除后该路径立即解除此条限流。",
-        "emptyRules": "暂无限流规则，点击击「新增规则」添加后即时对全部实例生效。",
+        "emptyRules": "暂无限流规则，点击「新增规则」添加后即时对全部实例生效。",
         "emptyLogs": "暂无限流触发记录，请求被限流拦截后会自动记录在这里。",
         "dialogHint": "支持精确路径与 Ant 通配（如 /auth/login、/system/user/**），保存后集群实时生效。限流管理自身路径受保护不可配置。",
         "namePlaceholder": "例如：登录接口防刷",

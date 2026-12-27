@@ -28,7 +28,7 @@
       </div>
 
       <div class="online-table-scroll">
-        <ElTable :data="tableData" v-loading="loading">
+        <ElTable :data="tableData" height="100%" v-loading="loading">
           <ElTableColumn
             type="index"
             :label="$t('pages.system.online.colIndex')"

@@ -291,13 +291,14 @@
             </ElSelect>
           </template>
         </ElTableColumn>
+        <template #empty>
+          <ArtEmptyState
+            scene="empty-flow"
+            size="compact"
+            :description="$t('pages.system.flowDef.noFields')"
+          />
+        </template>
       </ElTable>
-      <ArtEmptyState
-        scene="empty-flow"
-        size="compact"
-        v-if="!fields.length"
-        :description="$t('pages.system.flowDef.noFields')"
-      />
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="permsVisible = false">{{
           $t('common.cancel')

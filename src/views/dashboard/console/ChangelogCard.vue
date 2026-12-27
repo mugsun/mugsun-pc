@@ -155,6 +155,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    height: 100%;
     min-height: 340px;
     padding: 18px 20px;
     border-radius: 10px !important;
@@ -167,6 +168,7 @@
   /* 工作台 index.vue 的 .card-head/.card-title 是 scoped 样式，进不到子组件内部，这里按同款写一份 */
   .card-head {
     display: flex;
+    flex-shrink: 0;
     gap: 8px;
     align-items: center;
     justify-content: space-between;
@@ -219,6 +221,7 @@
 
   .changelog-version {
     display: flex;
+    flex-shrink: 0;
     flex-wrap: wrap;
     gap: 4px 8px;
     align-items: baseline;
@@ -252,7 +255,9 @@
   }
 
   .changelog-body {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
   }
 
@@ -297,6 +302,7 @@
     gap: 10px;
     align-items: center;
     padding: 24px 8px;
+    margin: auto 0;
     text-align: center;
 
     &__icon {

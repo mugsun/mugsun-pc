@@ -43,6 +43,7 @@
       <div class="client-table-scroll">
         <ElTable
           :data="tableData"
+          height="100%"
           :border="isBorder"
           :stripe="isZebra"
           :size="tableSize"

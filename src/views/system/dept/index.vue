@@ -49,6 +49,7 @@
         <ElTable
           ref="tableRef"
           :data="treeData"
+          height="100%"
           row-key="id"
           default-expand-all
           :border="isBorder"

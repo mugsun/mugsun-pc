@@ -66,6 +66,7 @@
   .art-empty-state {
     box-sizing: border-box;
     display: flex;
+    flex: 1 0 auto;
     flex-direction: column;
     grid-column: 1 / -1;
     align-items: center;

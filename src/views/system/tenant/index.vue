@@ -38,7 +38,12 @@
       <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
       <div v-loading="loading" class="tenant-table-wrap">
-        <ElTable :data="tableData" class="tenant-table" @selection-change="onSelectionChange">
+        <ElTable
+          :data="tableData"
+          height="100%"
+          class="tenant-table"
+          @selection-change="onSelectionChange"
+        >
           <template #empty>
             <span>{{ emptyText }}</span>
           </template>

@@ -44,117 +44,120 @@
         </template>
       </ArtTableHeader>
 
-      <ElTable
-        ref="tableRef"
-        v-loading="loading"
-        :data="treeData"
-        row-key="id"
-        default-expand-all
-        :border="isBorder"
-        :stripe="isZebra"
-        :size="tableSize"
-        :header-cell-style="headerCellStyle"
-        @selection-change="(rows: any[]) => (selectedCount = rows.length)"
-      >
-        <template #empty>
-          <span>{{ emptyText }}</span>
-        </template>
-        <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
-        <ElTableColumn
-          prop="dictValue"
-          :label="$t('pages.system.dict.fields.dictValue')"
-          min-width="200"
-          :fixed="narrow ? false : 'left'"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          prop="code"
-          :label="$t('pages.system.dict.fields.code')"
-          min-width="148"
-          class-name="font-mono-code"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          prop="dictKey"
-          :label="$t('pages.system.dict.fields.dictKey')"
-          min-width="140"
-          class-name="font-mono-code"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          prop="sort"
-          :label="$t('pages.system.dict.fields.sort')"
-          width="76"
-          align="right"
-        />
-        <ElTableColumn :label="$t('pages.system.dict.fields.sealed')" width="96" align="center">
-          <template #default="{ row }">
-            <ElTag v-if="row.isSealed === 1" type="info" size="small">{{
-              $t('pages.system.dict.sealedYes')
-            }}</ElTag>
-            <span v-else>{{ $t('pages.system.dict.sealedNo') }}</span>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn :label="$t('pages.system.dict.fields.tag')" width="124">
-          <template #default="{ row }">
-            <span
-              v-if="row.color"
-              class="dict-soft-pill"
-              :style="{ '--pill-color': row.color } as Record<string, string>"
-            >
-              <span class="dict-soft-pill__dot" />
-              {{ row.dictValue }}
-            </span>
-            <span v-else>—</span>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn
-          prop="remark"
-          :label="$t('pages.system.dict.fields.remark')"
-          min-width="140"
-          show-overflow-tooltip
+      <div class="dict-table-wrap">
+        <ElTable
+          ref="tableRef"
+          v-loading="loading"
+          :data="treeData"
+          height="100%"
+          row-key="id"
+          default-expand-all
+          :border="isBorder"
+          :stripe="isZebra"
+          :size="tableSize"
+          :header-cell-style="headerCellStyle"
+          @selection-change="(rows: any[]) => (selectedCount = rows.length)"
         >
-          <template #default="{ row }">{{ row.remark || '—' }}</template>
-        </ElTableColumn>
-        <ElTableColumn
-          :label="$t('pages.system.dict.fields.operation')"
-          width="248"
-          :fixed="narrow ? false : 'right'"
-        >
-          <template #default="{ row }">
-            <ElButton
-              data-gate-action="create"
-              v-perm="permPrefix + ':save'"
-              link
-              type="primary"
-              @click="showDialog('add', row)"
-              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                $t('pages.system.dict.addChild')
-              }}</ElButton
-            >
-            <ElButton
-              data-gate-action="edit"
-              v-perm="permPrefix + ':save'"
-              link
-              type="primary"
-              @click="showDialog('edit', row)"
-              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                $t('pages.system.dict.edit')
-              }}</ElButton
-            >
-            <ElButton
-              data-gate-action="delete"
-              v-perm="permPrefix + ':remove'"
-              link
-              type="danger"
-              @click="deleteRow(row)"
-              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                $t('pages.system.dict.delete')
-              }}</ElButton
-            >
+          <template #empty>
+            <span>{{ emptyText }}</span>
           </template>
-        </ElTableColumn>
-      </ElTable>
+          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+          <ElTableColumn
+            prop="dictValue"
+            :label="$t('pages.system.dict.fields.dictValue')"
+            min-width="200"
+            :fixed="narrow ? false : 'left'"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="code"
+            :label="$t('pages.system.dict.fields.code')"
+            min-width="148"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="dictKey"
+            :label="$t('pages.system.dict.fields.dictKey')"
+            min-width="140"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="sort"
+            :label="$t('pages.system.dict.fields.sort')"
+            width="76"
+            align="right"
+          />
+          <ElTableColumn :label="$t('pages.system.dict.fields.sealed')" width="96" align="center">
+            <template #default="{ row }">
+              <ElTag v-if="row.isSealed === 1" type="info" size="small">{{
+                $t('pages.system.dict.sealedYes')
+              }}</ElTag>
+              <span v-else>{{ $t('pages.system.dict.sealedNo') }}</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn :label="$t('pages.system.dict.fields.tag')" width="124">
+            <template #default="{ row }">
+              <span
+                v-if="row.color"
+                class="dict-soft-pill"
+                :style="{ '--pill-color': row.color } as Record<string, string>"
+              >
+                <span class="dict-soft-pill__dot" />
+                {{ row.dictValue }}
+              </span>
+              <span v-else>—</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            prop="remark"
+            :label="$t('pages.system.dict.fields.remark')"
+            min-width="140"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ row.remark || '—' }}</template>
+          </ElTableColumn>
+          <ElTableColumn
+            :label="$t('pages.system.dict.fields.operation')"
+            width="248"
+            :fixed="narrow ? false : 'right'"
+          >
+            <template #default="{ row }">
+              <ElButton
+                data-gate-action="create"
+                v-perm="permPrefix + ':save'"
+                link
+                type="primary"
+                @click="showDialog('add', row)"
+                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                  $t('pages.system.dict.addChild')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="edit"
+                v-perm="permPrefix + ':save'"
+                link
+                type="primary"
+                @click="showDialog('edit', row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('pages.system.dict.edit')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="permPrefix + ':remove'"
+                link
+                type="danger"
+                @click="deleteRow(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.dict.delete')
+                }}</ElButton
+              >
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </div>
 
       <ElDialog
         v-model="dialogVisible"
@@ -515,18 +518,20 @@
 </script>
 
 <style scoped>
-  /* 树表为自由增长内容：art-full-height 定高 + art-table-card 卡体 overflow:hidden 裁剪，
-     卡片取消 flex 拉伸随内容增高、页面自备纵向滚动（track/funnel 同款范式），矮视口下行不被切断 */
-  .dict-page {
-    overflow-y: auto;
-  }
-
-  .dict-page .art-table-card {
-    flex: none;
+  /* 卡片体改为纵向 flex，树表区占满剩余高度并由 ElTable 内部滚动，空态垂直居中 */
+  .dict-page :deep(.art-table-card > .el-card__body) {
+    display: flex;
+    flex-direction: column;
   }
 
   .dict-header {
+    flex-shrink: 0;
     margin-bottom: 12px;
+  }
+
+  .dict-table-wrap {
+    flex: 1;
+    min-height: 0;
   }
 
   .dict-dialog-form :deep(.el-form-item) {

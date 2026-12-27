@@ -63,76 +63,79 @@
         style="margin-bottom: 12px"
       />
 
-      <ElTable
-        v-loading="loading"
-        :key="tableKey"
-        :data="tableData"
-        row-key="code"
-        :border="isBorder"
-        :stripe="isZebra"
-        :size="tableSize"
-        :header-cell-style="headerCellStyle"
-        lazy
-        :load="loadChildren"
-        :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
-      >
-        <ElTableColumn
-          prop="name"
-          :label="$t('pages.system.region.fields.name')"
-          min-width="240"
-          :fixed="narrow ? false : 'left'"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          prop="code"
-          :label="$t('pages.system.region.fields.code')"
-          min-width="160"
-          class-name="font-mono-code"
-          show-overflow-tooltip
-        />
-        <ElTableColumn :label="$t('pages.system.region.fields.level')" width="104" align="center">
-          <template #default="{ row }">{{ levelText(row.regionLevel) }}</template>
-        </ElTableColumn>
-        <ElTableColumn
-          :label="$t('pages.system.region.fields.operation')"
-          width="248"
-          :fixed="narrow ? false : 'right'"
+      <div class="region-table-wrap">
+        <ElTable
+          v-loading="loading"
+          :key="tableKey"
+          :data="tableData"
+          height="100%"
+          row-key="code"
+          :border="isBorder"
+          :stripe="isZebra"
+          :size="tableSize"
+          :header-cell-style="headerCellStyle"
+          lazy
+          :load="loadChildren"
+          :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
         >
-          <template #default="{ row }">
-            <ElButton
-              data-gate-action="create"
-              v-if="row.regionLevel < 5"
-              v-perm="'sys:region:save'"
-              link
-              type="primary"
-              @click="showDialog(row)"
-              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                $t('pages.system.region.addChild')
-              }}</ElButton
-            >
-            <ElButton
-              data-gate-action="edit"
-              v-perm="'sys:region:save'"
-              link
-              type="primary"
-              @click="openEdit(row)"
-              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                $t('pages.system.region.edit')
-              }}</ElButton
-            >
-            <ElButton
-              data-gate-action="delete"
-              v-perm="'sys:region:remove'"
-              link
-              type="danger"
-              @click="remove(row)"
-              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                $t('pages.system.region.delete')
-              }}</ElButton
-            >
-          </template>
-        </ElTableColumn>
-      </ElTable>
+          <ElTableColumn
+            prop="name"
+            :label="$t('pages.system.region.fields.name')"
+            min-width="240"
+            :fixed="narrow ? false : 'left'"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="code"
+            :label="$t('pages.system.region.fields.code')"
+            min-width="160"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
+          <ElTableColumn :label="$t('pages.system.region.fields.level')" width="104" align="center">
+            <template #default="{ row }">{{ levelText(row.regionLevel) }}</template>
+          </ElTableColumn>
+          <ElTableColumn
+            :label="$t('pages.system.region.fields.operation')"
+            width="248"
+            :fixed="narrow ? false : 'right'"
+          >
+            <template #default="{ row }">
+              <ElButton
+                data-gate-action="create"
+                v-if="row.regionLevel < 5"
+                v-perm="'sys:region:save'"
+                link
+                type="primary"
+                @click="showDialog(row)"
+                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                  $t('pages.system.region.addChild')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:region:save'"
+                link
+                type="primary"
+                @click="openEdit(row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('pages.system.region.edit')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:region:remove'"
+                link
+                type="danger"
+                @click="remove(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.region.delete')
+                }}</ElButton
+              >
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </div>
     </ElCard>
 
     <ElDialog
@@ -393,17 +396,19 @@
 </script>
 
 <style scoped>
-  /* 懒加载树为自由增长内容：art-full-height 定高 + art-table-card 卡体 overflow:hidden 裁剪，
-     卡片取消 flex 拉伸随内容增高、页面自备纵向滚动（track/funnel 同款范式），矮视口下行不被切断 */
-  .region-page {
-    overflow-y: auto;
-  }
-
-  .region-page .art-table-card {
-    flex: none;
+  /* 卡片体改为纵向 flex，懒加载树表区占满剩余高度并由 ElTable 内部滚动，空态垂直居中 */
+  .region-page :deep(.art-table-card > .el-card__body) {
+    display: flex;
+    flex-direction: column;
   }
 
   .region-header {
+    flex-shrink: 0;
     margin-bottom: 12px;
+  }
+
+  .region-table-wrap {
+    flex: 1;
+    min-height: 0;
   }
 </style>

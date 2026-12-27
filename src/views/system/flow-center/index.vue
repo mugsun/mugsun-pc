@@ -11,7 +11,7 @@
               }}</ElButton
             >
           </div>
-          <ElTable :data="rows" v-loading="loading">
+          <ElTable :data="rows" height="100%" v-loading="loading">
             <ElTableColumn
               type="index"
               :label="$t('table.column.index')"
@@ -81,7 +81,7 @@
             :closable="false"
             :title="$t('pages.system.flowCenter.claimEmpty')"
           />
-          <ElTable :data="rows" v-loading="loading">
+          <ElTable :data="rows" height="100%" v-loading="loading">
             <ElTableColumn
               type="index"
               :label="$t('table.column.index')"
@@ -132,7 +132,7 @@
               }}</ElButton
             >
           </div>
-          <ElTable :data="rows" v-loading="loading">
+          <ElTable :data="rows" height="100%" v-loading="loading">
             <ElTableColumn
               type="index"
               :label="$t('table.column.index')"
@@ -210,7 +210,7 @@
               }}</ElButton
             >
           </div>
-          <ElTable :data="rows" v-loading="loading">
+          <ElTable :data="rows" height="100%" v-loading="loading">
             <ElTableColumn
               type="index"
               :label="$t('table.column.index')"
@@ -281,7 +281,7 @@
               }}</ElButton
             >
           </div>
-          <ElTable :data="rows" v-loading="loading">
+          <ElTable :data="rows" height="100%" v-loading="loading">
             <ElTableColumn
               type="index"
               :label="$t('table.column.index')"
@@ -1034,6 +1034,7 @@
 <style scoped>
   .fc-toolbar {
     display: flex;
+    flex-shrink: 0;
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
@@ -1063,9 +1064,23 @@
   }
 
   .art-table-card :deep(.el-tabs__content) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .art-table-card :deep(.el-tab-pane) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .art-table-card :deep(.el-tab-pane > .el-table) {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
   }
 
   .fc-detail {

@@ -178,14 +178,57 @@ describe('核心表格与顶栏无遮挡基线守卫', () => {
 })
 
 describe('路由容器原地更新、全局空态居中、资源卡片体系与双态菜单守卫', () => {
-  it('ArtEmptyState 必须默认跨满 CSS Grid 全列且宽度 100%，防止落入首列左上角', () => {
+  it('ArtEmptyState 必须默认跨满 CSS Grid 全列、撑满纵向 Flex 剩余高度且宽度 100%', () => {
     const emptyVue = fs.readFileSync(
       path.join(root, 'src/components/core/others/art-empty-state/index.vue'),
       'utf8'
     )
+    expect(emptyVue).toContain('flex: 1 0 auto;')
     expect(emptyVue).toContain('grid-column: 1 / -1;')
     expect(emptyVue).toContain('width: 100%;')
     expect(emptyVue).toContain('box-sizing: border-box;')
+  })
+
+  it('el-ui.scss 必须具备卡片/抽屉/独立表格空态的纵向居中全局防线', () => {
+    const css = fs.readFileSync(path.join(root, 'src/assets/styles/core/el-ui.scss'), 'utf8')
+    expect(css).toContain('.art-card:has(> .art-empty-state)')
+    expect(css).toContain('.el-card > .el-card__body:has(> .art-empty-state)')
+    expect(css).toContain('.el-drawer__body:has(> .art-empty-state)')
+    expect(css).toContain('.el-table__body-wrapper .el-scrollbar__wrap:has(.el-table__empty-block)')
+  })
+
+  it('工作台列表卡、图表卡与更新日志卡必须纵向 Flex 等高居中，且全仓禁止 ElTable + 同级 ArtEmptyState 双重空态', () => {
+    const consoleVue = fs.readFileSync(
+      path.join(root, 'src/views/dashboard/console/index.vue'),
+      'utf8'
+    )
+    const changelogVue = fs.readFileSync(
+      path.join(root, 'src/views/dashboard/console/ChangelogCard.vue'),
+      'utf8'
+    )
+    expect(consoleVue).toMatch(
+      /\.list-card\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*height:\s*100%;/s
+    )
+    expect(consoleVue).toMatch(
+      /\.chart-card\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*height:\s*100%;/s
+    )
+    expect(changelogVue).toMatch(/\.changelog-card\s*\{[^}]*height:\s*100%;/s)
+    expect(changelogVue).toMatch(
+      /\.changelog-body\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s
+    )
+
+    const allVueFiles = [
+      ...collectVueFiles(path.join(root, 'src/views')),
+      ...collectVueFiles(path.join(root, 'modules'))
+    ]
+    const doubleEmptyViolations: string[] = []
+    for (const f of allVueFiles) {
+      const src = fs.readFileSync(f, 'utf8')
+      if (/<\/ElTable>\s*<ArtEmptyState(?![^>]*\bv-else\b)/.test(src)) {
+        doubleEmptyViolations.push(path.relative(root, f))
+      }
+    }
+    expect(doubleEmptyViolations).toEqual([])
   })
 
   it('ArtPageContent 必须按 route.path 建键，且路由守卫在同路径 query 切换时跳过进度条与滚顶', () => {

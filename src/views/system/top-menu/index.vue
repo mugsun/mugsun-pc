@@ -27,99 +27,104 @@
           >
         </template>
       </ArtTableHeader>
-      <ElTable
-        v-loading="loading"
-        :data="rows"
-        :border="isBorder"
-        :stripe="isZebra"
-        :size="tableSize"
-        :header-cell-style="headerCellStyle"
-      >
-        <ElTableColumn
-          type="index"
-          width="64"
-          :fixed="narrow ? false : 'left'"
-          :label="$t('table.column.index')"
-        />
-        <ElTableColumn
-          prop="name"
-          :label="$t('pages.system.topMenu.name')"
-          min-width="150"
-          :fixed="narrow ? false : 'left'"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          prop="code"
-          :label="$t('pages.system.topMenu.code')"
-          min-width="148"
-          class-name="font-mono-code"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          prop="path"
-          :label="$t('pages.system.topMenu.path')"
-          min-width="200"
-          class-name="font-mono-code"
-          show-overflow-tooltip
+      <div class="tm-table-wrap">
+        <ElTable
+          v-loading="loading"
+          :data="rows"
+          height="100%"
+          :border="isBorder"
+          :stripe="isZebra"
+          :size="tableSize"
+          :header-cell-style="headerCellStyle"
         >
-          <template #default="{ row }">{{ row.path || '—' }}</template>
-        </ElTableColumn>
-        <ElTableColumn
-          prop="sort"
-          :label="$t('pages.system.topMenu.sort')"
-          width="84"
-          align="right"
-          class-name="tabular-nums"
-        />
-        <ElTableColumn :label="$t('pages.system.topMenu.home')" width="96" align="center">
-          <template #default="{ row }">
-            <ElSwitch
-              :model-value="row.isMain === 1"
-              :disabled="!canSave"
-              :before-change="() => setHome(row)"
-            />
+          <ElTableColumn
+            type="index"
+            width="64"
+            :fixed="narrow ? false : 'left'"
+            :label="$t('table.column.index')"
+          />
+          <ElTableColumn
+            prop="name"
+            :label="$t('pages.system.topMenu.name')"
+            min-width="150"
+            :fixed="narrow ? false : 'left'"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="code"
+            :label="$t('pages.system.topMenu.code')"
+            min-width="148"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          />
+          <ElTableColumn
+            prop="path"
+            :label="$t('pages.system.topMenu.path')"
+            min-width="200"
+            class-name="font-mono-code"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ row.path || '—' }}</template>
+          </ElTableColumn>
+          <ElTableColumn
+            prop="sort"
+            :label="$t('pages.system.topMenu.sort')"
+            width="84"
+            align="right"
+            class-name="tabular-nums"
+          />
+          <ElTableColumn :label="$t('pages.system.topMenu.home')" width="96" align="center">
+            <template #default="{ row }">
+              <ElSwitch
+                :model-value="row.isMain === 1"
+                :disabled="!canSave"
+                :before-change="() => setHome(row)"
+              />
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            :label="$t('table.column.operation')"
+            width="248"
+            :fixed="narrow ? false : 'right'"
+          >
+            <template #default="{ row }">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:top-menu:grant'"
+                link
+                type="primary"
+                @click="openGrant(row)"
+                ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
+                  $t('pages.system.topMenu.grant')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:top-menu:save'"
+                link
+                type="primary"
+                @click="openEdit(row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('common.edit')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:top-menu:remove'"
+                link
+                type="danger"
+                @click="removeRow(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.topMenu.delete')
+                }}</ElButton
+              >
+            </template>
+          </ElTableColumn>
+          <template #empty>
+            <span>{{ $t('pages.system.topMenu.empty') }}</span>
           </template>
-        </ElTableColumn>
-        <ElTableColumn
-          :label="$t('table.column.operation')"
-          width="248"
-          :fixed="narrow ? false : 'right'"
-        >
-          <template #default="{ row }">
-            <ElButton
-              data-gate-action="edit"
-              v-perm="'sys:top-menu:grant'"
-              link
-              type="primary"
-              @click="openGrant(row)"
-              ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
-                $t('pages.system.topMenu.grant')
-              }}</ElButton
-            >
-            <ElButton
-              data-gate-action="edit"
-              v-perm="'sys:top-menu:save'"
-              link
-              type="primary"
-              @click="openEdit(row)"
-              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{ $t('common.edit') }}</ElButton
-            >
-            <ElButton
-              data-gate-action="delete"
-              v-perm="'sys:top-menu:remove'"
-              link
-              type="danger"
-              @click="removeRow(row)"
-              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                $t('pages.system.topMenu.delete')
-              }}</ElButton
-            >
-          </template>
-        </ElTableColumn>
-        <template #empty>
-          <span>{{ $t('pages.system.topMenu.empty') }}</span>
-        </template>
-      </ElTable>
+        </ElTable>
+      </div>
     </ElCard>
 
     <ElDialog
@@ -501,8 +506,19 @@
 </script>
 
 <style scoped>
+  .top-menu-page :deep(.art-table-card > .el-card__body) {
+    display: flex;
+    flex-direction: column;
+  }
+
   .tm-header {
+    flex-shrink: 0;
     margin-bottom: 12px;
+  }
+
+  .tm-table-wrap {
+    flex: 1;
+    min-height: 0;
   }
 
   .grant-panel-header {

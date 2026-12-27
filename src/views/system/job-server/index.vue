@@ -56,7 +56,7 @@
         :title="$t('pages.system.jobServer.empty')"
       />
       <div class="js-table-scroll">
-        <ElTable v-loading="loading" :data="rows" @selection-change="onSelect">
+        <ElTable v-loading="loading" :data="rows" height="100%" @selection-change="onSelect">
           <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
             type="index"

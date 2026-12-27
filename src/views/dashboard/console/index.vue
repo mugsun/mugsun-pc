@@ -653,6 +653,7 @@
 
     .card-head {
       display: flex;
+      flex-shrink: 0;
       gap: 8px;
       align-items: center;
       justify-content: space-between;
@@ -755,6 +756,9 @@
 
     // 图表
     .chart-card {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
       padding: 18px 20px;
       border-radius: 10px !important;
 
@@ -763,10 +767,18 @@
         height: 280px;
         margin-top: 8px;
       }
+
+      :deep(.art-empty-state) {
+        min-height: 280px;
+        margin-top: 8px;
+      }
     }
 
     // 列表卡
     .list-card {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
       min-height: 340px;
       padding: 18px 20px;
       border-radius: 10px !important;
@@ -828,6 +840,8 @@
     }
 
     .shortcuts-card {
+      display: flex;
+      flex-direction: column;
       padding: 18px 20px;
       border-radius: 10px !important;
     }

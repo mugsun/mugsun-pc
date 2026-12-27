@@ -325,6 +325,10 @@
 
 <style lang="scss" scoped>
   .replay-player-wrap {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+
     .replay-meta {
       display: flex;
       flex-wrap: wrap;

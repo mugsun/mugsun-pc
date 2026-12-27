@@ -1017,6 +1017,8 @@
 
   .props {
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     height: 100%;
     min-height: 0;
     padding: 12px;

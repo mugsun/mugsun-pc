@@ -54,6 +54,7 @@
           ref="tableRef"
           :key="tableKey"
           :data="treeData"
+          height="100%"
           row-key="id"
           :default-expand-all="expandAll"
           :border="isBorder"

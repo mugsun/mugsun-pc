@@ -1595,6 +1595,19 @@ html.dark .el-table {
   color: var(--theme-color) !important;
 }
 
+// 卡片与抽屉容器直接承载空态时自动切为纵向 flex，配合 .art-empty-state { flex: 1 0 auto } 杜绝定高容器空态贴顶
+.art-card:has(> .art-empty-state),
+.el-card > .el-card__body:has(> .art-empty-state),
+.el-drawer__body:has(> .art-empty-state) {
+  display: flex;
+  flex-direction: column;
+}
+
+// 独立 ElTable（非 ArtTable 包装）在定高/height="100%" 空数据时同样垂直居中空态块
+.el-table__body-wrapper .el-scrollbar__wrap:has(.el-table__empty-block) {
+  display: flex;
+}
+
 // 普通 ElTable 的空状态向 ArtIllustration 视觉语言对齐：双色精致矢量文档插画 + 13px 克制说明
 // 已自带空状态组件的（ArtTable、ArtEmptyState、ElEmpty）不触发
 .el-table__empty-text:not(:has(.art-empty-state, .el-empty)) {

@@ -55,7 +55,7 @@
           </div>
 
           <div class="rl-table-scroll">
-            <ElTable v-loading="ruleLoading" :data="ruleRows">
+            <ElTable v-loading="ruleLoading" :data="ruleRows" height="100%">
               <ElTableColumn
                 type="index"
                 width="64"
@@ -218,7 +218,7 @@
           </div>
 
           <div class="rl-table-scroll">
-            <ElTable v-loading="logLoading" :data="logRows">
+            <ElTable v-loading="logLoading" :data="logRows" height="100%">
               <ElTableColumn
                 type="index"
                 width="64"
