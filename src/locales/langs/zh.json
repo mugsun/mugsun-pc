@@ -1298,15 +1298,15 @@
         "modeTablistLabel": "登录方式"
       },
       "leftView": {
-        "pillarCrypto": "国密 SM2 传输",
-        "pillarTenant": "多租户隔离",
-        "pillarCaptcha": "行为验证防护",
+        "pillarCrypto": "国密安全",
+        "pillarTenant": "多租户架构",
+        "pillarCaptcha": "风控验证",
         "cardTitle": "平台运行基线",
         "cardStatus": "正常运行",
-        "cardMetricA": "多租户六库方言",
-        "cardMetricB": "五题型行为防护",
-        "cardMetricC": "国密 SM2 / SM4",
-        "stageAlt": "Mugsun 企业级多租户后台视觉舞台"
+        "cardMetricA": "租户隔离 · 六库方言",
+        "cardMetricB": "五题型行为防刷",
+        "cardMetricC": "SM2 传输 · SM4 加密",
+        "stageAlt": "企业级应用平台视觉舞台"
       },
       "oauthConsent": {
         "missingClient": "缺少应用授权参数，请从接入应用重新发起授权",

@@ -77,6 +77,11 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
   await expect(page.locator('.auth-shell')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('.auth-seg')).toBeVisible()
 
+  // 零图片主题自适应视觉舞台：默认 fluted 模式下不得渲染任何位图背景图
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.locator('.login-left-view.is-pattern-fluted')).toBeVisible()
+  await expect(page.locator('.login-left-view img.stage-photo')).toHaveCount(0)
+
   // 等待进场动画落定
   await page.waitForTimeout(700)
 
@@ -200,6 +205,21 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
   await page.keyboard.press('ArrowLeft')
   await expect(accountTab).toHaveAttribute('aria-selected', 'true')
   await expect(accountTab).toBeFocused()
+
+  // 右上角调色盘切换主题主色：验证 --el-color-primary 实时联动并恢复默认 #2B5AE0
+  const getPrimary = () =>
+    page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--el-color-primary').trim()
+    )
+  const defaultPrimary = await getPrimary()
+  await page.locator('.palette-btn').click()
+  await page.locator('.color-dot[aria-label="#60C041"]').click()
+  await expect.poll(getPrimary).toMatch(/#60c041|rgb\(96,\s*192,\s*65\)/i)
+  await page.locator('.palette-btn').click()
+  await page.locator('.color-dot[aria-label="#2B5AE0"]').click()
+  if (defaultPrimary) {
+    await expect.poll(getPrimary).toBe(defaultPrimary)
+  }
 
   // 三档视口无横向溢出
   for (const vp of [

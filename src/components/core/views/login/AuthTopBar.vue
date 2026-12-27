@@ -1,7 +1,7 @@
 <!-- 授权页右上角组件 -->
 <template>
   <div
-    class="absolute inset-x-0 top-4 z-10 box-border flex-cb px-5 !justify-end max-[1180px]:!justify-between"
+    class="absolute inset-x-0 top-5 z-10 box-border flex-cb px-5 !justify-end max-[1180px]:!justify-between"
   >
     <div class="flex-cc !hidden max-[1180px]:!flex">
       <AuthBrandLogo class="icon" />

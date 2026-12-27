@@ -123,6 +123,46 @@ export interface FastEnterConfig {
   minWidth?: number
 }
 
+// 认证页左侧视觉舞台风格
+export type AuthStagePattern = 'fluted' | 'grid' | 'minimal' | 'custom'
+
+// 认证页特性展示条目
+export interface AuthStageHighlight {
+  icon: string
+  /** 支持 i18n key（自动识别）或直接填写业务文案 */
+  label: string
+  /** 支持 i18n key（自动识别）或直接填写规格文案 */
+  value: string
+}
+
+// 认证页左侧视觉舞台配置（零图片白标定制入口）
+export interface AuthStageConfig {
+  /** 左侧背景风格：fluted（默认，零图片建筑长虹玻璃光场）/ grid / minimal / custom */
+  pattern: AuthStagePattern
+  /** 仅 pattern === 'custom' 时使用；未配置则自动回退到 fluted */
+  customImage?: {
+    light?: string
+    dark?: string
+  }
+  /** 顶部品牌旁版本徽标；设为 false 或空串隐藏 */
+  versionBadge?: string | false
+  /** 主标题（支持 i18n key 或直出文案） */
+  headline?: string
+  /** 副标题（支持 i18n key 或直出文案） */
+  subtitle?: string
+  /** 是否显示毛玻璃特性展示卡 */
+  showShowcaseCard?: boolean
+  /** 特性展示卡配置 */
+  showcase?: {
+    title?: string
+    status?: string
+    showTrend?: boolean
+    highlights: AuthStageHighlight[]
+  }
+  /** 底部技术栈 / 版权 / 备案条目（空数组则隐藏；支持 i18n key 或直出文案） */
+  footerItems?: string[]
+}
+
 // 系统配置
 export interface SystemConfig {
   // 系统基础信息
@@ -143,6 +183,8 @@ export interface SystemConfig {
   fastEnter?: FastEnterConfig
   // 顶部栏功能配置
   headerBar?: HeaderBarFeatureConfig
+  // 认证页左侧视觉舞台配置
+  authStage?: AuthStageConfig
 }
 
 // 环境配置

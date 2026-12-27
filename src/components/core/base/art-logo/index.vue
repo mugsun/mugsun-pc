@@ -5,18 +5,26 @@
     :class="{ 'art-logo--on-dark': onDark }"
     :style="rootStyle"
     role="img"
-    aria-label="Mugsun"
+    :aria-label="brandName"
   >
     <span v-if="mark" class="art-logo__mark">
-      <img :src="markSrc" alt="" draggable="false" />
+      <img v-if="customLogo" :src="customLogo" alt="" draggable="false" />
+      <img v-else-if="useDefaultMark" :src="markSrc" alt="" draggable="false" />
+      <span v-else class="art-logo__monogram" aria-hidden="true">{{ monogram }}</span>
     </span>
-    <span v-if="wordmark" class="art-logo__word" aria-hidden="true">MUGSUN</span>
+    <span v-if="wordmark" class="art-logo__word" aria-hidden="true">{{ wordmarkText }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
   import markLarge from '@/assets/brand/mugsun-icon-dark.svg'
   import markSmall from '@/assets/brand/mugsun-icon-simple-small.svg'
+  import AppConfig from '@/config'
+  import {
+    formatBrandWordmark,
+    getBrandMonogram,
+    isDefaultMugsunBrand
+  } from '@/utils/brand/brandMeta'
 
   defineOptions({ name: 'ArtLogo' })
 
@@ -48,6 +56,12 @@
     const n = typeof v === 'number' ? v : Number.parseFloat(String(v))
     return Number.isFinite(n) ? n : 32
   }
+
+  const brandName = computed(() => AppConfig.systemInfo.name?.trim() || 'Mugsun')
+  const customLogo = computed(() => AppConfig.systemInfo.logo?.trim() || '')
+  const useDefaultMark = computed(() => !customLogo.value && isDefaultMugsunBrand(brandName.value))
+  const monogram = computed(() => getBrandMonogram(brandName.value))
+  const wordmarkText = computed(() => formatBrandWordmark(brandName.value))
 
   /** 28px 以下换简版，避免细节糊成一团 */
   const markSrc = computed(() => (toNum(props.size) < 28 ? markSmall : markLarge))
@@ -97,6 +111,27 @@
     width: 100%;
     height: 100%;
     user-select: none;
+  }
+
+  .art-logo__monogram {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    font-size: calc(var(--art-logo-size) * 0.44);
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+    letter-spacing: -0.02em;
+    user-select: none;
+    background-color: var(--el-color-primary, #2b5ae0);
+    background-image: linear-gradient(
+      145deg,
+      rgb(255 255 255 / 20%) 0%,
+      rgb(255 255 255 / 0%) 58%,
+      rgb(0 0 0 / 12%) 100%
+    );
   }
 
   /* 深色背景：1px 内描边，保证方标边缘可辨 */

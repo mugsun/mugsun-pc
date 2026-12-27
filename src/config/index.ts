@@ -33,9 +33,10 @@ import { SystemConfig } from '@/types/config'
 import { configImages } from './assets/images'
 import fastEnterConfig from './modules/fastEnter'
 import { headerBarConfig } from './modules/headerBar'
+import { authStageConfig } from './modules/authStage'
 
 const appConfig: SystemConfig = {
-  // 系统信息
+  // 系统信息：修改 name / 可选 logo 与 modules/authStage.ts 即可完成全站与认证页白标定制，无需替换图片
   systemInfo: {
     name: 'Mugsun' // 系统名称
   },
@@ -129,7 +130,9 @@ const appConfig: SystemConfig = {
   // 快速入口配置
   fastEnter: fastEnterConfig,
   // 顶部栏功能配置
-  headerBar: headerBarConfig
+  headerBar: headerBarConfig,
+  // 认证页左侧视觉舞台配置（零图片、自动跟随亮暗与主题色）
+  authStage: authStageConfig
 }
 
 export default Object.freeze(appConfig)
