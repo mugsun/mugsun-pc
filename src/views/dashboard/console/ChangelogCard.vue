@@ -20,17 +20,20 @@
 
     <!-- 当前版本：来自构建时的 package.json，不依赖接口，加载失败时也照常显示 -->
     <div class="changelog-version" data-test="changelog-version">
-      <span class="changelog-version__label">{{
-        $t('pages.dashboard.console.currentVersion')
-      }}</span>
-      <span class="changelog-version__value">v{{ appVersion }}</span>
+      <span class="changelog-version__pill">
+        <span class="changelog-version__label">{{
+          $t('pages.dashboard.console.currentVersion')
+        }}</span>
+        <span class="changelog-version__value">v{{ appVersion }}</span>
+      </span>
       <span v-if="availableVersion" class="changelog-version__update" data-test="changelog-update">
+        <span class="changelog-version__dot" aria-hidden="true"></span>
         {{ $t('pages.dashboard.console.changelogUpdateAvailable', { version: availableVersion }) }}
       </span>
     </div>
 
     <div class="changelog-body" :aria-busy="loading">
-      <ElSkeleton v-if="loading" :rows="4" animated data-test="changelog-loading" />
+      <ElSkeleton v-if="loading" :rows="3" animated data-test="changelog-loading" />
       <!-- 加载失败：卡片内错误态 + 重试；不弹全局 toast，后端原文只进 console -->
       <div v-else-if="loadError" class="changelog-error" data-test="changelog-error">
         <ElIcon class="changelog-error__icon"><CircleCloseFilled /></ElIcon>
@@ -51,9 +54,9 @@
         </ElButton>
       </div>
       <ArtEmptyState
-        scene="empty-chart"
-        size="compact"
         v-else-if="!entries.length"
+        scene="empty-data"
+        size="compact"
         :description="$t('pages.dashboard.console.noChangelog')"
         data-test="changelog-empty"
       />
@@ -81,7 +84,7 @@
               {{ $t('pages.dashboard.console.changelogNotInstalled') }}
             </ElTag>
           </div>
-          <div class="changelog-item__title">{{ item.title }}</div>
+          <div class="changelog-item__title" :title="item.title">{{ item.title }}</div>
         </ElTimelineItem>
       </ElTimeline>
     </div>
@@ -146,38 +149,42 @@
 <style lang="scss" scoped>
   /*
    * 「有新版本」文字色用局部变量，不动全局 --el-color-warning。
-   * 版本框使用冷灰表面 --art-surface-subtle（亮 #f7f8fa / 暗 #1b1f2b），
    * 浅色取 #9a5b00（对比度 > 5.2:1），暗色取 #fbbf24（对比度 > 10:1）。
    */
   .changelog-card {
     --changelog-update-color: #9a5b00;
+    --changelog-update-bg: rgb(217 119 6 / 10%);
 
     display: flex;
     flex-direction: column;
     min-width: 0;
     height: 100%;
-    min-height: 340px;
-    padding: 18px 20px;
+    min-height: 232px;
+    padding: 16px 18px;
     border-radius: 10px !important;
   }
 
   html.dark .changelog-card {
     --changelog-update-color: #fbbf24;
+    --changelog-update-bg: rgb(251 191 36 / 12%);
+
+    box-shadow:
+      var(--art-card-shadow),
+      inset 0 1px 0 rgb(255 255 255 / 4%) !important;
   }
 
-  /* 工作台 index.vue 的 .card-head/.card-title 是 scoped 样式，进不到子组件内部，这里按同款写一份 */
   .card-head {
     display: flex;
     flex-shrink: 0;
     gap: 8px;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
   }
 
   .card-title {
     min-width: 0;
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 600;
     color: var(--art-gray-900);
     letter-spacing: -0.01em;
@@ -188,10 +195,10 @@
     flex-shrink: 0;
     gap: 2px;
     align-items: center;
-    height: 26px;
+    height: 24px;
     padding: 0 6px;
     margin-right: -6px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     line-height: 1;
     border-radius: 5px;
@@ -213,44 +220,64 @@
     font-size: 12px;
   }
 
-  /* ElLink 默认 outline:none，键盘聚焦时看不出焦点，这里补一圈主色描边 */
   .changelog-link:focus-visible {
     outline: 2px solid var(--el-color-primary);
     outline-offset: 2px;
   }
 
+  /* 轻量化版本胶囊条：去掉拟输入框边框，以柔和灰底胶囊承载版本与升级提示 */
   .changelog-version {
     display: flex;
     flex-shrink: 0;
     flex-wrap: wrap;
-    gap: 4px 8px;
-    align-items: baseline;
-    padding: 10px 14px;
-    margin-bottom: 14px;
-    background: var(--art-surface-subtle);
-    border: 1px solid var(--default-border);
-    border-radius: 8px;
+    gap: 6px 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--default-border);
+
+    &__pill {
+      display: inline-flex;
+      gap: 6px;
+      align-items: baseline;
+      padding: 3px 10px;
+      background: var(--art-surface-subtle);
+      border-radius: 999px;
+    }
 
     &__label {
-      font-size: 13px;
+      font-size: 12px;
       color: var(--art-gray-500);
     }
 
     &__value {
-      font-size: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       color: var(--art-gray-900);
       overflow-wrap: anywhere;
     }
 
-    /* 「有新版本 vX」靠右小字；窄屏放不下时整段换到下一行 */
     &__update {
-      margin-left: auto;
-      font-size: 12px;
-      font-weight: 500;
+      display: inline-flex;
+      gap: 5px;
+      align-items: center;
+      padding: 2px 8px;
+      font-size: 11.5px;
+      font-weight: 600;
       color: var(--changelog-update-color);
       white-space: nowrap;
+      background: var(--changelog-update-bg);
+      border-radius: 999px;
+    }
+
+    &__dot {
+      width: 6px;
+      height: 6px;
+      background: var(--changelog-update-color);
+      border-radius: 999px;
     }
   }
 
@@ -262,38 +289,58 @@
   }
 
   .changelog-timeline {
+    max-height: 296px;
+    padding-right: 4px;
     padding-left: 2px;
     margin: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
 
     :deep(.el-timeline-item) {
-      padding-bottom: 14px;
+      padding-bottom: 12px;
     }
 
     :deep(.el-timeline-item:last-child) {
-      padding-bottom: 0;
+      padding-bottom: 2px;
+    }
+
+    :deep(.el-timeline-item__timestamp.is-top) {
+      margin-bottom: 4px;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--art-gray-500);
+    }
+
+    :deep(.el-timeline-item__wrapper) {
+      padding-left: 20px;
     }
   }
 
   .changelog-item__head {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 5px;
     align-items: center;
   }
 
   .changelog-item__version {
-    font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     color: var(--art-gray-500);
     overflow-wrap: anywhere;
   }
 
   .changelog-item__title {
-    margin-top: 4px;
-    font-size: 13.5px;
-    line-height: 1.5;
+    display: -webkit-box;
+    margin-top: 3px;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.48;
     color: var(--art-gray-800);
     overflow-wrap: anywhere;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
 
   .changelog-error {
@@ -301,12 +348,12 @@
     flex-direction: column;
     gap: 10px;
     align-items: center;
-    padding: 24px 8px;
+    padding: 18px 8px;
     margin: auto 0;
     text-align: center;
 
     &__icon {
-      font-size: 40px;
+      font-size: 36px;
       color: var(--el-color-danger);
     }
 
@@ -318,11 +365,6 @@
     }
   }
 
-  /*
-   * 编号段是一个 inline-block：在父行里不可拆，放不下就整段换到下一行；
-   * 宽度按内容收缩（最多 100%）。390 宽时卡片内容区约 320px，32 位编号整段放不进一行时
-   * 才在段内折行（overflow-wrap 兜底），不横向溢出。
-   */
   .changelog-error__id {
     display: inline-block;
     max-width: 100%;

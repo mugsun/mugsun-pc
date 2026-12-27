@@ -212,10 +212,15 @@ describe('路由容器原地更新、全局空态居中、资源卡片体系与�
     expect(consoleVue).toMatch(
       /\.chart-card\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*height:\s*100%;/s
     )
+    expect(consoleVue).toMatch(/\.console-page\s*\{[^}]*max-width:\s*1560px;/s)
+    expect(consoleVue).toMatch(
+      /\.notice-title-row\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*flex-start;/s
+    )
     expect(changelogVue).toMatch(/\.changelog-card\s*\{[^}]*height:\s*100%;/s)
     expect(changelogVue).toMatch(
       /\.changelog-body\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s
     )
+    expect(changelogVue).not.toContain('scene="empty-chart"')
 
     const allVueFiles = [
       ...collectVueFiles(path.join(root, 'src/views')),

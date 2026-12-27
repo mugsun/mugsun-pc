@@ -86,8 +86,11 @@ declare namespace Api {
       roles: string[]
       userId: number
       userName: string
+      nickName?: string
       email: string
+      phone?: string
       avatar?: string
+      menus?: string[] | null
       /**
        * 须改密：一次性口令首次登录或策略到期。
        * 为 true 时路由只放行个人中心改密，直至 update-password 成功。
