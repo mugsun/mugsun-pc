@@ -100,7 +100,6 @@
 }
 
 .auth-seg__btn.is-active {
-  font-weight: 600;
   color: #0f172a;
 }
 
@@ -128,7 +127,7 @@
   color: #f8fafc;
 }
 
-/* CSS Grid 单格层叠容器：保证账号/短信切换零位移、零 CLS */
+/* CSS Grid 单格层叠容器：像素锁定纯透明度交叉淡入（零 transform 位移，零抖动，零 CLS） */
 .auth-form-stage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -141,10 +140,8 @@
   visibility: hidden;
   opacity: 0;
   transition:
-    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    visibility 0s linear 0.2s;
-  transform: translateY(6px);
+    opacity 0.14s ease,
+    visibility 0s linear 0.14s;
 }
 
 .auth-form-panel.is-active {
@@ -152,10 +149,8 @@
   visibility: visible;
   opacity: 1;
   transition:
-    opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease,
     visibility 0s linear 0s;
-  transform: translateY(0);
 }
 
 .auth-shared-field {
@@ -168,21 +163,45 @@
 }
 
 .auth-meta-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   min-height: 24px;
   margin-top: 2px;
   font-size: 13px;
 }
 
-.auth-meta-row.is-hidden {
+.auth-meta-pane {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: space-between;
   pointer-events: none;
   visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.14s ease,
+    visibility 0s linear 0.14s;
+}
+
+.auth-meta-pane.is-active {
+  pointer-events: auto;
+  visibility: visible;
+  opacity: 1;
+  transition:
+    opacity 0.16s ease,
+    visibility 0s linear 0s;
 }
 
 .login-submit-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 20px;
+}
+
+.login-submit-wrap .login-submit-btn {
+  grid-area: 1 / 1;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%);
 }
 
 /* 矮视口：压缩间距使表单一屏可达，避免 auth-right-wrap 出现多余滚动条 */
@@ -247,7 +266,8 @@
   .auth-right-wrap,
   .auth-seg__thumb,
   .auth-seg__btn,
-  .auth-form-panel {
+  .auth-form-panel,
+  .auth-meta-pane {
     transition: none !important;
     animation: none !important;
   }

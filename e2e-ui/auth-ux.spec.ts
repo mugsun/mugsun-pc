@@ -120,9 +120,60 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
   const accountTab = page.locator('#auth-tab-account')
   const smsTab = page.locator('#auth-tab-sms')
 
+  // 60fps 逐帧零抖动监测：切换期间除滑块外，所有元素 X/Y 位移必须 <= 0.5px
+  await page.evaluate(() => {
+    const sels = [
+      '.title',
+      '.sub-title',
+      '.auth-seg',
+      '#auth-panel-account',
+      '#auth-panel-sms',
+      '.auth-shared-field',
+      '.auth-meta-row',
+      '.login-submit-wrap',
+      '.register-hint'
+    ]
+    const w = window as unknown as {
+      __rafDrift: Record<string, number>
+      __rafBase: Record<string, { x: number; y: number }>
+      __rafOn: boolean
+      __startRaf: () => void
+    }
+    w.__rafDrift = {}
+    w.__rafBase = {}
+    for (const s of sels) {
+      const r = document.querySelector(s)?.getBoundingClientRect()
+      if (r) {
+        w.__rafBase[s] = { x: r.x, y: r.y }
+        w.__rafDrift[s] = 0
+      }
+    }
+    w.__rafOn = true
+    let count = 0
+    const tick = () => {
+      for (const s of sels) {
+        const b = w.__rafBase[s]
+        const r = document.querySelector(s)?.getBoundingClientRect()
+        if (!b || !r) continue
+        const d = Math.max(Math.abs(r.x - b.x), Math.abs(r.y - b.y))
+        if (d > w.__rafDrift[s]) w.__rafDrift[s] = d
+      }
+      if (w.__rafOn && count++ < 40) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+
   await smsTab.click()
   await expect(smsTab).toHaveAttribute('aria-selected', 'true')
-  await page.waitForTimeout(300)
+  await page.waitForTimeout(380)
+  const rafDrift = await page.evaluate(() => {
+    const w = window as unknown as { __rafOn: boolean; __rafDrift: Record<string, number> }
+    w.__rafOn = false
+    return w.__rafDrift
+  })
+  for (const [sel, drift] of Object.entries(rafDrift)) {
+    expect(drift, `60fps drift on ${sel}`).toBeLessThanOrEqual(0.5)
+  }
 
   const afterSms = await measure()
   const cls = await page.evaluate(() => (window as unknown as { __authCls: number }).__authCls)

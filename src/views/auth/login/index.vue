@@ -189,21 +189,36 @@
             <CaptchaConfigError :gate="smsGate" scene="sms" />
           </div>
 
-          <!-- 记住账号 / 忘记密码行（短信模式下保留占位高度，避免按钮和页脚跳动） -->
-          <div
-            class="auth-meta-row"
-            :class="{ 'is-hidden': loginType !== 'account' }"
-            :aria-hidden="loginType !== 'account'"
-            :inert="loginType !== 'account'"
-          >
-            <ElCheckbox v-model="formData.rememberPassword">{{
-              $t('login.rememberPwd')
-            }}</ElCheckbox>
-            <RouterLink
-              class="font-medium text-theme hover:underline underline-offset-2"
-              :to="{ name: 'ForgetPassword' }"
-              >{{ $t('login.forgetPwd') }}</RouterLink
+          <!-- 记住账号 / 忘记密码行（CSS Grid 同格占位 + 零位移淡入淡出，彻底消除短信模式空白洞） -->
+          <div class="auth-meta-row">
+            <div
+              class="auth-meta-pane"
+              :class="{ 'is-active': loginType === 'account' }"
+              :aria-hidden="loginType !== 'account'"
+              :inert="loginType !== 'account'"
             >
+              <ElCheckbox v-model="formData.rememberPassword">{{
+                $t('login.rememberPwd')
+              }}</ElCheckbox>
+              <RouterLink
+                class="font-medium text-theme hover:underline underline-offset-2"
+                :to="{ name: 'ForgetPassword' }"
+                >{{ $t('login.forgetPwd') }}</RouterLink
+              >
+            </div>
+            <div
+              class="auth-meta-pane"
+              :class="{ 'is-active': loginType === 'sms' }"
+              :aria-hidden="loginType !== 'sms'"
+              :inert="loginType !== 'sms'"
+            >
+              <span class="text-g-500">{{ $t('pages.auth.login.smsMetaHint') }}</span>
+              <RouterLink
+                class="font-medium text-theme hover:underline underline-offset-2"
+                :to="{ name: 'ForgetPassword' }"
+                >{{ $t('login.forgetPwd') }}</RouterLink
+              >
+            </div>
           </div>
 
           <div class="login-submit-wrap">
