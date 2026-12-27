@@ -84,7 +84,7 @@
             width="176"
             class-name="tabular-nums"
           >
-            <template #default="{ row }">{{ formatTableTime(row.sendTime) }}</template>
+            <template #default="{ row }">{{ formatTimeOrDash(row.sendTime) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.message.colOperation')"
@@ -135,7 +135,7 @@
       align-center
       :close-on-click-modal="false"
     >
-      <div class="msg-meta">{{ formatTableTime(current.sendTime) }}</div>
+      <div class="msg-meta">{{ formatTimeOrDash(current.sendTime) }}</div>
       <div class="msg-content" v-safe-html="current.content"></div>
     </ElDialog>
   </div>
@@ -171,6 +171,11 @@
   const pageNum = ref(1)
   const pageSize = ref(10)
   const total = ref(0)
+
+  const formatTimeOrDash = (v?: string | number | null): string => {
+    const formatted = formatTableTime(v)
+    return formatted === '-' ? '—' : formatted
+  }
 
   const typeLabel = (type: string) => {
     if (type === 'system') return t('pages.system.message.typeSystem')

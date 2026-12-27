@@ -101,6 +101,8 @@ export default ({ mode }: { mode: string }) => {
     },
     build: {
       target: 'es2022',
+      cssTarget: ['chrome100', 'edge100', 'firefox100', 'safari15.4'],
+      cssMinify: 'lightningcss',
       outDir: 'dist',
       chunkSizeWarningLimit: 2000,
       minify: 'terser',

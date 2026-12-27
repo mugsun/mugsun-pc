@@ -1,4 +1,6 @@
 // 全局样式
+@use './compat-fallback.scss';
+
 // 顶部进度条颜色
 #nprogress .bar {
   z-index: 2400;
@@ -271,7 +273,7 @@
   width: 6px;
   height: 6px;
   margin: auto;
-  background: #ff3860;
+  background: var(--el-color-danger, #cb2634);
   border-radius: 50%;
   animation: breathe 1.5s ease-in-out infinite;
 

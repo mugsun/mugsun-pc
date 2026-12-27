@@ -62,7 +62,14 @@
             :format="card.format"
             :status="card.percent > 90 ? 'exception' : undefined"
           />
-          <div class="monitor-card-sub">{{ card.sub }}</div>
+          <div class="monitor-card-sub">
+            <span
+              v-for="(part, idx) in splitSub(card.sub)"
+              :key="idx"
+              class="monitor-card-sub-part"
+              >{{ part }}</span
+            >
+          </div>
         </div>
       </div>
 
@@ -123,6 +130,13 @@
 
   /** 进度条标签与大字同口径：一位小数（默认取整标签与 0.1% 大字不一致） */
   const percentLabel = (p: number): string => `${p.toFixed(1)}%`
+
+  /** 按 " / " 拆分子指标文案，避免窄卡下出现孤立单位（如 "0.00s"）单独换行 */
+  const splitSub = (sub: string): string[] =>
+    sub
+      .split(/\s+\/\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
 
   const loading = ref(false)
   const cards = ref<MetricCard[]>([])
@@ -194,7 +208,7 @@
           value: String(measure(threads)),
           sub: t('pages.system.monitor.activeThreads'),
           icon: 'ri:dashboard-line',
-          accent: '#6366f1'
+          accent: '#2b5ae0'
         },
         {
           title: t('pages.system.monitor.uptime'),
@@ -211,7 +225,7 @@
             max: measure(httpReq, 'MAX').toFixed(2)
           }),
           icon: 'ri:speed-line',
-          accent: '#0ea5e9'
+          accent: '#0284c7'
         }
       ]
     } catch {
@@ -402,12 +416,21 @@
   }
 
   .monitor-card-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    align-content: flex-start;
+    min-height: calc(1.45em * 2 + 10px);
     padding-top: 10px;
     margin-top: auto;
     font-size: 12px;
-    line-height: 1.5;
+    line-height: 1.45;
     color: var(--el-text-color-secondary);
     border-top: 1px solid var(--el-border-color-lighter);
+  }
+
+  .monitor-card-sub-part {
+    white-space: nowrap;
   }
 
   .monitor-docbar {

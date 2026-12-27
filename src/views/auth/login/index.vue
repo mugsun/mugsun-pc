@@ -1,148 +1,236 @@
 <!-- 登录页面 -->
 <template>
-  <div class="flex w-full h-screen overflow-x-hidden">
+  <div class="auth-shell">
     <LoginLeftView />
 
-    <div class="relative flex flex-1 min-w-0 items-center justify-center overflow-hidden">
+    <div class="auth-right-panel">
       <AuthTopBar />
 
       <div class="auth-right-wrap">
         <div class="form">
           <h3 class="title">{{ $t('login.title') }}</h3>
-          <p class="sub-title">{{ $t('login.subTitle') }}</p>
+          <p class="sub-title">{{ loginSubtitle }}</p>
 
-          <ElTabs v-model="loginType" class="login-tabs mt-6 mb-5">
-            <ElTabPane :label="$t('pages.auth.login.accountTab')" name="account" />
-            <ElTabPane :label="$t('pages.auth.login.smsTab')" name="sms" />
-          </ElTabs>
-
-          <!-- 账号密码登录 -->
-          <ElForm
-            v-if="loginType === 'account'"
-            ref="formRef"
-            :model="formData"
-            :rules="rules"
-            :key="formKey"
-            @keyup.enter="handleSubmit"
+          <!-- GPU 合成态分段切换器（键盘 ArrowLeft / ArrowRight / Home / End 漫游） -->
+          <div
+            class="auth-seg"
+            role="tablist"
+            :aria-label="$t('pages.auth.login.modeTablistLabel')"
+            @keydown="handleTabKeydown"
           >
-            <ElFormItem prop="username">
-              <ElInput
-                class="custom-height"
-                :placeholder="$t('login.placeholder.username')"
-                v-model.trim="formData.username"
-              />
-            </ElFormItem>
-            <ElFormItem prop="password">
-              <ElInput
-                class="custom-height"
-                :placeholder="$t('login.placeholder.password')"
-                v-model.trim="formData.password"
-                type="password"
-                autocomplete="off"
-                show-password
-              />
-            </ElFormItem>
-
-            <!-- 租户编号（多租户登录；留空为平台租户） -->
-            <ElFormItem prop="tenantId">
-              <ElInput
-                class="custom-height"
-                :placeholder="$t('pages.auth.tenantPlaceholder')"
-                v-model.trim="formData.tenantId"
-                maxlength="12"
-              />
-            </ElFormItem>
-
-            <!-- 登录失败常驻错误：不靠一闪而过的 toast，文案用后端原样返回的 message -->
-            <ElAlert
-              v-if="loginError"
-              type="error"
-              :closable="false"
-              show-icon
-              :title="loginError"
-              class="login-error-alert"
-              data-test="login-error"
+            <span
+              class="auth-seg__thumb"
+              aria-hidden="true"
+              :style="{ transform: loginType === 'sms' ? 'translateX(100%)' : 'translateX(0)' }"
             />
+            <button
+              id="auth-tab-account"
+              ref="accountTabRef"
+              type="button"
+              role="tab"
+              class="auth-seg__btn"
+              :class="{ 'is-active': loginType === 'account' }"
+              :aria-selected="loginType === 'account'"
+              aria-controls="auth-panel-account"
+              :tabindex="loginType === 'account' ? 0 : -1"
+              @click="switchLoginType('account')"
+            >
+              {{ $t('pages.auth.login.accountTab') }}
+            </button>
+            <button
+              id="auth-tab-sms"
+              ref="smsTabRef"
+              type="button"
+              role="tab"
+              class="auth-seg__btn"
+              :class="{ 'is-active': loginType === 'sms' }"
+              :aria-selected="loginType === 'sms'"
+              aria-controls="auth-panel-sms"
+              :tabindex="loginType === 'sms' ? 0 : -1"
+              @click="switchLoginType('sms')"
+            >
+              {{ $t('pages.auth.login.smsTab') }}
+            </button>
+          </div>
 
-            <!-- 验证码配置拿不到：错误态（可重试），不回落 -->
+          <!-- 单格 CSS Grid 层叠舞台：两面板始终等高占位，切换零位移零 CLS -->
+          <div class="auth-form-stage">
+            <!-- 账号密码登录 -->
+            <div
+              id="auth-panel-account"
+              role="tabpanel"
+              aria-labelledby="auth-tab-account"
+              class="auth-form-panel"
+              :class="{ 'is-active': loginType === 'account' }"
+              :aria-hidden="loginType !== 'account'"
+              :inert="loginType !== 'account'"
+            >
+              <ElForm ref="formRef" :model="formData" :rules="rules" @keyup.enter="handleSubmit">
+                <ElFormItem prop="username">
+                  <ElInput
+                    class="custom-height"
+                    :placeholder="$t('login.placeholder.username')"
+                    v-model.trim="formData.username"
+                    autocomplete="username"
+                  >
+                    <template #prefix>
+                      <ArtSvgIcon icon="ri:user-3-line" class="auth-input-icon" />
+                    </template>
+                  </ElInput>
+                </ElFormItem>
+                <ElFormItem prop="password">
+                  <ElInput
+                    class="custom-height"
+                    :placeholder="$t('login.placeholder.password')"
+                    v-model.trim="formData.password"
+                    type="password"
+                    autocomplete="current-password"
+                    show-password
+                  >
+                    <template #prefix>
+                      <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
+                    </template>
+                  </ElInput>
+                </ElFormItem>
+              </ElForm>
+            </div>
+
+            <!-- 短信验证码登录 -->
+            <div
+              id="auth-panel-sms"
+              role="tabpanel"
+              aria-labelledby="auth-tab-sms"
+              class="auth-form-panel"
+              :class="{ 'is-active': loginType === 'sms' }"
+              :aria-hidden="loginType !== 'sms'"
+              :inert="loginType !== 'sms'"
+            >
+              <ElForm
+                ref="smsFormRef"
+                :model="smsForm"
+                :rules="smsRules"
+                @keyup.enter="handleSmsSubmit"
+              >
+                <ElFormItem prop="phone">
+                  <ElInput
+                    class="custom-height"
+                    :placeholder="$t('pages.auth.login.phonePlaceholder')"
+                    v-model.trim="smsForm.phone"
+                    maxlength="11"
+                    inputmode="tel"
+                    autocomplete="tel"
+                  >
+                    <template #prefix>
+                      <ArtSvgIcon icon="ri:device-line" class="auth-input-icon" />
+                    </template>
+                  </ElInput>
+                </ElFormItem>
+                <ElFormItem prop="code">
+                  <div class="flex w-full min-w-0 gap-2">
+                    <ElInput
+                      class="custom-height min-w-0 flex-1"
+                      :placeholder="$t('pages.auth.login.smsCodePlaceholder')"
+                      v-model.trim="smsForm.code"
+                      maxlength="6"
+                      inputmode="numeric"
+                      autocomplete="one-time-code"
+                    >
+                      <template #prefix>
+                        <ArtSvgIcon icon="ri:key-2-line" class="auth-input-icon" />
+                      </template>
+                    </ElInput>
+                    <ElButton
+                      data-gate-action="edit"
+                      class="custom-height sms-code-btn"
+                      :disabled="smsCountdown > 0 || !smsGate.ready.value"
+                      @click="sendSmsCode"
+                    >
+                      {{ smsCountdown > 0 ? smsCountdown + 's' : $t('pages.auth.sendCode') }}
+                    </ElButton>
+                  </div>
+                </ElFormItem>
+              </ElForm>
+            </div>
+          </div>
+
+          <!-- 租户编号（账号/短信共用同一输入框：留空为平台租户，切换不丢输入与焦点） -->
+          <div class="auth-shared-field">
+            <ElInput
+              class="custom-height"
+              :placeholder="$t('pages.auth.tenantPlaceholder')"
+              :aria-label="$t('pages.auth.tenantPlaceholder')"
+              v-model.trim="formData.tenantId"
+              maxlength="12"
+              @keyup.enter="handleActiveSubmit"
+            >
+              <template #prefix>
+                <ArtSvgIcon icon="ri:building-line" class="auth-input-icon" />
+              </template>
+            </ElInput>
+          </div>
+
+          <!-- 登录失败常驻错误：不靠一闪而过的 toast，文案用后端原样返回的 message -->
+          <ElAlert
+            v-if="loginError"
+            type="error"
+            :closable="false"
+            show-icon
+            :title="loginError"
+            class="login-error-alert"
+            data-test="login-error"
+          />
+
+          <!-- 验证码配置拿不到：错误态（可重试），不回落 -->
+          <div v-show="loginType === 'account'">
             <CaptchaConfigError :gate="captchaGate" scene="login" />
-
-            <div class="flex-cb mt-1 text-[13px]">
-              <ElCheckbox v-model="formData.rememberPassword">{{
-                $t('login.rememberPwd')
-              }}</ElCheckbox>
-              <RouterLink
-                class="font-medium text-theme hover:underline underline-offset-2"
-                :to="{ name: 'ForgetPassword' }"
-                >{{ $t('login.forgetPwd') }}</RouterLink
-              >
-            </div>
-
-            <div class="login-submit-wrap">
-              <ElButton
-                data-gate-action="edit"
-                class="w-full custom-height login-submit-btn"
-                type="primary"
-                @click="handleSubmit"
-                :loading="loading"
-                :disabled="!captchaGate.ready.value"
-                v-ripple
-              >
-                {{ $t('login.btnText') }}
-              </ElButton>
-            </div>
-          </ElForm>
-
-          <!-- 短信验证码登录 -->
-          <ElForm
-            v-else
-            ref="smsFormRef"
-            :model="smsForm"
-            :rules="smsRules"
-            @keyup.enter="handleSmsSubmit"
-          >
-            <ElFormItem prop="phone">
-              <ElInput
-                class="custom-height"
-                :placeholder="$t('pages.auth.login.phonePlaceholder')"
-                v-model.trim="smsForm.phone"
-                maxlength="11"
-              />
-            </ElFormItem>
-            <ElFormItem prop="code">
-              <div class="flex w-full min-w-0 gap-2">
-                <ElInput
-                  class="custom-height min-w-0 flex-1"
-                  :placeholder="$t('pages.auth.login.smsCodePlaceholder')"
-                  v-model.trim="smsForm.code"
-                  maxlength="6"
-                />
-                <ElButton
-                  data-gate-action="edit"
-                  class="custom-height sms-code-btn"
-                  :disabled="smsCountdown > 0 || !smsGate.ready.value"
-                  @click="sendSmsCode"
-                >
-                  {{ smsCountdown > 0 ? smsCountdown + 's' : $t('pages.auth.sendCode') }}
-                </ElButton>
-              </div>
-            </ElFormItem>
-            <!-- 发短信前的验证码（scene=sms）配置拿不到：错误态（可重试） -->
+          </div>
+          <!-- 发短信前的验证码（scene=sms）配置拿不到：错误态（可重试） -->
+          <div v-show="loginType === 'sms'">
             <CaptchaConfigError :gate="smsGate" scene="sms" />
+          </div>
 
-            <div class="login-submit-wrap">
-              <ElButton
-                data-gate-action="edit"
-                class="w-full custom-height login-submit-btn"
-                type="primary"
-                @click="handleSmsSubmit"
-                :loading="loading"
-                v-ripple
-              >
-                {{ $t('login.btnText') }}
-              </ElButton>
-            </div>
-          </ElForm>
+          <!-- 记住账号 / 忘记密码行（短信模式下保留占位高度，避免按钮和页脚跳动） -->
+          <div
+            class="auth-meta-row"
+            :class="{ 'is-hidden': loginType !== 'account' }"
+            :aria-hidden="loginType !== 'account'"
+            :inert="loginType !== 'account'"
+          >
+            <ElCheckbox v-model="formData.rememberPassword">{{
+              $t('login.rememberPwd')
+            }}</ElCheckbox>
+            <RouterLink
+              class="font-medium text-theme hover:underline underline-offset-2"
+              :to="{ name: 'ForgetPassword' }"
+              >{{ $t('login.forgetPwd') }}</RouterLink
+            >
+          </div>
+
+          <div class="login-submit-wrap">
+            <ElButton
+              v-show="loginType === 'account'"
+              data-gate-action="edit"
+              class="w-full custom-height login-submit-btn"
+              type="primary"
+              @click="handleSubmit"
+              :loading="loading"
+              :disabled="!captchaGate.ready.value"
+              v-ripple
+            >
+              {{ $t('login.btnText') }}
+            </ElButton>
+            <ElButton
+              v-show="loginType === 'sms'"
+              data-gate-action="edit"
+              class="w-full custom-height login-submit-btn"
+              type="primary"
+              @click="handleSmsSubmit"
+              :loading="loading"
+              v-ripple
+            >
+              {{ $t('login.btnText') }}
+            </ElButton>
+          </div>
 
           <!-- 第三方登录：按 /auth/social/sources 动态渲染（有真实源显示真实按钮、无则整区隐藏；mock 维持 DEV-only） -->
           <div class="social-login" v-if="showSocialArea">
@@ -234,12 +322,6 @@
   defineOptions({ name: 'Login' })
 
   const { t, locale } = useI18n()
-  const formKey = ref(0)
-
-  // 监听语言切换，重置表单
-  watch(locale, () => {
-    formKey.value++
-  })
 
   const userStore = useUserStore()
   const router = useRouter()
@@ -247,6 +329,16 @@
 
   const systemName = AppConfig.systemInfo.name
   const formRef = ref<FormInstance>()
+  const smsFormRef = ref<FormInstance>()
+  const accountTabRef = ref<HTMLButtonElement>()
+  const smsTabRef = ref<HTMLButtonElement>()
+
+  // 切换语言时仅清除校验文案，保留用户已输入内容与焦点
+  watch(locale, () => {
+    formRef.value?.clearValidate()
+    smsFormRef.value?.clearValidate()
+  })
+
   // mock 社交登录按钮仅 dev 展示（mock 来源身份固定，生产构建绝不出现）
   // 仅显式开启 VITE_ENABLE_MOCK_SOCIAL=true 时才展示开发期模拟第三方登录按钮，默认保持正式商业观感
   const showMockSocial = import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCK_SOCIAL === 'true'
@@ -303,7 +395,39 @@
 
   // ===== 短信登录 =====
   const loginType = ref<'account' | 'sms'>('account')
-  const smsFormRef = ref<FormInstance>()
+  const loginSubtitle = computed(() =>
+    loginType.value === 'sms' ? t('pages.auth.login.smsSubTitle') : t('login.subTitle')
+  )
+
+  const switchLoginType = (type: 'account' | 'sms') => {
+    if (loginType.value === type) return
+    loginType.value = type
+    loginError.value = ''
+  }
+
+  const handleTabKeydown = (e: KeyboardEvent) => {
+    let next: 'account' | 'sms' | null = null
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      next = loginType.value === 'account' ? 'sms' : 'account'
+    } else if (e.key === 'Home') {
+      next = 'account'
+    } else if (e.key === 'End') {
+      next = 'sms'
+    }
+    if (!next) return
+    e.preventDefault()
+    switchLoginType(next)
+    nextTick(() => {
+      if (next === 'account') accountTabRef.value?.focus()
+      else smsTabRef.value?.focus()
+    })
+  }
+
+  const handleActiveSubmit = () => {
+    if (loginType.value === 'account') handleSubmit()
+    else handleSmsSubmit()
+  }
+
   const smsForm = reactive({ phone: '', code: '' })
   const smsRules = computed<FormRules>(() => ({
     phone: [
@@ -364,14 +488,7 @@
     try {
       // 验证码拦在发短信这一步（短信登录提交本身不再需要验证码）
       const resp = await smsGate.run((captchaToken) => fetchSmsCode(smsForm.phone, captchaToken))
-      smsCountdown.value = 60
-      smsTimer = setInterval(() => {
-        smsCountdown.value--
-        if (smsCountdown.value <= 0 && smsTimer) {
-          clearInterval(smsTimer)
-          smsTimer = null
-        }
-      }, 1000)
+      startSmsCountdown(60)
       if (resp?.code) {
         smsForm.code = resp.code
         ElMessage.success(t('pages.auth.login.smsCodeSentEcho', { code: resp.code }))
@@ -426,6 +543,7 @@
     if (!valid) return
 
     try {
+      loginError.value = ''
       loading.value = true
       const resp = await fetchSmsLogin({
         phone: smsForm.phone,
@@ -440,11 +558,13 @@
       }
       applyToken(resp.token, resp.refreshToken)
     } catch (error) {
-      if (!(error instanceof HttpError)) {
-        console.error('[Login] sms login error:', error)
-        if (isGmEncryptError(error)) {
-          ElMessage.error(t('pages.auth.login.gmEncryptFailed'))
-        }
+      if (error instanceof HttpError) {
+        loginError.value = error.message
+        return
+      }
+      console.error('[Login] sms login error:', error)
+      if (isGmEncryptError(error)) {
+        ElMessage.error(t('pages.auth.login.gmEncryptFailed'))
       }
     } finally {
       loading.value = false
@@ -562,7 +682,9 @@
     border-radius: 8px;
   }
 
-  .login-submit-btn {
+  .login-submit-wrap .login-submit-btn,
+  .login-submit-wrap .el-button + .el-button.login-submit-btn {
+    margin-left: 0;
     font-weight: 600;
   }
 

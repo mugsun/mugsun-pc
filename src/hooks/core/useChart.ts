@@ -62,9 +62,9 @@ export const useChartOps = (): ChartThemeConfig => ({
   themeColor: getCssVar('--el-color-primary-light-1'),
   colors: [
     getCssVar('--el-color-primary-light-1'),
-    '#4ABEFF',
+    '#3B82F6',
     '#EDF2FF',
-    '#14DEBA',
+    '#0E7A56',
     '#FFAF20',
     '#FA8A6C',
     '#FFAF20'

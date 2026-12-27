@@ -11,6 +11,7 @@ vi.mock('@/api/table-column', () => ({
 
 const { getColumnKey } = await import('@/hooks/core/useTableColumns')
 const { mergePersistedColumns } = await import('@/hooks/core/useTableColumnPersist')
+const { filterMenusByScheme } = await import('@/utils/topMenuFilter')
 
 /**
  * 全仓 UI 一致性静态门禁：
@@ -306,5 +307,72 @@ describe('路由容器原地更新、全局空态居中、资源卡片体系与�
     expect(sidebar).toContain('menu-icon--solid-badge')
     expect(horizontal).toContain('resolveMenuIcon(')
     expect(horizontal).toContain('shouldUseActiveIconBadge(')
+  })
+})
+
+describe('CSS3 兼容、Anti-AI-Slop 色板与菜单方案空值守卫', () => {
+  it('vite.config.ts 必须启用 cssMinify: lightningcss 与 cssTarget，且保留 postcss 转换器', () => {
+    const viteCfg = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8')
+    expect(viteCfg).toMatch(/cssMinify:\s*'lightningcss'/)
+    expect(viteCfg).toMatch(/cssTarget:\s*\[[^\]]*'chrome100'[^\]]*'safari15\.4'[^\]]*\]/)
+    expect(viteCfg).not.toMatch(/transformer:\s*'lightningcss'/)
+  })
+
+  it('compat-fallback.scss 必须存在、被 app.scss 引入且包含 color-mix() 降级声明', () => {
+    const fallbackPath = path.join(root, 'src/assets/styles/core/compat-fallback.scss')
+    expect(fs.existsSync(fallbackPath)).toBe(true)
+    const fallback = fs.readFileSync(fallbackPath, 'utf8')
+    expect(fallback).toContain('@supports not (color: color-mix(')
+    const appScss = fs.readFileSync(path.join(root, 'src/assets/styles/core/app.scss'), 'utf8')
+    expect(appScss).toContain("@use './compat-fallback.scss';")
+  })
+
+  it('业务与核心样式目录禁止残留 AI-Slop 紫/靛/品红/玫红硬编码色值', () => {
+    const banned = /#(?:7c3aed|6366f1|4f46e5|db2777|a855f7|ec4899|ff3860)\b/gi
+    const exts = new Set(['.vue', '.ts', '.tsx', '.js', '.jsx', '.css', '.scss'])
+    const collectCodeFiles = (target: string, out: string[] = []): string[] => {
+      if (!fs.existsSync(target)) return out
+      const st = fs.statSync(target)
+      if (st.isFile()) {
+        if (exts.has(path.extname(target))) out.push(target)
+        return out
+      }
+      for (const ent of fs.readdirSync(target, { withFileTypes: true })) {
+        if (ent.name === 'node_modules' || ent.name.startsWith('.')) continue
+        collectCodeFiles(path.join(target, ent.name), out)
+      }
+      return out
+    }
+    const scanTargets = [
+      'src/config',
+      'src/views',
+      'src/components',
+      'src/hooks',
+      'src/assets/styles/core/app.scss',
+      'modules'
+    ].flatMap((rel) => collectCodeFiles(path.join(root, rel)))
+
+    const violations: string[] = []
+    for (const f of scanTargets) {
+      const content = fs.readFileSync(f, 'utf8')
+      const matches = content.match(banned)
+      if (matches?.length) {
+        violations.push(`${path.relative(root, f)}: ${[...new Set(matches)].join(', ')}`)
+      }
+    }
+    expect(violations).toEqual([])
+  })
+
+  it('filterMenusByScheme 在 menuIds 缺失或为 null 时不崩溃且保留配置页入口', () => {
+    const menus = [
+      { id: '1', path: '/system', children: [{ id: '11', path: '/system/user' }] },
+      { id: '2', path: '/system/top-menu' }
+    ] as any[]
+    expect(filterMenusByScheme(menus, undefined).map((m) => m.path)).toEqual(['/system/top-menu'])
+    expect(filterMenusByScheme(menus, null).map((m) => m.path)).toEqual(['/system/top-menu'])
+    expect(filterMenusByScheme(menus, ['11']).map((m) => m.path)).toEqual([
+      '/system',
+      '/system/top-menu'
+    ])
   })
 })

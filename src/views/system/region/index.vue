@@ -240,14 +240,16 @@
     ]
   }))
 
-  const levelText = (l: number): string =>
-    ({
-      1: t('pages.system.region.levels.province'),
-      2: t('pages.system.region.levels.city'),
-      3: t('pages.system.region.levels.district'),
-      4: t('pages.system.region.levels.town'),
-      5: t('pages.system.region.levels.village')
-    })[l] || String(l)
+  const levelText = (l?: number | null): string =>
+    (l == null
+      ? undefined
+      : {
+          1: t('pages.system.region.levels.province'),
+          2: t('pages.system.region.levels.city'),
+          3: t('pages.system.region.levels.district'),
+          4: t('pages.system.region.levels.town'),
+          5: t('pages.system.region.levels.village')
+        }[l]) || '—'
 
   const mapNodes = (list: any[]): any[] => list.map((r) => ({ ...r, hasChildren: !r.leaf }))
 

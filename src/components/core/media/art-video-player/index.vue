@@ -56,14 +56,14 @@
   // 默认样式配置
   const defaultStyle: VideoPlayerStyle = {
     progressColor: 'rgba(255, 255, 255, 0.3)',
-    playedColor: '#00AEED',
+    playedColor: '#2b5ae0',
     cachedColor: 'rgba(255, 255, 255, 0.6)',
     sliderBtnStyle: {
       width: '10px',
       height: '10px',
-      backgroundColor: '#00AEED'
+      backgroundColor: '#2b5ae0'
     },
-    volumeColor: '#00AEED'
+    volumeColor: '#2b5ae0'
   }
 
   // 组件挂载时初始化播放器

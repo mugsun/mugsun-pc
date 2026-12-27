@@ -1292,7 +1292,20 @@
         "twoFactorMessage": "Login verification code sent (without mail credentials it is only logged; auto-filled in dev)",
         "twoFactorTitle": "Two-Factor Authentication",
         "twoFactorConfirm": "Verify",
-        "gmEncryptFailed": "Password SM2 encryption failed. Refresh the page and retry (plaintext login is blocked)"
+        "gmEncryptFailed": "Password SM2 encryption failed. Refresh the page and retry (plaintext login is blocked)",
+        "smsSubTitle": "Sign in with your phone number and SMS code",
+        "modeTablistLabel": "Sign-in method"
+      },
+      "leftView": {
+        "pillarCrypto": "SM2 Encrypted",
+        "pillarTenant": "Tenant Isolation",
+        "pillarCaptcha": "Behavioral Captcha",
+        "stageAlt": "Mugsun three-tier architecture: multi-tenant database foundation, SM2 & behavioral defense layer, business AI & GIS engine layer"
+      },
+      "oauthConsent": {
+        "missingClient": "Missing application authorization parameter. Please restart authorization from the calling app.",
+        "backToLogin": "Back to sign in",
+        "backToHome": "Back to home"
       },
       "register": {
         "phonePlaceholder": "Phone (optional, for SMS login)",

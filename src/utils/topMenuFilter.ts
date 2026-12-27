@@ -1,8 +1,11 @@
 import type { AppRouteRecord } from '@/types/router'
 
 /** 按方案保留菜单。配置页始终留下，避免配完方案后找不到入口。 */
-export function filterMenusByScheme(list: AppRouteRecord[], menuIds: string[]): AppRouteRecord[] {
-  const allowed = new Set(menuIds.map((id) => String(id)))
+export function filterMenusByScheme(
+  list: AppRouteRecord[],
+  menuIds?: string[] | null
+): AppRouteRecord[] {
+  const allowed = new Set((Array.isArray(menuIds) ? menuIds : []).map((id) => String(id)))
   const walk = (nodes: AppRouteRecord[]): AppRouteRecord[] => {
     const kept: AppRouteRecord[] = []
     for (const node of nodes || []) {

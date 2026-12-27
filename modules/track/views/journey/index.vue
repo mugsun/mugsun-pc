@@ -35,8 +35,8 @@
           $t('pages.track.shared.refresh')
         }}</ElButton
       >
-      <span class="track-journey-hint">{{ $t('pages.track.journey.hint') }}</span>
     </div>
+    <p class="track-journey-hint">{{ $t('pages.track.journey.hint') }}</p>
 
     <div v-loading="appsLoading && !appKey" class="art-card track-journey-card">
       <ElResult
@@ -450,16 +450,19 @@
       flex-wrap: wrap;
       gap: 12px;
       align-items: center;
-      margin-bottom: 16px;
+      margin-bottom: 8px;
 
       .track-app-select {
         width: 220px;
       }
+    }
 
-      .track-journey-hint {
-        font-size: 12px;
-        color: var(--el-text-color-secondary);
-      }
+    .track-journey-hint {
+      flex-shrink: 0;
+      margin: 0 0 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--el-text-color-secondary);
     }
 
     // 页面定高（art-full-height）：卡片吃掉剩下的高度，滚动交给里面的列，页面自己不出滚动条

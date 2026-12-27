@@ -1,0 +1,65 @@
+// 旧版浏览器 color-mix() 降级兜底（Chrome <111 / Safari <16.2 / Firefox <113）
+// 保持现代浏览器仍使用动态 color-mix() 跟随主题主色，仅在不支持时回退至静态校准色值
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  :root {
+    --art-focus-ring: 0 0 0 3px rgb(43 90 224 / 14%);
+  }
+
+  #nprogress .bar {
+    background-color: var(--theme-color, #2b5ae0);
+  }
+
+  .dark,
+  html.dark {
+    --theme-color: #6b93f8;
+    --art-primary-text: #6b93f8;
+    --art-dark-theme-text: #6b93f8;
+    --art-focus-ring: 0 0 0 3px rgb(107 147 248 / 24%);
+    --art-active-color: rgb(43 90 224 / 18%);
+    --art-hover-color: #232838;
+    --default-border: rgb(255 255 255 / 8%);
+
+    .el-button.el-button--primary.is-link,
+    .el-button.el-button--primary.is-text {
+      --el-button-hover-bg-color: rgb(43 90 224 / 16%);
+    }
+
+    .el-button.el-button--primary.is-plain:not(.is-disabled) {
+      --el-button-bg-color: rgb(43 90 224 / 14%);
+      --el-button-border-color: rgb(43 90 224 / 34%);
+      --el-button-hover-bg-color: #406ae3;
+      --el-button-hover-border-color: #406ae3;
+    }
+
+    .el-button.el-button--primary:not(.is-link, .is-text, .is-plain, .is-disabled) {
+      --el-button-bg-color: #406ae3;
+      --el-button-border-color: #406ae3;
+      --el-button-hover-bg-color: #4972e5;
+      --el-button-hover-border-color: #4972e5;
+    }
+
+    .el-tag:not(.el-tag--dark, .el-tag--success, .el-tag--warning, .el-tag--danger, .el-tag--info) {
+      --el-tag-bg-color: rgb(43 90 224 / 16%);
+      --el-tag-border-color: rgb(43 90 224 / 32%);
+    }
+
+    .el-alert.is-light.el-alert--primary {
+      background-color: rgb(43 90 224 / 14%);
+      border-color: rgb(43 90 224 / 28%);
+    }
+
+    .el-radio-button {
+      --el-radio-button-checked-bg-color: #406ae3;
+      --el-radio-button-checked-border-color: #406ae3;
+    }
+
+    .el-checkbox-button {
+      --el-checkbox-button-checked-bg-color: #406ae3;
+      --el-checkbox-button-checked-border-color: #406ae3;
+    }
+
+    .layout-sidebar .el-menu-item.is-active {
+      background-color: rgb(43 90 224 / 16%);
+    }
+  }
+}

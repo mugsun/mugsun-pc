@@ -6,6 +6,22 @@
     padding: 0 13px;
     font-size: 14px;
     border-radius: 8px;
+    transition:
+      box-shadow 0.16s ease,
+      background-color 0.16s ease;
+  }
+
+  :deep(.custom-height.el-input .el-input__wrapper.is-focus) {
+    box-shadow:
+      0 0 0 1px var(--el-color-primary, #2b5ae0) inset,
+      0 0 0 3px rgb(43 90 224 / 14%);
+    box-shadow:
+      0 0 0 1px var(--el-color-primary, #2b5ae0) inset,
+      0 0 0 3px color-mix(in srgb, var(--el-color-primary, #2b5ae0) 14%, transparent);
+  }
+
+  :deep(.custom-height.el-input .el-input__prefix) {
+    margin-right: 8px;
   }
 
   :deep(.custom-height.el-button) {
@@ -29,37 +45,37 @@
     color: var(--art-gray-600);
   }
 
-  :deep(.login-tabs .el-tabs__header) {
-    margin-bottom: 0;
-  }
-
-  :deep(.login-tabs .el-tabs__nav-wrap::after) {
-    height: 1px;
-    background-color: var(--default-border);
-  }
-
-  :deep(.login-tabs .el-tabs__item) {
-    height: 38px;
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--art-gray-500);
-  }
-
-  :deep(.login-tabs .el-tabs__item.is-active) {
-    font-weight: 600;
-    color: var(--theme-color);
-  }
-
-  /* 「第三方登录」分隔线文字底色与右侧背景一致（亮白 / 暗黑底色无缝融合） */
+  /* 「第三方登录」分隔线文字底色与右侧背景一致（亮 #fff / 暗 #0e1118 无缝融合） */
   :deep(.social-login .el-divider__text) {
     font-size: 12px;
     color: var(--art-gray-500);
-    background-color: var(--art-color);
+    background-color: #fff;
+  }
+}
+
+.dark .auth-right-wrap {
+  :deep(.custom-height.el-input .el-input__wrapper) {
+    background-color: #141824;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 10%) inset;
+  }
+
+  :deep(.custom-height.el-input .el-input__wrapper.is-focus) {
+    box-shadow:
+      0 0 0 1px var(--el-color-primary, #3b69e6) inset,
+      0 0 0 3px rgb(59 105 230 / 22%);
+    box-shadow:
+      0 0 0 1px var(--el-color-primary, #3b69e6) inset,
+      0 0 0 3px color-mix(in srgb, var(--el-color-primary, #3b69e6) 22%, transparent);
+  }
+
+  :deep(.social-login .el-divider__text) {
+    background-color: #0e1118;
   }
 }
 
 /* 矮视口：压缩 Element Plus 子组件间距使表单一屏可达 */
-@media (height <= 700px) {
+/* stylelint-disable-next-line media-feature-range-notation */
+@media (max-height: 700px) {
   .auth-right-wrap {
     :deep(.custom-height.el-input .el-input__wrapper),
     :deep(.custom-height.el-button) {
@@ -70,15 +86,6 @@
       margin-bottom: 12px;
     }
 
-    :deep(.login-tabs) {
-      margin-top: 12px;
-      margin-bottom: 12px;
-    }
-
-    :deep(.login-tabs .el-tabs__header) {
-      margin-bottom: 0;
-    }
-
     :deep(.social-login) {
       margin-top: 4px;
     }
@@ -86,5 +93,11 @@
     :deep(.social-login .el-divider) {
       margin: 12px 0;
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-right-wrap :deep(.custom-height.el-input .el-input__wrapper) {
+    transition: none !important;
   }
 }

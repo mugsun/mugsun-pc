@@ -266,7 +266,7 @@
     bag.overlays.set('analyze-preview', feats, bag.provider, {
       name: t(`pages.gis.op${cap(op.value)}`),
       kind: 'vector',
-      color: '#db2777'
+      color: '#b45309'
     })
     const extent = createEmpty()
     for (const feat of feats) {

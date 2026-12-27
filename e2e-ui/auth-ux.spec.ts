@@ -1,0 +1,186 @@
+/**
+ * 授权页体验与稳定性守卫（零位移切换 / 动态副标题 / 暗色无缝底色 / 响应式无溢出 / 伴随页零报错）：
+ * - mock /api/auth/captcha/config 与 /api/auth/social/sources，不解验证码、不依赖后端
+ */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { expect, type Page } from '@playwright/test'
+import { test } from './support/session'
+
+const VERSION =
+  readFileSync(resolve(process.cwd(), '.env'), 'utf-8')
+    .match(/^\s*VITE_VERSION\s*=\s*([^\s#]+)/m)?.[1]
+    ?.trim() || '1.0.0'
+
+async function seedAuthPrefs(page: Page, uiLang: string, uiTheme: string) {
+  await page.addInitScript(
+    ([v, lang, theme]) => {
+      localStorage.setItem(
+        `sys-v${v}-user`,
+        JSON.stringify({ language: lang, info: {}, searchHistory: [] })
+      )
+      const key = `sys-v${v}-setting`
+      const cur = JSON.parse(localStorage.getItem(key) || '{}')
+      localStorage.setItem(
+        key,
+        JSON.stringify({ ...cur, systemThemeType: theme, systemThemeMode: theme })
+      )
+      localStorage.setItem('sys-version', v as string)
+    },
+    [VERSION, uiLang, uiTheme] as const
+  )
+}
+
+async function mockAuthApis(page: Page) {
+  const ok = (data: unknown) => ({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ code: 200, msg: 'ok', data })
+  })
+  await page.route(
+    (u) => u.pathname.startsWith('/api/'),
+    (r) => {
+      const u = r.request().url()
+      if (u.includes('/auth/captcha/config')) {
+        return r.fulfill(ok({ enabled: false, type: 'SLIDER' }))
+      }
+      if (u.includes('/auth/social/sources')) {
+        return r.fulfill(ok({ sources: [], mockEnabled: false }))
+      }
+      return r.fulfill(ok(null))
+    }
+  )
+  await page.routeWebSocket(/\/api\/ws\//, () => {})
+}
+
+function attachErrorCollector(page: Page) {
+  const errors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`)
+  })
+  page.on('pageerror', (err) => {
+    errors.push(`pageerror: ${err.message}`)
+  })
+  return errors
+}
+
+test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键盘漫游', async ({
+  page,
+  uiLang,
+  uiTheme
+}) => {
+  const errors = attachErrorCollector(page)
+  await seedAuthPrefs(page, uiLang, uiTheme)
+  await mockAuthApis(page)
+
+  await page.goto('/#/auth/login')
+  await expect(page.locator('.auth-shell')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.auth-seg')).toBeVisible()
+
+  // 等待进场动画落定
+  await page.waitForTimeout(700)
+
+  // 安装 CLS 观察器，仅统计 tab 切换阶段的 layout-shift
+  await page.evaluate(() => {
+    ;(window as unknown as { __authCls: number }).__authCls = 0
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const shift = entry as PerformanceEntry & { value?: number; hadRecentInput?: boolean }
+        if (!shift.hadRecentInput) {
+          ;(window as unknown as { __authCls: number }).__authCls += shift.value || 0
+        }
+      }
+    })
+    observer.observe({ type: 'layout-shift', buffered: false })
+  })
+
+  const measure = () =>
+    page.evaluate(() => {
+      const title = document.querySelector('.title')?.getBoundingClientRect()
+      const tabs = document.querySelector('.auth-seg')?.getBoundingClientRect()
+      const form = document.querySelector('.form')?.getBoundingClientRect()
+      const submitBtn = Array.from(document.querySelectorAll('.login-submit-btn')).find(
+        (el) => getComputedStyle(el).display !== 'none'
+      )
+      const submitRect = submitBtn?.getBoundingClientRect()
+      const subTitle = document.querySelector('.sub-title')?.textContent?.trim() || ''
+      const panelBg = getComputedStyle(document.querySelector('.auth-right-panel')!).backgroundColor
+      return {
+        titleY: title?.y ?? 0,
+        tabsY: tabs?.y ?? 0,
+        tabsLeft: tabs?.left ?? 0,
+        submitLeft: submitRect?.left ?? 0,
+        formH: form?.height ?? 0,
+        subTitle,
+        panelBg
+      }
+    })
+
+  const before = await measure()
+  const accountTab = page.locator('#auth-tab-account')
+  const smsTab = page.locator('#auth-tab-sms')
+
+  await smsTab.click()
+  await expect(smsTab).toHaveAttribute('aria-selected', 'true')
+  await page.waitForTimeout(300)
+
+  const afterSms = await measure()
+  const cls = await page.evaluate(() => (window as unknown as { __authCls: number }).__authCls)
+
+  // 零位移 / 零高度抖动 / 零 CLS / 主按钮左缘严格对齐
+  expect(Math.abs(afterSms.titleY - before.titleY)).toBeLessThanOrEqual(1)
+  expect(Math.abs(afterSms.tabsY - before.tabsY)).toBeLessThanOrEqual(1)
+  expect(Math.abs(afterSms.formH - before.formH)).toBeLessThanOrEqual(1)
+  expect(Math.abs(before.submitLeft - before.tabsLeft)).toBeLessThanOrEqual(1)
+  expect(Math.abs(afterSms.submitLeft - afterSms.tabsLeft)).toBeLessThanOrEqual(1)
+  expect(cls).toBe(0)
+
+  // 副标题随模式切换动态更新
+  expect(afterSms.subTitle).not.toBe(before.subTitle)
+
+  // 暗色模式右面板不能退化为纯黑 rgb(0, 0, 0)
+  if (uiTheme === 'dark') {
+    expect(afterSms.panelBg).not.toBe('rgb(0, 0, 0)')
+    expect(afterSms.panelBg).toBe('rgb(14, 17, 24)')
+  }
+
+  // 键盘漫游：ArrowLeft 回到账号登录并聚焦对应 tab
+  await smsTab.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(accountTab).toHaveAttribute('aria-selected', 'true')
+  await expect(accountTab).toBeFocused()
+
+  // 三档视口无横向溢出
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 768 },
+    { width: 2560, height: 1440 }
+  ]) {
+    await page.setViewportSize(vp)
+    await page.waitForTimeout(150)
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    )
+    expect(overflow, `viewport ${vp.width}x${vp.height}`).toBeLessThanOrEqual(0)
+  }
+
+  expect(errors).toEqual([])
+})
+
+test('伴随页：注册与忘记密码正常渲染且零控制台报错', async ({ page, uiLang, uiTheme }) => {
+  const errors = attachErrorCollector(page)
+  await seedAuthPrefs(page, uiLang, uiTheme)
+  await mockAuthApis(page)
+
+  for (const route of ['/#/auth/register', '/#/auth/forget-password']) {
+    await page.goto(route)
+    await expect(page.locator('.auth-shell')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.title')).toBeVisible()
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    )
+    expect(overflow, route).toBeLessThanOrEqual(0)
+  }
+
+  expect(errors).toEqual([])
+})

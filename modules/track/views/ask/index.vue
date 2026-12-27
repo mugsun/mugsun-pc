@@ -499,7 +499,7 @@
     return row ? Object.keys(row) : []
   })
 
-  const SERIES_COLORS = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b']
+  const SERIES_COLORS = ['#2b5ae0', '#0284c7', '#0e7a56', '#b45309']
   const chartAdapted = computed(() => adaptAskChart(result.value?.series))
   const chartLabels = computed(() => chartAdapted.value.labels)
   const chartSeries = computed<LineDataItem[]>(() =>

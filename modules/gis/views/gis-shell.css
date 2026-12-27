@@ -46,6 +46,7 @@
   align-items: center;
   padding: 6px 8px;
   background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 10px;
@@ -183,6 +184,7 @@
   display: none;
   margin-left: 0;
   background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border-color: var(--el-border-color-light);
   box-shadow: var(--el-box-shadow-light);
@@ -255,6 +257,7 @@ html.dark .gis-map-shell .gis-map--3d {
 html.dark .gis-map-shell .ol-zoom {
   padding: 2px;
   background: rgb(20 23 32 / 88%);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 8px;
@@ -276,6 +279,7 @@ html.dark .gis-map-shell .ol-zoom button:focus-visible {
 
 html.dark .gis-map-shell .ol-scale-line {
   background: rgb(20 23 32 / 88%);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 6px;
@@ -289,6 +293,7 @@ html.dark .gis-map-shell .ol-scale-line-inner {
 html.dark .gis-map-shell .ol-attribution,
 html.dark .gis-map-shell .ol-attribution:not(.ol-collapsed) {
   background: rgb(20 23 32 / 88%);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border-top: 1px solid rgb(255 255 255 / 12%);
   border-left: 1px solid rgb(255 255 255 / 12%);

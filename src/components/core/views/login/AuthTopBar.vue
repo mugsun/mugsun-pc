@@ -115,14 +115,14 @@
     paletteOpen.value = false
     if (systemThemeColor.value === color) return
     settingStore.setElementTheme(color)
-    settingStore.reload()
   }
 </script>
 
 <style scoped>
   .color-dots {
     pointer-events: none;
-    background-color: var(--el-bg-color-overlay);
+    background-color: var(--el-bg-color-overlay, #fff);
+    -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
     border: 1px solid var(--default-border);
     box-shadow: var(
@@ -176,5 +176,12 @@
   .color-picker-expandable.is-open .palette-btn :deep(.art-svg-icon),
   .color-picker-expandable:focus-within .palette-btn :deep(.art-svg-icon) {
     color: v-bind(color);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .color-dots,
+    .color-dot {
+      transition: none !important;
+    }
   }
 </style>

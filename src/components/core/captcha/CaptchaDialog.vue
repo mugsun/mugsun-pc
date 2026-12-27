@@ -710,6 +710,7 @@
     color: var(--el-text-color-primary);
     text-align: center;
     background: rgb(255 255 255 / 86%);
+    -webkit-backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
     border-radius: inherit;
   }

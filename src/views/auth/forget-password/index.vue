@@ -1,9 +1,9 @@
 <!-- 忘记密码：邮箱验证码重置（账号 → 发码 → 验证码+新密码 → 重置成功回登录） -->
 <template>
-  <div class="flex w-full h-screen">
+  <div class="auth-shell">
     <LoginLeftView />
 
-    <div class="relative flex flex-1 items-center justify-center overflow-hidden">
+    <div class="auth-right-panel">
       <AuthTopBar />
 
       <div class="auth-right-wrap">
@@ -17,14 +17,19 @@
             :model="formData"
             :rules="rules"
             label-position="top"
-            :key="formKey"
+            @keyup.enter="submit"
           >
             <ElFormItem prop="username">
               <ElInput
                 class="custom-height"
                 v-model.trim="formData.username"
                 :placeholder="$t('login.placeholder.username')"
-              />
+                autocomplete="username"
+              >
+                <template #prefix>
+                  <ArtSvgIcon icon="ri:user-3-line" class="auth-input-icon" />
+                </template>
+              </ElInput>
             </ElFormItem>
 
             <ElFormItem prop="tenantId">
@@ -33,7 +38,11 @@
                 v-model.trim="formData.tenantId"
                 :placeholder="$t('pages.auth.tenantPlaceholder')"
                 maxlength="12"
-              />
+              >
+                <template #prefix>
+                  <ArtSvgIcon icon="ri:building-line" class="auth-input-icon" />
+                </template>
+              </ElInput>
             </ElFormItem>
 
             <!-- 发码前的验证码配置拿不到：错误态（可重试），不回落 -->
@@ -41,13 +50,19 @@
 
             <!-- 邮箱验证码：发码按钮带 60s 倒计时 -->
             <ElFormItem prop="code">
-              <div class="flex w-full gap-2">
+              <div class="flex w-full min-w-0 gap-2">
                 <ElInput
-                  class="custom-height"
+                  class="custom-height min-w-0 flex-1"
                   v-model.trim="formData.code"
                   :placeholder="$t('pages.auth.forgetPassword.emailCodePlaceholder')"
                   maxlength="6"
-                />
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                >
+                  <template #prefix>
+                    <ArtSvgIcon icon="ri:key-2-line" class="auth-input-icon" />
+                  </template>
+                </ElInput>
                 <ElButton
                   data-gate-action="edit"
                   class="custom-height mail-code-btn"
@@ -66,9 +81,13 @@
                 v-model.trim="formData.newPassword"
                 :placeholder="$t('pages.auth.forgetPassword.newPasswordPlaceholder')"
                 type="password"
-                autocomplete="off"
+                autocomplete="new-password"
                 show-password
-              />
+              >
+                <template #prefix>
+                  <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
+                </template>
+              </ElInput>
             </ElFormItem>
 
             <ElFormItem prop="confirmPassword">
@@ -77,10 +96,13 @@
                 v-model.trim="formData.confirmPassword"
                 :placeholder="$t('pages.auth.forgetPassword.confirmPasswordPlaceholder')"
                 type="password"
-                autocomplete="off"
+                autocomplete="new-password"
                 show-password
-                @keyup.enter="submit"
-              />
+              >
+                <template #prefix>
+                  <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
+                </template>
+              </ElInput>
             </ElFormItem>
 
             <div style="margin-top: 15px">
@@ -143,11 +165,10 @@
   const { t, locale } = useI18n()
   const router = useRouter()
   const formRef = ref<FormInstance>()
-  const formKey = ref(0)
 
-  // 监听语言切换，重置表单
+  // 监听语言切换，仅清除校验文案，保留用户输入与焦点
   watch(locale, () => {
-    formKey.value++
+    formRef.value?.clearValidate()
   })
 
   const loading = ref(false)
@@ -169,6 +190,7 @@
   const countdown = ref(0)
   let timer: ReturnType<typeof setInterval> | null = null
   const startCountdown = () => {
+    if (timer) clearInterval(timer)
     countdown.value = 60
     timer = setInterval(() => {
       countdown.value--

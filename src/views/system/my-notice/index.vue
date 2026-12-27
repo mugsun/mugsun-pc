@@ -29,7 +29,7 @@
     >
       <div class="notice-meta">
         <ArtDictTag :code="DICT_CODE.NOTICE_CATEGORY" :value="current.category" />
-        <span>{{ formatTableTime(current.releaseTime) }}</span>
+        <span>{{ formatTimeOrDash(current.releaseTime) }}</span>
       </div>
       <div class="notice-content" v-safe-html="current.content"></div>
     </ElDialog>
@@ -50,6 +50,11 @@
   defineOptions({ name: 'MyNotice' })
 
   const { t } = useI18n()
+
+  const formatTimeOrDash = (v?: string | number | null): string => {
+    const formatted = formatTableTime(v)
+    return formatted === '-' ? '—' : formatted
+  }
 
   const CATEGORY_FILTERS = computed(() => [
     { label: t('pages.system.myNotice.filterAll'), value: '' },
@@ -119,7 +124,7 @@
           label: t('pages.system.myNotice.colReleaseTime'),
           width: 176,
           className: 'tabular-nums',
-          formatter: (row: any) => formatTableTime(row.releaseTime)
+          formatter: (row: any) => formatTimeOrDash(row.releaseTime)
         },
         {
           prop: 'operation',

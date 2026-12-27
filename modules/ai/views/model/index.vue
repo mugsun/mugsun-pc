@@ -40,8 +40,8 @@
         <div v-for="row in records" :key="row.id" class="art-resource-card">
           <div class="art-resource-card__head">
             <div class="art-resource-card__icon">
-              <img v-if="row.icon" :src="row.icon" alt="" />
-              <ArtSvgIcon v-else icon="ri:cpu-line" />
+              <img v-if="isImageIcon(row.icon)" :src="row.icon" alt="" />
+              <ArtSvgIcon v-else :icon="isSvgIconName(row.icon) ? row.icon : 'ri:cpu-line'" />
             </div>
             <div class="art-resource-card__title-wrap">
               <div class="art-resource-card__title" :title="row.modelName">{{ row.modelName }}</div>
@@ -331,6 +331,12 @@
   const emptyText = computed(() =>
     searching.value ? t('aiModelList.emptySearched') : t('aiModelList.empty')
   )
+
+  const isImageIcon = (icon?: string | null): boolean =>
+    /^(https?:\/\/|data:image\/|\/)/i.test((icon || '').trim())
+
+  const isSvgIconName = (icon?: string | null): boolean =>
+    /^[a-z0-9-]+:[a-z0-9-]+$/i.test((icon || '').trim())
 
   async function reload() {
     loading.value = true

@@ -32,7 +32,7 @@ const fastEnterConfig: FastEnterConfig = {
       name: 'menus.system.role',
       description: '',
       icon: 'ri:user-settings-line',
-      iconColor: '#7c3aed',
+      iconColor: '#2b5ae0',
       enabled: true,
       order: 3,
       routeName: 'Role'

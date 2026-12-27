@@ -1292,7 +1292,20 @@
         "twoFactorMessage": "登录验证码已发送（无凭证时降级为日志，开发环境已自动填充）",
         "twoFactorTitle": "双因子验证",
         "twoFactorConfirm": "验证",
-        "gmEncryptFailed": "密码国密加密失败，请刷新页面后重试（拒绝明文登录）"
+        "gmEncryptFailed": "密码国密加密失败，请刷新页面后重试（拒绝明文登录）",
+        "smsSubTitle": "输入手机号与短信验证码登录",
+        "modeTablistLabel": "登录方式"
+      },
+      "leftView": {
+        "pillarCrypto": "国密 SM2 传输",
+        "pillarTenant": "多租户隔离",
+        "pillarCaptcha": "行为验证防护",
+        "stageAlt": "Mugsun 平台三层架构示意：多租户六库底座、国密与行为防护层、业务 AI 与 GIS 引擎层"
+      },
+      "oauthConsent": {
+        "missingClient": "缺少应用授权参数，请从接入应用重新发起授权",
+        "backToLogin": "返回登录",
+        "backToHome": "返回首页"
       },
       "register": {
         "phonePlaceholder": "请输入手机号（选填，可用于短信登录）",

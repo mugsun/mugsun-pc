@@ -3,7 +3,7 @@
   <div class="help-doc-page art-full-height">
     <ElRow :gutter="12" class="help-row">
       <!-- 左：目录树 -->
-      <ElCol :xs="24" :md="9">
+      <ElCol :xs="24" :md="10">
         <ElCard class="art-table-card" shadow="never">
           <div class="panel-toolbar">
             <span class="panel-title">{{ $t('pages.system.helpDoc.catalogTitle') }}</span>
@@ -30,19 +30,19 @@
             <ElTableColumn
               prop="name"
               :label="$t('pages.system.helpDoc.catalogName')"
-              min-width="110"
+              min-width="150"
               :fixed="narrow ? false : 'left'"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="sort"
               :label="$t('pages.system.helpDoc.sort')"
-              width="64"
+              width="56"
               class-name="tabular-nums"
             />
             <ElTableColumn
               :label="$t('pages.system.helpDoc.colOperation')"
-              width="236"
+              width="198"
               :fixed="narrow ? false : 'right'"
             >
               <template #default="{ row }">
@@ -86,7 +86,7 @@
       </ElCol>
 
       <!-- 右：文档 -->
-      <ElCol :xs="24" :md="15">
+      <ElCol :xs="24" :md="14">
         <ElCard class="art-table-card" shadow="never">
           <div class="panel-toolbar">
             <span class="panel-title">

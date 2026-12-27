@@ -77,7 +77,7 @@ export function classifyUserStatus(item: { key?: unknown; name?: unknown }): Use
 export function getUserStatusColor(kind: UserStatusKind, isDark: boolean): string {
   if (kind === 'enabled') return isDark ? '#5B8AF9' : '#2B5AE0'
   if (kind === 'disabled') return isDark ? '#64748B' : '#94A3B8'
-  return isDark ? '#818CF8' : '#6366F1'
+  return isDark ? '#94A3B8' : '#475569'
 }
 
 /** 聚合规范化用户状态分布数据，供 KPI 启用率条 + 中空环形图 + 右侧明细共源使用 */

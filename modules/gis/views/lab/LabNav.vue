@@ -42,10 +42,11 @@
 
   const groups = computed(() => {
     const order = ['cover', 'motion', 'query', 'scene', 'data']
+    const items = Array.isArray(props.items) ? props.items : []
     return order
       .map((id) => ({
         id,
-        items: props.items.filter((row) => (row.group || 'cover') === id)
+        items: items.filter((row) => (row.group || 'cover') === id)
       }))
       .filter((g) => g.items.length)
   })
@@ -54,7 +55,8 @@
     if (!code || code === props.active || code.startsWith('/')) {
       return
     }
-    if (!props.items.some((row) => row.code === code)) {
+    const items = Array.isArray(props.items) ? props.items : []
+    if (!items.some((row) => row.code === code)) {
       return
     }
     panelOpen.value = false

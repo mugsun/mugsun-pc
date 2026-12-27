@@ -2,13 +2,22 @@
      别人发来的回调链接不发任何请求。openId 由服务端换取，前端不接触 -->
 <template>
   <div class="social-callback">
-    <ElResult :icon="icon" :title="title" :sub-title="subTitle">
-      <template v-if="ignored" #extra>
-        <ElButton data-gate-action="edit" type="primary" @click="leave">{{
-          $t('pages.auth.socialCallback.leave')
-        }}</ElButton>
-      </template>
-    </ElResult>
+    <div class="callback-brand">
+      <AuthBrandLogo />
+    </div>
+    <AuthTopBar />
+
+    <div class="callback-card">
+      <ElResult :icon="icon" :title="title" :sub-title="subTitle">
+        <template v-if="ignored || icon === 'error'" #extra>
+          <ElButton data-gate-action="edit" type="primary" @click="leave">{{
+            userStore.isLogin
+              ? $t('pages.auth.socialCallback.leave')
+              : $t('pages.auth.oauthConsent.backToLogin')
+          }}</ElButton>
+        </template>
+      </ElResult>
+    </div>
   </div>
 </template>
 
@@ -17,6 +26,8 @@
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
+  import AuthBrandLogo from '@/components/core/views/login/AuthBrandLogo.vue'
+  import AuthTopBar from '@/components/core/views/login/AuthTopBar.vue'
   import { fetchSocialLogin, fetchSocialBind, fetchTwoFactor } from '@/api/auth'
   import { useUserStore } from '@/store/modules/user'
   import { takeSocialFlow } from '@/utils/security/socialFlow'
@@ -117,9 +128,49 @@
 
 <style scoped>
   .social-callback {
+    position: relative;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 100vh;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px;
+    overflow-x: hidden;
+    background-color: #f7f9fc;
+  }
+
+  .callback-brand {
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    z-index: 10;
+  }
+
+  .callback-card {
+    box-sizing: border-box;
+    width: min(460px, 100%);
+    padding: 16px 24px;
+    background-color: #fff;
+    border: 1px solid rgb(15 23 42 / 8%);
+    border-radius: 14px;
+    box-shadow: 0 8px 30px -12px rgb(15 23 42 / 10%);
+  }
+
+  .dark .social-callback {
+    background-color: #0e1118;
+  }
+
+  .dark .callback-card {
+    background-color: #141824;
+    border-color: rgb(255 255 255 / 9%);
+    box-shadow: 0 12px 36px -14px rgb(0 0 0 / 50%);
+  }
+
+  /* stylelint-disable-next-line media-feature-range-notation */
+  @media (max-width: 1180px) {
+    .callback-brand {
+      display: none;
+    }
   }
 </style>

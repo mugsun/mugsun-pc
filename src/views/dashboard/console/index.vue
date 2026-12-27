@@ -618,7 +618,7 @@
   const SHORTCUT_META: Record<string, { icon: string; tint: string }> = {
     '/system/user': { icon: 'ri:user-3-line', tint: '#2B5AE0' },
     '/system/role': { icon: 'ri:shield-keyhole-line', tint: '#D97706' },
-    '/system/menu': { icon: 'ri:menu-line', tint: '#4F46E5' },
+    '/system/menu': { icon: 'ri:menu-line', tint: '#2B5AE0' },
     '/system/dept': { icon: 'ri:building-line', tint: '#0E7A56' },
     '/system/post': { icon: 'ri:user-settings-line', tint: '#0F766E' },
     '/system/dict': { icon: 'ri:book-2-line', tint: '#0284C7' },
@@ -626,18 +626,18 @@
     '/saas/tenant': { icon: 'ri:community-line', tint: '#2B5AE0' },
     '/system/notice': { icon: 'ri:notification-2-line', tint: '#EA580C' },
     '/system/my-notice': { icon: 'ri:mail-open-line', tint: '#2B5AE0' },
-    '/system/message': { icon: 'ri:message-3-line', tint: '#4F46E5' },
+    '/system/message': { icon: 'ri:message-3-line', tint: '#0284C7' },
     '/system/flow-todo': { icon: 'ri:task-line', tint: '#D97706' },
     '/system/flow-center': { icon: 'ri:git-branch-line', tint: '#0E7A56' },
     '/system/holiday': { icon: 'ri:calendar-line', tint: '#0284C7' },
     '/system/gen': { icon: 'ri:code-box-line', tint: '#475569' },
     '/system/job': { icon: 'ri:timer-line', tint: '#B45309' },
     '/system/report': { icon: 'ri:bar-chart-2-line', tint: '#0284C7' },
-    '/ai/assistant': { icon: 'ri:chat-ai-line', tint: '#7C3AED' },
+    '/ai/assistant': { icon: 'ri:chat-ai-line', tint: '#0E7A56' },
     '/gis/workspace': { icon: 'ri:map-2-line', tint: '#0D9488' },
     '/track/overview': { icon: 'ri:line-chart-line', tint: '#0284C7' },
     '/system/help-doc': { icon: 'ri:question-line', tint: '#475569' },
-    '/system/changelog': { icon: 'ri:history-line', tint: '#6366F1' }
+    '/system/changelog': { icon: 'ri:history-line', tint: '#475569' }
   }
   const shortcutMeta = (path: string) =>
     SHORTCUT_META[path] || { icon: 'ri:apps-2-line', tint: '#2B5AE0' }
@@ -793,7 +793,7 @@
         label: t('pages.dashboard.console.statRoleCount'),
         count: overview.roleCount,
         path: '/system/role',
-        color: isDark.value ? '#818CF8' : '#4F46E5',
+        color: isDark.value ? '#5B8AF9' : '#2B5AE0',
         icon: 'role',
         subText:
           todayOperCount.value > 0

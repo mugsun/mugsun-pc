@@ -1121,7 +1121,9 @@
 
   /** 只有矢量 / 热力图层有几何可查，栅格与三维切片没有 */
   const queryableLayers = computed(() =>
-    catalogLayers.value.filter((row) => row.kind === 'vector' || row.kind === 'heatmap')
+    (Array.isArray(catalogLayers.value) ? catalogLayers.value : []).filter(
+      (row) => row.kind === 'vector' || row.kind === 'heatmap'
+    )
   )
 
   // 目录到位后默认选要素最多的那层：多数情况就是用户想查的，省掉一次必然的下拉操作
@@ -1214,7 +1216,9 @@
       overlays?.fit(row.id)
       return
     }
-    const meta = catalogLayers.value.find((l) => String(l.id) === String(row.layerId))
+    const meta = (Array.isArray(catalogLayers.value) ? catalogLayers.value : []).find(
+      (l) => String(l.id) === String(row.layerId)
+    )
     let box: number[] | undefined
     try {
       const parsed = meta?.bbox ? JSON.parse(meta.bbox) : undefined
@@ -1272,7 +1276,9 @@
         continue
       }
       // 够大且能走瓦片的图层不取整层 dataJson，省掉一次兆级传输与前端解析
-      const meta = catalogLayers.value.find((l) => String(l.id) === String(item.layerId))
+      const meta = (Array.isArray(catalogLayers.value) ? catalogLayers.value : []).find(
+        (l) => String(l.id) === String(item.layerId)
+      )
       if (shouldTile(meta)) {
         overlays?.setTiles(
           `ov-${item.layerId}`,
@@ -1630,7 +1636,8 @@
   }
 
   const loadCatalog = async (): Promise<void> => {
-    catalogLayers.value = (await fetchGisLayerList()) ?? []
+    const list = await fetchGisLayerList()
+    catalogLayers.value = Array.isArray(list) ? list : []
     try {
       const st = await fetchGisSpatialStatus()
       if (st) {
@@ -1699,7 +1706,7 @@
     overlays?.set('ov-buffer-tmp', collectionToSketch(data.collection), baseProvider.value, {
       name: t('pages.gis.opBuffer'),
       kind: 'vector',
-      color: '#db2777'
+      color: '#b45309'
     })
     overlays?.fit('ov-buffer-tmp')
     syncOverlayRows()
@@ -2132,6 +2139,7 @@
     align-items: center;
     padding: 6px 8px;
     background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
+    -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     border: 1px solid var(--el-border-color-extra-light);
     border-radius: 10px;
@@ -2740,6 +2748,7 @@
   html.dark .gis-workspace .gis-map-shell .ol-zoom {
     padding: 2px;
     background: rgb(20 23 32 / 88%);
+    -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     border: 1px solid rgb(255 255 255 / 12%);
     border-radius: 8px;
@@ -2761,6 +2770,7 @@
 
   html.dark .gis-workspace .gis-map-shell .ol-scale-line {
     background: rgb(20 23 32 / 88%);
+    -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     border: 1px solid rgb(255 255 255 / 12%);
     border-radius: 6px;
@@ -2774,6 +2784,7 @@
   html.dark .gis-workspace .gis-map-shell .ol-attribution,
   html.dark .gis-workspace .gis-map-shell .ol-attribution:not(.ol-collapsed) {
     background: rgb(20 23 32 / 88%);
+    -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     border-top: 1px solid rgb(255 255 255 / 12%);
     border-left: 1px solid rgb(255 255 255 / 12%);

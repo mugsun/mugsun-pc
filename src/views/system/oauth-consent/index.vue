@@ -1,7 +1,12 @@
 <!-- OAuth2 授权同意页：展示客户端与请求范围，用户批准后换取一次性 code 并回跳 redirect_uri（标准授权码流） -->
 <template>
   <div class="oauth-consent">
-    <ElCard class="consent-card">
+    <div class="consent-brand">
+      <AuthBrandLogo />
+    </div>
+    <AuthTopBar />
+
+    <ElCard class="consent-card" shadow="never">
       <template #header>
         <span class="consent-title">{{ $t('pages.system.oauthConsent.title') }}</span>
       </template>
@@ -35,7 +40,21 @@
         </div>
       </template>
       <div v-else class="consent-error">
-        {{ errorMsg || $t('pages.system.oauthConsent.paramError') }}
+        <ElAlert
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="errorMsg || $t('pages.system.oauthConsent.paramError')"
+        />
+        <div class="consent-error-actions">
+          <ElButton data-gate-action="edit" type="primary" @click="goBack">
+            {{
+              userStore.isLogin
+                ? $t('pages.auth.oauthConsent.backToHome')
+                : $t('pages.auth.oauthConsent.backToLogin')
+            }}
+          </ElButton>
+        </div>
       </div>
     </ElCard>
   </div>
@@ -46,6 +65,8 @@
   import { useI18n } from 'vue-i18n'
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
+  import AuthBrandLogo from '@/components/core/views/login/AuthBrandLogo.vue'
+  import AuthTopBar from '@/components/core/views/login/AuthTopBar.vue'
   import { fetchOauthAuthorizeInfo, fetchOauthAuthorizeConfirm } from '@/api/oauth'
   import { useUserStore } from '@/store/modules/user'
 
@@ -85,7 +106,7 @@
     }
     const { clientId, scope } = q()
     if (!clientId) {
-      errorMsg.value = t('pages.system.oauthConsent.missingClientId')
+      errorMsg.value = t('pages.auth.oauthConsent.missingClient')
       loading.value = false
       return
     }
@@ -141,21 +162,49 @@
       router.push('/')
     }
   }
+
+  const goBack = () => {
+    router.push(userStore.isLogin ? '/' : '/auth/login')
+  }
 </script>
 
 <style scoped>
   .oauth-consent {
+    position: relative;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 100vh;
-    padding: 16px;
-    background: var(--el-bg-color-page);
+    min-height: 100dvh;
+    padding: 24px;
+    overflow-x: hidden;
+    background-color: #f7f9fc;
+  }
+
+  .consent-brand {
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    z-index: 10;
   }
 
   .consent-card {
-    width: min(420px, 100%);
+    width: min(440px, 100%);
+    background-color: #fff;
+    border: 1px solid rgb(15 23 42 / 8%);
+    border-radius: 14px;
+    box-shadow: 0 8px 30px -12px rgb(15 23 42 / 10%);
+  }
+
+  .dark .oauth-consent {
+    background-color: #0e1118;
+  }
+
+  .dark .consent-card {
+    background-color: #141824;
+    border-color: rgb(255 255 255 / 9%);
+    box-shadow: 0 12px 36px -14px rgb(0 0 0 / 50%);
   }
 
   .consent-title {
@@ -188,5 +237,18 @@
     gap: 12px;
     justify-content: flex-end;
     margin-top: 20px;
+  }
+
+  .consent-error-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+  }
+
+  /* stylelint-disable-next-line media-feature-range-notation */
+  @media (max-width: 1180px) {
+    .consent-brand {
+      display: none;
+    }
   }
 </style>

@@ -254,6 +254,22 @@
   .layout-sidebar {
     border-right: 1px solid var(--default-border);
 
+    // 兜底：即使 html.dark 独立于 Pinia menuTheme 切换，也避免侧栏保持亮白底色导致白字不可读
+    .dual-menu-left,
+    .menu-left,
+    .menu-left .header {
+      background: var(--default-box-color, #141720) !important;
+      border-color: var(--default-border) !important;
+    }
+
+    :deep(.el-menu) {
+      --el-menu-bg-color: var(--default-box-color, #141720) !important;
+      --el-menu-text-color: var(--art-gray-700) !important;
+      --el-menu-hover-bg-color: var(--art-hover-color) !important;
+
+      background-color: var(--default-box-color, #141720) !important;
+    }
+
     :deep(.el-scrollbar__thumb) {
       background-color: rgb(148 163 184 / 24%);
     }

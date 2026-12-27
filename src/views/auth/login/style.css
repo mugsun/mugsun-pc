@@ -1,18 +1,46 @@
 @reference '@styles/core/tailwind.css';
 
+/* 授权页外框与右侧表单面板：亮 #fff / 暗 #0e1118 与左侧 #0d111c 无缝衔接 */
+.auth-shell {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow-x: hidden;
+  background-color: #fff;
+}
+
+.auth-right-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  background-color: #fff;
+}
+
+.dark .auth-shell,
+.dark .auth-right-panel {
+  background-color: #0e1118;
+}
+
 /*
  * 授权页右侧表单区：
  * - 高度跟内容走，勿写死（字段一多就会溢出出现多余滚动条）；
  * - 仅用 max-h 限制矮视口，溢出时由本层滚动（勿再套一层 .form overflow）。
  */
 .auth-right-wrap {
-  @apply relative box-border w-[440px] max-w-full max-h-[calc(100vh-32px)] px-5 py-2 overflow-y-auto
+  @apply relative box-border w-[440px] max-w-full max-h-[calc(100vh-32px)] px-6 py-2 overflow-y-auto
     max-sm:px-6 max-sm:w-full
     animate-[slideInRight_0.5s_cubic-bezier(0.16,1,0.3,1)_forwards]
     max-md:animate-none;
 
+  max-height: calc(100dvh - 32px);
+
   .form {
-    @apply py-9;
+    @apply py-8;
   }
 
   .title {
@@ -29,8 +57,137 @@
   }
 }
 
+/* GPU 合成态分段切换器（Account / SMS） */
+.auth-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+  margin: 24px 0 20px;
+  background-color: #eef1f6;
+  border: 1px solid rgb(15 23 42 / 5%);
+  border-radius: 10px;
+}
+
+.auth-seg__thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  pointer-events: none;
+  background-color: #fff;
+  border: 1px solid rgb(15 23 42 / 6%);
+  border-radius: 7px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 8%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.auth-seg__btn {
+  position: relative;
+  z-index: 1;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #64748b;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  transition: color 0.18s ease;
+}
+
+.auth-seg__btn.is-active {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.auth-seg__btn:focus-visible {
+  outline: 2px solid var(--el-color-primary, #2b5ae0);
+  outline-offset: -2px;
+}
+
+.dark .auth-seg {
+  background-color: #181c26;
+  border-color: rgb(255 255 255 / 6%);
+}
+
+.dark .auth-seg__thumb {
+  background-color: #232838;
+  border-color: rgb(255 255 255 / 10%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+}
+
+.dark .auth-seg__btn {
+  color: #94a3b8;
+}
+
+.dark .auth-seg__btn.is-active {
+  color: #f8fafc;
+}
+
+/* CSS Grid 单格层叠容器：保证账号/短信切换零位移、零 CLS */
+.auth-form-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.auth-form-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0.2s;
+  transform: translateY(6px);
+}
+
+.auth-form-panel.is-active {
+  pointer-events: auto;
+  visibility: visible;
+  opacity: 1;
+  transition:
+    opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+  transform: translateY(0);
+}
+
+.auth-shared-field {
+  margin-bottom: 16px;
+}
+
+.auth-input-icon {
+  font-size: 16px;
+  color: var(--art-gray-500, #64748b);
+}
+
+.auth-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  margin-top: 2px;
+  font-size: 13px;
+}
+
+.auth-meta-row.is-hidden {
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.login-submit-wrap {
+  margin-top: 20px;
+}
+
 /* 矮视口：压缩间距使表单一屏可达，避免 auth-right-wrap 出现多余滚动条 */
-@media (height <= 700px) {
+/* stylelint-disable-next-line media-feature-range-notation */
+@media (max-height: 700px) {
   .auth-right-wrap {
     @apply py-0;
 
@@ -50,18 +207,27 @@
       @apply !h-[36px];
     }
 
-    .login-submit-wrap {
-      margin-top: 14px;
-    }
-
     .register-hint {
       @apply mt-3;
     }
   }
-}
 
-.login-submit-wrap {
-  margin-top: 24px;
+  .auth-seg {
+    margin: 14px 0 12px;
+  }
+
+  .auth-seg__btn {
+    height: 30px;
+    font-size: 13px;
+  }
+
+  .auth-shared-field {
+    margin-bottom: 12px;
+  }
+
+  .login-submit-wrap {
+    margin-top: 14px;
+  }
 }
 
 /* 滑入动画 */
@@ -74,5 +240,15 @@
   to {
     opacity: 1;
     transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-right-wrap,
+  .auth-seg__thumb,
+  .auth-seg__btn,
+  .auth-form-panel {
+    transition: none !important;
+    animation: none !important;
   }
 }

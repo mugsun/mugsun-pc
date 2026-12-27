@@ -138,15 +138,19 @@
   const loading = ref(false)
   const cleaning = ref(false)
 
-  const staleCount = computed(
-    () => tableData.value.filter((r) => r.stale === true || r.stale === 1).length
+  const staleCount = computed(() =>
+    Array.isArray(tableData.value)
+      ? tableData.value.filter((r) => r.stale === true || r.stale === 1).length
+      : 0
   )
 
   const loadData = async (): Promise<void> => {
     loading.value = true
     try {
-      tableData.value = (await fetchOnlineList()) ?? []
+      const list = await fetchOnlineList()
+      tableData.value = Array.isArray(list) ? list : []
     } catch {
+      tableData.value = []
       /* http 拦截器已弹错 */
     } finally {
       loading.value = false

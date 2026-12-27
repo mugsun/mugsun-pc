@@ -386,28 +386,28 @@
       key: 'sessionCount',
       label: t('pages.track.shared.sessionCount'),
       value: Number(cards.sessionCount || 0).toLocaleString(),
-      color: 'var(--el-color-warning)',
+      color: 'var(--art-gray-600)',
       icon: 'session'
     },
     {
       key: 'eventCount',
       label: t('pages.track.shared.eventCount'),
       value: Number(cards.eventCount || 0).toLocaleString(),
-      color: 'var(--el-color-danger)',
+      color: 'var(--el-color-primary)',
       icon: 'event'
     },
     {
       key: 'avgSessionDurationMs',
       label: t('pages.track.overview.avgSessionDuration'),
       value: fmtAvgSessionDuration(cards, fmtTrackDuration),
-      color: '#4F46E5',
+      color: 'var(--el-color-warning)',
       icon: 'duration'
     },
     {
       key: 'bounceRate',
       label: t('pages.track.overview.bounceRate'),
       value: fmtBounceRate(cards),
-      color: 'var(--el-color-error)',
+      color: 'var(--el-color-danger)',
       icon: 'bounce'
     }
   ])

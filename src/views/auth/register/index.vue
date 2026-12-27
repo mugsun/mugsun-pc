@@ -1,9 +1,9 @@
 <!-- 注册页面 -->
 <template>
-  <div class="flex w-full h-screen">
+  <div class="auth-shell">
     <LoginLeftView />
 
-    <div class="relative flex flex-1 items-center justify-center overflow-hidden">
+    <div class="auth-right-panel">
       <AuthTopBar />
 
       <div class="auth-right-wrap">
@@ -16,14 +16,19 @@
             :model="formData"
             :rules="rules"
             label-position="top"
-            :key="formKey"
+            @keyup.enter="register"
           >
             <ElFormItem prop="username">
               <ElInput
                 class="custom-height"
                 v-model.trim="formData.username"
                 :placeholder="$t('register.placeholder.username')"
-              />
+                autocomplete="username"
+              >
+                <template #prefix>
+                  <ArtSvgIcon icon="ri:user-3-line" class="auth-input-icon" />
+                </template>
+              </ElInput>
             </ElFormItem>
 
             <ElFormItem prop="password">
@@ -32,9 +37,13 @@
                 v-model.trim="formData.password"
                 :placeholder="$t('register.placeholder.password')"
                 type="password"
-                autocomplete="off"
+                autocomplete="new-password"
                 show-password
-              />
+              >
+                <template #prefix>
+                  <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
+                </template>
+              </ElInput>
             </ElFormItem>
 
             <ElFormItem prop="confirmPassword">
@@ -43,9 +52,13 @@
                 v-model.trim="formData.confirmPassword"
                 :placeholder="$t('register.placeholder.confirmPassword')"
                 type="password"
-                autocomplete="off"
+                autocomplete="new-password"
                 show-password
-              />
+              >
+                <template #prefix>
+                  <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
+                </template>
+              </ElInput>
             </ElFormItem>
 
             <ElFormItem prop="phone">
@@ -54,7 +67,13 @@
                 v-model.trim="formData.phone"
                 :placeholder="$t('pages.auth.register.phonePlaceholder')"
                 maxlength="11"
-              />
+                inputmode="tel"
+                autocomplete="tel"
+              >
+                <template #prefix>
+                  <ArtSvgIcon icon="ri:device-line" class="auth-input-icon" />
+                </template>
+              </ElInput>
             </ElFormItem>
 
             <!-- 验证码配置拿不到：错误态（可重试），不回落 -->
@@ -144,11 +163,10 @@
   const formRef = ref<FormInstance>()
 
   const loading = ref(false)
-  const formKey = ref(0)
 
-  // 监听语言切换，重置表单
+  // 监听语言切换，仅清除校验文案，保留用户输入与焦点
   watch(locale, () => {
-    formKey.value++
+    formRef.value?.clearValidate()
   })
 
   const formData = reactive<RegisterForm>({

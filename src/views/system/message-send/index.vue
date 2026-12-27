@@ -5,7 +5,7 @@
       <!-- 表单为自由增长内容（变量行/多选标签可撑高）：.art-table-card 卡片体 overflow:hidden 裁剪，
            须自备内部滚动（同 track-timeline 范式），防矮视口下发送按钮不可达 -->
       <div class="send-form-wrap">
-        <ElForm :model="form" label-width="auto" style="max-width: 720px">
+        <ElForm :model="form" label-width="auto" class="send-form">
           <ElFormItem :label="$t('pages.system.messageSend.recipientLabel')" required>
             <ElSelect
               v-model="form.recipientIds"
@@ -209,14 +209,32 @@
     }
 
     .send-form-wrap {
+      display: flex;
       flex: 1;
+      flex-direction: column;
+      align-items: center;
       min-height: 0;
-      padding: 4px 2px;
+      padding: 20px 24px 28px;
       overflow-y: auto;
 
       /* 仅占位文字不拦截点击，避免点空白处无法展开下拉 */
       :deep(.el-select .el-select__placeholder) {
         pointer-events: none;
+      }
+    }
+
+    .send-form {
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 760px;
+      padding: 24px 28px;
+      margin: 0 auto;
+      background: var(--art-surface-subtle);
+      border: 1px solid var(--default-border);
+      border-radius: var(--art-radius-md, 8px);
+
+      @media (width <= 640px) {
+        padding: 16px;
       }
     }
 

@@ -32,10 +32,10 @@
         />
       </div>
       <div v-show="!allEmpty" class="chart-wrap">
-        <div ref="chartRef" class="chart" :class="{ 'is-hidden': trendEmpty }" />
+        <div ref="chartRef" v-show="!trendEmpty" class="chart" />
         <!-- 仅趋势无数据时显示紧凑空状态；图表和明细皆空时走上方统一空态，避免双重空插画 -->
         <ArtEmptyState
-          v-if="trendEmpty"
+          v-if="trendEmpty && !trendLoading"
           class="chart-empty"
           size="compact"
           icon="ri:line-chart-line"
@@ -86,7 +86,7 @@
   const chartRef = ref<HTMLElement | null>(null)
   let chart: echarts.ECharts | null = null
   let resizeObserver: ResizeObserver | null = null
-  const trendEmpty = ref(false)
+  const trendEmpty = ref(true)
   const allEmpty = computed(
     () => !loading.value && !trendLoading.value && trendEmpty.value && records.value.length === 0
   )
@@ -154,11 +154,12 @@
   async function loadTrend() {
     trendLoading.value = true
     try {
-      const list = (await fetchAiBillingTrend({ days: days.value })) || []
+      const rawList = await fetchAiBillingTrend({ days: days.value })
+      const list = Array.isArray(rawList) ? rawList : []
       trendEmpty.value = !list.some((x: any) => Number(x.tokens ?? 0) > 0)
       trendLoading.value = false
       await nextTick()
-      if (!chartRef.value) return
+      if (!chartRef.value || trendEmpty.value) return
       if (!chart) {
         chart = echarts.init(chartRef.value)
         if (typeof ResizeObserver !== 'undefined') {
@@ -174,6 +175,7 @@
       })
       chart.resize()
     } catch {
+      trendEmpty.value = true
       /* 失败提示由请求层展示 */
     } finally {
       trendLoading.value = false
@@ -215,6 +217,9 @@
 
   .chart-wrap {
     position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     height: 220px;
     margin-bottom: 12px;
     background: var(--el-fill-color-extra-light);
@@ -223,11 +228,8 @@
   }
 
   .chart {
+    width: 100%;
     height: 100%;
-  }
-
-  .chart.is-hidden {
-    visibility: hidden;
   }
 
   .chart-empty {

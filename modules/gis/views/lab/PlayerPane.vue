@@ -366,7 +366,9 @@
     return true
   }
 
-  const meta = computed(() => props.catalog.find((row) => row.code === props.code))
+  const meta = computed(() =>
+    Array.isArray(props.catalog) ? props.catalog.find((row) => row.code === props.code) : undefined
+  )
   const is3d = computed(() => uiOf(props.code) === 'tileset')
   const uiOf = (code: string): string => {
     if (meta.value?.ui) {
@@ -487,7 +489,7 @@
       bag.overlays.set('lab-ops', result, bag.provider, {
         name: opLabel(opsOp.value),
         kind: 'vector',
-        color: '#db2777'
+        color: '#b45309'
       })
       bag.overlays.fit('lab-ops')
     } else {
@@ -793,7 +795,7 @@
     bag.overlays.set('lab', sketchFeats, bag.provider, {
       name: meta.value?.title || activeCode,
       kind,
-      color: ui === 'buffer' ? '#db2777' : '#2563eb'
+      color: ui === 'buffer' ? '#b45309' : '#2563eb'
     })
     if (ui === 'cluster') {
       bag.overlays.setCluster(true)
