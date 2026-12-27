@@ -123,5 +123,6 @@ pre-commit：`.husky/pre-commit` 使用 `pnpm exec lint-staged --no-stash`（**�
 - Conventional Commits，主题中文，不超过 50 字，不用 emoji；详见 `.github/COMMIT_CONVENTION.md`。
 - `CHANGELOG.md` 写在 `## [Unreleased]` 下，**每行不超过 80 字**。
 - 不用 `git stash`；切换工作优先使用 `git worktree`。
+- 本地验收通过并提交到 `main` 后，直接 `git push origin main` 推送远程，无需再次确认；严禁 force push。
 - 合入 `main` 前须确保所有必需 CI 检查通过；禁止 force push。
 - 登录 / 验证码 / 加解密 / 新依赖 / CI workflow 属于敏感改动，合入前须经过安全审查。
