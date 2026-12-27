@@ -1,11 +1,13 @@
 <!-- 表格头部，包含表格大小、刷新、全屏、列设置、其他设置 -->
 <template>
   <div class="art-table-header flex-cb max-md:!block" id="art-table-header">
-    <div class="flex flex-wrap items-center gap-2 [&_.el-button+.el-button]:!ml-0">
+    <div
+      class="art-table-header__left flex flex-wrap items-center gap-2 [&_.el-button+.el-button]:!ml-0"
+    >
       <slot name="left"></slot>
     </div>
 
-    <div class="flex-c md:justify-end max-md:mt-3 max-sm:!hidden">
+    <div class="art-table-header__right flex-c gap-1.5 md:justify-end max-md:mt-3 max-sm:!hidden">
       <div
         v-if="showSearchBar != null"
         class="button"
@@ -15,9 +17,9 @@
         @click="search"
         @keydown.enter.prevent="search"
         @keydown.space.prevent="search"
-        :class="showSearchBar ? 'active !bg-theme hover:!bg-theme/80' : ''"
+        :class="{ active: showSearchBar }"
       >
-        <ArtSvgIcon icon="ri:search-line" :class="showSearchBar ? 'text-white' : 'text-g-700'" />
+        <ArtSvgIcon icon="ri:search-line" />
       </div>
       <div
         v-if="shouldShow('refresh')"
@@ -32,7 +34,7 @@
       >
         <ArtSvgIcon
           icon="ri:refresh-line"
-          :class="loading && isManualRefresh ? 'animate-spin text-g-600' : ''"
+          :class="{ 'animate-spin': loading && isManualRefresh }"
         />
       </div>
 
@@ -57,7 +59,9 @@
               <ElDropdownItem
                 :key="item.value"
                 :command="item.value"
-                :class="tableSize === item.value ? '!bg-g-300/55' : ''"
+                :class="
+                  tableSize === item.value ? '!bg-el-active-color !text-theme font-medium' : ''
+                "
               >
                 {{ item.label }}
               </ElDropdownItem>
@@ -72,6 +76,7 @@
         role="button"
         tabindex="0"
         :aria-label="t('table.fullscreen')"
+        :class="{ active: isFullScreen }"
         @click="toggleFullScreen"
         @keydown.enter.prevent="toggleFullScreen"
         @keydown.space.prevent="toggleFullScreen"
@@ -358,28 +363,98 @@
   })
 </script>
 
-<style scoped>
-  @reference '@styles/core/tailwind.css';
+<style lang="scss" scoped>
+  .art-table-header {
+    gap: 12px;
+    min-height: 32px;
+
+    &__left {
+      :deep(.el-button + .el-button) {
+        margin-left: 0;
+      }
+    }
+
+    &__right {
+      flex-shrink: 0;
+    }
+  }
 
   .button {
-    @apply ml-2 
-    size-8 
-    flex 
-    items-center 
-    justify-center 
-    cursor-pointer 
-    rounded-md 
-    bg-g-300/55
-    dark:bg-g-300/40
-    text-g-700  
-    hover:bg-g-300 
-    md:ml-0 
-    md:mr-2.5;
-  }
-</style>
+    box-sizing: border-box;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+    color: var(--art-gray-700);
+    cursor: pointer;
+    background-color: var(--art-control-bg, var(--default-box-color));
+    border: 1px solid var(--el-border-color);
+    border-radius: var(--art-radius-sm, 6px);
+    box-shadow: var(--art-shadow-xs, 0 1px 2px 0 rgb(15 23 42 / 5%));
+    transition:
+      background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.15s ease,
+      color 0.15s ease,
+      box-shadow 0.15s ease,
+      transform 0.09s ease;
 
-<style lang="scss" scoped>
+    &:hover {
+      color: var(--art-gray-900);
+      background-color: var(--art-hover-color);
+      border-color: var(--el-border-color-hover);
+    }
+
+    &:active {
+      transform: translateY(1px);
+    }
+
+    &:focus-visible {
+      border-color: var(--el-color-primary);
+      outline: none;
+      box-shadow: var(
+        --art-focus-ring,
+        0 0 0 3px color-mix(in srgb, var(--el-color-primary) 14%, transparent)
+      );
+    }
+
+    &.active {
+      color: var(--art-primary-text, var(--el-color-primary));
+      background-color: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+      border-color: color-mix(in srgb, var(--el-color-primary) 42%, transparent);
+      box-shadow: none;
+
+      &:hover {
+        color: var(--art-primary-text, var(--el-color-primary));
+        background-color: color-mix(in srgb, var(--el-color-primary) 18%, transparent);
+        border-color: color-mix(in srgb, var(--el-color-primary) 56%, transparent);
+      }
+    }
+  }
+
+  html.dark .button.active {
+    color: var(--art-primary-text, var(--theme-color));
+    background-color: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+    border-color: color-mix(
+      in srgb,
+      var(--art-primary-text, var(--el-color-primary)) 45%,
+      transparent
+    );
+
+    &:hover {
+      color: var(--art-primary-text, var(--theme-color));
+      background-color: color-mix(in srgb, var(--el-color-primary) 24%, transparent);
+      border-color: color-mix(
+        in srgb,
+        var(--art-primary-text, var(--el-color-primary)) 60%,
+        transparent
+      );
+    }
+  }
+
   .column-option :deep(.el-checkbox) {
-    height: 26px;
+    height: 28px;
   }
 </style>

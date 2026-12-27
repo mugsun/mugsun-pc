@@ -46,11 +46,12 @@
   .login-left-view {
     position: relative;
     box-sizing: border-box;
-    width: 58vw;
+    width: 56vw;
     height: 100%;
     padding: 28px 32px;
     overflow: hidden;
     background: $bg-mix;
+    border-right: 1px solid var(--default-border);
 
     .logo {
       position: relative;
@@ -62,7 +63,7 @@
 
     .hero {
       position: absolute;
-      inset: 12% 8% 22%;
+      inset: 11% 8% 21%;
       z-index: 10;
       display: flex;
       align-items: center;
@@ -99,7 +100,7 @@
     .text-wrap {
       position: absolute;
       right: 0;
-      bottom: 56px;
+      bottom: 52px;
       left: 0;
       z-index: 20;
       padding: 0 48px;
@@ -108,17 +109,18 @@
 
       h2 {
         margin: 0;
-        font-size: 26px;
-        font-weight: 650;
+        font-size: 24px;
+        font-weight: 600;
         line-height: 1.35;
         color: var(--art-gray-900) !important;
+        letter-spacing: -0.02em;
       }
 
       p {
-        max-width: 420px;
-        margin: 12px auto 0;
+        max-width: 400px;
+        margin: 10px auto 0;
         font-size: 14px;
-        line-height: 1.6;
+        line-height: 1.65;
         color: var(--art-gray-600) !important;
       }
     }
@@ -243,6 +245,7 @@
       height: auto;
       padding: 0;
       background: transparent;
+      border-right: none;
 
       .hero,
       .text-wrap,
@@ -257,18 +260,41 @@
   }
 
   .dark .login-left-view {
-    background: color-mix(in srgb, $primary-light-9 45%, #070707);
+    background: linear-gradient(
+      155deg,
+      color-mix(in srgb, $primary-base 12%, #0e1320) 0%,
+      #0b0d12 100%
+    );
 
     @media only screen and (width <= 1180px) {
       background: transparent;
     }
 
+    .hero-glow {
+      background: radial-gradient(
+        circle,
+        color-mix(in srgb, $primary-base 28%, transparent) 0%,
+        transparent 70%
+      );
+    }
+
     .mesh-orb-a {
-      background: color-mix(in srgb, $primary-base 18%, transparent);
+      background: color-mix(in srgb, $primary-base 16%, transparent);
     }
 
     .mesh-orb-b {
-      background: color-mix(in srgb, $primary-light-7 22%, transparent);
+      background: color-mix(in srgb, $primary-base 12%, transparent);
+    }
+
+    .mesh-grid {
+      background-image:
+        linear-gradient(color-mix(in srgb, $primary-base 18%, transparent) 1px, transparent 1px),
+        linear-gradient(
+          90deg,
+          color-mix(in srgb, $primary-base 18%, transparent) 1px,
+          transparent 1px
+        );
+      opacity: 0.28;
     }
   }
 </style>

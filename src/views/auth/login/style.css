@@ -6,21 +6,22 @@
  * - 仅用 max-h 限制矮视口，溢出时由本层滚动（勿再套一层 .form overflow）。
  */
 .auth-right-wrap {
-  @apply relative w-[440px] max-h-[calc(100vh-32px)] py-[5px] overflow-y-auto
-    max-sm:px-7 max-sm:w-full
-    animate-[slideInRight_0.6s_cubic-bezier(0.25,0.46,0.45,0.94)_forwards]
+  @apply relative box-border w-[440px] max-w-full max-h-[calc(100vh-32px)] px-5 py-2 overflow-y-auto
+    max-sm:px-6 max-sm:w-full
+    animate-[slideInRight_0.5s_cubic-bezier(0.16,1,0.3,1)_forwards]
     max-md:animate-none;
 
   .form {
-    @apply py-[40px];
+    @apply py-9;
   }
 
   .title {
-    @apply text-g-900 text-4xl font-semibold max-md:text-3xl max-sm:pt-10;
+    @apply text-g-900 text-[28px] leading-[1.3] font-semibold tracking-tight
+      max-md:text-[24px] max-sm:pt-8;
   }
 
   .sub-title {
-    @apply mt-[10px] text-g-600 text-sm;
+    @apply mt-2 text-g-500 text-[14px] leading-[1.5];
   }
 
   .custom-height {
@@ -38,11 +39,11 @@
     }
 
     .title {
-      @apply text-2xl max-sm:pt-0;
+      @apply text-[22px] max-sm:pt-0;
     }
 
     .sub-title {
-      @apply mt-1 text-xs;
+      @apply mt-1 text-[13px];
     }
 
     .custom-height {
@@ -50,24 +51,24 @@
     }
 
     .login-submit-wrap {
-      margin-top: 12px;
+      margin-top: 14px;
     }
 
     .register-hint {
-      @apply mt-2;
+      @apply mt-3;
     }
   }
 }
 
 .login-submit-wrap {
-  margin-top: 30px;
+  margin-top: 24px;
 }
 
 /* 滑入动画 */
 @keyframes slideInRight {
   from {
     opacity: 0;
-    transform: translateX(30px);
+    transform: translateX(24px);
   }
 
   to {

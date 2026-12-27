@@ -4,8 +4,8 @@
     type="button"
     :aria-label="ariaLabel || icon"
     :data-gate-action="gateAction || undefined"
-    class="size-8.5 inline-flex flex-cc c-p text-g-600 dark:text-g-800 text-xl rounded tad-300 hover:bg-hover-color border-0 p-0"
-    :class="{ 'rounded-full': circle }"
+    class="size-8 shrink-0 inline-flex flex-cc c-p bg-transparent text-g-600 dark:text-g-600 text-[16px] leading-none transition-colors duration-150 hover:bg-hover-color hover:text-g-900 dark:hover:text-g-900 border-0 p-0"
+    :class="circle ? 'rounded-full' : 'rounded-md'"
   >
     <ArtSvgIcon :icon="icon"></ArtSvgIcon>
     <slot></slot>

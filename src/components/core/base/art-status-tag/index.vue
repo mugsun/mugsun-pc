@@ -1,7 +1,7 @@
-<!-- 状态标签：字典码 + 值 → 圆点 + 文字（状态指示风格，字典运行时驱动） -->
+<!-- 状态标签：字典码 + 值 → 圆点 + 文字（柔和语义徽章，字典运行时驱动） -->
 <template>
-  <span class="art-status-tag">
-    <span class="art-status-tag__dot" :style="{ backgroundColor: dotColor }" />
+  <span class="art-status-tag" :style="tagStyle">
+    <span class="art-status-tag__dot" />
     <span class="art-status-tag__text">{{ label }}</span>
   </span>
 </template>
@@ -30,25 +30,49 @@
     () => item.value?.dictValue ?? (props.value == null ? '' : String(props.value))
   )
   const dotColor = computed(() => item.value?.color || 'var(--el-color-info)')
+  const tagStyle = computed(
+    () =>
+      ({
+        '--status-tag-color': dotColor.value
+      }) as Record<string, string>
+  )
 </script>
 
 <style lang="scss" scoped>
   .art-status-tag {
+    box-sizing: border-box;
     display: inline-flex;
-    gap: 6px;
+    gap: 5px;
     align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--status-tag-color);
     white-space: nowrap;
+    vertical-align: middle;
+    background-color: color-mix(in srgb, var(--status-tag-color) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--status-tag-color) 24%, transparent);
+    border-radius: 5px;
 
     &__dot {
       display: inline-block;
       flex-shrink: 0;
-      width: 8px;
-      height: 8px;
+      width: 6px;
+      height: 6px;
+      background-color: currentcolor;
       border-radius: 50%;
     }
 
     &__text {
       line-height: 1;
     }
+  }
+
+  html.dark .art-status-tag {
+    color: color-mix(in srgb, var(--status-tag-color) 48%, #fff);
+    background-color: color-mix(in srgb, var(--status-tag-color) 16%, transparent);
+    border-color: color-mix(in srgb, var(--status-tag-color) 28%, transparent);
   }
 </style>

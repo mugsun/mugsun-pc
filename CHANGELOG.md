@@ -1,7 +1,16 @@
 # 更新日志
 
-本文件记录 [mugsun-pc](https://github.com/mugsun/mugsun-pc) 的重要变更，
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
+本文件记录 [mugsun-pc](https://github.com/mugsun/mugsun-pc) 的重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
+
+## [Unreleased]
+
+### 优化
+
+- 设计令牌：修正根字号 16px 消除 rem 缩水，统一 4px 控件与同心圆角阶梯
+- 暗色主题：替换暖灰为冷蓝灰表面阶梯，校准主按钮对比度与深色主题色阶
+- 布局壳层：对齐 48px 顶栏与侧栏、修复消息角标裁切及设置抽屉毛玻璃效果
+- 表格表单：修复搜索栏双倍按钮间距、统一工具栏 32px 图标钮与分页对比度
+- 核心页面：优化登录页排版、工作台图表卡片以及用户管理双栏响应式弹窗
 
 ## [1.0.0] - 2026-12-26
 
@@ -18,4 +27,5 @@
 - 安全与加固：五类行为验证码、国密 SM2/SM4-GCM 传输、严格 CSP 与 DOMPurify
 - 工程与门禁：Vitest 单测与属性测试、StrykerJS 变异测试、Playwright 冒烟与 CI
 
+[unreleased]: https://github.com/mugsun/mugsun-pc/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/mugsun/mugsun-pc/releases/tag/v1.0.0

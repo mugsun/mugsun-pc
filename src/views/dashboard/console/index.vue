@@ -60,7 +60,7 @@
               data-gate-action="query"
               link
               type="primary"
-              size="small"
+              class="card-action-link"
               @click="go('/system/flow-todo')"
             >
               {{ $t('pages.dashboard.console.viewAll') }}
@@ -96,7 +96,7 @@
               data-gate-action="query"
               link
               type="primary"
-              size="small"
+              class="card-action-link"
               @click="go('/system/my-notice')"
               >{{ $t('pages.dashboard.console.viewAll') }}</ElButton
             >
@@ -127,14 +127,14 @@
     </ElRow>
 
     <!-- 可配置快捷入口 -->
-    <div class="art-card p-5 mt-4">
+    <div class="art-card shortcuts-card mt-4">
       <div class="card-head">
         <span class="card-title">{{ $t('pages.dashboard.console.shortcuts') }}</span>
         <ElButton
           data-gate-action="edit"
           link
           type="primary"
-          size="small"
+          class="card-action-link"
           @click="openShortcutEditor"
           >{{ $t('pages.dashboard.console.edit') }}</ElButton
         >
@@ -316,18 +316,40 @@
   // 缓存最近一次图表数据：主题切换时按明暗重建 option（track/funnel 同款）
   let pieData: any[] = []
   let barData: any[] = []
-  const COLORS = ['#2B5AE0', '#0E7A56', '#D97706', '#CB2634', '#6366F1', '#0891B2']
+  const LIGHT_COLORS = ['#2B5AE0', '#10B981', '#D97706', '#E11D48', '#6366F1', '#0891B2']
+  const DARK_COLORS = ['#5B8AF9', '#34D399', '#FBBF24', '#F87171', '#818CF8', '#38BDF8']
+
+  const buildTooltip = (trigger: 'item' | 'axis') => ({
+    trigger,
+    backgroundColor: isDark.value ? '#1E2330' : '#FFFFFF',
+    borderColor: isDark.value ? 'rgba(255, 255, 255, 0.12)' : '#E5E9F0',
+    borderWidth: 1,
+    textStyle: { color: isDark.value ? '#F1F5F9' : '#1D2129', fontSize: 13 },
+    ...(trigger === 'axis'
+      ? {
+          axisPointer: {
+            type: 'shadow',
+            shadowStyle: {
+              color: isDark.value ? 'rgba(91, 138, 249, 0.08)' : 'rgba(43, 90, 224, 0.05)'
+            }
+          }
+        }
+      : { formatter: '{b}: {c} ({d}%)' })
+  })
 
   const renderPie = (data: any[]) => {
     if (!pieRef.value) return
     if (!pieChart) pieChart = echarts.init(pieRef.value)
+    const palette = isDark.value ? DARK_COLORS : LIGHT_COLORS
     const textColor = isDark.value ? '#CBD5E1' : '#4E5969'
     const borderColor = isDark.value ? '#141720' : '#FFFFFF'
+    const labelLineColor = isDark.value ? 'rgba(148, 163, 184, 0.45)' : '#CBD5E1'
     pieChart.setOption({
-      color: COLORS,
-      tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+      color: palette,
+      tooltip: buildTooltip('item'),
       legend: {
         bottom: 4,
+        itemGap: 18,
         icon: 'circle',
         itemWidth: 8,
         itemHeight: 8,
@@ -336,16 +358,22 @@
       series: [
         {
           type: 'pie',
-          radius: ['52%', '74%'],
-          center: ['50%', '44%'],
-          itemStyle: { borderColor, borderWidth: 2, borderRadius: 4 },
+          radius: ['56%', '76%'],
+          center: ['50%', '45%'],
+          itemStyle: { borderColor, borderWidth: 3, borderRadius: 6 },
+          emphasis: { scale: true, scaleSize: 4 },
           data: data.map((d) => ({ name: d.name, value: Number(d.value) })),
           label: {
             formatter: '{b}  {c}',
             color: textColor,
             fontSize: 12
           },
-          labelLine: { length: 12, length2: 10, smooth: true }
+          labelLine: {
+            length: 12,
+            length2: 10,
+            smooth: true,
+            lineStyle: { color: labelLineColor }
+          }
         }
       ]
     })
@@ -354,18 +382,20 @@
   const renderBar = (data: any[]) => {
     if (!barRef.value) return
     if (!barChart) barChart = echarts.init(barRef.value)
+    const palette = isDark.value ? DARK_COLORS : LIGHT_COLORS
     const axisText = isDark.value ? '#94A3B8' : '#5C667A'
-    const splitLine = isDark.value ? 'rgba(255,255,255,0.07)' : '#EDF0F5'
+    const axisLineColor = isDark.value ? 'rgba(255, 255, 255, 0.1)' : '#E5E9F0'
+    const splitLine = isDark.value ? 'rgba(255, 255, 255, 0.07)' : '#EDF0F5'
     barChart.setOption({
-      color: COLORS,
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      grid: { left: 40, right: 20, top: 20, bottom: 36 },
+      color: palette,
+      tooltip: buildTooltip('axis'),
+      grid: { left: 40, right: 20, top: 20, bottom: 32 },
       xAxis: {
         type: 'category',
         data: data.map((d) => d.name),
-        axisLine: { lineStyle: { color: splitLine } },
+        axisLine: { lineStyle: { color: axisLineColor } },
         axisTick: { show: false },
-        axisLabel: { interval: 0, color: axisText, fontSize: 12 }
+        axisLabel: { interval: 0, color: axisText, fontSize: 12, margin: 10 }
       },
       yAxis: {
         type: 'value',
@@ -378,8 +408,21 @@
       series: [
         {
           type: 'bar',
-          barMaxWidth: 32,
-          itemStyle: { borderRadius: [6, 6, 0, 0] },
+          barMaxWidth: 28,
+          itemStyle: {
+            borderRadius: [6, 6, 2, 2],
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: isDark.value ? '#5B8AF9' : '#2B5AE0' },
+                { offset: 1, color: isDark.value ? '#3B6BF0' : '#4C7BF3' }
+              ]
+            }
+          },
           data: data.map((d) => Number(d.value))
         }
       ]
@@ -566,15 +609,38 @@
     }
 
     .card-title {
-      font-size: 16px;
-      font-weight: 500;
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--art-gray-900);
+      letter-spacing: -0.01em;
     }
 
     .card-head {
       display: flex;
+      gap: 8px;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card-action-link {
+      height: 26px;
+      padding: 0 6px;
+      margin-right: -6px;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      border-radius: 5px;
+      transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
+
+      &:hover {
+        background-color: color-mix(in srgb, var(--theme-color) 10%, transparent);
+      }
     }
 
     .stat-row {
@@ -585,9 +651,10 @@
     .stat-tile {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      padding: 16px 18px;
+      gap: 12px;
+      padding: 16px 20px;
       cursor: pointer;
+      border-radius: 10px !important;
       transition:
         transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
         border-color 0.2s ease,
@@ -596,14 +663,14 @@
       &:hover {
         border-color: color-mix(
           in srgb,
-          var(--el-color-primary) 28%,
+          var(--el-color-primary) 30%,
           var(--art-card-border)
         ) !important;
         box-shadow: var(--art-card-shadow-hover) !important;
         transform: translateY(-1px);
 
         :deep(.art-kpi-icon) {
-          transform: scale(1.05);
+          transform: scale(1.04);
         }
 
         .stat-arrow {
@@ -615,7 +682,7 @@
 
       .stat-top {
         display: flex;
-        gap: 10px;
+        gap: 12px;
         align-items: center;
         justify-content: space-between;
       }
@@ -640,6 +707,7 @@
       .stat-count {
         font-size: 28px;
         font-weight: 600;
+        font-variant-numeric: tabular-nums;
         line-height: 1.15;
         color: var(--art-gray-900);
         letter-spacing: -0.02em;
@@ -658,7 +726,8 @@
 
     // 图表
     .chart-card {
-      padding: 16px;
+      padding: 18px 20px;
+      border-radius: 10px !important;
 
       .chart-box {
         width: 100%;
@@ -670,10 +739,12 @@
     // 列表卡
     .list-card {
       min-height: 340px;
-      padding: 16px;
+      padding: 18px 20px;
+      border-radius: 10px !important;
 
       .unread-badge {
-        margin-left: 6px;
+        display: inline-flex;
+        align-items: center;
       }
 
       .mini-list {
@@ -681,12 +752,26 @@
           display: flex;
           flex-direction: column;
           gap: 4px;
-          padding: 10px 4px;
+          padding: 10px 8px;
+          margin: 0 -8px;
           cursor: pointer;
-          border-bottom: 1px solid var(--el-border-color-lighter);
+          border-bottom: 1px solid var(--default-border);
+          border-radius: 6px;
+          transition:
+            background-color 0.15s ease,
+            border-color 0.15s ease;
 
-          &:hover .mini-title {
-            color: var(--el-color-primary);
+          &:last-child {
+            border-bottom: none;
+          }
+
+          &:hover {
+            background-color: var(--art-hover-color);
+            border-bottom-color: transparent;
+
+            .mini-title {
+              color: var(--theme-color);
+            }
           }
         }
 
@@ -694,18 +779,28 @@
           display: flex;
           gap: 6px;
           align-items: center;
-          font-size: 14px;
+          font-size: 13.5px;
+          font-weight: 500;
+          line-height: 1.45;
+          color: var(--art-gray-800);
+          transition: color 0.15s ease;
         }
 
         .mini-sub {
           font-size: 12px;
-          color: var(--el-text-color-secondary);
+          font-variant-numeric: tabular-nums;
+          color: var(--art-gray-500);
         }
 
         .top-tag {
           flex-shrink: 0;
         }
       }
+    }
+
+    .shortcuts-card {
+      padding: 18px 20px;
+      border-radius: 10px !important;
     }
 
     // 快捷入口
@@ -724,24 +819,27 @@
       gap: 8px;
       align-items: center;
       justify-content: center;
-      padding: 12px 10px;
+      padding: 11px 12px;
       color: var(--art-gray-800);
       cursor: pointer;
       background: var(--art-surface-subtle);
       border: 1px solid var(--default-border);
       border-radius: 8px;
-      transition: all 0.16s ease;
+      transition:
+        color 0.15s ease,
+        background-color 0.15s ease,
+        border-color 0.15s ease;
 
       &:hover {
-        color: var(--el-color-primary);
-        background: var(--el-color-primary-light-9);
-        border-color: color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+        color: var(--theme-color);
+        background: color-mix(in srgb, var(--el-color-primary) 9%, var(--default-box-color));
+        border-color: color-mix(in srgb, var(--el-color-primary) 30%, var(--default-border));
       }
 
       .quick-icon {
         flex-shrink: 0;
         font-size: 16px;
-        color: var(--el-color-primary);
+        color: var(--theme-color);
       }
 
       .quick-name {

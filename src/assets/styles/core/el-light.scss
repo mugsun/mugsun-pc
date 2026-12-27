@@ -1,5 +1,5 @@
 // https://github.com/element-plus/element-plus/blob/dev/packages/theme-chalk/src/common/var.scss
-// 自定义 Element Plus 亮色主题（克制中性默认按钮 + WCAG 2.1 AA 语义色）
+// 自定义 Element Plus 亮色主题（严格 4px 控件阶梯 + 克制中性默认按钮 + WCAG 2.1 AA 语义色）
 
 @forward 'element-plus/theme-chalk/src/common/var.scss' with (
   $colors: (
@@ -12,7 +12,7 @@
       'base': #0e7a56
     ),
     'warning': (
-      'base': #b25e09
+      'base': #b45309
     ),
     'danger': (
       'base': #cb2634
@@ -21,8 +21,37 @@
       'base': #cb2634
     ),
     'info': (
-      'base': #4e5969
+      'base': #475569
     )
+  ),
+  $common-component-size: (
+    'large': 36px,
+    'default': 32px,
+    'small': 28px
+  ),
+  $border-radius: (
+    'base': 6px,
+    'small': 4px
+  ),
+  $button-font-size: (
+    'large': 14px,
+    'default': 13px,
+    'small': 12px
+  ),
+  $button-border-radius: (
+    'large': 6px,
+    'default': 6px,
+    'small': 5px
+  ),
+  $button-padding-horizontal: (
+    'large': 17px,
+    'default': 13px,
+    'small': 11px
+  ),
+  $input-font-size: (
+    'large': 14px,
+    'default': 13px,
+    'small': 12px
   ),
   $text-color: (
     'primary': #1d2129,
@@ -31,7 +60,7 @@
     'placeholder': #6b7485
   ),
   $border-color: (
-    '': #d8dee8,
+    '': #d6dce6,
     'light': #e5e9f0,
     'lighter': #eef1f6
   ),

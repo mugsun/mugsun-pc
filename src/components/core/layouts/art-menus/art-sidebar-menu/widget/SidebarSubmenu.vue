@@ -299,15 +299,16 @@
 
 <style lang="scss" scoped>
   .sidebar-domain-label {
-    padding: 12px 16px 4px;
-    font-size: 11px;
-    font-weight: 600;
+    padding: 14px 16px 6px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.25;
     color: var(--art-gray-500);
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     user-select: none;
 
     &:first-child {
-      padding-top: 6px;
+      padding-top: 8px;
     }
   }
 </style>

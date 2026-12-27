@@ -259,12 +259,12 @@
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     color: var(--kpi-tint);
-    background: color-mix(in srgb, var(--kpi-tint) 9%, transparent);
-    border: 1px solid color-mix(in srgb, var(--kpi-tint) 16%, transparent);
-    border-radius: 9px;
+    background: color-mix(in srgb, var(--kpi-tint) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--kpi-tint) 18%, transparent);
+    border-radius: 8px;
     transition:
       background-color 0.2s ease,
       border-color 0.2s ease,
@@ -274,5 +274,10 @@
       width: 20px;
       height: 20px;
     }
+  }
+
+  html.dark .art-kpi-icon {
+    background: color-mix(in srgb, var(--kpi-tint) 15%, transparent);
+    border-color: color-mix(in srgb, var(--kpi-tint) 26%, transparent);
   }
 </style>

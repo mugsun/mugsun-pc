@@ -4,7 +4,66 @@
 
   .el-table {
     height: 100%;
-    margin-top: 8px;
+    margin-top: 10px;
+  }
+
+  :deep(.el-table) {
+    --el-table-header-bg-color: var(--art-table-header-bg);
+    --el-table-row-hover-bg-color: var(--art-table-hover-bg);
+    --el-table-border-color: var(--default-border);
+    --el-table-header-text-color: var(--art-gray-600);
+
+    th.el-table__cell {
+      height: 38px;
+      padding: 7px 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--art-gray-600);
+      background-color: var(--art-table-header-bg);
+
+      .cell {
+        line-height: 20px;
+        word-break: keep-all;
+        white-space: nowrap;
+      }
+    }
+
+    td.el-table__cell {
+      height: 42px;
+      padding: 7px 0;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: var(--art-gray-800);
+      transition: background-color 0.14s ease;
+
+      .cell {
+        line-height: 20px;
+      }
+    }
+
+    &.el-table--small {
+      th.el-table__cell {
+        height: 36px;
+        padding: 5px 0;
+      }
+
+      td.el-table__cell {
+        height: 36px;
+        padding: 5px 0;
+      }
+    }
+
+    &.el-table--large {
+      th.el-table__cell {
+        height: 44px;
+        padding: 9px 0;
+      }
+
+      td.el-table__cell {
+        height: 48px;
+        padding: 9px 0;
+      }
+    }
   }
 
   :deep(.el-loading-mask) {
@@ -30,7 +89,7 @@
 
   .pagination {
     display: flex;
-    margin-top: 8px;
+    margin-top: 12px;
 
     :deep(.el-select) {
       width: 102px !important;
@@ -52,34 +111,125 @@
     // 自定义分页组件样式
     &.custom-pagination {
       :deep(.el-pagination) {
+        --el-pagination-button-width: 28px !important;
+        --el-pagination-button-height: 28px !important;
+        --el-pagination-font-size: 13px;
+
+        gap: 4px;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        color: var(--art-gray-600);
+
+        .el-pagination__total,
+        .el-pagination__jump {
+          height: 28px;
+          font-size: 13px;
+          font-variant-numeric: tabular-nums;
+          line-height: 28px;
+          color: var(--art-gray-600);
+        }
+
+        .el-pagination__total {
+          margin-right: 6px;
+        }
+
+        .el-pagination__sizes,
+        .el-pagination__jump {
+          margin-left: 6px;
+        }
+
+        .el-select .el-select__wrapper {
+          height: 28px !important;
+          min-height: 28px !important;
+          padding: 0 8px;
+          font-size: 13px;
+          font-variant-numeric: tabular-nums;
+          border-radius: var(--art-radius-sm, 6px);
+        }
+
+        .el-pagination__jump .el-input {
+          height: 28px !important;
+        }
+
+        .el-pagination__jump .el-input__wrapper {
+          height: 28px !important;
+          min-height: 28px !important;
+          padding: 0 8px;
+          font-size: 13px;
+          font-variant-numeric: tabular-nums;
+          border-radius: var(--art-radius-sm, 6px);
+        }
+
         .btn-prev,
         .btn-next {
-          background-color: transparent;
-          border: 1px solid var(--art-gray-300);
-          transition: border-color 0.15s;
+          min-width: 28px;
+          height: 28px;
+          margin: 0;
+          font-size: 13px;
+          color: var(--art-gray-700);
+          background-color: var(--art-control-bg, var(--default-box-color));
+          border: 1px solid var(--el-border-color);
+          border-radius: var(--art-radius-sm, 6px);
+          transition:
+            background-color 0.15s ease,
+            border-color 0.15s ease,
+            color 0.15s ease;
 
-          &:hover:not(.is-disabled) {
-            color: var(--theme-color);
-            border-color: var(--theme-color);
+          &:hover:not(:disabled, .is-disabled) {
+            color: var(--art-primary-text, var(--el-color-primary));
+            background-color: var(--art-hover-color);
+            border-color: var(--el-border-color-hover);
+          }
+
+          &:disabled,
+          &.is-disabled {
+            color: var(--art-gray-400);
+            background-color: transparent;
+            border-color: var(--default-border);
           }
         }
 
-        li {
-          box-sizing: border-box;
-          font-weight: 400 !important;
-          background-color: transparent;
-          border: 1px solid var(--art-gray-300);
-          transition: border-color 0.15s;
+        .el-pager {
+          gap: 4px;
 
-          &.is-active {
-            font-weight: 400;
-            color: #fff;
-            background-color: var(--theme-color);
-            border: 1px solid var(--theme-color);
-          }
+          li {
+            box-sizing: border-box;
+            min-width: 28px;
+            height: 28px;
+            padding: 0 8px !important;
+            margin: 0;
+            font-size: 13px;
+            font-weight: 400 !important;
+            font-variant-numeric: tabular-nums;
+            line-height: 26px;
+            color: var(--art-gray-700);
+            background-color: var(--art-control-bg, var(--default-box-color));
+            border: 1px solid var(--el-border-color);
+            border-radius: var(--art-radius-sm, 6px);
+            transition:
+              background-color 0.15s ease,
+              border-color 0.15s ease,
+              color 0.15s ease;
 
-          &:hover:not(.is-disabled) {
-            border-color: var(--theme-color);
+            &.is-active {
+              font-weight: 500 !important;
+              color: #fff;
+              background-color: var(--el-color-primary);
+              border-color: var(--el-color-primary);
+              box-shadow: 0 1px 2px color-mix(in srgb, var(--el-color-primary) 26%, transparent);
+
+              &:hover:not(.is-disabled) {
+                color: #fff;
+                background-color: var(--el-color-primary);
+                border-color: var(--el-color-primary);
+              }
+            }
+
+            &:hover:not(.is-disabled, .is-active) {
+              color: var(--art-primary-text, var(--el-color-primary));
+              background-color: var(--art-hover-color);
+              border-color: var(--el-border-color-hover);
+            }
           }
         }
       }
@@ -92,7 +242,7 @@
   :deep(.el-pagination) {
     display: flex;
     flex-wrap: wrap;
-    gap: 15px 0;
+    gap: 10px 4px;
     align-items: center;
     justify-content: center;
   }

@@ -3,7 +3,7 @@
   height: 100vh;
   user-select: none;
   scrollbar-width: none;
-  border-right: 1px solid var(--art-card-border);
+  border-right: 1px solid var(--default-border);
 
   &.no-border {
     border-right: none !important;
@@ -11,26 +11,26 @@
 
   // 自定义滚动条宽度
   :deep(.el-scrollbar__bar.is-vertical) {
-    width: 4px;
+    width: 5px;
   }
 
   :deep(.el-scrollbar__thumb) {
-    right: -2px;
-    background-color: #ccc;
-    border-radius: 2px;
+    right: -1px;
+    background-color: rgb(100 116 139 / 28%);
+    border-radius: 9999px;
   }
 
   .dual-menu-left {
     position: relative;
     width: 80px;
     height: 100%;
-    border-right: 1px solid var(--art-card-border) !important;
+    border-right: 1px solid var(--default-border) !important;
     transition: width 0.25s;
 
     .logo {
       margin: auto;
-      margin-top: 12px;
-      margin-bottom: 3px;
+      margin-top: 10px;
+      margin-bottom: 6px;
       cursor: pointer;
     }
 
@@ -42,16 +42,19 @@
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          margin: 8px;
+          margin: 6px 8px;
           overflow: hidden;
           text-align: center;
           cursor: pointer;
-          border-radius: 5px;
+          border-radius: var(--art-radius-sm, 6px);
+          transition:
+            background-color 0.15s ease,
+            color 0.15s ease;
 
           .art-svg-icon {
             display: block;
             margin: 0 auto;
-            font-size: 20px;
+            font-size: 16px;
           }
 
           span {
@@ -65,11 +68,16 @@
             -webkit-box-orient: vertical;
           }
 
+          &:not(.is-active):hover {
+            background: var(--art-hover-color);
+          }
+
           &.is-active {
-            background: var(--el-color-primary-light-9);
+            background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
 
             .art-svg-icon,
             span {
+              font-weight: 500;
               color: var(--theme-color) !important;
             }
           }
@@ -147,19 +155,20 @@
     overflow: hidden;
     line-height: 48px;
     cursor: pointer;
+    border-bottom: 1px solid var(--default-border);
 
     .logo {
-      margin-left: 21px;
+      margin-left: 16px;
     }
 
     p {
       position: absolute;
       top: 0;
       bottom: 0;
-      left: 58px;
+      left: 54px;
       box-sizing: border-box;
       margin-left: 10px;
-      font-size: 18px;
+      font-size: 17px;
 
       &.is-dual-menu-name {
         left: 25px;
@@ -168,8 +177,13 @@
     }
   }
 
+  .menu-left-dark .header {
+    border-bottom-color: rgb(255 255 255 / 8%);
+  }
+
   .el-menu {
     box-sizing: border-box;
+    padding: 6px 0;
     // 防止菜单内的滚动影响整个页面滚动
     overscroll-behavior: contain;
     border-right: 0;
@@ -191,12 +205,12 @@
     width: 0;
 
     .header {
-      height: 50px;
-      line-height: 50px;
+      height: 48px;
+      line-height: 48px;
     }
 
     .el-menu {
-      height: calc(100vh - 60px);
+      height: calc(100vh - 48px);
     }
 
     .el-menu--collapse {
@@ -238,14 +252,18 @@
 
 .dark {
   .layout-sidebar {
-    border-right: 1px solid rgb(255 255 255 / 13%);
+    border-right: 1px solid var(--default-border);
 
     :deep(.el-scrollbar__thumb) {
-      background-color: #777;
+      background-color: rgb(148 163 184 / 24%);
     }
 
     .dual-menu-left {
-      border-right: 1px solid rgb(255 255 255 / 9%) !important;
+      border-right: 1px solid var(--default-border) !important;
+
+      ul li > div.is-active {
+        background: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+      }
     }
   }
 }

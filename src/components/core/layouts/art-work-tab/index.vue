@@ -2,10 +2,11 @@
 <template>
   <div
     v-if="showWorkTab"
-    class="box-border flex-b w-full px-3.5 mb-2 select-none max-sm:px-[12px]"
+    class="worktab-bar box-border flex-cb w-full min-h-9 py-1 px-4 max-sm:px-3 select-none"
     :class="[
-      tabStyle === 'tab-card' ? 'py-1 border-b border-[var(--art-card-border)]' : '',
-      tabStyle === 'tab-google' ? 'pt-1 pb-0 border-b border-[var(--art-card-border)]' : ''
+      tabStyle === 'tab-default' ? 'my-1' : '',
+      tabStyle === 'tab-card' ? 'border-b border-[var(--default-border)] bg-box' : '',
+      tabStyle === 'tab-google' ? '!pt-1 !pb-0 border-b border-[var(--default-border)] bg-box' : ''
     ]"
   >
     <div
@@ -17,7 +18,7 @@
       ref="scrollRef"
     >
       <ul
-        class="float-left whitespace-nowrap !bg-transparent flex"
+        class="float-left whitespace-nowrap !bg-transparent flex items-center"
         :class="[tabStyle === 'tab-google' ? 'pl-1' : '']"
         ref="tabsRef"
         :style="{
@@ -26,17 +27,13 @@
         }"
       >
         <li
-          class="art-card-xs inline-flex flex-cc h-7 mr-1.5 text-xs c-p hover:text-theme group"
+          class="worktab-item inline-flex flex-cc h-7 mr-1.5 text-[12.5px] leading-none c-p rounded-md group"
           :class="[
-            item.path === activeTab ? 'activ-tab !text-theme' : 'text-g-600 dark:text-g-800',
+            item.path === activeTab ? 'activ-tab' : '',
             tabStyle === 'tab-google' ? 'google-tab relative !h-7 !leading-7 !border-none' : ''
           ]"
           :style="{
-            padding: item.fixedTab ? '0 10px' : '0 8px 0 12px',
-            borderRadius:
-              tabStyle === 'tab-google'
-                ? 'calc(var(--custom-radius) / 2.5 + 4px) !important'
-                : 'calc(var(--custom-radius) / 2.5 + 2px) !important'
+            padding: item.fixedTab ? '0 10px' : '0 6px 0 10px'
           }"
           v-for="(item, index) in list"
           :key="item.path"
@@ -48,16 +45,15 @@
           <ArtSvgIcon
             v-show="item.icon"
             :icon="item.icon"
-            class="text-base mr-1 group-hover:text-theme"
-            :class="item.path === activeTab ? 'text-theme' : 'text-g-600'"
+            class="worktab-icon text-[14px] mr-1.5 shrink-0"
           />
-          {{ item.customTitle || formatMenuTitle(item.title) }}
+          <span class="leading-none">{{ item.customTitle || formatMenuTitle(item.title) }}</span>
           <span
             v-if="list.length > 1 && !item.fixedTab"
-            class="inline-flex flex-cc relative ml-0.5 p-1 rounded-full tad-200 hover:bg-g-200"
+            class="worktab-close inline-flex flex-cc relative ml-1 size-4.5 rounded-full transition-colors duration-150"
             @click.stop="closeWorktab('current', item.path)"
           >
-            <ArtSvgIcon icon="ri:close-large-fill" class="text-[10px] text-g-600" />
+            <ArtSvgIcon icon="ri:close-line" class="text-[12px]" />
           </span>
           <div
             v-if="tabStyle === 'tab-google'"
@@ -67,35 +63,32 @@
       </ul>
     </div>
 
-    <div class="flex items-center gap-1 shrink-0 ml-1">
+    <div class="flex items-center gap-1 shrink-0 ml-2">
       <!-- 页签过多时提供显式左右滚动，避免只能滚轮且左侧页签被裁成半截 -->
       <div
         v-show="canScrollLeft"
-        class="flex-cc art-card-xs relative size-7 leading-7 text-center c-p tad-200 hover:!bg-hover-color"
-        :style="{ borderRadius: 'calc(var(--custom-radius) / 2.5 + 0px)' }"
+        class="worktab-action-btn flex-cc relative size-7 text-center rounded-md c-p"
         :title="t('worktab.btn.scrollLeft')"
         @click="scrollTabs(-1)"
       >
-        <ArtSvgIcon icon="ri:arrow-left-s-line" class="text-lg text-g-700" />
+        <ArtSvgIcon icon="ri:arrow-left-s-line" class="text-[15px]" />
       </div>
       <div
         v-show="canScrollRight"
-        class="flex-cc art-card-xs relative size-7 leading-7 text-center c-p tad-200 hover:!bg-hover-color"
-        :style="{ borderRadius: 'calc(var(--custom-radius) / 2.5 + 0px)' }"
+        class="worktab-action-btn flex-cc relative size-7 text-center rounded-md c-p"
         :title="t('worktab.btn.scrollRight')"
         @click="scrollTabs(1)"
       >
-        <ArtSvgIcon icon="ri:arrow-right-s-line" class="text-lg text-g-700" />
+        <ArtSvgIcon icon="ri:arrow-right-s-line" class="text-[15px]" />
       </div>
       <div
-        class="flex-cc art-card-xs relative top-0 size-7 leading-7 text-center c-p tad-200 hover:!bg-hover-color"
+        class="worktab-action-btn flex-cc relative size-7 text-center rounded-md c-p"
         :style="{
-          borderRadius: 'calc(var(--custom-radius) / 2.5 + 0px)',
           marginTop: tabStyle === 'tab-google' ? '-2px' : ''
         }"
         @click="(e: MouseEvent) => showMenu(e, activeTab)"
       >
-        <ArtSvgIcon icon="ri:arrow-down-wide-fill" class="text-base text-g-700" />
+        <ArtSvgIcon icon="ri:arrow-down-wide-fill" class="text-[14px]" />
       </div>
     </div>
 
@@ -103,7 +96,7 @@
       ref="menuRef"
       :menu-items="menuItems"
       :menu-width="140"
-      :border-radius="10"
+      :border-radius="8"
       @select="handleSelect"
     />
   </div>
@@ -573,10 +566,110 @@
   )
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
+  .worktab-item {
+    box-sizing: border-box;
+    font-weight: 400;
+    color: var(--art-gray-600);
+    background: color-mix(in srgb, var(--default-box-color) 60%, transparent);
+    border: 1px solid transparent;
+    border-radius: var(--art-radius-sm, 6px);
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease,
+      box-shadow 0.15s ease;
+
+    .worktab-icon {
+      color: var(--art-gray-500);
+      transition: color 0.15s ease;
+    }
+
+    .worktab-close {
+      color: var(--art-gray-500);
+
+      &:hover {
+        color: var(--art-gray-900);
+        background: var(--art-hover-color);
+      }
+    }
+
+    &:not(.activ-tab, .google-tab):hover {
+      color: var(--art-gray-900);
+      background: var(--default-box-color);
+      border-color: var(--default-border);
+
+      .worktab-icon {
+        color: var(--art-gray-700);
+      }
+    }
+
+    &.activ-tab:not(.google-tab) {
+      font-weight: 500;
+      color: var(--theme-color);
+      background: var(--default-box-color);
+      border-color: color-mix(in srgb, var(--el-color-primary) 24%, var(--default-border));
+      box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+
+      .worktab-icon {
+        color: var(--theme-color);
+      }
+    }
+  }
+
+  .dark .worktab-item {
+    color: var(--art-gray-600);
+    background: transparent;
+
+    &:not(.activ-tab, .google-tab):hover {
+      color: var(--art-gray-900);
+      background: var(--art-hover-color);
+      border-color: var(--default-border);
+
+      .worktab-icon {
+        color: var(--art-gray-800);
+      }
+    }
+
+    &.activ-tab:not(.google-tab) {
+      color: var(--art-dark-theme-text, var(--theme-color));
+      background: var(--default-box-color);
+      border-color: color-mix(in srgb, var(--el-color-primary) 34%, rgb(255 255 255 / 12%));
+      box-shadow: 0 1px 2px rgb(0 0 0 / 28%);
+
+      .worktab-icon {
+        color: var(--art-dark-theme-text, var(--theme-color));
+      }
+    }
+  }
+
+  .worktab-action-btn {
+    box-sizing: border-box;
+    color: var(--art-gray-600);
+    background: var(--default-box-color);
+    border: 1px solid var(--default-border);
+    border-radius: var(--art-radius-sm, 6px);
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      color: var(--art-gray-900);
+      background: var(--art-hover-color);
+      border-color: var(--el-border-color-hover);
+    }
+  }
+
+  .google-tab {
+    background: transparent;
+    border-radius: 6px 6px 0 0;
+  }
+
   .google-tab.activ-tab {
+    font-weight: 500;
     color: var(--theme-color) !important;
-    background-color: var(--el-color-primary-light-9) !important;
+    background-color: color-mix(in srgb, var(--el-color-primary) 10%, transparent) !important;
     border-bottom: 0 !important;
     border-bottom-right-radius: 0 !important;
     border-bottom-left-radius: 0 !important;
@@ -590,7 +683,7 @@
     height: 20px;
     content: '';
     border-radius: 50%;
-    box-shadow: 0 0 0 30px var(--el-color-primary-light-9);
+    box-shadow: 0 0 0 30px color-mix(in srgb, var(--el-color-primary) 10%, transparent);
   }
 
   .google-tab.activ-tab::before {
@@ -604,7 +697,7 @@
   }
 
   .dark .google-tab.activ-tab {
-    color: var(--art-gray-800) !important;
+    color: var(--art-dark-theme-text, var(--art-gray-800)) !important;
     background-color: var(--art-hover-color) !important;
   }
 
@@ -615,10 +708,10 @@
 
   .google-tab:not(.activ-tab):hover {
     box-sizing: border-box;
-    color: var(--art-gray-600) !important;
-    background-color: var(--art-gray-200) !important;
+    color: var(--art-gray-800) !important;
+    background-color: var(--art-hover-color) !important;
     border-bottom: 1px solid var(--default-box-color) !important;
-    border-radius: calc(var(--custom-radius) / 2.5 + 4px) !important;
+    border-radius: 6px 6px 0 0 !important;
   }
 
   .dark .google-tab:not(.activ-tab):hover {
@@ -657,11 +750,6 @@
     clip-path: inset(50% 50% 0 -10px);
   }
 
-  .google-tab i:hover {
-    color: var(--art-gray-700);
-    background: var(--art-gray-300);
-  }
-
   .worktab-scroll-shell.fade-left:not(.fade-right) {
     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 100%);
     mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 100%);
@@ -687,19 +775,5 @@
       #000 calc(100% - 22px),
       transparent 100%
     );
-  }
-
-  @media only screen and (width <= 768px) {
-    .box-border.flex.justify-between {
-      padding-right: 0.625rem;
-      padding-left: 0.625rem;
-    }
-  }
-
-  @media only screen and (width <= 640px) {
-    .box-border.flex.justify-between {
-      padding-right: 0.9375rem;
-      padding-left: 0.9375rem;
-    }
   }
 </style>

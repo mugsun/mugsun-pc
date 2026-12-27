@@ -101,35 +101,45 @@
   .help-trigger {
     position: fixed;
 
-    /* 与 AI 悬浮钮成对收纳于右缘下方，z-index: 40 严格低于顶栏与所有弹窗遮罩 */
+    /* 与 AI 悬浮钮成对收纳于右缘下方，静息态收窄贴边减少遮挡，z-index: 40 严格低于顶栏与弹窗遮罩 */
     right: 0;
-    bottom: 94px;
+    bottom: 48px;
     z-index: 40;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 34px;
+    width: 26px;
+    height: 32px;
+    padding: 0;
     color: var(--art-gray-600);
     cursor: pointer;
-    background: var(--default-box-color);
-    border: 1px solid var(--default-border);
+    background: rgb(255 255 255 / 92%);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--el-border-color);
     border-right: none;
-    border-radius: 8px 0 0 8px;
-    box-shadow: -2px 2px 8px rgb(15 23 42 / 8%);
+    border-radius: 6px 0 0 6px;
+    box-shadow: -2px 2px 10px rgb(15 23 42 / 7%);
+    opacity: 0.88;
     transition:
+      width 0.16s ease,
       background-color 0.16s ease,
       color 0.16s ease,
-      border-color 0.16s ease;
+      border-color 0.16s ease,
+      opacity 0.16s ease;
 
-    &:hover {
-      color: var(--el-color-primary);
-      background: var(--el-color-primary-light-9);
+    &:hover,
+    &:focus-visible {
+      width: 34px;
+      color: var(--theme-color, var(--el-color-primary));
+      background: color-mix(in srgb, var(--el-color-primary) 10%, var(--default-box-color));
       border-color: color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+      outline: none;
+      opacity: 1;
     }
 
     .help-trigger-icon {
-      font-size: 16px;
+      font-size: 15px;
     }
 
     .help-trigger-text {
@@ -140,13 +150,28 @@
 
     /* 窄屏：缩成细条、半透明，只留图标，少挡卡片内容 */
     @media screen and (width <= 640px) {
-      bottom: 76px;
-      padding: 8px 3px;
-      opacity: 0.6;
+      bottom: 44px;
+      width: 24px;
+      height: 28px;
+      opacity: 0.65;
 
       .help-trigger-text {
         display: none;
       }
+    }
+  }
+
+  .dark .help-trigger {
+    color: var(--art-gray-600);
+    background: rgb(20 23 32 / 90%);
+    border-color: rgb(255 255 255 / 13%);
+    box-shadow: -2px 2px 12px rgb(0 0 0 / 38%);
+
+    &:hover,
+    &:focus-visible {
+      color: var(--art-dark-theme-text, var(--theme-color));
+      background: color-mix(in srgb, var(--el-color-primary) 18%, var(--default-box-color));
+      border-color: color-mix(in srgb, var(--el-color-primary) 36%, transparent);
     }
   }
 
@@ -160,25 +185,31 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 14px;
+    padding: 10px 12px;
     cursor: pointer;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 8px;
+    border: 1px solid var(--default-border);
+    border-radius: var(--art-radius-sm, 6px);
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
 
     & + & {
-      margin-top: 10px;
+      margin-top: 8px;
     }
 
     &:hover {
+      background: var(--art-hover-color);
       border-color: var(--el-color-primary);
     }
 
     .help-item-title {
+      font-size: 13px;
       font-weight: 500;
     }
 
     .help-item-views {
       font-size: 12px;
+      font-variant-numeric: tabular-nums;
       color: var(--el-text-color-secondary);
     }
   }

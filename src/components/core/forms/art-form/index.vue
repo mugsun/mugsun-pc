@@ -2,7 +2,7 @@
 <!-- 支持常用表单组件、自定义组件、插槽、校验、隐藏表单项 -->
 <!-- 写法同 ElementPlus 官方文档组件，把属性写在 props 里面就可以了 -->
 <template>
-  <section class="px-4 pb-0 pt-4 md:px-4 md:pt-4">
+  <section class="art-form">
     <ElForm
       ref="formRef"
       :model="modelValue"
@@ -69,12 +69,16 @@
             </slot>
           </ElFormItem>
         </ElCol>
-        <ElCol :xs="24" :sm="24" :md="span" :lg="span" :xl="span" class="max-w-full flex-1">
-          <div
-            class="mb-3 flex-c flex-wrap justify-end md:flex-row md:items-stretch md:gap-2"
-            :style="actionButtonsStyle"
-          >
-            <div class="flex gap-2 md:justify-center">
+        <ElCol
+          :xs="24"
+          :sm="24"
+          :md="span"
+          :lg="span"
+          :xl="span"
+          class="action-column max-w-full flex-1"
+        >
+          <div class="action-buttons-wrapper" :style="actionButtonsStyle">
+            <div class="form-buttons">
               <ElButton v-if="showReset" class="reset-button" @click="handleReset" v-ripple>
                 {{ t('table.form.reset') }}
               </ElButton>
@@ -499,3 +503,54 @@
   // 解构 props 以便在模板中直接使用
   const { span, gutter, labelPosition, labelWidth } = toRefs(props)
 </script>
+
+<style lang="scss" scoped>
+  .art-form {
+    padding: 14px 16px 2px;
+    border-radius: var(--art-radius-md, 8px);
+
+    :deep(.el-form-item) {
+      margin-bottom: 12px;
+    }
+
+    :deep(.el-form-item__label) {
+      height: var(--art-control-height-md, 32px);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: var(--art-control-height-md, 32px);
+      color: var(--art-gray-600);
+    }
+
+    .action-column {
+      .action-buttons-wrapper {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        justify-content: flex-end;
+        min-height: var(--art-control-height-md, 32px);
+        margin-bottom: 12px;
+      }
+
+      .form-buttons {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+
+        :deep(.el-button + .el-button) {
+          margin-left: 0;
+        }
+      }
+    }
+  }
+
+  @media (width <= 768px) {
+    .art-form {
+      padding: 14px 14px 2px;
+
+      .action-column .form-buttons {
+        justify-content: center;
+      }
+    }
+  }
+</style>

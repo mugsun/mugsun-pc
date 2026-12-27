@@ -120,21 +120,47 @@
 </script>
 
 <style lang="scss" scoped>
+  .message-badge {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+
+    :deep(.el-badge__content.is-fixed) {
+      top: 1px;
+      right: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      font-size: 10px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      border: 1.5px solid var(--default-box-color);
+      border-radius: 9999px;
+      transform: none;
+    }
+  }
+
   .message-bell {
     .bell-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--el-border-color-lighter);
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--default-border);
 
       .bell-title {
-        font-weight: 500;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--art-gray-900);
       }
     }
 
     .bell-list {
-      padding: 0;
+      padding: 4px 0;
       margin: 0;
       list-style: none;
     }
@@ -143,18 +169,24 @@
       display: flex;
       gap: 8px;
       align-items: center;
-      padding: 10px 4px;
+      padding: 8px;
       cursor: pointer;
       border-bottom: 1px solid var(--el-border-color-lighter);
+      border-radius: var(--art-radius-sm, 6px);
+      transition: background-color 0.15s ease;
+
+      &:last-child {
+        border-bottom: none;
+      }
 
       &:hover {
-        background: var(--el-fill-color-light);
+        background: var(--art-hover-color);
       }
 
       .dot {
         flex-shrink: 0;
-        width: 7px;
-        height: 7px;
+        width: 6px;
+        height: 6px;
         background: var(--el-color-danger);
         border-radius: 50%;
       }
@@ -173,13 +205,15 @@
 
       .bell-item-title {
         overflow: hidden;
-        font-size: 14px;
+        font-size: 13px;
+        color: var(--art-gray-800);
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
       .bell-item-time {
         font-size: 12px;
+        font-variant-numeric: tabular-nums;
         color: var(--el-text-color-secondary);
       }
     }
@@ -187,9 +221,16 @@
     .bell-foot {
       padding-top: 8px;
       font-size: 13px;
-      color: var(--el-color-primary);
+      font-weight: 500;
+      color: var(--theme-color, var(--el-color-primary));
       text-align: center;
       cursor: pointer;
+      border-top: 1px solid var(--default-border);
+      transition: opacity 0.15s ease;
+
+      &:hover {
+        opacity: 0.82;
+      }
     }
   }
 </style>

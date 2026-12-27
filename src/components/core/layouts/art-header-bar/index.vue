@@ -3,22 +3,17 @@
   <div
     class="w-full bg-[var(--default-bg-color)]"
     :class="[
-      tabStyle === 'tab-card' || tabStyle === 'tab-google' ? 'mb-5 max-sm:mb-3 !bg-box' : ''
+      tabStyle === 'tab-card' || tabStyle === 'tab-google' ? 'mb-2.5 max-sm:mb-2 !bg-box' : ''
     ]"
   >
     <div
-      class="relative box-border flex-b h-12 leading-12 select-none"
-      :class="[
-        tabStyle === 'tab-card' || tabStyle === 'tab-google'
-          ? 'border-b border-[var(--art-card-border)]'
-          : ''
-      ]"
+      class="relative box-border flex-cb h-12 px-4 max-sm:px-3 bg-box border-b border-[var(--default-border)] select-none"
     >
-      <div class="flex-c flex-1 min-w-0 leading-12" style="display: flex">
+      <div class="flex-c flex-1 min-w-0 h-full gap-1.5">
         <!-- 系统信息  -->
-        <div class="flex-c c-p" @click="toHome" v-if="isTopMenu">
+        <div class="flex-c c-p mr-2 shrink-0" @click="toHome" v-if="isTopMenu">
           <ArtLogo
-            class="pl-4.5"
+            class="pl-0.5"
             :size="28"
             wordmark
             :word-size="16"
@@ -28,7 +23,7 @@
         </div>
 
         <ArtLogo
-          class="!hidden pl-3.5 overflow-hidden align-[-0.15em] fill-current"
+          class="!hidden pl-1 overflow-hidden align-[-0.15em] fill-current"
           @click="toHome"
         />
 
@@ -36,7 +31,6 @@
         <ArtIconButton
           v-if="isLeftMenu && shouldShowMenuButton"
           icon="ri:menu-2-fill"
-          class="ml-3 max-sm:ml-[7px]"
           @click="visibleMenu"
         />
 
@@ -44,19 +38,19 @@
         <ArtIconButton
           v-if="shouldShowRefreshButton"
           icon="ri:refresh-line"
-          class="!ml-3 refresh-btn max-sm:!hidden"
-          :style="{ marginLeft: !isLeftMenu ? '10px' : '0' }"
+          class="refresh-btn max-sm:!hidden"
           @click="reload"
         />
 
         <!-- 快速入口 -->
         <ArtFastEnter v-if="shouldShowFastEnter && width >= headerBarFastEnterMinWidth">
-          <ArtIconButton icon="ri:function-line" class="ml-3" />
+          <ArtIconButton icon="ri:function-line" />
         </ArtFastEnter>
 
         <!-- 面包屑 -->
         <ArtBreadcrumb
           v-if="(shouldShowBreadcrumb && isLeftMenu) || (shouldShowBreadcrumb && isDualMenu)"
+          class="ml-1"
         />
 
         <!-- 顶部菜单方案：有方案时才出现，用来切换侧栏 -->
@@ -79,32 +73,38 @@
         <ArtHorizontalMenu v-if="isTopMenu" :list="displayMenuList" />
 
         <!-- 混合菜单-顶部 -->
-        <ArtMixedMenu v-if="isTopLeftMenu" :list="displayMenuList" />
+        <ArtMixedMenu v-if="isTopLeftMenu" :list="displayMenuList" class="ml-1" />
       </div>
 
-      <div class="flex-c gap-2.5">
+      <div class="flex-c shrink-0 gap-1">
         <!-- 搜索 -->
         <div
           v-if="shouldShowGlobalSearch"
-          class="flex-cb w-32 h-8 px-2 c-p border border-g-300 bg-box rounded-custom-sm max-md:!hidden hover:border-g-400 transition-colors"
+          role="button"
+          tabindex="0"
+          class="header-search-trigger max-md:!hidden"
           @click="openSearchDialog"
+          @keydown.enter.prevent="openSearchDialog"
+          @keydown.space.prevent="openSearchDialog"
         >
-          <div class="flex-c">
-            <ArtSvgIcon icon="ri:search-line" class="text-sm text-g-500" />
-            <span class="ml-1 text-xs font-normal text-g-500">{{ $t('topBar.search.title') }}</span>
+          <div class="flex-c gap-1.5 min-w-0">
+            <ArtSvgIcon icon="ri:search-line" class="text-[14px] text-g-500 shrink-0" />
+            <span class="text-xs font-normal text-g-500 truncate">{{
+              $t('topBar.search.title')
+            }}</span>
           </div>
-          <div class="flex-c h-5 px-1.5 text-g-600 border border-g-300 rounded font-mono-code">
-            <ArtSvgIcon v-if="isMac" icon="ri:command-fill" class="text-xs" />
-            <span v-else class="text-[11px] leading-none">Ctrl</span>
-            <span class="ml-1 text-[11px] leading-none">K</span>
-          </div>
+          <kbd class="header-search-kbd">
+            <ArtSvgIcon v-if="isMac" icon="ri:command-fill" class="text-[11px]" />
+            <span v-else>Ctrl</span>
+            <span>K</span>
+          </kbd>
         </div>
 
         <!-- 全屏按钮 -->
         <ArtIconButton
           v-if="shouldShowFullscreen"
           :icon="isFullscreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-fill'"
-          :class="[!isFullscreen ? 'full-screen-btn' : 'exit-full-screen-btn', 'ml-3']"
+          :class="!isFullscreen ? 'full-screen-btn' : 'exit-full-screen-btn'"
           class="max-md:!hidden"
           @click="toggleFullScreen"
         />
@@ -115,7 +115,7 @@
           popper-class="langDropDownStyle"
           v-if="shouldShowLanguage"
         >
-          <ArtIconButton icon="ri:translate-2" class="language-btn text-[19px]" />
+          <ArtIconButton icon="ri:translate-2" class="language-btn" />
           <template #dropdown>
             <ElDropdownMenu>
               <div v-for="item in languageOptions" :key="item.value" class="lang-btn-item">
@@ -142,12 +142,12 @@
           @click="openChat"
         >
           <span
-            class="breathing-dot absolute top-2 right-2 size-1.5 !bg-success rounded-full"
+            class="breathing-dot absolute top-1.5 right-1.5 size-1.5 !bg-success rounded-full"
           ></span>
         </ArtIconButton>
 
         <!-- 设置按钮 -->
-        <div v-if="shouldShowSettings">
+        <div v-if="shouldShowSettings" class="flex-cc">
           <ElPopover
             :visible="guideVisible"
             placement="bottom-end"
@@ -187,6 +187,9 @@
           @click="themeAnimation"
           :icon="isDark ? 'ri:sun-fill' : 'ri:moon-line'"
         />
+
+        <!-- 图标区与用户头像之间的轻分割线 -->
+        <span class="h-4 w-px bg-[var(--default-border)] mx-1.5 max-sm:mx-1" aria-hidden="true" />
 
         <!-- 用户头像、菜单 -->
         <ArtUserMenu />
@@ -405,6 +408,72 @@
 </script>
 
 <style lang="scss" scoped>
+  .header-search-trigger {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    width: 168px;
+    height: 32px;
+    padding: 0 7px 0 10px;
+    margin-right: 4px;
+    cursor: pointer;
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--el-border-color);
+    border-radius: var(--art-radius-sm, 6px);
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease,
+      box-shadow 0.15s ease;
+
+    &:hover {
+      background: var(--default-box-color);
+      border-color: var(--el-border-color-hover);
+      box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+    }
+
+    &:focus-visible {
+      border-color: var(--el-color-primary);
+      outline: none;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+    }
+  }
+
+  .header-search-kbd {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 2px;
+    align-items: center;
+    height: 20px;
+    padding: 0 5px;
+    font-family: var(--art-font-mono, ui-monospace, 'SFMono-Regular', monospace);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--el-text-color-secondary);
+    background: var(--default-box-color);
+    border: 1px solid var(--default-border);
+    border-radius: 4px;
+  }
+
+  .dark .header-search-trigger {
+    background: var(--art-control-bg, rgb(255 255 255 / 4.5%));
+    border-color: var(--el-border-color);
+
+    &:hover {
+      background: var(--art-hover-color);
+      border-color: var(--el-border-color-hover);
+      box-shadow: none;
+    }
+  }
+
+  .dark .header-search-kbd {
+    background: var(--default-box-color);
+    border-color: var(--default-border);
+  }
+
   .top-schemes {
     display: flex;
     flex: 0 0 auto;

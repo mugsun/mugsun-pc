@@ -1,9 +1,11 @@
 <template>
   <p
-    class="relative mt-7.5 mb-5.5 text-sm text-center text-g-800 before:absolute before:top-[10px] before:left-0 before:w-[50px] before:m-auto before:content-[''] before:border-b before:border-[var(--art-gray-300)] after:absolute after:top-[10px] after:right-0 after:w-[50px] after:m-auto after:content-[''] after:border-b after:border-g-300"
+    class="mt-7 mb-4 flex items-center gap-3 text-[13px] font-semibold tracking-[0.01em] text-g-900"
     :style="style"
   >
-    {{ title }}
+    <span class="h-px flex-1 bg-[var(--default-border)]" aria-hidden="true" />
+    <span class="shrink-0">{{ title }}</span>
+    <span class="h-px flex-1 bg-[var(--default-border)]" aria-hidden="true" />
   </p>
 </template>
 

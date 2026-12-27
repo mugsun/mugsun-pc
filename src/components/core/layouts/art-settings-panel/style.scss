@@ -1,27 +1,27 @@
-@use '@styles/core/mixin.scss' as *;
-
 // 设置抽屉模态框样式
 .setting-modal {
-  background: transparent !important;
+  background: rgb(15 23 42 / 18%) !important;
 
   .el-drawer {
-    // 背景滤镜效果
-    background: rgba($color: #fff, $alpha: 50%) !important;
-    box-shadow: 0 0 30px rgb(0 0 0 / 10%) !important;
-
-    @include backdropBlur();
+    background: rgb(255 255 255 / 92%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    border-left: 1px solid var(--default-border);
+    box-shadow:
+      -8px 0 32px -4px rgb(15 23 42 / 14%),
+      -2px 0 8px -2px rgb(15 23 42 / 6%) !important;
 
     .setting-box-wrap {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      width: calc(100% + 15px);
+      width: calc(100% + 14px);
       margin-bottom: 10px;
 
       .setting-item {
         box-sizing: border-box;
-        width: calc(33.333% - 15px);
-        margin-right: 15px;
+        width: calc(33.333% - 14px);
+        margin-right: 14px;
         text-align: center;
 
         .box {
@@ -31,17 +31,24 @@
           height: 52px;
           overflow: hidden;
           cursor: pointer;
-          border: 2px solid var(--default-border);
-          border-radius: 8px;
-          box-shadow: 0 0 8px 0 rgb(0 0 0 / 10%);
-          transition: box-shadow 0.1s;
+          border: 1.5px solid var(--default-border);
+          border-radius: var(--art-radius-md, 8px);
+          box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+          transition:
+            border-color 0.15s ease,
+            box-shadow 0.15s ease;
 
           &.mt-16 {
-            margin-top: 16px;
+            margin-top: 14px;
+          }
+
+          &:hover:not(.is-active) {
+            border-color: var(--el-border-color-hover);
           }
 
           &.is-active {
             border: 2px solid var(--theme-color);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 14%, transparent);
           }
 
           img {
@@ -52,7 +59,9 @@
 
         .name {
           margin-top: 6px;
-          font-size: 14px;
+          font-size: 12px;
+          font-weight: 500;
+          color: var(--art-gray-700);
           text-align: center;
         }
       }
@@ -61,6 +70,7 @@
 
   // 去除滚动条（Chrome/Safari 与 Firefox，仅限设置抽屉，勿用非 scoped 的 :deep）
   .el-drawer__body {
+    padding: 16px 20px 0;
     scrollbar-width: none;
 
     &::-webkit-scrollbar {
@@ -71,12 +81,25 @@
 
 .dark {
   .setting-modal {
+    background: rgb(0 0 0 / 36%) !important;
+
     .el-drawer {
-      background: rgba($color: #000, $alpha: 50%) !important;
+      background: rgb(20 23 32 / 94%) !important;
+      border-left: 1px solid var(--default-border);
+      box-shadow: -12px 0 40px -4px rgb(0 0 0 / 55%) !important;
 
       .setting-item {
         .box {
-          border: 2px solid transparent;
+          border: 1.5px solid var(--default-border);
+
+          &.is-active {
+            border: 2px solid var(--theme-color);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 24%, transparent);
+          }
+        }
+
+        .name {
+          color: var(--art-gray-700);
         }
       }
     }

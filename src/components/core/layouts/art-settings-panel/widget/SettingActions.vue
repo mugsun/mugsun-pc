@@ -1,12 +1,12 @@
 <!-- 设置操作按钮 -->
 <template>
   <div
-    class="mt-10 flex gap-8 border-t border-[var(--default-border)] bg-[var(--art-bg-color)] pt-5"
+    class="sticky bottom-0 z-10 -mx-5 mt-8 flex gap-2 border-t border-[var(--default-border)] bg-[var(--default-box-color)] px-5 py-4"
   >
-    <ElButton type="primary" class="flex-1 !h-8" @click="handleCopyConfig">
+    <ElButton type="primary" class="flex-1" @click="handleCopyConfig">
       {{ $t('setting.actions.copyConfig') }}
     </ElButton>
-    <ElButton type="danger" plain class="flex-1 !h-8" @click="handleResetConfig">
+    <ElButton type="danger" plain class="flex-1 !ml-0" @click="handleResetConfig">
       {{ $t('setting.actions.resetConfig') }}
     </ElButton>
   </div>

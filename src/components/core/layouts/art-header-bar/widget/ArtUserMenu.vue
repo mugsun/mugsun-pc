@@ -12,22 +12,24 @@
     popper-style="padding: 5px 16px;"
   >
     <template #reference>
-      <div class="mr-5 max-sm:mr-[16px] flex-c">
-        <ArtAvatar :src="userInfo.avatar" :name="userInfo.userName" :size="32" clickable />
+      <div
+        class="size-8 shrink-0 flex-cc rounded-full c-p transition-colors duration-150 hover:bg-hover-color"
+      >
+        <ArtAvatar :src="userInfo.avatar" :name="userInfo.userName" :size="28" clickable />
       </div>
     </template>
     <template #default>
-      <div class="pt-3">
+      <div class="pt-2.5 pb-1">
         <div class="flex-c pb-1 px-0">
-          <ArtAvatar class="mr-3" :src="userInfo.avatar" :name="userInfo.userName" :size="40" />
-          <div class="w-[calc(100%-60px)] h-full">
-            <span class="block text-sm font-medium text-g-800 truncate">{{
+          <ArtAvatar class="mr-3" :src="userInfo.avatar" :name="userInfo.userName" :size="38" />
+          <div class="w-[calc(100%-54px)] h-full">
+            <span class="block text-sm font-semibold text-g-900 truncate">{{
               userInfo.userName
             }}</span>
             <span class="block mt-0.5 text-xs text-g-500 truncate">{{ userInfo.email }}</span>
           </div>
         </div>
-        <ul class="py-4 mt-3 border-t border-g-300/80">
+        <ul class="py-2.5 mt-2.5 border-t border-[var(--default-border)]">
           <li class="btn-item" @click="goPage('/system/user-center')">
             <ArtSvgIcon icon="ri:user-3-line" />
             <span>{{ $t('topBar.user.userCenter') }}</span>
@@ -36,7 +38,7 @@
             <ArtSvgIcon icon="ri:feedback-line" />
             <span>{{ $t('components.userMenu.feedback') }}</span>
           </li>
-          <div class="w-full h-px my-2 bg-g-300/80"></div>
+          <div class="w-full h-px my-2 bg-[var(--default-border)]"></div>
           <div class="log-out c-p" @click="loginOut">
             {{ $t('topBar.user.logout') }}
           </div>
@@ -111,32 +113,39 @@
 
   @layer components {
     .btn-item {
-      @apply flex items-center p-2 mb-3 select-none rounded-md cursor-pointer last:mb-0;
+      @apply flex items-center px-2.5 py-2 mb-1 text-g-700 select-none rounded-md cursor-pointer transition-colors duration-150 last:mb-0;
 
       span {
-        @apply text-sm;
+        @apply text-[13px];
       }
 
       .art-svg-icon {
-        @apply mr-2 text-base;
+        @apply mr-2 text-[15px] text-g-500;
       }
 
       &:hover {
-        background-color: var(--art-gray-200);
+        color: var(--art-gray-900);
+        background-color: var(--art-hover-color);
       }
     }
   }
 
   .log-out {
-    @apply py-1.5
-    mt-5
-    text-xs
-    text-center
+    @apply flex
+    items-center
+    justify-center
+    h-8
+    mt-2.5
+    text-[13px]
+    font-medium
+    text-g-700
     border
-    border-g-400
+    border-[var(--el-border-color)]
     rounded-md
-    transition-all
-    duration-200
-    hover:shadow-xl;
+    transition-colors
+    duration-150
+    hover:border-danger/40
+    hover:text-danger
+    hover:bg-danger/5;
   }
 </style>

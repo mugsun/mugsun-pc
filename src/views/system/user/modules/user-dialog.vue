@@ -3,162 +3,196 @@
   <ElDialog
     v-model="dialogVisible"
     :title="type === 'add' ? $t('pages.system.user.addUser') : $t('pages.system.user.editUser')"
-    width="min(620px, 94vw)"
+    width="min(680px, 94vw)"
     :close-on-click-modal="false"
     align-center
   >
-    <div style="max-height: 60vh; padding-right: 8px; overflow-y: auto">
-      <ElForm
-        ref="formRef"
-        :model="formData"
-        :rules="rules"
-        label-width="90px"
-        autocomplete="off"
-        scroll-to-error
-      >
-        <ElFormItem :label="$t('pages.system.user.fields.username')" prop="username">
-          <ElInput
-            v-model="formData.username"
-            :disabled="type === 'edit'"
-            autocomplete="off"
-            :placeholder="$t('pages.system.user.placeholder.username')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.nickname')" prop="nickname">
-          <ElInput
-            v-model="formData.nickname"
-            :placeholder="$t('pages.system.user.placeholder.nickname')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.realName')" prop="realName">
-          <ElInput
-            v-model="formData.realName"
-            :placeholder="$t('pages.system.user.placeholder.realName')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.code')" prop="code">
-          <ElInput
-            v-model="formData.code"
-            :placeholder="$t('pages.system.user.placeholder.code')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.sex')" prop="sex">
-          <ElSelect
-            v-model="formData.sex"
-            clearable
-            :placeholder="$t('pages.system.user.placeholder.sex')"
-            style="width: 100%"
-          >
-            <ElOption
-              v-for="opt in sexOptions"
-              :key="opt.dictKey"
-              :label="opt.dictValue"
-              :value="Number(opt.dictKey)"
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      :label-width="formLabelWidth"
+      autocomplete="off"
+      scroll-to-error
+      class="user-dialog-form"
+    >
+      <ElRow :gutter="16">
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.username')" prop="username">
+            <ElInput
+              v-model="formData.username"
+              :disabled="type === 'edit'"
+              autocomplete="off"
+              :placeholder="$t('pages.system.user.placeholder.username')"
             />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.birthday')" prop="birthday">
-          <ElDatePicker
-            v-model="formData.birthday"
-            type="date"
-            value-format="YYYY-MM-DD"
-            :placeholder="$t('pages.system.user.placeholder.birthday')"
-            style="width: 100%"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.leader')" prop="leaderId">
-          <ElSelect
-            v-model="formData.leaderId"
-            filterable
-            remote
-            clearable
-            :remote-method="searchLeaders"
-            :loading="leaderSearching"
-            :placeholder="$t('pages.system.user.placeholder.leader')"
-            style="width: 100%"
-            @change="onLeaderChange"
-          >
-            <ElOption
-              v-for="opt in leaderOptions"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.nickname')" prop="nickname">
+            <ElInput
+              v-model="formData.nickname"
+              :placeholder="$t('pages.system.user.placeholder.nickname')"
             />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.dept')" prop="deptId">
-          <ElTreeSelect
-            v-model="formData.deptId"
-            :data="deptTree"
-            :props="{ value: 'id', label: 'deptName', children: 'children' }"
-            check-strictly
-            filterable
-            clearable
-            :placeholder="$t('pages.system.user.placeholder.dept')"
-            style="width: 100%"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.post')" prop="postId">
-          <ElSelect
-            v-model="formData.postId"
-            clearable
-            :placeholder="$t('pages.system.user.placeholder.post')"
-            style="width: 100%"
-          >
-            <ElOption v-for="p in postOptions" :key="p.value" :label="p.label" :value="p.value" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.role')" prop="roleIds">
-          <ElSelect
-            v-model="formData.roleIds"
-            multiple
-            filterable
-            clearable
-            :placeholder="$t('pages.system.user.placeholder.role')"
-            style="width: 100%"
-          >
-            <ElOption v-for="r in roleOptions" :key="r.value" :label="r.label" :value="r.value" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.email')" prop="email">
-          <ElInput
-            v-model="formData.email"
-            autocomplete="off"
-            :placeholder="$t('pages.system.user.placeholder.email')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.phone')" prop="phone">
-          <ElInput
-            v-model="formData.phone"
-            autocomplete="off"
-            :placeholder="$t('pages.system.user.placeholder.phoneForm')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.idCard')" prop="idCard">
-          <ElInput
-            v-model="formData.idCard"
-            autocomplete="off"
-            :placeholder="$t('pages.system.user.placeholder.idCard')"
-          />
-        </ElFormItem>
-        <ElFormItem
-          v-if="type === 'add'"
-          :label="$t('pages.system.user.fields.password')"
-          prop="password"
-        >
-          <ElInput
-            v-model="formData.password"
-            type="password"
-            autocomplete="new-password"
-            :placeholder="$t('pages.system.user.placeholder.password')"
-            show-password
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.user.fields.status')">
-          <ElSwitch v-model="formData.status" :active-value="1" :inactive-value="0" />
-        </ElFormItem>
-      </ElForm>
-    </div>
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.realName')" prop="realName">
+            <ElInput
+              v-model="formData.realName"
+              :placeholder="$t('pages.system.user.placeholder.realName')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.code')" prop="code">
+            <ElInput
+              v-model="formData.code"
+              :placeholder="$t('pages.system.user.placeholder.code')"
+            />
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.sex')" prop="sex">
+            <ElSelect
+              v-model="formData.sex"
+              clearable
+              :placeholder="$t('pages.system.user.placeholder.sex')"
+              class="w-full"
+            >
+              <ElOption
+                v-for="opt in sexOptions"
+                :key="opt.dictKey"
+                :label="opt.dictValue"
+                :value="Number(opt.dictKey)"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.birthday')" prop="birthday">
+            <ElDatePicker
+              v-model="formData.birthday"
+              type="date"
+              value-format="YYYY-MM-DD"
+              :placeholder="$t('pages.system.user.placeholder.birthday')"
+              style="width: 100%"
+            />
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.dept')" prop="deptId">
+            <ElTreeSelect
+              v-model="formData.deptId"
+              :data="deptTree"
+              :props="{ value: 'id', label: 'deptName', children: 'children' }"
+              check-strictly
+              filterable
+              clearable
+              :placeholder="$t('pages.system.user.placeholder.dept')"
+              class="w-full"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.post')" prop="postId">
+            <ElSelect
+              v-model="formData.postId"
+              clearable
+              :placeholder="$t('pages.system.user.placeholder.post')"
+              class="w-full"
+            >
+              <ElOption v-for="p in postOptions" :key="p.value" :label="p.label" :value="p.value" />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.email')" prop="email">
+            <ElInput
+              v-model="formData.email"
+              autocomplete="off"
+              :placeholder="$t('pages.system.user.placeholder.email')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.phone')" prop="phone">
+            <ElInput
+              v-model="formData.phone"
+              autocomplete="off"
+              :placeholder="$t('pages.system.user.placeholder.phoneForm')"
+            />
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.leader')" prop="leaderId">
+            <ElSelect
+              v-model="formData.leaderId"
+              filterable
+              remote
+              clearable
+              :remote-method="searchLeaders"
+              :loading="leaderSearching"
+              :placeholder="$t('pages.system.user.placeholder.leader')"
+              class="w-full"
+              @change="onLeaderChange"
+            >
+              <ElOption
+                v-for="opt in leaderOptions"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.idCard')" prop="idCard">
+            <ElInput
+              v-model="formData.idCard"
+              autocomplete="off"
+              :placeholder="$t('pages.system.user.placeholder.idCard')"
+            />
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol :span="24">
+          <ElFormItem :label="$t('pages.system.user.fields.role')" prop="roleIds">
+            <ElSelect
+              v-model="formData.roleIds"
+              multiple
+              filterable
+              clearable
+              :placeholder="$t('pages.system.user.placeholder.role')"
+              class="w-full"
+            >
+              <ElOption v-for="r in roleOptions" :key="r.value" :label="r.label" :value="r.value" />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+
+        <ElCol v-if="type === 'add'" :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.password')" prop="password">
+            <ElInput
+              v-model="formData.password"
+              type="password"
+              autocomplete="new-password"
+              :placeholder="$t('pages.system.user.placeholder.password')"
+              show-password
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.user.fields.status')">
+            <ElSwitch v-model="formData.status" :active-value="1" :inactive-value="0" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+    </ElForm>
     <template #footer>
       <div class="dialog-footer">
         <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
@@ -201,8 +235,10 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { user_sex: sexOptions } = useDict(DICT_CODE.USER_SEX)
+
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '126px' : '84px'))
 
   const dialogVisible = computed({
     get: () => props.visible,
@@ -417,3 +453,11 @@
     })
   }
 </script>
+
+<style lang="scss" scoped>
+  .user-dialog-form {
+    :deep(.el-form-item) {
+      margin-bottom: 16px;
+    }
+  }
+</style>

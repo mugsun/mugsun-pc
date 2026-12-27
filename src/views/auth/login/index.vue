@@ -1,9 +1,9 @@
 <!-- 登录页面 -->
 <template>
-  <div class="flex w-full h-screen">
+  <div class="flex w-full h-screen overflow-x-hidden">
     <LoginLeftView />
 
-    <div class="relative flex flex-1 items-center justify-center overflow-hidden">
+    <div class="relative flex flex-1 min-w-0 items-center justify-center overflow-hidden">
       <AuthTopBar />
 
       <div class="auth-right-wrap">
@@ -11,7 +11,7 @@
           <h3 class="title">{{ $t('login.title') }}</h3>
           <p class="sub-title">{{ $t('login.subTitle') }}</p>
 
-          <ElTabs v-model="loginType" class="login-tabs">
+          <ElTabs v-model="loginType" class="login-tabs mt-6 mb-5">
             <ElTabPane :label="$t('pages.auth.login.accountTab')" name="account" />
             <ElTabPane :label="$t('pages.auth.login.smsTab')" name="sms" />
           </ElTabs>
@@ -67,12 +67,12 @@
             <!-- 验证码配置拿不到：错误态（可重试），不回落 -->
             <CaptchaConfigError :gate="captchaGate" scene="login" />
 
-            <div class="flex-cb mt-2 text-sm">
+            <div class="flex-cb mt-1 text-[13px]">
               <ElCheckbox v-model="formData.rememberPassword">{{
                 $t('login.rememberPwd')
               }}</ElCheckbox>
               <RouterLink
-                class="text-theme hover:underline underline-offset-2"
+                class="font-medium text-theme hover:underline underline-offset-2"
                 :to="{ name: 'ForgetPassword' }"
                 >{{ $t('login.forgetPwd') }}</RouterLink
               >
@@ -81,7 +81,7 @@
             <div class="login-submit-wrap">
               <ElButton
                 data-gate-action="edit"
-                class="w-full custom-height"
+                class="w-full custom-height login-submit-btn"
                 type="primary"
                 @click="handleSubmit"
                 :loading="loading"
@@ -100,7 +100,6 @@
             :model="smsForm"
             :rules="smsRules"
             @keyup.enter="handleSmsSubmit"
-            style="margin-top: 8px"
           >
             <ElFormItem prop="phone">
               <ElInput
@@ -111,9 +110,9 @@
               />
             </ElFormItem>
             <ElFormItem prop="code">
-              <div class="flex w-full gap-2">
+              <div class="flex w-full min-w-0 gap-2">
                 <ElInput
-                  class="custom-height"
+                  class="custom-height min-w-0 flex-1"
                   :placeholder="$t('pages.auth.login.smsCodePlaceholder')"
                   v-model.trim="smsForm.code"
                   maxlength="6"
@@ -134,7 +133,7 @@
             <div class="login-submit-wrap">
               <ElButton
                 data-gate-action="edit"
-                class="w-full custom-height"
+                class="w-full custom-height login-submit-btn"
                 type="primary"
                 @click="handleSmsSubmit"
                 :loading="loading"
@@ -169,10 +168,10 @@
             </ElButton>
           </div>
 
-          <div class="mt-5 text-sm text-g-600 register-hint">
+          <div class="mt-5 text-[13px] text-g-500 register-hint">
             <span :class="{ 'mr-1': locale !== LanguageEnum.ZH }">{{ $t('login.noAccount') }}</span>
             <RouterLink
-              class="text-theme hover:underline underline-offset-2"
+              class="font-medium text-theme hover:underline underline-offset-2"
               :to="{ name: 'Register' }"
               >{{ $t('login.register') }}</RouterLink
             >
@@ -561,20 +560,27 @@
 
   :deep(.el-select__wrapper) {
     height: 40px !important;
+    border-radius: 8px;
+  }
+
+  .login-submit-btn {
+    font-weight: 600;
   }
 
   .sms-code-btn {
     flex-shrink: 0;
-    width: 125px;
+    width: 118px;
+    font-weight: 500;
   }
 
   /* 第三方登录按钮纵向堆叠：清掉 el-button 相邻左间距，整行独占 */
   .social-btn {
     margin: 8px 0 0;
+    font-weight: 500;
   }
 
   /* 登录错误常驻区：与验证码错误态(CaptchaConfigError)同处表单内，间距对齐表单项节奏 */
   .login-error-alert {
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }
 </style>

@@ -1,7 +1,7 @@
 <!-- 字典标签：柔和语义浅底徽章（字典运行时驱动，替代刺眼高饱和实心色块与硬编码 options） -->
 <template>
   <span v-if="item" class="art-dict-tag" :style="tagStyle">
-    <span class="art-dict-tag__dot" :style="{ backgroundColor: resolvedColor }" />
+    <span class="art-dict-tag__dot" />
     <span class="art-dict-tag__label">{{ item.dictValue }}</span>
   </span>
   <span v-else class="art-dict-tag--empty">{{ fallbackText }}</span>
@@ -44,6 +44,7 @@
 
 <style lang="scss" scoped>
   .art-dict-tag {
+    box-sizing: border-box;
     display: inline-flex;
     gap: 5px;
     align-items: center;
@@ -54,7 +55,8 @@
     line-height: 1;
     color: var(--dict-tag-color);
     white-space: nowrap;
-    background-color: color-mix(in srgb, var(--dict-tag-color) 11%, transparent);
+    vertical-align: middle;
+    background-color: color-mix(in srgb, var(--dict-tag-color) 10%, transparent);
     border: 1px solid color-mix(in srgb, var(--dict-tag-color) 24%, transparent);
     border-radius: 5px;
 
@@ -62,6 +64,7 @@
       flex-shrink: 0;
       width: 6px;
       height: 6px;
+      background-color: currentcolor;
       border-radius: 50%;
     }
 
@@ -70,10 +73,10 @@
     }
   }
 
-  .dark .art-dict-tag {
-    color: color-mix(in srgb, var(--dict-tag-color) 78%, #fff);
+  html.dark .art-dict-tag {
+    color: color-mix(in srgb, var(--dict-tag-color) 48%, #fff);
     background-color: color-mix(in srgb, var(--dict-tag-color) 16%, transparent);
-    border-color: color-mix(in srgb, var(--dict-tag-color) 32%, transparent);
+    border-color: color-mix(in srgb, var(--dict-tag-color) 28%, transparent);
   }
 
   .art-dict-tag--empty {

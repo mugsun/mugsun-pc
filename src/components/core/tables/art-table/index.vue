@@ -217,7 +217,7 @@
     }
   })
 
-  const PAGINATION_SPACING = computed(() => (props.showTableHeader ? 6 : 15))
+  const PAGINATION_SPACING = computed(() => (props.showTableHeader ? 12 : 24))
 
   const { containerHeight } = useTableHeight({
     showTableHeader: computed(() => props.showTableHeader),

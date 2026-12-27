@@ -14,29 +14,31 @@
       @scroll="handleScroll"
       @wheel="handleWheel"
     >
-      <div class="box-border flex-c flex-shrink-0 flex-nowrap h-12 whitespace-nowrap">
+      <div class="box-border flex-c flex-shrink-0 flex-nowrap gap-1 h-12 whitespace-nowrap">
         <template v-for="item in processedMenuList" :key="item.meta.title">
           <div
             v-if="!item.meta.isHide"
             role="button"
             tabindex="0"
             :aria-current="item.isActive ? 'page' : undefined"
-            class="menu-item relative flex-shrink-0 h-8 px-2 text-[13px] font-medium flex-c c-p rounded-md hover:text-theme hover:bg-hover-color transition-colors"
-            :class="{
-              'menu-item-active text-theme bg-active-color': item.isActive
-            }"
+            class="menu-item relative flex-shrink-0 h-8 px-2.5 text-[13px] flex-c c-p rounded-md transition-colors duration-150"
+            :class="
+              item.isActive
+                ? 'menu-item-active font-medium text-theme'
+                : 'font-normal text-g-700 hover:bg-hover-color hover:text-g-900'
+            "
             @click="handleMenuJump(item, true)"
             @keydown.enter.prevent="handleMenuJump(item, true)"
             @keydown.space.prevent="handleMenuJump(item, true)"
           >
             <ArtSvgIcon
               :icon="resolveMenuIcon(item.meta.icon, item.isActive)"
-              class="text-[15px] text-g-500 dark:text-g-600 mr-1.5 transition-transform duration-150"
-              :class="item.isActive && '!text-theme'"
+              class="text-[15px] mr-1.5 shrink-0 transition-colors duration-150"
+              :class="item.isActive ? '!text-theme' : 'text-g-500'"
             />
             <span
-              class="text-[13px] text-g-700 dark:text-g-800"
-              :class="item.isActive && '!text-theme'"
+              class="text-[13px] leading-none"
+              :class="item.isActive ? '!text-theme font-medium' : 'text-g-700'"
             >
               {{ item.formattedTitle }}
             </span>
@@ -47,7 +49,7 @@
     </ElScrollbar>
 
     <!-- 右侧滚动按钮 -->
-    <div v-show="showRightArrow" class="button-arrow right-2" @click="scroll('right')">
+    <div v-show="showRightArrow" class="button-arrow right-0" @click="scroll('right')">
       <ArtSvgIcon icon="ri:arrow-right-s-line" class="text-base" />
     </div>
   </div>
@@ -238,27 +240,30 @@
   @reference '@styles/core/tailwind.css';
 
   .button-arrow {
-    @apply absolute 
+    @apply absolute
     top-1/2
-    z-2 
+    z-2
     flex
     items-center
     justify-center
-    size-7.5
-    text-g-600 
+    size-7
+    text-g-600
+    bg-box/95
+    border
+    border-[var(--default-border)]
     cursor-pointer
-    rounded 
-    transition-all
-    duration-300
-    -translate-y-1/2 
-    hover:text-g-900 
-    hover:bg-g-200;
+    rounded-md
+    transition-colors
+    duration-150
+    -translate-y-1/2
+    hover:text-g-900
+    hover:bg-hover-color;
   }
 </style>
 
-<style scoped>
+<style lang="scss" scoped>
   :deep(.el-scrollbar__bar.is-horizontal) {
-    bottom: 5px;
+    bottom: 4px;
     display: none;
     height: 2px;
   }
@@ -266,24 +271,14 @@
   :deep(.scrollbar-wrapper) {
     flex: 1;
     min-width: 0;
-    margin: 0 50px 0 30px;
+    margin: 0 4px;
   }
 
-  .menu-item-active::after {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: 40px;
-    height: 2px;
-    margin: auto;
-    content: '';
-    background-color: var(--theme-color);
+  .menu-item-active {
+    background-color: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
   }
 
-  @media (width <= 1440px) {
-    :deep(.scrollbar-wrapper) {
-      margin: 0 45px;
-    }
+  .dark .menu-item-active {
+    background-color: color-mix(in srgb, var(--el-color-primary) 18%, transparent);
   }
 </style>

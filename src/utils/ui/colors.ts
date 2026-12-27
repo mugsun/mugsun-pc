@@ -182,6 +182,12 @@ export function colourBlend(color1: string, color2: string, ratio: number): stri
 }
 
 /**
+ * 暗黑卡片表面基色（与 dark.scss / tailwind.css 中 --default-box-color 保持一致）
+ * 暗色阶梯色向卡片底色混入而非向纯黑 #000 衰减，防止 --el-color-primary-light-9 发黑失真
+ */
+const DARK_SURFACE_HEX = '#141720'
+
+/**
  * 获取变浅的颜色
  * @param color 原始颜色
  * @param level 变浅程度 (0-1)
@@ -205,7 +211,7 @@ export function getLightColor(color: string, level: number, isDark: boolean = fa
 }
 
 /**
- * 获取变深的颜色
+ * 获取变深的颜色（暗黑模式向冷蓝灰卡片底色 #141720 混入，保留克制主题色相而非衰减至纯黑）
  * @param color 原始颜色
  * @param level 变深程度 (0-1)
  * @returns 变深后的颜色
@@ -216,10 +222,10 @@ export function getDarkColor(color: string, level: number): string {
     throw new Error('Invalid hex color format')
   }
 
-  const rgb = hexToRgb(color)
-  const darkRgb = rgb.map((value) => Math.floor(value * (1 - level)))
-
-  return rgbToHex(darkRgb[0], darkRgb[1], darkRgb[2])
+  const clamped = Math.max(0, Math.min(1, Number(level)))
+  // 上限收敛至 0.85，使 light-9 在 #141720 暗色卡片上呈现通透的冷蓝灰主题染色（如 #17213d）
+  const blendRatio = Math.min(0.85, clamped * 0.94)
+  return colourBlend(color, DARK_SURFACE_HEX, blendRatio)
 }
 
 /**

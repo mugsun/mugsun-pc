@@ -76,7 +76,6 @@
         :columns="columns"
         :pagination="pagination"
         :empty-text="emptyText"
-        border
         @selection-change="onSelectionChange"
         @header-dragend="onHeaderDragend"
         @pagination:size-change="handleSizeChange"
@@ -544,7 +543,7 @@
             })
           }
         }
-        return h('div', { style: 'display:inline-flex;align-items:center;gap:6px' }, [
+        return h('div', { class: 'user-row-actions' }, [
           hasPerm('sys:user:edit')
             ? h(ArtButtonTable, { type: 'edit', onClick: () => showDialog('edit', row) })
             : null,
@@ -815,3 +814,19 @@
     }
   }
 </script>
+
+<style lang="scss" scoped>
+  .user-page {
+    :deep(.user-row-actions) {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+
+      .art-table-action,
+      .el-button.is-link {
+        margin-right: 0;
+        margin-left: 0;
+      }
+    }
+  }
+</style>

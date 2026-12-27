@@ -1,18 +1,53 @@
 /*
-* 深色主题
-* 单页面移除深色主题 document.getElementsByTagName("html")[0].removeAttribute('class')
-*/
+ * 深色主题
+ * 单页面移除深色主题 document.getElementsByTagName("html")[0].removeAttribute('class')
+ */
 
-$font-color: rgba(#ffffff, 0.85);
-
-/* 覆盖element-plus默认深色背景色 */
+/* 覆盖 Element Plus 默认暖灰变量（#4C4D4F/#414243/#363637/#262727），统一冷蓝灰表面阶梯 */
 html.dark {
-  // element-plus
-  --el-bg-color: var(--default-box-color);
-  --el-text-color-regular: #{$font-color};
-  // 暗黑模式下把 --theme-color / --art-dark-theme-text 提升为高对比浅钴蓝（对 #141720 达 8.9:1、对 #27282d 达 7.2:1），
-  // 同时保持 --el-color-primary 原值用于实心主按钮白字背景（5.7:1）
-  --theme-color: color-mix(in srgb, var(--el-color-primary) 38%, #ffffff);
+  // 4 层冷蓝灰表面阶梯：Canvas(#0b0d12) -> Card(#141720) -> Subtle(#1b1f2b) -> Overlay(#1e2330)
+  --el-bg-color: #141720;
+  --el-bg-color-page: #0b0d12;
+  --el-bg-color-overlay: #1e2330;
+
+  // 中性填充阶梯（替换 EP 默认暖炭灰 #262727 / #303030）
+  --el-fill-color-darker: #282e3f;
+  --el-fill-color-dark: #232838;
+  --el-fill-color: #1e2330;
+  --el-fill-color-light: #1b1f2b;
+  --el-fill-color-lighter: #181c26;
+  --el-fill-color-extra-light: #151822;
+  --el-fill-color-blank: transparent;
+  --el-disabled-bg-color: rgb(255 255 255 / 3%);
+  --el-disabled-border-color: rgb(255 255 255 / 7%);
+  --el-disabled-text-color: #525e73;
+
+  // 半透明冷调描边阶梯（替换 EP 默认暖灰 #4c4d4f / #414243 / #363637）
+  --el-border-color-darker: rgb(255 255 255 / 22%);
+  --el-border-color-dark: rgb(255 255 255 / 18%);
+  --el-border-color: rgb(255 255 255 / 13%);
+  --el-border-color-hover: rgb(255 255 255 / 22%);
+  --el-border-color-light: rgb(255 255 255 / 9%);
+  --el-border-color-lighter: rgb(255 255 255 / 8%);
+  --el-border-color-extra-light: rgb(255 255 255 / 5%);
+
+  // 文本阶梯（WCAG 2.1 AA on #141720）
+  --el-text-color-primary: #f1f5f9;
+  --el-text-color-regular: #cbd5e1;
+  --el-text-color-secondary: #94a3b8;
+  --el-text-color-placeholder: #7e8ca0;
+  --el-text-color-disabled: #525e73;
+
+  // 阴影与遮罩
+  --el-box-shadow: var(--art-shadow-dialog);
+  --el-box-shadow-light: var(--art-shadow-popover);
+  --el-box-shadow-lighter: var(--art-shadow-card);
+  --el-mask-color: rgb(11 13 18 / 72%);
+
+  // 暗黑文字/链接主色（对 #141720 对比度 >= 6.9:1，仅用于文字、链接与激活图标；
+  // 严禁用于白字实心填充背景，实心背景必须用 --el-color-primary 或下方校准主按钮填充）
+  --theme-color: color-mix(in srgb, var(--el-color-primary) 58%, #fff);
+  --art-primary-text: var(--theme-color);
   --art-dark-theme-text: var(--theme-color);
 
   .text-theme,
@@ -27,54 +62,93 @@ html.dark {
   .el-menu-item.is-active,
   .el-menu-item.is-active .menu-name,
   .el-menu-item.is-active .art-svg-icon {
-    color: var(--art-dark-theme-text) !important;
+    color: var(--art-primary-text) !important;
   }
 
   .el-link.el-link--primary {
-    --el-link-text-color: var(--art-dark-theme-text);
+    --el-link-text-color: var(--art-primary-text);
   }
 
   .el-button.el-button--primary.is-link,
   .el-button.el-button--primary.is-text {
-    --el-button-text-color: var(--art-dark-theme-text);
-    --el-button-hover-link-text-color: #ffffff;
+    --el-button-text-color: var(--art-primary-text);
+    --el-button-hover-link-text-color: #fff;
   }
 
-  // 暗黑模式下默认次要按钮使用克制深灰表面，严禁出现亮白底色块
-  .el-button--default:not(.el-button--primary):not(.el-button--success):not(
-      .el-button--warning
-    ):not(.el-button--danger):not(.el-button--info):not(.is-link):not(.is-text) {
-    --el-button-bg-color: #1c202b;
-    --el-button-border-color: rgba(255, 255, 255, 0.14);
+  // 暗黑模式实心主按钮：校准提亮主色（默认 #2B5AE0 -> #406ae3，白字对比度 4.78:1 >= 4.5:1）
+  .el-button.el-button--primary:not(.is-link, .is-text, .is-plain, .is-disabled) {
+    --el-button-bg-color: color-mix(in srgb, var(--el-color-primary) 90%, #fff);
+    --el-button-border-color: color-mix(in srgb, var(--el-color-primary) 90%, #fff);
+    --el-button-hover-bg-color: color-mix(in srgb, var(--el-color-primary) 86%, #fff);
+    --el-button-hover-border-color: color-mix(in srgb, var(--el-color-primary) 86%, #fff);
+    --el-button-active-bg-color: var(--el-color-primary);
+    --el-button-active-border-color: var(--el-color-primary);
+
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 45%),
+      inset 0 1px 0 rgb(255 255 255 / 12%);
+
+    &:hover {
+      box-shadow:
+        0 3px 10px -2px color-mix(in srgb, var(--el-color-primary) 42%, transparent),
+        inset 0 1px 0 rgb(255 255 255 / 16%);
+    }
+  }
+
+  // 暗黑模式默认次要描边按钮（微透明冷玻璃表面，严禁亮白底色块）
+  .el-button:not(
+    .el-button--primary,
+    .el-button--success,
+    .el-button--warning,
+    .el-button--danger,
+    .el-button--info,
+    .is-link,
+    .is-text
+  ) {
+    --el-button-bg-color: rgb(255 255 255 / 4.5%);
+    --el-button-border-color: rgb(255 255 255 / 13%);
     --el-button-text-color: #e2e8f0;
-    --el-button-hover-bg-color: #252b3b;
-    --el-button-hover-border-color: rgba(255, 255, 255, 0.24);
-    --el-button-hover-text-color: #ffffff;
-    --el-button-disabled-bg-color: #161923;
-    --el-button-disabled-border-color: rgba(255, 255, 255, 0.08);
-    --el-button-disabled-text-color: #64748b;
+    --el-button-hover-bg-color: rgb(255 255 255 / 8.5%);
+    --el-button-hover-border-color: rgb(255 255 255 / 22%);
+    --el-button-hover-text-color: #f8fafc;
+    --el-button-active-bg-color: rgb(255 255 255 / 11%);
+    --el-button-active-border-color: rgb(255 255 255 / 28%);
+    --el-button-active-text-color: #fff;
+    --el-button-disabled-bg-color: rgb(255 255 255 / 3%);
+    --el-button-disabled-border-color: rgb(255 255 255 / 7%);
+    --el-button-disabled-text-color: #525e73;
+
+    box-shadow: var(--art-shadow-xs);
+
+    &.is-disabled {
+      box-shadow: none;
+    }
   }
 
-  // 富文本编辑器
-  // 工具栏背景颜色
-  --w-e-toolbar-bg-color: #18191c;
-  // 输入区域背景颜色
-  --w-e-textarea-bg-color: #090909;
-  // 工具栏文字颜色
+  // 暗黑浮层（弹窗/下拉菜单/气泡）抬升一级至 #1e2330 并配细冷边线
+  .el-dialog {
+    background-color: var(--el-bg-color-overlay);
+    border: 1px solid rgb(255 255 255 / 9%);
+  }
+
+  .el-popper.is-light,
+  .el-select__popper,
+  .el-dropdown__popper,
+  .el-popover.el-popper {
+    background-color: var(--el-bg-color-overlay);
+    border-color: rgb(255 255 255 / 10%);
+  }
+
+  // 富文本编辑器（冷蓝灰同步）
+  --w-e-toolbar-bg-color: #141720;
+  --w-e-textarea-bg-color: #0b0d12;
   --w-e-toolbar-color: var(--art-gray-600);
-  // 选中菜单颜色
-  --w-e-toolbar-active-bg-color: #25262b;
-  // 弹窗边框颜色
+  --w-e-toolbar-active-bg-color: #1e2330;
   --w-e-toolbar-border-color: var(--default-border-dashed);
-  // 分割线颜色
   --w-e-textarea-border-color: var(--default-border-dashed);
-  // 链接输入框边框颜色
   --w-e-modal-button-border-color: var(--default-border-dashed);
-  // 表格头颜色
-  --w-e-textarea-slight-bg-color: #090909;
-  // 按钮背景颜色
-  --w-e-modal-button-bg-color: #090909;
-  // hover toolbar 背景颜色
+  --w-e-textarea-slight-bg-color: #0b0d12;
+  --w-e-modal-button-bg-color: #141720;
   --w-e-toolbar-active-color: var(--art-gray-800);
 }
 
@@ -88,7 +162,16 @@ html.dark {
     *:not(pre code *) {
       color: inherit !important;
     }
+
+    .w-e-text-container [data-slate-editor] .table-container th:last-of-type {
+      border-right: 1px solid var(--default-border-dashed) !important;
+    }
+
+    .w-e-modal {
+      background-color: var(--art-color);
+    }
   }
+
   // 分隔线
   .w-e-bar-divider {
     background-color: var(--art-gray-300) !important;
@@ -103,35 +186,25 @@ html.dark {
 
   // 下拉选择框
   .w-e-select-list {
-    background-color: var(--default-box-color) !important;
+    background-color: var(--el-bg-color-overlay) !important;
   }
 
   /* 下拉选择框 hover 样式调整 */
   .w-e-select-list ul li:hover,
-    /* 工具栏 hover 按钮背景颜色 */
-    .w-e-bar-item button:hover {
-    background-color: #090909 !important;
+  /* 工具栏 hover 按钮背景颜色 */
+  .w-e-bar-item button:hover {
+    background-color: var(--art-hover-color) !important;
   }
 
   /* 代码块 */
   .w-e-text-container [data-slate-editor] pre > code {
-    background-color: #25262b !important;
     text-shadow: none !important;
+    background-color: #1b1f2b !important;
   }
 
   /* 引用 */
   .w-e-text-container [data-slate-editor] blockquote {
-    border-left: 4px solid var(--default-border-dashed) !important;
     background-color: var(--art-color);
-  }
-
-  .editor-wrapper {
-    .w-e-text-container [data-slate-editor] .table-container th:last-of-type {
-      border-right: 1px solid var(--default-border-dashed) !important;
-    }
-
-    .w-e-modal {
-      background-color: var(--art-color);
-    }
+    border-left: 4px solid var(--default-border-dashed) !important;
   }
 }

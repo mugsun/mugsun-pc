@@ -224,36 +224,62 @@
 
 <style scoped>
   /*
-   * 统一克制的右缘悬浮工具钮（与 ArtHelpDrawer 同尺寸、同材质、z-index: 40 严格低于弹窗遮罩）：
+   * 统一克制的右缘悬浮工具钮（与 ArtHelpDrawer 同尺寸、同材质、静息态贴边减少遮挡，z-index: 40 严格低于弹窗遮罩）：
    */
   .ai-fab {
     position: fixed;
     right: 0;
-    bottom: 136px;
+    bottom: 84px;
     z-index: 40;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 34px;
-    color: var(--el-color-primary);
+    width: 26px;
+    height: 32px;
+    padding: 0;
+    color: var(--theme-color, var(--el-color-primary));
     cursor: pointer;
-    background: var(--default-box-color);
-    border: 1px solid var(--default-border);
+    background: rgb(255 255 255 / 92%);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--el-border-color);
     border-right: none;
-    border-radius: 8px 0 0 8px;
-    box-shadow: -2px 2px 8px rgb(15 23 42 / 8%);
+    border-radius: 6px 0 0 6px;
+    box-shadow: -2px 2px 10px rgb(15 23 42 / 7%);
+    opacity: 0.88;
     transition:
+      width 0.16s ease,
       background-color 0.16s ease,
       color 0.16s ease,
-      box-shadow 0.16s ease;
+      border-color 0.16s ease,
+      box-shadow 0.16s ease,
+      opacity 0.16s ease;
   }
 
   .ai-fab__icon {
-    font-size: 16px;
+    font-size: 15px;
   }
 
-  .ai-fab:hover {
+  .ai-fab:hover,
+  .ai-fab:focus-visible {
+    width: 34px;
+    color: #fff;
+    background: var(--el-color-primary);
+    border-color: var(--el-color-primary);
+    outline: none;
+    box-shadow: -2px 4px 12px color-mix(in srgb, var(--el-color-primary) 28%, transparent);
+    opacity: 1;
+  }
+
+  .dark .ai-fab {
+    color: var(--art-dark-theme-text, var(--theme-color));
+    background: rgb(20 23 32 / 90%);
+    border-color: rgb(255 255 255 / 13%);
+    box-shadow: -2px 2px 12px rgb(0 0 0 / 38%);
+  }
+
+  .dark .ai-fab:hover,
+  .dark .ai-fab:focus-visible {
     color: #fff;
     background: var(--el-color-primary);
     border-color: var(--el-color-primary);
@@ -261,10 +287,10 @@
 
   @media screen and (width <= 640px) {
     .ai-fab {
-      bottom: 112px;
-      width: 26px;
-      height: 30px;
-      opacity: 0.72;
+      bottom: 76px;
+      width: 24px;
+      height: 28px;
+      opacity: 0.65;
     }
   }
 

@@ -1,20 +1,26 @@
-// 暗黑模式独立 WCAG 2.1 AA 语义色（防止 Vite additionalData 注入的 el-light.scss 亮色深阶色穿透至 html.dark）
+// 暗黑模式冷蓝灰表面阶梯与独立 WCAG 2.1 AA 语义色（避免 EP 默认暖灰 #141414/#4c4d4f 串色，
+// 同时防止 Vite additionalData 注入的 el-light.scss 亮色深阶色穿透至 html.dark）
 @use 'element-plus/theme-chalk/src/dark/var.scss' with (
+  $bg-color: (
+    'page': #0b0d12,
+    '': #141720,
+    'overlay': #1e2330
+  ),
   $colors: (
     'success': (
-      'base': #2dd4a8
+      'base': #34d399
     ),
     'warning': (
-      'base': #f5b433
+      'base': #fbbf24
     ),
     'danger': (
-      'base': #ff6b6d
+      'base': #f87171
     ),
     'error': (
-      'base': #ff6b6d
+      'base': #f87171
     ),
     'info': (
-      'base': #9aa4b6
+      'base': #94a3b8
     )
   )
 );

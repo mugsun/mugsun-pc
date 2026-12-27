@@ -5,6 +5,7 @@
       <span class="card-title">{{ $t('pages.dashboard.console.changelog') }}</span>
       <ElLink
         type="primary"
+        underline="never"
         :href="CHANGELOG_URL"
         target="_blank"
         rel="noopener noreferrer"
@@ -144,9 +145,9 @@
 
 <style lang="scss" scoped>
   /*
-   * 「有新版本」文字色用局部变量，不动全局 --el-color-warning。实测（版本框底色 #f5f7fa / 暗色 #262727）：
-   * warning #e6a23c 浅色约 2:1、warning-dark-2 浅色 2.69:1，都不到 4.5:1；
-   * 浅色取 #9a5b00，暗色保持 #e6a23c。
+   * 「有新版本」文字色用局部变量，不动全局 --el-color-warning。
+   * 版本框使用冷灰表面 --art-surface-subtle（亮 #f7f8fa / 暗 #1b1f2b），
+   * 浅色取 #9a5b00（对比度 > 5.2:1），暗色取 #fbbf24（对比度 > 10:1）。
    */
   .changelog-card {
     --changelog-update-color: #9a5b00;
@@ -154,10 +155,13 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    min-height: 340px;
+    padding: 18px 20px;
+    border-radius: 10px !important;
   }
 
   html.dark .changelog-card {
-    --changelog-update-color: #e6a23c;
+    --changelog-update-color: #fbbf24;
   }
 
   /* 工作台 index.vue 的 .card-head/.card-title 是 scoped 样式，进不到子组件内部，这里按同款写一份 */
@@ -166,27 +170,49 @@
     gap: 8px;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
 
   .card-title {
     min-width: 0;
-    font-size: 16px;
-    font-weight: 500;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--art-gray-900);
+    letter-spacing: -0.01em;
   }
 
   .changelog-link {
+    display: inline-flex;
     flex-shrink: 0;
+    gap: 2px;
+    align-items: center;
+    height: 26px;
+    padding: 0 6px;
+    margin-right: -6px;
     font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    border-radius: 5px;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--theme-color) 10%, transparent);
+    }
+
+    &::after {
+      display: none !important;
+    }
   }
 
   .changelog-link__icon {
     margin-left: 2px;
+    font-size: 12px;
   }
 
   /* ElLink 默认 outline:none，键盘聚焦时看不出焦点，这里补一圈主色描边 */
   .changelog-link:focus-visible {
-    border-radius: 2px;
     outline: 2px solid var(--el-color-primary);
     outline-offset: 2px;
   }
@@ -196,20 +222,22 @@
     flex-wrap: wrap;
     gap: 4px 8px;
     align-items: baseline;
-    padding: 10px 12px;
-    margin-bottom: 12px;
-    background: var(--el-fill-color-light);
-    border-radius: 6px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--default-border);
+    border-radius: 8px;
 
     &__label {
       font-size: 13px;
-      color: var(--el-text-color-secondary);
+      color: var(--art-gray-500);
     }
 
     &__value {
-      font-size: 18px;
-      font-weight: 500;
-      color: var(--el-text-color-primary);
+      font-size: 16px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--art-gray-900);
       overflow-wrap: anywhere;
     }
 
@@ -217,6 +245,7 @@
     &__update {
       margin-left: auto;
       font-size: 12px;
+      font-weight: 500;
       color: var(--changelog-update-color);
       white-space: nowrap;
     }
@@ -248,16 +277,17 @@
   }
 
   .changelog-item__version {
-    font-size: 13px;
-    color: var(--el-text-color-secondary);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--art-gray-500);
     overflow-wrap: anywhere;
   }
 
   .changelog-item__title {
     margin-top: 4px;
-    font-size: 14px;
+    font-size: 13.5px;
     line-height: 1.5;
-    color: var(--el-text-color-primary);
+    color: var(--art-gray-800);
     overflow-wrap: anywhere;
   }
 

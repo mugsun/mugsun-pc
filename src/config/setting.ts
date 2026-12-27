@@ -30,7 +30,7 @@ export const SETTING_DEFAULT_CONFIG = {
   /** 菜单类型（多应用：顶部一级应用 + 左侧应用内菜单） */
   menuType: MenuTypeEnum.TOP_LEFT,
   /** 菜单展开宽度 */
-  menuOpenWidth: 230,
+  menuOpenWidth: 220,
   /** 菜单是否展开 */
   menuOpen: true,
   /** 双菜单是否显示文本 */
@@ -58,7 +58,7 @@ export const SETTING_DEFAULT_CONFIG = {
   /** 是否显示进度条 */
   showNprogress: false,
   /** 是否显示设置引导 */
-  showSettingGuide: true,
+  showSettingGuide: false,
   /** 是否显示节日文本 */
   showFestivalText: false,
   /** 是否显示水印 */
@@ -79,8 +79,8 @@ export const SETTING_DEFAULT_CONFIG = {
   pageTransition: 'slide-left',
   /** 标签页样式 */
   tabStyle: 'tab-default',
-  /** 自定义圆角 */
-  customRadius: '0.75',
+  /** 自定义圆角（0.5rem = 8px，基于 html 16px 基准字号） */
+  customRadius: '0.5',
   /** 容器宽度 */
   containerWidth: ContainerWidthEnum.FULL,
   /** 节日日期 */

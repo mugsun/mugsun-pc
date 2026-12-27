@@ -1,11 +1,36 @@
 @import 'tailwindcss';
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==================== Light Mode Variables ==================== */
 :root {
+  /* Control Density Scale (strict 4px grid) */
+  --art-control-height-xs: 24px;
+  --art-control-height-sm: 28px;
+  --art-control-height-md: 32px;
+  --art-control-height-lg: 36px;
+  --art-control-height-xl: 40px;
+
+  /* Concentric Radius Scale */
+  --custom-radius: 0.5rem;
+  --art-radius-xs: 4px;
+  --art-radius-sm: 6px;
+  --art-radius-md: 8px;
+  --art-radius-lg: 10px;
+
+  /* Layout Chrome Dimensions */
+  --art-sidebar-width: 220px;
+  --art-sidebar-collapsed-width: 60px;
+  --art-header-height: 48px;
+  --art-worktab-height: 36px;
+  --art-menu-item-height: 38px;
+  --art-page-padding: 16px;
+  --art-section-gap: 12px;
+
   /* Base Colors */
-  --art-color: #ffffff;
+  --art-color: #fff;
   --theme-color: var(--main-color);
+  --art-primary-text: var(--el-color-primary);
 
   /* Unified Semantic Theme Colors (single source of truth bound to Element Plus WCAG AA tokens) */
   --art-primary: var(--el-color-primary);
@@ -27,19 +52,25 @@
   --art-gray-800: #272e3b;
   --art-gray-900: #1d2129;
 
-  /* 3-Tier Surface Hierarchy: Canvas (#f4f6f9) -> Card (#ffffff) -> Subtle/Header (#f7f8fa) */
+  /* 4-Tier Surface Hierarchy: Canvas (#f4f6f9) -> Card (#ffffff) -> Subtle/Header (#f7f8fa) -> Overlay (#ffffff) */
   --default-bg-color: #f4f6f9;
-  --default-box-color: #ffffff;
+  --default-box-color: #fff;
   --art-surface-subtle: #f7f8fa;
   --art-table-header-bg: #f7f8fa;
-  --art-table-hover-bg: #f4f7ff;
+  --art-table-hover-bg: #f5f8ff;
+  --art-control-bg: #fff;
 
   /* Border & Elevation Colors */
   --art-card-border: #e5e9f0;
-  --art-card-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
-  --art-card-shadow-hover: 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+  --art-card-shadow: 0 1px 2px 0 rgb(15 23 42 / 3%);
+  --art-card-shadow-hover: 0 4px 12px -2px rgb(15 23 42 / 8%);
+  --art-shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 5%);
+  --art-shadow-card: 0 1px 2px 0 rgb(15 23 42 / 3%);
+  --art-shadow-popover: 0 4px 16px -2px rgb(15 23 42 / 10%), 0 2px 6px -1px rgb(15 23 42 / 6%);
+  --art-shadow-dialog: 0 16px 40px -8px rgb(15 23 42 / 16%), 0 4px 12px -2px rgb(15 23 42 / 8%);
+  --art-focus-ring: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 14%, transparent);
   --default-border: #e5e9f0;
-  --default-border-dashed: #d8dee8;
+  --default-border-dashed: #d6dce6;
 
   /* Hover & Active Colors */
   --art-hover-color: #eef1f6;
@@ -63,23 +94,31 @@
   --art-gray-800: #e2e8f0;
   --art-gray-900: #f1f5f9;
 
-  /* 3-Tier Surface Hierarchy - Dark Mode */
+  /* 4-Tier Surface Hierarchy - Dark Mode: Canvas (#0b0d12) -> Card (#141720) -> Subtle (#1b1f2b) -> Overlay (#1e2330) */
   --default-bg-color: #0b0d12;
   --default-box-color: #141720;
   --art-surface-subtle: #1b1f2b;
   --art-table-header-bg: #1b1f2b;
-  --art-table-hover-bg: rgba(255, 255, 255, 0.035);
+
+  /* 不透明预混（等价于 rgba(255,255,255,0.038) 叠于 #141720），避免固定列悬停时透出底层滚动单元格 */
+  --art-table-hover-bg: #1d212e;
+  --art-control-bg: rgb(255 255 255 / 4.5%);
 
   /* Border & Elevation Colors */
-  --art-card-border: rgba(255, 255, 255, 0.09);
-  --art-card-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
-  --art-card-shadow-hover: 0 6px 16px -4px rgba(0, 0, 0, 0.45);
-  --default-border: rgba(255, 255, 255, 0.09);
-  --default-border-dashed: #2e3445;
+  --art-card-border: rgb(255 255 255 / 8%);
+  --art-card-shadow: 0 1px 2px 0 rgb(0 0 0 / 22%);
+  --art-card-shadow-hover: 0 6px 16px -4px rgb(0 0 0 / 45%);
+  --art-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 28%);
+  --art-shadow-card: 0 1px 2px 0 rgb(0 0 0 / 22%);
+  --art-shadow-popover: 0 8px 24px -4px rgb(0 0 0 / 50%);
+  --art-shadow-dialog: 0 20px 48px -8px rgb(0 0 0 / 65%);
+  --art-focus-ring: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 24%, transparent);
+  --default-border: rgb(255 255 255 / 8%);
+  --default-border-dashed: rgb(255 255 255 / 13%);
 
   /* Hover & Active Colors */
-  --art-hover-color: #1f2433;
-  --art-active-color: rgba(22, 93, 255, 0.18);
+  --art-hover-color: #232838;
+  --art-active-color: color-mix(in srgb, var(--el-color-primary) 18%, transparent);
   --art-el-active-color: #22283a;
 }
 

@@ -6,7 +6,7 @@
     :title="resolvedAriaLabel"
     :data-gate-action="resolvedGateAction"
     class="art-table-action"
-    :class="[variantClass, iconClass]"
+    :class="[variantClass, { 'is-icon-only': !displayText }, iconClass]"
     :style="customStyle"
     @click="handleClick"
   >
@@ -124,13 +124,14 @@
 
 <style lang="scss" scoped>
   .art-table-action {
+    box-sizing: border-box;
     display: inline-flex;
     gap: 4px;
     align-items: center;
     justify-content: center;
     height: 26px;
-    padding: 0 7px;
-    margin-right: 4px;
+    padding: 0 6px;
+    margin: 0;
     font-size: 13px;
     font-weight: 500;
     line-height: 1;
@@ -141,37 +142,45 @@
     border: none;
     border-radius: 5px;
     transition:
-      background-color 0.16s cubic-bezier(0.16, 1, 0.3, 1),
-      color 0.16s ease,
-      transform 0.14s ease;
+      background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+      color 0.15s ease,
+      transform 0.09s ease;
 
-    &:last-child {
-      margin-right: 0;
+    &.is-icon-only {
+      width: 26px;
+      padding: 0;
+    }
+
+    & + .art-table-action {
+      margin-left: 4px;
     }
 
     &__icon {
       flex-shrink: 0;
       font-size: 14px;
-      transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     &__label {
       line-height: 1;
     }
 
-    &:hover &__icon {
-      transform: scale(1.1);
+    &:active {
+      transform: translateY(1px);
     }
 
-    &:active {
-      transform: scale(0.97);
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(
+        --art-focus-ring,
+        0 0 0 2px color-mix(in srgb, var(--el-color-primary) 24%, transparent)
+      );
     }
 
     &.is-primary {
-      color: var(--theme-color);
+      color: var(--art-primary-text, var(--el-color-primary));
 
       &:hover {
-        background-color: color-mix(in srgb, var(--theme-color) 11%, transparent);
+        background-color: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
       }
     }
 
@@ -179,7 +188,7 @@
       color: var(--el-color-danger);
 
       &:hover {
-        background-color: color-mix(in srgb, var(--el-color-danger) 11%, transparent);
+        background-color: color-mix(in srgb, var(--el-color-danger) 10%, transparent);
       }
     }
 
@@ -189,6 +198,33 @@
       &:hover {
         color: var(--art-gray-900);
         background-color: var(--art-hover-color);
+      }
+    }
+  }
+
+  [style*='gap'] > .art-table-action + .art-table-action,
+  [class*='gap-'] > .art-table-action + .art-table-action {
+    margin-left: 0;
+  }
+
+  html.dark .art-table-action {
+    &.is-primary {
+      color: var(--art-primary-text, var(--theme-color));
+
+      &:hover {
+        background-color: color-mix(
+          in srgb,
+          var(--art-primary-text, var(--theme-color)) 16%,
+          transparent
+        );
+      }
+    }
+
+    &.is-danger {
+      color: var(--el-color-danger, #f87171);
+
+      &:hover {
+        background-color: color-mix(in srgb, var(--el-color-danger, #f87171) 16%, transparent);
       }
     }
   }

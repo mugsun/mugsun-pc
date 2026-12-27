@@ -512,10 +512,19 @@
 
 <style lang="scss" scoped>
   .art-search-bar {
-    padding: 10px 14px 0;
+    padding: 14px 16px 2px;
+    border-radius: var(--art-radius-md, 8px) !important;
 
     :deep(.el-form-item) {
-      margin-bottom: 10px;
+      margin-bottom: 12px;
+    }
+
+    :deep(.el-form-item__label) {
+      height: var(--art-control-height-md, 32px);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: var(--art-control-height-md, 32px);
+      color: var(--art-gray-600);
     }
 
     .action-column {
@@ -525,49 +534,74 @@
       .action-buttons-wrapper {
         display: flex;
         flex-wrap: wrap;
+        gap: 8px;
         align-items: center;
         justify-content: flex-end;
-        margin-bottom: 10px;
+        min-height: var(--art-control-height-md, 32px);
+        margin-bottom: 12px;
       }
 
       .form-buttons {
         display: flex;
         gap: 8px;
+        align-items: center;
+
+        :deep(.el-button + .el-button) {
+          margin-left: 0;
+        }
       }
 
       .filter-toggle {
-        display: flex;
+        display: inline-flex;
+        gap: 4px;
         align-items: center;
-        margin-left: 10px;
-        line-height: 32px;
-        color: var(--theme-color);
+        height: var(--art-control-height-md, 32px);
+        padding: 0 6px;
+        margin-left: 0;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1;
+        color: var(--art-primary-text, var(--theme-color));
         cursor: pointer;
-        transition: color 0.2s ease;
+        border-radius: var(--art-radius-sm, 6px);
+        transition:
+          background-color 0.15s ease,
+          color 0.15s ease;
 
         &:hover {
           color: var(--el-color-primary);
+          background-color: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
         }
 
         span {
-          font-size: 14px;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1;
           user-select: none;
         }
 
         .icon-wrapper {
           display: flex;
           align-items: center;
-          margin-left: 4px;
-          font-size: 14px;
-          transition: transform 0.2s ease;
+          font-size: 12px;
+          transition: transform 0.18s ease;
         }
       }
     }
   }
 
+  html.dark .art-search-bar .action-column .filter-toggle:hover {
+    background-color: color-mix(
+      in srgb,
+      var(--art-primary-text, var(--theme-color)) 16%,
+      transparent
+    );
+  }
+
   // 响应式优化
   @media (width <= 768px) {
     .art-search-bar {
-      padding: 16px 16px 0;
+      padding: 14px 14px 2px;
 
       .action-column {
         .action-buttons-wrapper {
@@ -581,7 +615,6 @@
 
           .filter-toggle {
             justify-content: center;
-            margin-left: 0;
           }
         }
       }

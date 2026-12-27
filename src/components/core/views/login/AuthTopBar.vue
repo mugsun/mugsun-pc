@@ -1,13 +1,13 @@
 <!-- 授权页右上角组件 -->
 <template>
   <div
-    class="absolute w-full flex-cb top-4.5 z-10 flex-c !justify-end max-[1180px]:!justify-between"
+    class="absolute inset-x-0 top-4 z-10 box-border flex-cb px-5 !justify-end max-[1180px]:!justify-between"
   >
-    <div class="flex-cc !hidden max-[1180px]:!flex ml-2 max-sm:ml-6">
+    <div class="flex-cc !hidden max-[1180px]:!flex">
       <AuthBrandLogo class="icon" />
     </div>
 
-    <div class="flex-cc gap-1.5 mr-2 max-sm:mr-5">
+    <div class="flex-cc gap-1">
       <div
         class="color-picker-expandable relative flex-c max-sm:!hidden"
         :class="{ 'is-open': paletteOpen }"
@@ -15,18 +15,15 @@
       >
         <button
           type="button"
-          class="btn palette-btn relative z-[2] h-8 w-8 c-p flex-cc tad-300 border-0 bg-transparent p-0"
+          class="btn palette-btn relative z-[2] size-8 shrink-0 rounded-md c-p flex-cc border-0 bg-transparent p-0 text-g-600 transition-colors duration-150 hover:bg-hover-color hover:text-g-900"
           :aria-label="$t('topBar.actions.switchThemeColor')"
           :aria-expanded="paletteOpen"
           @click="paletteOpen = !paletteOpen"
         >
-          <ArtSvgIcon
-            icon="ri:palette-line"
-            class="text-xl text-g-800 transition-colors duration-300"
-          />
+          <ArtSvgIcon icon="ri:palette-line" class="text-[17px] transition-colors duration-150" />
         </button>
         <div
-          class="color-dots absolute right-0 rounded-full flex-c gap-2 rounded-5 px-2.5 py-2 pr-9 pl-2.5 opacity-0"
+          class="color-dots absolute right-0 rounded-full flex-c gap-2 px-2.5 py-1.5 pr-9 pl-2.5 opacity-0"
         >
           <button
             v-for="(color, index) in mainColors"
@@ -50,13 +47,10 @@
         popper-class="langDropDownStyle"
       >
         <div
-          class="btn language-btn h-8 w-8 c-p flex-cc tad-300"
+          class="btn language-btn size-8 shrink-0 rounded-md c-p flex-cc text-g-600 transition-colors duration-150 hover:bg-hover-color hover:text-g-900"
           :aria-label="$t('topBar.actions.switchLanguage')"
         >
-          <ArtSvgIcon
-            icon="ri:translate-2"
-            class="text-[19px] text-g-800 transition-colors duration-300"
-          />
+          <ArtSvgIcon icon="ri:translate-2" class="text-[17px] transition-colors duration-150" />
         </div>
         <template #dropdown>
           <ElDropdownMenu>
@@ -75,13 +69,13 @@
       <button
         v-if="shouldShowThemeToggle"
         type="button"
-        class="btn theme-btn h-8 w-8 c-p flex-cc tad-300 border-0 bg-transparent p-0"
+        class="btn theme-btn size-8 shrink-0 rounded-md c-p flex-cc border-0 bg-transparent p-0 text-g-600 transition-colors duration-150 hover:bg-hover-color hover:text-g-900"
         :aria-label="$t('topBar.actions.switchTheme')"
         @click="themeAnimation"
       >
         <ArtSvgIcon
           :icon="isDark ? 'ri:sun-fill' : 'ri:moon-line'"
-          class="text-xl text-g-800 transition-colors duration-300"
+          class="text-[17px] transition-colors duration-150"
         />
       </button>
     </div>
@@ -128,19 +122,25 @@
 <style scoped>
   .color-dots {
     pointer-events: none;
-    backdrop-filter: blur(10px);
-    box-shadow: 0 2px 12px var(--art-gray-300);
+    background-color: var(--el-bg-color-overlay);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--default-border);
+    box-shadow: var(
+      --art-shadow-popover,
+      0 4px 16px -2px rgb(15 23 42 / 10%),
+      0 2px 6px -1px rgb(15 23 42 / 6%)
+    );
     transition:
-      opacity 0.3s ease,
-      transform 0.3s ease;
+      opacity 0.22s ease,
+      transform 0.22s ease;
     transform: translateX(10px);
   }
 
   .color-dot {
     box-shadow: 0 2px 4px rgb(0 0 0 / 15%);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    transition-delay: calc(var(--index) * 0.05s);
-    transform: translateX(20px) scale(0.8);
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    transition-delay: calc(var(--index) * 0.04s);
+    transform: translateX(18px) scale(0.8);
   }
 
   .color-dot:hover {
@@ -167,8 +167,9 @@
   }
 
   .dark .color-dots {
-    background-color: var(--art-gray-200);
-    box-shadow: none;
+    background-color: var(--el-bg-color-overlay, #1e2330);
+    border-color: var(--default-border);
+    box-shadow: 0 8px 24px -4px rgb(0 0 0 / 50%);
   }
 
   .color-picker-expandable:hover .palette-btn :deep(.art-svg-icon),
