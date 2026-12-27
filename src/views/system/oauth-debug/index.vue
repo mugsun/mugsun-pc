@@ -11,105 +11,159 @@
           style="margin-bottom: 16px"
         />
 
-        <ElForm :model="form" label-width="auto" autocomplete="off" style="max-width: 640px">
+        <ElForm :model="form" label-width="auto" autocomplete="off" class="oauth-debug-form">
           <ElDivider content-position="left">{{ $t('pages.system.oauthDebug.step1') }}</ElDivider>
-          <ElFormItem :label="$t('pages.system.oauthDebug.grantType')">
-            <ElRadioGroup v-model="form.grantType">
-              <ElRadio value="client_credentials">{{
-                $t('pages.system.oauthDebug.grantClientCredentials')
-              }}</ElRadio>
-              <ElRadio value="authorization_code">{{
-                $t('pages.system.oauthDebug.grantAuthorizationCode')
-              }}</ElRadio>
-            </ElRadioGroup>
-          </ElFormItem>
-          <ElFormItem label="ClientId">
-            <ElInput v-model="form.clientId" placeholder="mc_xxxx" />
-          </ElFormItem>
-          <ElFormItem label="ClientSecret">
-            <ElInput
-              v-model="form.clientSecret"
-              type="password"
-              show-password
-              autocomplete="new-password"
-              :placeholder="$t('pages.system.oauthDebug.secretPlaceholder')"
-            />
-          </ElFormItem>
-          <ElFormItem label="scope">
-            <ElInput
-              v-model="form.scope"
-              :placeholder="$t('pages.system.oauthDebug.scopePlaceholder')"
-            />
-          </ElFormItem>
-          <ElFormItem
-            v-if="form.grantType === 'authorization_code'"
-            :label="$t('pages.system.oauthDebug.codeLabel')"
-          >
-            <ElInput
-              v-model="form.code"
-              :placeholder="$t('pages.system.oauthDebug.codePlaceholder')"
-            >
-              <template #append>
-                <ElButton data-gate-action="edit" @click="doAuthorize" :loading="authorizing">{{
-                  $t('pages.system.oauthDebug.browserAuth')
-                }}</ElButton>
-              </template>
-            </ElInput>
-          </ElFormItem>
-          <ElFormItem>
-            <ElButton
-              data-gate-action="edit"
-              type="primary"
-              @click="doToken"
-              :loading="tokenLoading"
-              >{{ $t('pages.system.oauthDebug.getToken') }}</ElButton
-            >
-            <span v-if="token" class="oauth-token-tip">{{
-              $t('pages.system.oauthDebug.tokenTip')
-            }}</span>
-          </ElFormItem>
-          <ElFormItem v-if="tokenResult" :label="$t('pages.system.oauthDebug.tokenResult')">
-            <pre class="oauth-out">{{ tokenResult }}</pre>
-          </ElFormItem>
+          <ElRow :gutter="16">
+            <ElCol :span="24">
+              <ElFormItem :label="$t('pages.system.oauthDebug.grantType')">
+                <ElRadioGroup v-model="form.grantType">
+                  <ElRadio value="client_credentials">{{
+                    $t('pages.system.oauthDebug.grantClientCredentials')
+                  }}</ElRadio>
+                  <ElRadio value="authorization_code">{{
+                    $t('pages.system.oauthDebug.grantAuthorizationCode')
+                  }}</ElRadio>
+                </ElRadioGroup>
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :md="12">
+              <ElFormItem label="ClientId">
+                <ElInput v-model="form.clientId" placeholder="mc_xxxx" />
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :md="12">
+              <ElFormItem label="ClientSecret">
+                <ElInput
+                  v-model="form.clientSecret"
+                  type="password"
+                  show-password
+                  autocomplete="new-password"
+                  :placeholder="$t('pages.system.oauthDebug.secretPlaceholder')"
+                />
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :md="12">
+              <ElFormItem label="scope">
+                <ElInput
+                  v-model="form.scope"
+                  :placeholder="$t('pages.system.oauthDebug.scopePlaceholder')"
+                />
+              </ElFormItem>
+            </ElCol>
+            <ElCol v-if="form.grantType === 'authorization_code'" :xs="24" :md="12">
+              <ElFormItem :label="$t('pages.system.oauthDebug.codeLabel')">
+                <ElInput
+                  v-model="form.code"
+                  :placeholder="$t('pages.system.oauthDebug.codePlaceholder')"
+                >
+                  <template #append>
+                    <ElButton data-gate-action="edit" @click="doAuthorize" :loading="authorizing">{{
+                      $t('pages.system.oauthDebug.browserAuth')
+                    }}</ElButton>
+                  </template>
+                </ElInput>
+              </ElFormItem>
+            </ElCol>
+            <ElCol :span="24">
+              <ElFormItem>
+                <ElButton
+                  data-gate-action="edit"
+                  type="primary"
+                  @click="doToken"
+                  :loading="tokenLoading"
+                  >{{ $t('pages.system.oauthDebug.getToken') }}</ElButton
+                >
+                <span v-if="token" class="oauth-token-tip">{{
+                  $t('pages.system.oauthDebug.tokenTip')
+                }}</span>
+              </ElFormItem>
+            </ElCol>
+            <ElCol v-if="tokenResult" :span="24">
+              <ElFormItem :label="$t('pages.system.oauthDebug.tokenResult')">
+                <div class="oauth-code-block">
+                  <pre class="art-code-pre oauth-out has-copy">{{ tokenResult }}</pre>
+                  <ElButton
+                    data-gate-action="query"
+                    link
+                    type="primary"
+                    size="small"
+                    class="oauth-copy-btn"
+                    @click="copyOutput(tokenResult)"
+                    ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                      $t('common.copy')
+                    }}</ElButton
+                  >
+                </div>
+              </ElFormItem>
+            </ElCol>
+          </ElRow>
 
           <ElDivider content-position="left">{{ $t('pages.system.oauthDebug.step2') }}</ElDivider>
-          <ElFormItem :label="$t('pages.system.oauthDebug.apiLabel')">
-            <ElSelect v-model="apiPath" style="width: 100%">
-              <ElOption :label="$t('pages.system.oauthDebug.apiPing')" value="GET /open/ping" />
-              <ElOption
-                :label="$t('pages.system.oauthDebug.apiUserList')"
-                value="GET /open/user/list"
-              />
-              <ElOption
-                :label="$t('pages.system.oauthDebug.apiUserCount')"
-                value="GET /open/user/count"
-              />
-              <ElOption :label="$t('pages.system.oauthDebug.apiEcho')" value="POST /open/echo" />
-            </ElSelect>
-          </ElFormItem>
-          <ElFormItem>
-            <ElButton
-              data-gate-action="edit"
-              type="primary"
-              @click="callApi"
-              :loading="apiLoading"
-              :disabled="!token"
-              >{{ $t('pages.system.oauthDebug.callApi') }}</ElButton
-            >
-          </ElFormItem>
-          <ElFormItem v-if="apiResult" :label="$t('pages.system.oauthDebug.apiResult')">
-            <div style="width: 100%">
-              <ElTag :type="apiStatus === 200 ? 'success' : 'danger'" style="margin-bottom: 8px">
-                HTTP {{ apiStatus }} ·
-                {{
-                  apiStatus === 200
-                    ? $t('pages.system.oauthDebug.passed')
-                    : $t('pages.system.oauthDebug.rejected')
-                }}
-              </ElTag>
-              <pre class="oauth-out">{{ apiResult }}</pre>
-            </div>
-          </ElFormItem>
+          <ElRow :gutter="16">
+            <ElCol :xs="24" :md="16">
+              <ElFormItem :label="$t('pages.system.oauthDebug.apiLabel')">
+                <ElSelect v-model="apiPath" style="width: 100%">
+                  <ElOption :label="$t('pages.system.oauthDebug.apiPing')" value="GET /open/ping" />
+                  <ElOption
+                    :label="$t('pages.system.oauthDebug.apiUserList')"
+                    value="GET /open/user/list"
+                  />
+                  <ElOption
+                    :label="$t('pages.system.oauthDebug.apiUserCount')"
+                    value="GET /open/user/count"
+                  />
+                  <ElOption
+                    :label="$t('pages.system.oauthDebug.apiEcho')"
+                    value="POST /open/echo"
+                  />
+                </ElSelect>
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :md="8">
+              <ElFormItem label-width="0">
+                <ElButton
+                  data-gate-action="edit"
+                  type="primary"
+                  @click="callApi"
+                  :loading="apiLoading"
+                  :disabled="!token"
+                  >{{ $t('pages.system.oauthDebug.callApi') }}</ElButton
+                >
+              </ElFormItem>
+            </ElCol>
+            <ElCol v-if="apiResult" :span="24">
+              <ElFormItem :label="$t('pages.system.oauthDebug.apiResult')">
+                <div class="oauth-result-wrap">
+                  <ElTag :type="apiStatus === 200 ? 'success' : 'danger'" class="oauth-status-tag">
+                    HTTP {{ apiStatus }} ·
+                    {{
+                      apiStatus === 200
+                        ? $t('pages.system.oauthDebug.passed')
+                        : $t('pages.system.oauthDebug.rejected')
+                    }}
+                  </ElTag>
+                  <div class="oauth-code-block">
+                    <pre
+                      class="art-code-pre oauth-out has-copy"
+                      :class="{ 'art-code-pre--error': apiStatus >= 400 }"
+                      >{{ apiResult }}</pre
+                    >
+                    <ElButton
+                      data-gate-action="query"
+                      link
+                      type="primary"
+                      size="small"
+                      class="oauth-copy-btn"
+                      @click="copyOutput(apiResult)"
+                      ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                        $t('common.copy')
+                      }}</ElButton
+                    >
+                  </div>
+                </div>
+              </ElFormItem>
+            </ElCol>
+          </ElRow>
         </ElForm>
       </div>
     </ElCard>
@@ -118,6 +172,7 @@
 
 <script setup lang="ts">
   import { ref, reactive, onMounted } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { useRoute } from 'vue-router'
   import { ElMessage } from 'element-plus'
@@ -126,6 +181,7 @@
   defineOptions({ name: 'OauthDebug' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
 
   const route = useRoute()
 
@@ -147,6 +203,16 @@
   const apiLoading = ref(false)
 
   const pretty = (o: unknown): string => JSON.stringify(o, null, 2)
+
+  const copyOutput = async (text: string): Promise<void> => {
+    if (!text) return
+    try {
+      await copy(text)
+      ElMessage.success(t('common.copied'))
+    } catch {
+      ElMessage.warning(t('common.copyFailed'))
+    }
+  }
 
   /** 本页 URL 作 redirect_uri，授权后带 code 回跳此页 */
   const selfRedirect = (): string => `${window.location.origin}/#/open-platform/oauth-debug`
@@ -275,19 +341,45 @@
     overflow-y: auto;
   }
 
+  .oauth-debug-form {
+    max-width: 860px;
+  }
+
   .oauth-token-tip {
     margin-left: 12px;
     color: var(--el-color-success);
   }
 
+  .oauth-result-wrap {
+    width: 100%;
+  }
+
+  .oauth-status-tag {
+    margin-bottom: 8px;
+  }
+
+  .oauth-code-block {
+    position: relative;
+    width: 100%;
+  }
+
   .oauth-out {
     width: 100%;
-    padding: 10px 12px;
-    margin: 0;
-    font-size: 12px;
-    word-break: break-all;
-    white-space: pre-wrap;
-    background: var(--el-fill-color-light);
-    border-radius: 6px;
+    max-height: 300px;
+  }
+
+  .oauth-out.has-copy {
+    padding-right: 72px;
+  }
+
+  .oauth-copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    color: var(--art-primary-text, var(--el-color-primary));
+    background: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: 5px;
   }
 </style>

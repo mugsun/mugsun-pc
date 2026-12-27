@@ -190,6 +190,7 @@
             multiple
             filterable
             allow-create
+            style="width: 100%"
             :placeholder="$t('pages.system.oauthClient.scopePlaceholder')"
           >
             <ElOption v-for="s in scopeOptions" :key="s" :label="s" :value="s" />
@@ -202,8 +203,16 @@
           />
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.oauthClient.validityLabel')">
-          <ElInputNumber v-model="form.accessTokenValidity" :min="60" :step="60" />
-          <span class="oauth-hint">{{ $t('pages.system.oauthClient.secondUnit') }}</span>
+          <div class="oauth-validity-row">
+            <ElInputNumber
+              v-model="form.accessTokenValidity"
+              :min="60"
+              :step="60"
+              controls-position="right"
+              class="oauth-validity-input"
+            />
+            <span class="oauth-hint">{{ $t('pages.system.oauthClient.secondUnit') }}</span>
+          </div>
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.oauthClient.remarkPlaceholder')">
           <ElInput
@@ -233,30 +242,36 @@
       :close-on-click-modal="false"
     >
       <ElAlert type="warning" :closable="false" :title="$t('pages.system.oauthClient.secretTip')" />
-      <ElDescriptions :column="1" border class="oauth-result">
+      <ElDescriptions :column="1" border label-width="108px" class="oauth-result">
         <ElDescriptionsItem label="ClientId">
           <div class="oauth-copy-row">
-            <span>{{ generated.clientId }}</span>
+            <code class="oauth-code">{{ generated.clientId }}</code>
             <ElButton
               data-gate-ignore="shell"
               link
               type="primary"
               size="small"
+              class="oauth-copy-link"
               @click="copyValue(generated.clientId)"
-              >{{ $t('common.copy') }}</ElButton
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('common.copy')
+              }}</ElButton
             >
           </div>
         </ElDescriptionsItem>
         <ElDescriptionsItem label="ClientSecret">
           <div class="oauth-copy-row">
-            <span>{{ generated.clientSecret }}</span>
+            <code class="oauth-code">{{ generated.clientSecret }}</code>
             <ElButton
               data-gate-ignore="shell"
               link
               type="primary"
               size="small"
+              class="oauth-copy-link"
               @click="copyValue(generated.clientSecret)"
-              >{{ $t('common.copy') }}</ElButton
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('common.copy')
+              }}</ElButton
             >
           </div>
         </ElDescriptionsItem>
@@ -272,7 +287,7 @@
 
 <script setup lang="ts">
   import { computed, ref, reactive, onDeactivated, onBeforeUnmount, onMounted } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useClipboard, useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -291,16 +306,17 @@
   defineOptions({ name: 'OauthClient' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
 
   const copyValue = async (val?: string): Promise<void> => {
     if (!val) return
     try {
-      await navigator.clipboard.writeText(val)
-      ElMessage.success(t('common.copySuccess'))
+      await copy(val)
+      ElMessage.success(t('common.copied'))
     } catch {
-      ElMessage.warning(t('common.copy'))
+      ElMessage.warning(t('common.copyFailed'))
     }
   }
 
@@ -616,8 +632,32 @@
     justify-content: space-between;
   }
 
+  .oauth-code {
+    font-family: var(--art-font-mono);
+    font-size: 12px;
+    word-break: break-all;
+  }
+
+  .oauth-copy-link {
+    flex-shrink: 0;
+    color: var(--art-primary-text, var(--el-color-primary));
+  }
+
+  .oauth-validity-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+  }
+
+  .oauth-validity-input {
+    flex: 1;
+    width: 100%;
+  }
+
   .oauth-hint {
-    margin-left: 8px;
+    flex-shrink: 0;
     color: var(--el-text-color-secondary);
+    white-space: nowrap;
   }
 </style>

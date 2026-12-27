@@ -202,7 +202,9 @@
                     <div v-else-if="bodyStates[e.eventId].failed" class="track-body-hint">
                       {{ bodyStates[e.eventId].text || $t('pages.track.user.bodyGone') }}
                     </div>
-                    <pre v-else class="track-api-body-pre">{{ bodyStates[e.eventId].text }}</pre>
+                    <pre v-else class="art-code-pre track-api-body-pre">{{
+                      bodyStates[e.eventId].text
+                    }}</pre>
                   </div>
                 </div>
               </div>
@@ -787,15 +789,6 @@
 
                 .track-api-body-pre {
                   max-height: 320px;
-                  padding: 10px;
-                  margin: 0;
-                  overflow: auto;
-                  font-family: monospace;
-                  font-size: 12px;
-                  word-break: break-all;
-                  white-space: pre-wrap;
-                  background: var(--el-fill-color);
-                  border-radius: 4px;
                 }
               }
             }

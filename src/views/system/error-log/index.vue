@@ -40,28 +40,52 @@
       >
         <ElDescriptions :column="1" border label-width="96px" class="el-log-desc">
           <ElDescriptionsItem :label="$t('pages.system.errorLog.traceId')">
-            {{ current.traceId || '—' }}
+            <code class="error-log-code">{{ current.traceId || '—' }}</code>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.errorLog.exceptionClass')">
-            {{ current.exceptionClass || '—' }}
+            <code class="error-log-code">{{ current.exceptionClass || '—' }}</code>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.errorLog.message')">
             {{ current.message || '—' }}
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.errorLog.request')">
-            {{ current.requestMethod }} {{ current.requestUri }}
+            <div class="error-log-req-line">
+              <ArtHttpMethodTag v-if="current.requestMethod" :method="current.requestMethod" />
+              <code class="error-log-code">{{ current.requestUri || '—' }}</code>
+            </div>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.errorLog.operator')">
             {{ current.operatorName || current.operator || '—' }}
           </ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('pages.system.errorLog.colStatus')">
+            <ArtDictTag :code="DICT_CODE.ERROR_LOG_STATUS" :value="current.status" />
+          </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.errorLog.colTime')">
-            {{ formatTableTime(current.createTime) }}
+            <span class="tabular-nums">{{ formatTableTime(current.createTime) }}</span>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.errorLog.location')">
-            {{ formatLocation(current) }}
+            <code class="error-log-code">{{ formatLocation(current) }}</code>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.errorLog.stacktrace')">
-            <div class="error-log-stack">{{ current.stacktrace || '—' }}</div>
+            <div class="error-log-code-block">
+              <pre
+                class="art-code-pre art-code-pre--error error-log-stack"
+                :class="{ 'has-copy': !!current.stacktrace }"
+                >{{ current.stacktrace || '—' }}</pre
+              >
+              <ElButton
+                v-if="current.stacktrace"
+                data-gate-action="query"
+                link
+                type="primary"
+                size="small"
+                class="error-log-copy-btn"
+                @click="copyStacktrace(current.stacktrace)"
+                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                  $t('common.copy')
+                }}</ElButton
+              >
+            </div>
           </ElDescriptionsItem>
           <ElDescriptionsItem
             v-if="current.handleUser"
@@ -123,19 +147,22 @@
 
 <script setup lang="ts">
   import { h, onDeactivated, reactive, ref } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
+  import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { fetchErrorLogPage, fetchHandleErrorLog, fetchRemoveErrorLog } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
   import { hasPerm } from '@/utils/permission'
   import { DICT_CODE } from '@/utils/constants'
-  import { ElMessageBox, ElRadio, ElRadioButton, ElRadioGroup } from 'element-plus'
+  import { ElMessage, ElMessageBox, ElRadio, ElRadioButton, ElRadioGroup } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'ErrorLog' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
 
   const detailVisible = ref(false)
   const current = ref<Record<string, any>>({})
@@ -250,6 +277,16 @@
     return `${cls}${method}${file}` || '—'
   }
 
+  const copyStacktrace = async (raw?: string): Promise<void> => {
+    if (!raw) return
+    try {
+      await copy(raw)
+      ElMessage.success(t('common.copied'))
+    } catch {
+      ElMessage.warning(t('common.copyFailed'))
+    }
+  }
+
   const onStatusFilterChange = (): void => {
     const params = searchParams as Record<string, unknown>
     if (statusFilter.value === '') {
@@ -335,12 +372,40 @@
     word-break: break-all;
   }
 
-  .error-log-stack {
-    max-height: 240px;
-    overflow: auto;
-    font-family: monospace;
+  .error-log-code {
+    font-family: var(--art-font-mono);
     font-size: 12px;
     word-break: break-all;
-    white-space: pre-wrap;
+  }
+
+  .error-log-req-line {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .error-log-code-block {
+    position: relative;
+    width: 100%;
+  }
+
+  .error-log-stack {
+    max-height: 280px;
+  }
+
+  .error-log-stack.has-copy {
+    padding-right: 72px;
+  }
+
+  .error-log-copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    color: var(--art-primary-text, var(--el-color-primary));
+    background: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: 5px;
   }
 </style>

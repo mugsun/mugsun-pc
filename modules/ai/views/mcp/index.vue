@@ -279,7 +279,7 @@
       <ElButton data-gate-action="edit" type="primary" :loading="debugging" @click="runDebug">{{
         $t('aiForm.debug')
       }}</ElButton>
-      <pre class="debug-out">{{ debugResult }}</pre>
+      <pre class="art-code-pre debug-out">{{ debugResult }}</pre>
     </ElDialog>
   </div>
 </template>
@@ -598,12 +598,7 @@
 
   .debug-out {
     max-height: 240px;
-    padding: 8px;
     margin-top: 12px;
-    overflow: auto;
-    white-space: pre-wrap;
-    background: var(--el-fill-color-light);
-    border-radius: 6px;
   }
 </style>
 <style>

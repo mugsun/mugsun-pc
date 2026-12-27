@@ -55,10 +55,15 @@
         :close-on-click-modal="false"
       >
         <div class="monitor-docbar">
+          <ElButton data-gate-action="query" :disabled="!dbDoc" @click="copyDoc" v-ripple
+            ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+              $t('common.copy')
+            }}</ElButton
+          >
           <ElButton
             data-gate-action="export"
-            size="small"
             type="primary"
+            :disabled="!dbDoc"
             @click="downloadDoc"
             v-ripple
             ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
@@ -66,7 +71,7 @@
             }}</ElButton
           >
         </div>
-        <div class="monitor-doc">{{ dbDoc }}</div>
+        <pre class="art-code-pre monitor-doc">{{ dbDoc }}</pre>
       </ElDialog>
     </ElCard>
   </div>
@@ -75,6 +80,7 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { onDeactivated, onMounted, ref } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
   import { fetchActuatorMetric, fetchDbDoc } from '@/api/system-manage'
   import { useI18n } from 'vue-i18n'
@@ -82,6 +88,7 @@
   defineOptions({ name: 'ServerMonitor' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
 
   interface MetricCard {
     title: string
@@ -198,6 +205,16 @@
     }
   }
 
+  const copyDoc = async (): Promise<void> => {
+    if (!dbDoc.value) return
+    try {
+      await copy(dbDoc.value)
+      ElMessage.success(t('common.copied'))
+    } catch {
+      ElMessage.warning(t('common.copyFailed'))
+    }
+  }
+
   const downloadDoc = (): void => {
     const blob = new Blob([dbDoc.value], { type: 'text/markdown;charset=utf-8' })
     const a = document.createElement('a')
@@ -293,19 +310,18 @@
   }
 
   .monitor-docbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
     margin-bottom: 12px;
-    text-align: right;
+  }
+
+  .monitor-docbar :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .monitor-doc {
     max-height: 60vh;
-    padding: 12px;
-    overflow: auto;
-    font-family: monospace;
-    font-size: 12px;
-    word-break: break-all;
-    white-space: pre-wrap;
-    background: var(--el-fill-color-light);
-    border-radius: 6px;
   }
 </style>

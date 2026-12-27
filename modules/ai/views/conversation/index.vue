@@ -46,7 +46,7 @@
     >
       <div v-for="(m, i) in detailMsgs" :key="i" class="msg" :class="m.role">
         <strong>{{ m.role }}</strong>
-        <pre>{{ m.content }}</pre>
+        <pre class="art-code-pre">{{ m.content }}</pre>
       </div>
     </ElDrawer>
   </div>
@@ -185,8 +185,7 @@
     border-radius: 6px;
   }
 
-  .msg pre {
-    margin: 6px 0 0;
-    white-space: pre-wrap;
+  .msg .art-code-pre {
+    margin-top: 6px;
   }
 </style>

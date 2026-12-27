@@ -239,6 +239,7 @@
           : $t('pages.system.helpDoc.addCatalog')
       "
       width="min(460px, 94vw)"
+      align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
@@ -261,20 +262,22 @@
           />
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.helpDoc.sort')">
-          <ElInputNumber v-model="catalogForm.sort" :min="0" />
+          <ElInputNumber v-model="catalogForm.sort" :min="0" class="w-full" style="width: 100%" />
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="catalogDialog = false">{{
-          $t('common.cancel')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="edit"
-          type="primary"
-          :loading="submitting"
-          @click="submitCatalog"
-          >{{ $t('common.confirm') }}</ElButton
-        >
+        <div class="dialog-footer">
+          <ElButton data-gate-ignore="shell" @click="catalogDialog = false">{{
+            $t('common.cancel')
+          }}</ElButton>
+          <ElButton
+            data-gate-action="edit"
+            type="primary"
+            :loading="submitting"
+            @click="submitCatalog"
+            >{{ $t('common.confirm') }}</ElButton
+          >
+        </div>
       </template>
     </ElDialog>
 
@@ -282,43 +285,55 @@
     <ElDialog
       v-model="docDialog"
       :title="docForm.id ? $t('pages.system.helpDoc.editDoc') : $t('pages.system.helpDoc.addDoc')"
-      width="min(720px, 94vw)"
+      width="min(780px, 94vw)"
       align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="docFormRef" :model="docForm" label-width="auto">
-        <ElFormItem
-          :label="$t('pages.system.helpDoc.title')"
-          prop="title"
-          :rules="[
-            {
-              required: true,
-              whitespace: true,
-              message: t('pages.system.helpDoc.docTitlePlaceholder'),
-              trigger: 'blur'
-            }
-          ]"
-        >
-          <ElInput
-            v-model="docForm.title"
-            :placeholder="$t('pages.system.helpDoc.docTitlePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.helpDoc.sort')">
-          <ElInputNumber v-model="docForm.sort" :min="0" />
-        </ElFormItem>
+      <ElForm ref="docFormRef" :model="docForm" :label-width="docLabelWidth">
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="16">
+            <ElFormItem
+              :label="$t('pages.system.helpDoc.title')"
+              prop="title"
+              :rules="[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('pages.system.helpDoc.docTitlePlaceholder'),
+                  trigger: 'blur'
+                }
+              ]"
+            >
+              <ElInput
+                v-model="docForm.title"
+                :placeholder="$t('pages.system.helpDoc.docTitlePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="8">
+            <ElFormItem :label="$t('pages.system.helpDoc.sort')">
+              <ElInputNumber v-model="docForm.sort" :min="0" class="w-full" style="width: 100%" />
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
         <ElFormItem :label="$t('pages.system.helpDoc.content')">
-          <ArtWangEditor v-model="docForm.content" height="180px" />
+          <ArtWangEditor v-model="docForm.content" height="260px" />
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="docDialog = false">{{
-          $t('common.cancel')
-        }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="submitting" @click="submitDoc">{{
-          $t('common.confirm')
-        }}</ElButton>
+        <div class="dialog-footer">
+          <ElButton data-gate-ignore="shell" @click="docDialog = false">{{
+            $t('common.cancel')
+          }}</ElButton>
+          <ElButton
+            data-gate-action="edit"
+            type="primary"
+            :loading="submitting"
+            @click="submitDoc"
+            >{{ $t('common.confirm') }}</ElButton
+          >
+        </div>
       </template>
     </ElDialog>
 
@@ -335,7 +350,7 @@
         <ElInput
           v-model="newRoutePath"
           :placeholder="$t('pages.system.helpDoc.routePathPlaceholder')"
-          style="width: 74%"
+          class="binding-input"
         />
         <ElButton
           data-gate-action="create"
@@ -402,7 +417,8 @@
 
   defineOptions({ name: 'HelpDoc' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const docLabelWidth = computed(() => (locale.value === 'en' ? '88px' : '64px'))
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
 
@@ -730,7 +746,13 @@
 
     .binding-add {
       display: flex;
-      gap: 10px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .binding-input {
+      flex: 1;
+      min-width: 0;
     }
 
     .doc-actions {

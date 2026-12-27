@@ -3,15 +3,47 @@
   <ElDialog
     v-model="dialogVisible"
     :title="dialogTitle"
-    width="min(440px, 94vw)"
+    width="min(460px, 94vw)"
     align-center
     :close-on-click-modal="false"
   >
-    <ElCheckboxGroup v-model="checkedRoles" v-loading="loading" class="role-list">
-      <div v-for="opt in roleOptions" :key="opt.value" class="role-item">
-        <ElCheckbox :value="opt.value">{{ opt.label }}</ElCheckbox>
+    <div v-loading="loading" class="art-tree-panel">
+      <div class="art-tree-panel__header role-panel-header">
+        <div class="role-panel-actions">
+          <ElButton
+            data-gate-ignore="shell"
+            size="small"
+            link
+            type="primary"
+            :disabled="!roleOptions.length"
+            @click="selectAllRoles"
+            >{{ $t('pages.system.topMenu.selectAll') }}</ElButton
+          >
+          <ElButton
+            data-gate-ignore="shell"
+            size="small"
+            link
+            :disabled="!checkedRoles.length"
+            @click="clearAllRoles"
+            >{{ $t('pages.system.topMenu.clearChecked') }}</ElButton
+          >
+        </div>
+        <span class="art-tree-panel__count">{{ selectedCountText }}</span>
       </div>
-    </ElCheckboxGroup>
+      <div class="art-tree-panel__body role-panel-body">
+        <ElCheckboxGroup v-if="roleOptions.length" v-model="checkedRoles" class="role-list">
+          <div
+            v-for="opt in roleOptions"
+            :key="opt.value"
+            class="role-item"
+            :class="{ 'is-checked': isRoleChecked(opt.value) }"
+          >
+            <ElCheckbox :value="opt.value" class="role-checkbox">{{ opt.label }}</ElCheckbox>
+          </div>
+        </ElCheckboxGroup>
+        <div v-else class="role-empty">{{ $t('common.noData') }}</div>
+      </div>
+    </div>
     <template #footer>
       <div class="dialog-footer">
         <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
@@ -48,7 +80,7 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   const dialogVisible = computed({
     get: () => props.visible,
@@ -64,6 +96,23 @@
     const u = props.userData?.username
     return u ? `${t('pages.system.user.grantTitle')} — ${u}` : t('pages.system.user.grantTitle')
   })
+
+  const selectedCountText = computed(() =>
+    locale.value === 'en'
+      ? `${checkedRoles.value.length} selected`
+      : `已选 ${checkedRoles.value.length} 项`
+  )
+
+  const isRoleChecked = (val: string | number): boolean =>
+    checkedRoles.value.some((item) => String(item) === String(val))
+
+  const selectAllRoles = (): void => {
+    checkedRoles.value = roleOptions.value.map((opt) => opt.value)
+  }
+
+  const clearAllRoles = (): void => {
+    checkedRoles.value = []
+  }
 
   watch(
     () => props.visible,
@@ -102,13 +151,61 @@
 </script>
 
 <style scoped>
-  /* 角色多时列表限高内滚，防弹窗超高顶出视口 */
+  .role-panel-header {
+    justify-content: space-between;
+  }
+
+  .role-panel-actions {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .role-panel-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  /* 角色多时列表限高内滚，底边距留足防末行被裁 */
+  .role-panel-body {
+    max-height: 320px;
+    padding-bottom: 12px;
+  }
+
   .role-list {
-    max-height: 300px;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 
   .role-item {
-    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    height: 34px;
+    border-radius: var(--art-radius-sm, 6px);
+    transition: background-color 0.15s ease;
+  }
+
+  .role-item:hover {
+    background-color: var(--art-hover-color);
+  }
+
+  .role-item.is-checked {
+    background-color: var(--art-el-active-color);
+  }
+
+  .role-checkbox {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    margin-right: 0;
+  }
+
+  .role-empty {
+    padding: 20px 0;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+    text-align: center;
   }
 </style>

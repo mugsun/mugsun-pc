@@ -5,14 +5,14 @@
       <div
         v-show="visible"
         :style="menuStyle"
-        class="context-menu art-card-xs !shadow-xl min-w-[var(--menu-width)] w-[var(--menu-width)]"
+        class="context-menu min-w-[var(--menu-width)] w-[var(--menu-width)]"
       >
         <ul class="menu-list m-0 list-none" :style="menuListStyle">
           <template v-for="item in menuItems" :key="item.key">
             <!-- 普通菜单项 -->
             <li
               v-if="!item.children"
-              class="menu-item relative flex-c c-p select-none rounded text-xs transition-colors duration-150 hover:bg-g-200"
+              class="menu-item relative flex-c c-p select-none rounded-[6px] text-xs transition-colors duration-150 hover:bg-hover-color"
               :class="{ 'is-disabled': item.disabled, 'has-line': item.showLine }"
               :style="menuItemStyle"
               @click="handleMenuClick(item)"
@@ -31,7 +31,7 @@
             <!-- 子菜单 -->
             <li
               v-else
-              class="menu-item submenu relative flex-c c-p select-none rounded text-xs transition-colors duration-150 hover:bg-g-200"
+              class="menu-item submenu relative flex-c c-p select-none rounded-[6px] text-xs transition-colors duration-150 hover:bg-hover-color"
               :style="menuItemStyle"
             >
               <div class="submenu-title flex-c w-full">
@@ -46,24 +46,24 @@
                 >
                 <ArtSvgIcon
                   icon="ri:arrow-right-s-line"
-                  class="ubmenu-arrow ml-auto mr-0 text-base text-g-500 transition-transform duration-150"
+                  class="submenu-arrow ml-auto mr-0 text-base text-g-500 transition-transform duration-150"
                 />
               </div>
               <ul
-                class="submenu-list art-card-xs absolute left-full top-0 z-[2001] hidden w-max min-w-max list-none !shadow-xl"
+                class="submenu-list absolute left-full top-0 z-[2001] hidden w-max min-w-max list-none"
                 :style="submenuListStyle"
               >
                 <li
                   v-for="child in item.children"
                   :key="child.key"
-                  class="menu-item relative mx-1.5 flex-c c-p select-none rounded text-xs transition-colors duration-150 hover:bg-g-200"
+                  class="menu-item relative mx-1.5 flex-c c-p select-none rounded-[6px] text-xs transition-colors duration-150 hover:bg-hover-color"
                   :class="{ 'is-disabled': child.disabled, 'has-line': child.showLine }"
                   :style="menuItemStyle"
                   @click="handleMenuClick(child)"
                 >
                   <ArtSvgIcon
                     v-if="child.icon"
-                    class="r-2 shrink-0 text-base text-g-800 mr-1"
+                    class="mr-2 shrink-0 text-base text-g-800"
                     :icon="child.icon"
                   />
                   <span
@@ -127,8 +127,8 @@
     itemHeight: 32,
     boundaryDistance: 10,
     menuPadding: 5,
-    itemPaddingX: 6,
-    borderRadius: 6,
+    itemPaddingX: 8,
+    borderRadius: 8,
     animationDuration: 100
   })
 
@@ -164,7 +164,7 @@
     (): CSSProperties => ({
       height: `${props.itemHeight}px`,
       padding: `0 ${props.itemPaddingX}px`,
-      borderRadius: '4px'
+      borderRadius: '6px'
     })
   )
 
@@ -331,6 +331,14 @@
     --border-radius: v-bind('props.borderRadius + "px"');
   }
 
+  .context-menu,
+  .submenu-list {
+    background-color: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: var(--border-radius, var(--art-radius-md, 8px));
+    box-shadow: var(--art-shadow-popover);
+  }
+
   .menu-item.has-line {
     margin-bottom: 10px;
   }
@@ -342,7 +350,7 @@
     left: 0;
     height: 1px;
     content: '';
-    background-color: var(--art-gray-300);
+    background-color: var(--default-border);
   }
 
   .menu-item.is-disabled {

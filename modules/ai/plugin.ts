@@ -1,5 +1,6 @@
 import { createApp, h, ref, watch } from 'vue'
 import ElementPlus from 'element-plus'
+import { router } from '@/router'
 import { hasPerm } from '@/utils/permission'
 import { useUserStore } from '@/store/modules/user'
 import i18n from '@/locales'
@@ -11,10 +12,24 @@ const visible = ref(false)
 const allowed = ref(false)
 const routeSuppressed = ref(false)
 
-function isSuppressedRoute(): boolean {
+const SUPPRESSED_ROUTE_RE = /\/auth(\/|$)|\/login(\b|$)|\/ai\/assistant(\/|$|\?)/i
+
+function isSuppressedRoute(path?: string): boolean {
+  if (typeof path === 'string' && path) {
+    return SUPPRESSED_ROUTE_RE.test(path)
+  }
+  const current = router.currentRoute.value
+  if (current.matched.length > 0 && current.fullPath) {
+    return SUPPRESSED_ROUTE_RE.test(current.fullPath)
+  }
   if (typeof window === 'undefined') return false
   const raw = `${window.location.hash || ''}${window.location.pathname || ''}`
-  return /\/auth(\/|$)|\/login(\b|$)|\/ai\/assistant(\/|$|\?)/i.test(raw)
+  return SUPPRESSED_ROUTE_RE.test(raw)
+}
+
+function syncRouteSuppression(path?: string): void {
+  routeSuppressed.value = isSuppressedRoute(path)
+  if (routeSuppressed.value) visible.value = false
 }
 
 /** 打开全局 AI 助手抽屉（无权限或未登录时 no-op） */
@@ -27,7 +42,7 @@ export function openAiAssistantDrawer(): void {
 function refreshAllowed(isLogin?: boolean) {
   const userStore = useUserStore()
   const loggedIn = isLogin ?? userStore.isLogin
-  routeSuppressed.value = isSuppressedRoute()
+  syncRouteSuppression()
   allowed.value = Boolean(loggedIn) && hasPerm('ai:assistant:chat')
   if (!allowed.value || routeSuppressed.value) visible.value = false
 }
@@ -37,14 +52,12 @@ export function setupAi(): void {
   if (mounted || typeof document === 'undefined') return
   mounted = true
   refreshAllowed()
-  window.addEventListener('hashchange', () => {
-    routeSuppressed.value = isSuppressedRoute()
-    if (routeSuppressed.value) visible.value = false
+  // Vue Router push/replace 使用 history.pushState，不触发 hashchange；挂 afterEach 确保登录后立即挂载入口钮
+  router.afterEach((to) => {
+    syncRouteSuppression(to.fullPath || to.path)
   })
-  window.addEventListener('popstate', () => {
-    routeSuppressed.value = isSuppressedRoute()
-    if (routeSuppressed.value) visible.value = false
-  })
+  window.addEventListener('hashchange', () => syncRouteSuppression())
+  window.addEventListener('popstate', () => syncRouteSuppression())
   const el = document.createElement('div')
   el.id = 'mugsun-ai-drawer-host'
   document.body.appendChild(el)

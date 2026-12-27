@@ -338,16 +338,16 @@
     >
       <ElTabs v-model="activeTab">
         <ElTabPane v-for="tab in codeTabs" :key="tab.key" :label="tab.label" :name="tab.key">
-          <pre class="gen-code">{{ code[tab.key] }}</pre>
+          <pre class="art-code-pre gen-code">{{ code[tab.key] }}</pre>
         </ElTabPane>
       </ElTabs>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="previewVisible = false">{{
           $t('pages.system.gen.close')
         }}</ElButton>
-        <ElButton data-gate-action="query" @click="copyActiveCode">{{
-          $t('common.copy')
-        }}</ElButton>
+        <ElButton data-gate-action="query" @click="copyActiveCode"
+          ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ $t('common.copy') }}</ElButton
+        >
         <ElButton data-gate-action="export" type="success" @click="doDownload(previewRow)"
           ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
             $t('pages.system.gen.downloadZip')
@@ -360,7 +360,7 @@
 
 <script setup lang="ts">
   import { ref, reactive, computed, onMounted, onDeactivated } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useClipboard, useWindowSize } from '@vueuse/core'
   import {
     fetchGenDatasource,
     fetchGenDatasourceOptions,
@@ -382,6 +382,7 @@
   defineOptions({ name: 'Gen' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
   const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
@@ -549,8 +550,8 @@
     const content = code.value[activeTab.value] || ''
     if (!content) return
     try {
-      await navigator.clipboard.writeText(content)
-      ElMessage.success(t('common.copySuccess'))
+      await copy(content)
+      ElMessage.success(t('common.copied'))
     } catch {
       ElMessage.warning(t('common.copyFailed'))
     }
@@ -714,14 +715,7 @@
 
   .gen-code {
     max-height: 480px;
-    padding: 12px;
-    margin: 0;
-    overflow: auto;
-    font-family: var(--art-font-mono);
-    font-size: 12px;
-    line-height: 1.6;
     white-space: pre;
-    background: var(--art-main-bg-color);
-    border-radius: 6px;
+    background: var(--default-bg-color);
   }
 </style>

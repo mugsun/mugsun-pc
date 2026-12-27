@@ -170,7 +170,7 @@
                   show-overflow-tooltip
                 />
               </ElTable>
-              <pre v-else class="track-ask-raw-json">{{ rawPreview.text }}</pre>
+              <pre v-else class="art-code-pre track-ask-raw-json">{{ rawPreview.text }}</pre>
             </div>
           </div>
 
@@ -558,15 +558,6 @@
 
     .track-ask-raw-json {
       max-height: 360px;
-      padding: 12px;
-      margin: 0;
-      overflow: auto;
-      font-size: 12px;
-      line-height: 1.5;
-      word-break: break-all;
-      white-space: pre-wrap;
-      background: var(--el-fill-color-light);
-      border-radius: 6px;
     }
   }
 </style>

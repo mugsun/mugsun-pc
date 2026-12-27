@@ -1,18 +1,45 @@
-$box-radius: calc(var(--custom-radius) / 3 + 2px);
+$box-radius: var(--art-radius-sm, 6px);
 
 // 全屏容器 z-index 调整
 .w-e-full-screen-container {
   z-index: 100 !important;
 }
 
-/* 编辑器容器 */
+/* 编辑器容器（统一亮暗两态表面阶梯、6px 外圆角与无硬编码色值） */
 .editor-wrapper {
+  --w-e-toolbar-bg-color: var(--art-surface-subtle);
+  --w-e-toolbar-color: var(--art-gray-800);
+  --w-e-toolbar-active-bg-color: var(--art-hover-color);
+  --w-e-toolbar-active-color: var(--art-gray-900);
+  --w-e-toolbar-disabled-color: var(--art-gray-400);
+  --w-e-toolbar-border-color: var(--default-border);
+  --w-e-textarea-bg-color: var(--default-box-color);
+  --w-e-textarea-color: var(--art-gray-800);
+  --w-e-textarea-border-color: var(--default-border);
+  --w-e-textarea-slight-border-color: var(--default-border);
+  --w-e-textarea-slight-color: var(--el-text-color-placeholder);
+  --w-e-textarea-slight-bg-color: var(--art-surface-subtle);
+  --w-e-textarea-selected-border-color: var(--el-color-primary);
+  --w-e-modal-button-bg-color: var(--art-surface-subtle);
+  --w-e-modal-button-border-color: var(--default-border-dashed);
+
   width: 100%;
   height: 100%;
-  border: 1px solid var(--art-gray-300);
+  background-color: var(--w-e-textarea-bg-color);
+  border: 1px solid var(--default-border);
   border-radius: $box-radius !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &:focus-within {
+    border-color: var(--el-color-primary);
+    box-shadow: var(--art-focus-ring);
+  }
 
   .w-e-bar {
+    padding: 2px 6px;
+    background-color: var(--w-e-toolbar-bg-color);
     border-radius: $box-radius $box-radius 0 0 !important;
   }
 
@@ -29,75 +56,70 @@ $box-radius: calc(var(--custom-radius) / 3 + 2px);
   /* 工具栏 */
   .editor-toolbar {
     border-bottom: 1px solid var(--default-border);
+    border-radius: $box-radius $box-radius 0 0;
   }
 
   /* 下拉选择框配置 */
   .w-e-select-list {
     min-width: 140px;
     padding: 5px 10px 10px;
-    border: none;
-    border-radius: $box-radius;
+    background-color: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: var(--art-radius-md, 8px);
+    box-shadow: var(--art-shadow-popover);
   }
 
   /* 下拉选择框元素配置 */
   .w-e-select-list ul li {
-    margin-top: 5px;
-    font-size: 15px !important;
+    margin-top: 4px;
+    font-size: 14px !important;
     border-radius: $box-radius;
   }
 
   /* 下拉选择框 正文文字大小调整 */
   .w-e-select-list ul li:last-of-type {
-    font-size: 16px !important;
+    font-size: 15px !important;
   }
 
   /* 下拉选择框 hover 样式调整 */
   .w-e-select-list ul li:hover {
-    background-color: var(--art-gray-200);
-  }
-
-  :root {
-    /* 激活颜色 */
-    --w-e-toolbar-active-bg-color: var(--art-gray-200);
-
-    /* toolbar 图标和文字颜色 */
-    --w-e-toolbar-color: #000;
-
-    /* 表格选中时候的边框颜色 */
-    --w-e-textarea-selected-border-color: #ddd;
-
-    /* 表格头背景颜色 */
-    --w-e-textarea-slight-bg-color: var(--art-gray-200);
+    background-color: var(--art-hover-color);
   }
 
   /* 工具栏按钮样式 */
   .w-e-bar-item svg {
-    fill: var(--art-gray-800);
+    fill: var(--w-e-toolbar-color);
   }
 
   .w-e-bar-item button {
-    color: var(--art-gray-800);
+    color: var(--w-e-toolbar-color);
     border-radius: $box-radius;
+    transition:
+      background-color 0.14s ease,
+      color 0.14s ease;
   }
 
   /* 工具栏 hover 按钮背景颜色 */
   .w-e-bar-item button:hover {
-    background-color: var(--art-gray-200);
+    color: var(--w-e-toolbar-active-color);
+    background-color: var(--w-e-toolbar-active-bg-color);
   }
 
   /* 工具栏分割线 */
   .w-e-bar-divider {
-    height: 20px;
-    margin-top: 10px;
-    background-color: #ccc;
+    height: 18px;
+    margin-top: 11px;
+    background-color: var(--default-border);
   }
 
   /* 工具栏菜单 */
   .w-e-bar-item-group .w-e-bar-item-menus-container {
     min-width: 120px;
-    padding: 10px 0;
-    border: none;
-    border-radius: $box-radius;
+    padding: 8px 0;
+    background-color: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: var(--art-radius-md, 8px);
+    box-shadow: var(--art-shadow-popover);
 
     .w-e-bar-item {
       button {
@@ -110,22 +132,38 @@ $box-radius: calc(var(--custom-radius) / 3 + 2px);
   /* 代码块 */
   .w-e-text-container [data-slate-editor] pre > code {
     padding: 0.6rem 1rem;
-    background-color: var(--art-gray-100);
+    font-family: var(--art-font-mono);
+    background-color: var(--art-surface-subtle);
+    border: 1px solid var(--default-border);
     border-radius: $box-radius;
   }
 
   /* 弹出框 */
   .w-e-drop-panel {
-    border: 0;
-    border-radius: $box-radius;
+    background-color: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: var(--art-radius-md, 8px);
+    box-shadow: var(--art-shadow-popover);
   }
 
   a {
-    color: #318ef4;
+    color: var(--art-primary-text, var(--el-color-primary));
   }
 
   .w-e-text-container {
+    color: var(--w-e-textarea-color);
+    background-color: var(--w-e-textarea-bg-color);
+    border-radius: 0 0 $box-radius $box-radius;
+
+    .w-e-text-placeholder {
+      font-style: normal;
+      color: var(--el-text-color-placeholder);
+    }
+
     [data-slate-editor] {
+      font-size: 14px;
+      line-height: 1.65;
+
       h1,
       h2,
       h3,
@@ -205,24 +243,28 @@ $box-radius: calc(var(--custom-radius) / 3 + 2px);
   }
 
   .w-e-text-container [data-slate-editor] .table-container th:last-of-type {
-    border-right: 1px solid #ccc !important;
+    border-right: 1px solid var(--default-border) !important;
   }
 
   /* 引用 */
   .w-e-text-container [data-slate-editor] blockquote {
-    background-color: var(--art-gray-200);
-    border-left: 4px solid var(--art-gray-300);
+    background-color: var(--art-surface-subtle);
+    border-left: 4px solid var(--default-border-dashed);
   }
 
-  /* 输入区域弹出 bar  */
+  /* 输入区域弹出 bar */
   .w-e-hover-bar {
+    border: 1px solid var(--default-border);
     border-radius: $box-radius;
+    box-shadow: var(--art-shadow-popover);
   }
 
   /* 超链接弹窗 */
   .w-e-modal {
-    border: none;
-    border-radius: $box-radius;
+    background-color: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: var(--art-radius-md, 8px);
+    box-shadow: var(--art-shadow-popover);
   }
 
   /* 图片样式调整 */
@@ -238,15 +280,15 @@ $box-radius: calc(var(--custom-radius) / 3 + 2px);
       transition: border 0.3s;
 
       &:hover {
-        border: 1px solid #318ef4 !important;
+        border: 1px solid var(--el-color-primary) !important;
       }
     }
 
     .w-e-image-dragger {
       width: 12px;
       height: 12px;
-      background-color: #318ef4;
-      border: 2px solid #fff;
+      background-color: var(--el-color-primary);
+      border: 2px solid var(--default-box-color);
       border-radius: $box-radius;
     }
 
@@ -269,5 +311,62 @@ $box-radius: calc(var(--custom-radius) / 3 + 2px);
       right: -6px;
       bottom: -6px;
     }
+  }
+}
+
+/* 深色模式：精致冷蓝灰 #171B26 画布 + #1B1F2B 工具栏，替换死黑空洞与过亮斜体占位符 */
+html.dark .editor-wrapper {
+  --w-e-toolbar-bg-color: #1b1f2b;
+  --w-e-toolbar-color: var(--art-gray-700);
+  --w-e-toolbar-active-bg-color: #252b3b;
+  --w-e-toolbar-active-color: var(--art-gray-900);
+  --w-e-toolbar-disabled-color: var(--art-gray-500);
+  --w-e-toolbar-border-color: var(--default-border);
+  --w-e-textarea-bg-color: #171b26;
+  --w-e-textarea-color: var(--art-gray-800);
+  --w-e-textarea-border-color: var(--default-border);
+  --w-e-textarea-slight-border-color: var(--default-border);
+  --w-e-textarea-slight-color: var(--el-text-color-placeholder);
+  --w-e-textarea-slight-bg-color: #1e2330;
+  --w-e-textarea-selected-border-color: var(--el-color-primary);
+  --w-e-modal-button-bg-color: #232838;
+  --w-e-modal-button-border-color: var(--default-border-dashed);
+
+  background-color: #171b26;
+  border-color: var(--default-border);
+
+  .w-e-bar {
+    background-color: #1b1f2b;
+  }
+
+  .w-e-text-container {
+    color: var(--art-gray-800);
+    background-color: #171b26;
+
+    .w-e-text-placeholder {
+      font-style: normal;
+      color: var(--el-text-color-placeholder) !important;
+    }
+  }
+
+  .w-e-bar-item svg {
+    fill: var(--art-gray-700);
+  }
+
+  .w-e-bar-item button {
+    color: var(--art-gray-700);
+
+    &:hover {
+      color: var(--art-gray-900);
+      background-color: var(--art-hover-color);
+    }
+  }
+
+  .w-e-bar-divider {
+    background-color: var(--default-border);
+  }
+
+  a {
+    color: var(--art-primary-text, var(--el-color-primary)) !important;
   }
 }

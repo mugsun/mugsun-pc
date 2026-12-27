@@ -1,18 +1,15 @@
 // 富文本阅读样式：v-safe-html 显示出来的正文都套这一份（指令会给容器加上 .rich-text-view）。
-//
 // 为什么要有：
 // - 编辑器（wangEditor 5）输出的 HTML 不带样式，官方文档要求显示的地方自己补：
 //   https://www.wangeditor.com/v5/content.html 的「自定义样式」，示例见
 //   https://www.wangeditor.com/demo/css/view.css
 // - Tailwind 的 preflight 把标题、列表、表格、图片的默认样式重置了。不补这一份，标题和正文一样大，
 //   列表没有圆点和序号，表格没有边框。
-//
 // 怎么取值：
 // - 对齐作者在编辑器里看到的样子：wangEditor 编辑区自带的样式，加上
 //   src/components/core/forms/art-wang-editor/style.scss 里的覆盖。改那边时记得看这边。
 // - 颜色只用 Element Plus 的主题变量，浅色、深色主题都跟着变，不单独写深色覆盖。
 // - 字号、行高、文字颜色不在这里定，沿用所在窗口的。
-//
 // 这里的规则不放进任何 @layer：preflight 在 @layer base 里，不分层的规则优先于分层的。
 
 .rich-text-view {
@@ -65,7 +62,7 @@
   }
 
   a {
-    color: #318ef4;
+    color: var(--el-color-primary);
     text-decoration: none;
 
     &:hover,
@@ -146,9 +143,11 @@
   }
 
   code {
-    padding: 3px;
+    padding: 2px 5px;
+    font-family: var(--el-font-family-monospace, ui-monospace, monospace);
+    font-size: 0.9em;
     background-color: var(--el-fill-color-light);
-    border-radius: 3px;
+    border-radius: 4px;
   }
 
   // 代码块；阅读时不做语法着色
@@ -157,11 +156,12 @@
     padding: 0.6rem 1rem;
     margin: 0.5em 0;
     overflow: auto;
-    font-size: 14px;
-    line-height: 1.5;
+    font-family: var(--el-font-family-monospace, ui-monospace, monospace);
+    font-size: 13px;
+    line-height: 1.55;
     text-indent: 0;
-    tab-size: 4;
     word-break: normal;
+    tab-size: 4;
     white-space: pre;
     border: 1px solid var(--el-border-color-lighter);
     border-radius: calc(var(--custom-radius) / 3 + 2px);

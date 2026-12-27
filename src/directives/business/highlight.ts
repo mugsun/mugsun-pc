@@ -43,6 +43,7 @@
 import { App, Directive } from 'vue'
 import DOMPurify from 'dompurify'
 import { $t } from '@/locales'
+import { copyText } from '@/utils/clipboard'
 
 export type HighlightDirective = Directive<HTMLElement>
 
@@ -87,18 +88,23 @@ function addCopyButton(block: HTMLElement) {
     '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="M7 6V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3v3c0 .552-.45 1-1.007 1H4.007A1 1 0 0 1 3 21l.003-14c0-.552.45-1 1.006-1zM5.002 8L5 20h10V8zM9 6h8v10h2V4H9z"/></svg>',
     { USE_PROFILES: { svg: true } }
   )
-  const triggerCopy = () => {
+  const triggerCopy = async () => {
     // 过滤掉行号，只复制代码内容
     const codeContent = block.innerText.replace(/^\d+\s+/gm, '')
-    navigator.clipboard.writeText(codeContent).then(() => {
+    const ok = await copyText(codeContent)
+    if (ok) {
       ElMessage.success($t('directives.highlight.copySuccess'))
-    })
+    } else {
+      ElMessage.error($t('common.copyFailed'))
+    }
   }
-  copyButton.onclick = triggerCopy
+  copyButton.onclick = () => {
+    void triggerCopy()
+  }
   copyButton.onkeydown = (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      triggerCopy()
+      void triggerCopy()
     }
   }
 

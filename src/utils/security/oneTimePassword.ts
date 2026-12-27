@@ -6,6 +6,7 @@
 import { defineComponent, h, ref, type PropType } from 'vue'
 import { ElButton, ElMessage, ElMessageBox } from 'element-plus'
 import { $t } from '@/locales'
+import { copyText } from '@/utils/clipboard'
 
 export interface OneTimeCredentialItem {
   /** 行标签（账号、租户编号、一次性口令等） */
@@ -41,22 +42,22 @@ const OtpPanel = defineComponent({
     const btnLabels = ref(props.items.map(() => $t('common.copy')))
 
     const copyOne = async (index: number, value: string): Promise<void> => {
-      try {
-        await navigator.clipboard.writeText(value)
-        emit('copied')
-        const next = [...btnLabels.value]
-        next[index] = $t('common.copied')
-        btnLabels.value = next
-        window.setTimeout(() => {
-          const reset = [...btnLabels.value]
-          if (reset[index] === $t('common.copied')) {
-            reset[index] = $t('common.copy')
-            btnLabels.value = reset
-          }
-        }, COPIED_HOLD_MS)
-      } catch {
+      const ok = await copyText(value)
+      if (!ok) {
         ElMessage.error($t('common.copyFailed'))
+        return
       }
+      emit('copied')
+      const next = [...btnLabels.value]
+      next[index] = $t('common.copied')
+      btnLabels.value = next
+      window.setTimeout(() => {
+        const reset = [...btnLabels.value]
+        if (reset[index] === $t('common.copied')) {
+          reset[index] = $t('common.copy')
+          btnLabels.value = reset
+        }
+      }, COPIED_HOLD_MS)
     }
 
     return () =>

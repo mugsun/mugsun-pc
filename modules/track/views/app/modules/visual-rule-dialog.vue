@@ -4,7 +4,7 @@
   <ElDialog
     v-model="dialogVisible"
     :title="$t('pages.track.app.editRuleTitle')"
-    width="520px"
+    width="min(520px, 94vw)"
     align-center
     destroy-on-close
     class="track-visual-rule-dialog"
@@ -128,7 +128,7 @@
 <style scoped>
   /* 选择器只读展示：等宽字体，输入框本体在 ElInput 子组件内需 :deep() */
   .track-visual-selector :deep(.el-input__inner) {
-    font-family: monospace;
+    font-family: var(--art-font-mono);
     font-size: 12px;
   }
 </style>

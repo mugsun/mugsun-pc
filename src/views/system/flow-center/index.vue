@@ -1072,6 +1072,14 @@
     padding: 0 4px;
   }
 
+  .fc-detail :deep(.el-descriptions__label) {
+    white-space: nowrap;
+  }
+
+  .fc-detail :deep(.el-descriptions__content) {
+    word-break: break-word;
+  }
+
   .fc-next-node {
     display: flex;
     flex-wrap: wrap;
@@ -1100,7 +1108,7 @@
   .fc-his-meta {
     margin-top: 2px;
     font-size: 12px;
-    color: var(--art-text-gray-600);
+    color: var(--art-gray-600);
   }
 
   .fc-actions {
@@ -1118,7 +1126,8 @@
     margin-top: 6px;
     font-size: 12px;
     line-height: 1.5;
-    background: var(--el-fill-color-lighter);
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--default-border);
     border-left: 3px solid var(--el-color-primary);
     border-radius: 6px;
   }
@@ -1148,6 +1157,8 @@
 
   .fc-ai-meta {
     margin-top: 2px;
+    font-family: var(--art-font-mono);
+    font-size: 11.5px;
     color: var(--el-text-color-secondary);
   }
 </style>

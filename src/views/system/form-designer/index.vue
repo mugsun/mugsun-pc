@@ -176,6 +176,7 @@
       v-model="designerVisible"
       :title="$t('pages.system.formDesigner.designerTitle', { name: current?.name || '' })"
       fullscreen
+      class="fd-designer-dialog"
       :destroy-on-close="true"
       :close-on-click-modal="false"
     >
@@ -184,7 +185,7 @@
           v-if="designerVisible"
           ref="designerRef"
           class="fc-designer-inner"
-          height="calc(100vh - 140px)"
+          height="100%"
         />
       </div>
       <template #footer>
@@ -237,7 +238,7 @@
         <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
         <ElTableColumn :label="$t('pages.system.formDesigner.recordData')" min-width="320">
           <template #default="{ row }">
-            <pre class="form-data-cell">{{ prettyData(row.formData) }}</pre>
+            <pre class="art-code-pre form-data-cell">{{ prettyData(row.formData) }}</pre>
           </template>
         </ElTableColumn>
         <ElTableColumn
@@ -637,7 +638,9 @@
   }
 
   .fc-designer-scroll {
+    flex: 1;
     width: 100%;
+    min-height: 0;
     overflow-x: auto;
   }
 
@@ -664,11 +667,9 @@
   }
 
   .form-data-cell {
-    margin: 0;
-    font-family: var(--art-font-mono);
+    max-height: 160px;
+    padding: 8px 10px;
     font-size: 12px;
-    word-break: break-all;
-    white-space: pre-wrap;
   }
 
   /* 表格自由增长：卡片体改 flex 列布局 + 表格壳 flex:1 定高，
@@ -684,10 +685,27 @@
   }
 </style>
 
-<!-- 填报弹窗内容 teleport 到 body，表单字段数不定：非 scoped 类限定滚动（同 track-app-dialog 范式），防矮视口截断 -->
+<!-- 填报弹窗与全屏设计器弹窗 teleport 到 body：非 scoped 类限定滚动与全屏 100vh（消除 48px 底部露底） -->
 <style>
   .form-fill-dialog .el-dialog__body {
     max-height: 72vh;
     overflow-y: auto;
+  }
+
+  .el-dialog.is-fullscreen.fd-designer-dialog {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    max-height: 100vh;
+    margin: 0;
+    border-radius: 0 !important;
+  }
+
+  .el-dialog.is-fullscreen.fd-designer-dialog .el-dialog__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
   }
 </style>

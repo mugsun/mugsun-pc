@@ -40,6 +40,8 @@
               :step="1"
               :precision="0"
               controls-position="right"
+              class="w-full"
+              style="width: 100%"
             />
             <span class="track-form-hint">{{ $t('pages.track.app.sampleRateHint') }}</span>
           </ElFormItem>
@@ -52,8 +54,10 @@
               :max="3650"
               :precision="0"
               controls-position="right"
+              class="w-full"
+              style="width: 100%"
             />
-            <span class="track-form-unit">{{ $t('pages.track.app.unitDay') }}</span>
+            <span class="track-form-hint">{{ $t('pages.track.app.unitDay') }}</span>
           </ElFormItem>
         </ElCol>
         <ElCol :span="24">
@@ -64,87 +68,62 @@
             />
           </ElFormItem>
         </ElCol>
-        <ElCol :span="24">
+        <ElCol :xs="24" :sm="12">
           <ElFormItem :label="$t('pages.track.app.replayEnabledLabel')" prop="replayEnabled">
             <ElSwitch v-model="formData.replayEnabled" :active-value="1" :inactive-value="0" />
             <span class="track-form-hint">{{ $t('pages.track.app.replayHint') }}</span>
           </ElFormItem>
         </ElCol>
-        <template v-if="formData.replayEnabled === 1">
-          <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.track.app.replaySampleRate')" prop="replaySampleRate">
-              <ElInputNumber
-                v-model="formData.replaySampleRate"
-                :min="0"
-                :max="100"
-                :step="10"
-                :precision="0"
-                controls-position="right"
-              />
-              <span class="track-form-hint">{{ $t('pages.track.app.replaySampleRateHint') }}</span>
-            </ElFormItem>
-          </ElCol>
-          <ElCol :xs="24" :sm="12">
-            <ElFormItem
-              :label="$t('pages.track.app.replayRetentionDays')"
-              prop="replayRetentionDays"
-            >
-              <ElInputNumber
-                v-model="formData.replayRetentionDays"
-                :min="1"
-                :max="30"
-                :precision="0"
-                controls-position="right"
-              />
-              <span class="track-form-hint">{{ $t('pages.track.app.retention30Hint') }}</span>
-            </ElFormItem>
-          </ElCol>
-        </template>
-        <ElCol :xs="24" :sm="12">
-          <ElFormItem :label="$t('pages.track.app.apiMonitor')" prop="apiMonitorEnabled">
-            <ElSwitch v-model="formData.apiMonitorEnabled" :active-value="1" :inactive-value="0" />
-            <span class="track-form-hint">{{ $t('pages.track.app.apiMonitorHint') }}</span>
-          </ElFormItem>
-        </ElCol>
-        <template v-if="formData.apiMonitorEnabled === 1">
-          <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.track.app.apiBody')" prop="apiBodyEnabled">
-              <ElSwitch v-model="formData.apiBodyEnabled" :active-value="1" :inactive-value="0" />
-              <span class="track-form-hint">{{ $t('pages.track.app.apiBodyHint') }}</span>
-            </ElFormItem>
-          </ElCol>
-          <template v-if="formData.apiBodyEnabled === 1">
-            <ElCol :xs="24" :sm="12">
-              <ElFormItem :label="$t('pages.track.app.apiBodyMask')" prop="apiBodyMaskEnabled">
-                <ElSwitch
-                  v-model="formData.apiBodyMaskEnabled"
-                  :active-value="1"
-                  :inactive-value="0"
-                />
-                <span class="track-form-hint">{{ $t('pages.track.app.apiBodyMaskHint') }}</span>
-              </ElFormItem>
-            </ElCol>
-            <ElCol :xs="24" :sm="12">
-              <ElFormItem
-                :label="$t('pages.track.app.apiBodyRetention')"
-                prop="apiBodyRetentionDays"
-              >
-                <ElInputNumber
-                  v-model="formData.apiBodyRetentionDays"
-                  :min="1"
-                  :max="30"
-                  :precision="0"
-                  controls-position="right"
-                />
-                <span class="track-form-hint">{{ $t('pages.track.app.retention30Hint') }}</span>
-              </ElFormItem>
-            </ElCol>
-          </template>
-        </template>
         <ElCol :xs="24" :sm="12">
           <ElFormItem :label="$t('pages.track.app.geoEnabled')" prop="geoEnabled">
             <ElSwitch v-model="formData.geoEnabled" :active-value="1" :inactive-value="0" />
             <span class="track-form-hint">{{ $t('pages.track.app.geoHint') }}</span>
+          </ElFormItem>
+        </ElCol>
+        <ElCol v-if="formData.replayEnabled === 1" :span="24">
+          <div class="track-sub-panel">
+            <ElRow :gutter="16">
+              <ElCol :xs="24" :sm="12">
+                <ElFormItem :label="$t('pages.track.app.replaySampleRate')" prop="replaySampleRate">
+                  <ElInputNumber
+                    v-model="formData.replaySampleRate"
+                    :min="0"
+                    :max="100"
+                    :step="10"
+                    :precision="0"
+                    controls-position="right"
+                    class="w-full"
+                    style="width: 100%"
+                  />
+                  <span class="track-form-hint">{{
+                    $t('pages.track.app.replaySampleRateHint')
+                  }}</span>
+                </ElFormItem>
+              </ElCol>
+              <ElCol :xs="24" :sm="12">
+                <ElFormItem
+                  :label="$t('pages.track.app.replayRetentionDays')"
+                  prop="replayRetentionDays"
+                >
+                  <ElInputNumber
+                    v-model="formData.replayRetentionDays"
+                    :min="1"
+                    :max="30"
+                    :precision="0"
+                    controls-position="right"
+                    class="w-full"
+                    style="width: 100%"
+                  />
+                  <span class="track-form-hint">{{ $t('pages.track.app.retention30Hint') }}</span>
+                </ElFormItem>
+              </ElCol>
+            </ElRow>
+          </div>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.track.app.apiMonitor')" prop="apiMonitorEnabled">
+            <ElSwitch v-model="formData.apiMonitorEnabled" :active-value="1" :inactive-value="0" />
+            <span class="track-form-hint">{{ $t('pages.track.app.apiMonitorHint') }}</span>
           </ElFormItem>
         </ElCol>
         <ElCol :xs="24" :sm="12">
@@ -153,17 +132,70 @@
             <span class="track-form-hint">{{ $t('pages.track.app.alertHint') }}</span>
           </ElFormItem>
         </ElCol>
-        <ElCol v-if="formData.alertEnabled === 1" :xs="24" :sm="12">
-          <ElFormItem :label="$t('pages.track.app.alertThreshold')" prop="alertThreshold">
-            <ElInputNumber
-              v-model="formData.alertThreshold"
-              :min="1"
-              :max="1000"
-              :precision="0"
-              controls-position="right"
-            />
-            <span class="track-form-hint">{{ $t('pages.track.app.alertThresholdHint') }}</span>
-          </ElFormItem>
+        <ElCol v-if="formData.apiMonitorEnabled === 1" :span="24">
+          <div class="track-sub-panel">
+            <ElRow :gutter="16">
+              <ElCol :xs="24" :sm="12">
+                <ElFormItem :label="$t('pages.track.app.apiBody')" prop="apiBodyEnabled">
+                  <ElSwitch
+                    v-model="formData.apiBodyEnabled"
+                    :active-value="1"
+                    :inactive-value="0"
+                  />
+                  <span class="track-form-hint">{{ $t('pages.track.app.apiBodyHint') }}</span>
+                </ElFormItem>
+              </ElCol>
+              <ElCol v-if="formData.apiBodyEnabled === 1" :xs="24" :sm="12">
+                <ElFormItem :label="$t('pages.track.app.apiBodyMask')" prop="apiBodyMaskEnabled">
+                  <ElSwitch
+                    v-model="formData.apiBodyMaskEnabled"
+                    :active-value="1"
+                    :inactive-value="0"
+                  />
+                  <span class="track-form-hint">{{ $t('pages.track.app.apiBodyMaskHint') }}</span>
+                </ElFormItem>
+              </ElCol>
+              <ElCol v-if="formData.apiBodyEnabled === 1" :xs="24" :sm="12">
+                <ElFormItem
+                  :label="$t('pages.track.app.apiBodyRetention')"
+                  prop="apiBodyRetentionDays"
+                >
+                  <ElInputNumber
+                    v-model="formData.apiBodyRetentionDays"
+                    :min="1"
+                    :max="30"
+                    :precision="0"
+                    controls-position="right"
+                    class="w-full"
+                    style="width: 100%"
+                  />
+                  <span class="track-form-hint">{{ $t('pages.track.app.retention30Hint') }}</span>
+                </ElFormItem>
+              </ElCol>
+            </ElRow>
+          </div>
+        </ElCol>
+        <ElCol v-if="formData.alertEnabled === 1" :span="24">
+          <div class="track-sub-panel">
+            <ElRow :gutter="16">
+              <ElCol :xs="24" :sm="12">
+                <ElFormItem :label="$t('pages.track.app.alertThreshold')" prop="alertThreshold">
+                  <ElInputNumber
+                    v-model="formData.alertThreshold"
+                    :min="1"
+                    :max="1000"
+                    :precision="0"
+                    controls-position="right"
+                    class="w-full"
+                    style="width: 100%"
+                  />
+                  <span class="track-form-hint">{{
+                    $t('pages.track.app.alertThresholdHint')
+                  }}</span>
+                </ElFormItem>
+              </ElCol>
+            </ElRow>
+          </div>
         </ElCol>
         <ElCol :span="24">
           <ElFormItem :label="$t('pages.track.app.remark')" prop="remark">
@@ -305,7 +337,19 @@
 
 <style scoped>
   .track-app-form :deep(.el-form-item) {
-    margin-bottom: 18px;
+    margin-bottom: 16px;
+  }
+
+  .track-sub-panel {
+    padding: 12px 12px 0;
+    margin-bottom: 16px;
+    background: var(--art-surface-subtle, var(--el-fill-color-lighter));
+    border: 1px solid var(--default-border, var(--el-border-color-lighter));
+    border-radius: var(--art-radius-md, 8px);
+  }
+
+  .track-sub-panel :deep(.el-form-item) {
+    margin-bottom: 12px;
   }
 
   .track-form-hint {
@@ -315,13 +359,7 @@
     font-size: 12px;
     line-height: 1.45;
     color: var(--el-text-color-secondary);
-  }
-
-  .track-form-unit {
-    margin-left: 8px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-    white-space: nowrap;
+    text-wrap: pretty;
   }
 </style>
 

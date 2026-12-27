@@ -3,10 +3,11 @@
   <ElDialog
     v-model="visible"
     :title="$t('components.feedbackDialog.title')"
-    width="520px"
+    width="min(520px, 94vw)"
+    align-center
     :close-on-click-modal="false"
   >
-    <ElForm :model="form" label-width="80px">
+    <ElForm :model="form" label-width="88px" class="feedback-form">
       <ElFormItem :label="$t('components.feedbackDialog.contentLabel')" required>
         <ElInput
           v-model="form.content"
@@ -24,9 +25,10 @@
           :placeholder="$t('components.feedbackDialog.contactPlaceholder')"
         />
       </ElFormItem>
-      <ElFormItem :label="$t('components.feedbackDialog.attachLabel')">
+      <ElFormItem :label="$t('components.feedbackDialog.attachLabel')" class="feedback-attach-item">
         <ElUpload
           ref="uploadRef"
+          class="feedback-upload"
           :auto-upload="false"
           :limit="1"
           accept="image/*"
@@ -34,9 +36,10 @@
           :on-remove="handleRemove"
           :on-exceed="handleExceed"
         >
-          <ElButton :loading="uploading">{{
-            $t('components.feedbackDialog.selectImage')
-          }}</ElButton>
+          <ElButton :loading="uploading">
+            <ArtSvgIcon icon="ri:upload-line" class="text-sm" />
+            <span>{{ $t('components.feedbackDialog.selectImage') }}</span>
+          </ElButton>
           <template #tip>
             <span class="upload-tip">{{ $t('components.feedbackDialog.uploadTip') }}</span>
           </template>
@@ -76,6 +79,7 @@
 
   const reset = () => {
     Object.assign(form, { content: '', contact: '', attachId: null, attachName: '' })
+    uploadRef.value?.clearFiles()
   }
 
   const open = () => {
@@ -137,8 +141,21 @@
 </script>
 
 <style lang="scss" scoped>
+  .feedback-form {
+    .feedback-attach-item {
+      margin-bottom: 0;
+    }
+
+    .feedback-upload {
+      width: 100%;
+    }
+  }
+
   .upload-tip {
+    display: block;
+    margin-top: 6px;
     font-size: 12px;
-    color: var(--el-text-color-secondary);
+    line-height: 1.5;
+    color: var(--art-gray-500);
   }
 </style>

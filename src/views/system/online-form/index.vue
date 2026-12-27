@@ -170,7 +170,7 @@
         @closed="dialogVisible = false"
         :close-on-click-modal="false"
       >
-        <ElForm ref="formRef" :model="form" :rules="formRules" label-width="110px">
+        <ElForm ref="formRef" :model="form" :rules="formRules" :label-width="formLabelWidth">
           <ElFormItem
             v-for="col in formColumns"
             :key="col.columnName"
@@ -259,10 +259,11 @@
 
   defineOptions({ name: 'OnlineForm' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '140px' : '110px'))
   let selectSeq = 0
   let loadSeq = 0
 
@@ -480,7 +481,7 @@
 
   .online-label {
     font-size: 13px;
-    color: var(--art-text-gray-600);
+    color: var(--art-gray-600);
   }
 
   /* 表格自由增长：卡片体改 flex 列布局 + 表格壳 flex:1 定高，

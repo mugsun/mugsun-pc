@@ -3,7 +3,7 @@
   <div class="layout-search">
     <ElDialog
       v-model="showSearchDialog"
-      width="600"
+      width="min(600px, 92vw)"
       :show-close="false"
       :lock-scroll="false"
       modal-class="search-modal"
@@ -17,17 +17,21 @@
         @blur="searchBlur"
         ref="searchInput"
         :prefix-icon="Search"
-        class="h-12"
+        class="search-input h-11"
       >
         <template #suffix>
-          <div
-            class="h-4.5 flex-cc rounded border border-g-300 dark:!bg-g-200/50 !bg-box px-1.5 text-g-500"
-          >
+          <div class="search-enter-hint flex-cc">
             <ArtSvgIcon icon="ri:arrow-left-line" />
           </div>
         </template>
       </ElInput>
-      <ElScrollbar class="mt-5" max-height="370px" ref="searchResultScrollbar" always>
+      <ElScrollbar
+        v-show="hasListContent"
+        class="mt-3.5"
+        max-height="360px"
+        ref="searchResultScrollbar"
+        always
+      >
         <div class="result w-full" v-show="searchResult.length">
           <div
             class="box !mt-0 c-p text-base leading-none"
@@ -35,61 +39,64 @@
             :key="index"
           >
             <div
-              class="mt-2 h-12 flex-cb rounded-custom-sm bg-g-200/80 px-4 text-sm text-g-700"
-              :class="isHighlighted(index) ? 'highlighted !bg-theme/70 !text-white' : ''"
+              class="search-result-item mt-1.5 flex-cb"
+              :class="{ 'is-highlighted': isHighlighted(index) }"
               @click="searchGoPage(item)"
               @mouseenter="highlightOnHover(index)"
             >
-              {{ formatMenuTitle(item.meta.title) }}
-              <ArtSvgIcon v-show="isHighlighted(index)" icon="ri:arrow-left-line" />
+              <span class="truncate">{{ formatMenuTitle(item.meta.title) }}</span>
+              <ArtSvgIcon
+                v-show="isHighlighted(index)"
+                icon="ri:arrow-left-line"
+                class="shrink-0"
+              />
             </div>
           </div>
         </div>
 
         <!-- 后端业务数据联想（用户/部门/角色/通知） -->
         <div class="result w-full" v-show="dataResult.length">
-          <p class="mt-3 text-xs text-g-500">{{ $t('search.dataTitle') }}</p>
+          <p class="search-section-title mt-3">{{ $t('search.dataTitle') }}</p>
           <div
             class="box !mt-0 c-p text-base leading-none"
             v-for="(item, index) in dataResult"
             :key="'data-' + index"
           >
             <div
-              class="mt-2 h-12 flex-cb rounded-custom-sm bg-g-200/80 px-4 text-sm text-g-700 hover:!bg-theme/70 hover:!text-white"
+              class="search-result-item search-data-item mt-1.5 flex-cb"
               @click="goDataPage(item)"
             >
-              <span class="flex items-center gap-2 truncate">
-                <span class="shrink-0 rounded bg-theme/10 px-1.5 py-0.5 text-xs text-theme">
+              <span class="flex min-w-0 items-center gap-2 truncate">
+                <span class="search-type-badge shrink-0">
                   {{ item.typeName }}
                 </span>
                 <span class="truncate">{{ item.title }}</span>
-                <span v-if="item.subtitle" class="shrink-0 text-xs text-g-500">
+                <span v-if="item.subtitle" class="search-item-sub shrink-0 text-xs">
                   {{ item.subtitle }}
                 </span>
               </span>
-              <ArtSvgIcon icon="ri:arrow-left-line" class="shrink-0" />
+              <ArtSvgIcon icon="ri:arrow-left-line" class="search-item-arrow shrink-0" />
             </div>
           </div>
         </div>
 
-        <div v-show="!searchVal && searchResult.length === 0 && historyResult.length > 0">
-          <p class="text-xs text-g-500">{{ $t('search.historyTitle') }}</p>
+        <div
+          v-show="!searchVal && searchResult.length === 0 && historyResult.length > 0"
+          class="history-result"
+        >
+          <p class="search-section-title">{{ $t('search.historyTitle') }}</p>
           <div class="mt-1.5 w-full">
             <div
-              class="box mt-2 h-12 c-p flex-cb rounded-custom-sm bg-g-200/80 px-4 text-sm text-g-800"
+              class="box search-result-item mt-1.5 c-p flex-cb"
               v-for="(item, index) in historyResult"
               :key="index"
-              :class="
-                historyHIndex === index
-                  ? 'highlighted !bg-theme/70 !text-white [&_.selected-icon]:!text-white'
-                  : ''
-              "
+              :class="{ 'is-highlighted': historyHIndex === index }"
               @click="searchGoPage(item)"
               @mouseenter="highlightOnHoverHistory(index)"
             >
-              {{ formatMenuTitle(item.meta.title) }}
+              <span class="truncate">{{ formatMenuTitle(item.meta.title) }}</span>
               <div
-                class="size-5 selected-icon select-none rounded-full text-g-500 flex-cc c-p"
+                class="selected-icon size-5 shrink-0 select-none rounded-full flex-cc c-p"
                 @click.stop="deleteHistory(index)"
               >
                 <ArtSvgIcon icon="ri:close-large-fill" class="text-xs" />
@@ -100,19 +107,21 @@
       </ElScrollbar>
 
       <template #footer>
-        <div class="dialog-footer box-border flex-c border-t-d pt-4.5 pb-1">
+        <div class="search-footer flex w-full flex-wrap items-center gap-y-2">
           <div class="flex-cc">
             <ArtSvgIcon icon="ri:arrow-left-line" class="keyboard" />
-            <span class="mr-3.5 text-xs text-g-700">{{ $t('search.selectKeydown') }}</span>
+            <span class="mr-3.5 text-xs text-g-600">{{ $t('search.selectKeydown') }}</span>
           </div>
           <div class="flex-c">
             <ArtSvgIcon icon="ri:arrow-up-wide-fill" class="keyboard" />
             <ArtSvgIcon icon="ri:arrow-down-wide-fill" class="keyboard" />
-            <span class="mr-3.5 text-xs text-g-700">{{ $t('search.switchKeydown') }}</span>
+            <span class="mr-3.5 text-xs text-g-600">{{ $t('search.switchKeydown') }}</span>
           </div>
           <div class="flex-c">
-            <i class="keyboard !w-8 flex-cc"><p class="text-[10px] font-medium">ESC</p></i>
-            <span class="mr-3.5 text-xs text-g-700">{{ $t('search.exitKeydown') }}</span>
+            <i class="keyboard keyboard--esc flex-cc">
+              <span class="text-[10px] font-medium not-italic">ESC</span>
+            </i>
+            <span class="mr-3.5 text-xs text-g-600">{{ $t('search.exitKeydown') }}</span>
           </div>
         </div>
       </template>
@@ -145,6 +154,13 @@
   const historyMaxLength = 10
 
   const { searchHistory: historyResult } = storeToRefs(userStore)
+
+  const hasListContent = computed(
+    () =>
+      searchResult.value.length > 0 ||
+      dataResult.value.length > 0 ||
+      (!searchVal.value && historyResult.value.length > 0)
+  )
 
   const searchInput = ref<HTMLInputElement | null>(null)
   const highlightedIndex = ref(0)
@@ -423,64 +439,208 @@
 <style lang="scss" scoped>
   .layout-search {
     :deep(.search-modal) {
-      background-color: rgb(0 0 0 / 20%);
-    }
-
-    :deep(.el-dialog__body) {
-      padding: 5px 0 0 !important;
-    }
-
-    :deep(.el-dialog__header) {
-      padding: 0;
-    }
-
-    .el-input {
-      :deep(.el-input__wrapper) {
-        background-color: var(--art-gray-200);
-        border: 1px solid var(--default-border-dashed);
-        border-radius: calc(var(--custom-radius) / 2 + 2px) !important;
-        box-shadow: none;
-      }
-
-      :deep(.el-input__inner) {
-        color: var(--art-gray-800) !important;
-      }
-    }
-  }
-
-  .dark .layout-search {
-    .el-input {
-      :deep(.el-input__wrapper) {
-        background-color: #333;
-        border: 1px solid #4c4d50;
-      }
-    }
-
-    :deep(.search-modal) {
-      background-color: rgb(23 23 26 / 60%);
-      backdrop-filter: none;
+      background-color: rgb(15 23 42 / 36%);
     }
 
     :deep(.el-dialog) {
-      background-color: #252526;
+      background-color: var(--el-bg-color-overlay, var(--default-box-color));
+      border: 1px solid var(--default-border);
+    }
+
+    :deep(.el-dialog__header) {
+      display: none;
+    }
+
+    :deep(.el-dialog__body) {
+      padding: 16px 18px 14px !important;
+    }
+
+    :deep(.el-dialog__footer) {
+      justify-content: flex-start;
+      padding: 10px 18px;
+    }
+
+    .search-input {
+      :deep(.el-input__wrapper) {
+        min-height: 44px;
+        padding: 2px 12px;
+        background-color: var(--art-surface-subtle);
+        border: 1px solid var(--default-border);
+        border-radius: var(--art-radius-md, 8px) !important;
+        box-shadow: none;
+        transition:
+          border-color 0.15s ease,
+          background-color 0.15s ease,
+          box-shadow 0.15s ease;
+
+        &:hover:not(.is-focus) {
+          border-color: var(--el-border-color-hover);
+        }
+
+        &.is-focus {
+          background-color: var(--el-bg-color-overlay, var(--default-box-color));
+          border-color: var(--el-color-primary);
+          box-shadow: var(--art-focus-ring);
+        }
+      }
+
+      :deep(.el-input__inner) {
+        font-size: 14px;
+        color: var(--art-gray-900) !important;
+      }
+
+      :deep(.el-input__prefix) {
+        font-size: 16px;
+        color: var(--art-gray-500);
+      }
     }
   }
-</style>
 
-<style scoped>
-  @reference '@styles/core/tailwind.css';
+  .search-enter-hint {
+    height: 20px;
+    padding: 0 6px;
+    font-size: 12px;
+    color: var(--art-gray-500);
+    background-color: var(--default-box-color);
+    border: 1px solid var(--default-border);
+    border-radius: var(--art-radius-xs, 4px);
+  }
+
+  .search-section-title {
+    margin: 0 0 6px 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--art-gray-500);
+  }
+
+  .search-result-item {
+    gap: 10px;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
+    color: var(--art-gray-800);
+    background-color: var(--art-surface-subtle);
+    border: 1px solid transparent;
+    border-radius: var(--art-radius-sm, 6px);
+    transition:
+      background-color 0.14s ease,
+      border-color 0.14s ease,
+      color 0.14s ease;
+
+    &:hover {
+      color: var(--art-gray-900);
+      background-color: var(--art-hover-color);
+      border-color: var(--default-border);
+    }
+
+    &.is-highlighted {
+      color: #fff;
+      background-color: var(--el-color-primary);
+      border-color: transparent;
+
+      .selected-icon {
+        color: rgb(255 255 255 / 85%);
+
+        &:hover {
+          color: #fff;
+          background-color: rgb(255 255 255 / 16%);
+        }
+      }
+    }
+  }
+
+  .search-data-item {
+    .search-type-badge {
+      padding: 2px 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--art-primary-text, var(--el-color-primary));
+      background-color: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+      border-radius: var(--art-radius-xs, 4px);
+    }
+
+    .search-item-sub {
+      color: var(--art-gray-500);
+    }
+
+    .search-item-arrow {
+      color: var(--art-gray-400);
+      transition: color 0.14s ease;
+    }
+
+    &:hover {
+      color: #fff;
+      background-color: var(--el-color-primary);
+      border-color: transparent;
+
+      .search-type-badge {
+        color: #fff;
+        background-color: rgb(255 255 255 / 18%);
+      }
+
+      .search-item-sub,
+      .search-item-arrow {
+        color: rgb(255 255 255 / 85%);
+      }
+    }
+  }
+
+  .selected-icon {
+    color: var(--art-gray-500);
+    transition:
+      background-color 0.14s ease,
+      color 0.14s ease;
+
+    &:hover {
+      color: var(--art-gray-900);
+      background-color: var(--default-border);
+    }
+  }
 
   .keyboard {
-    @apply mr-2 
-    box-border
-    h-5 
-    w-5.5
-    rounded
-    border 
-    border-g-400 
-    px-1 
-    text-g-500
-    shadow-[0_2px_0_var(--default-border-dashed)] 
-    last-of-type:mr-1.5;
+    box-sizing: border-box;
+    width: 22px;
+    height: 20px;
+    padding: 0 4px;
+    margin-right: 8px;
+    color: var(--art-gray-500);
+    background-color: var(--art-surface-subtle);
+    border: 1px solid var(--default-border-dashed);
+    border-radius: var(--art-radius-xs, 4px);
+    box-shadow: 0 1px 0 var(--default-border-dashed);
+
+    &:last-of-type {
+      margin-right: 6px;
+    }
+
+    &--esc {
+      width: 32px;
+    }
+  }
+
+  html.dark .layout-search {
+    :deep(.search-modal) {
+      background-color: rgb(11 13 18 / 72%);
+    }
+
+    :deep(.el-dialog) {
+      background-color: var(--el-bg-color-overlay);
+      border-color: rgb(255 255 255 / 10%);
+    }
+
+    .search-input :deep(.el-input__wrapper) {
+      background-color: var(--art-gray-200);
+      border-color: rgb(255 255 255 / 12%);
+
+      &.is-focus {
+        background-color: var(--art-surface-subtle);
+        border-color: var(--el-color-primary);
+      }
+    }
+
+    .search-result-item.is-highlighted,
+    .search-data-item:hover {
+      background-color: color-mix(in srgb, var(--el-color-primary) 90%, #fff);
+    }
   }
 </style>

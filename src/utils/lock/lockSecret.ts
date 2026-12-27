@@ -1,13 +1,18 @@
 /**
- * 锁屏密码的内存校验值：只保存加盐 SHA-256 hash 和盐，不保存明文。
+ * 锁屏密码的内存校验值：只保存加盐摘要和盐，不保存明文。
  *
- * - 盐每次锁屏用 crypto.getRandomValues 生成 16 字节，hash 用 crypto.subtle 计算
+ * - 盐每次锁屏用 crypto.getRandomValues 生成 16 字节
+ * - 优先用 crypto.subtle.digest('SHA-256')；非安全上下文（如局域网纯 HTTP）下自动降级为纯 JS SM3（同为 32 字节）
  * - 只存在本模块的内存变量里，不写 localStorage / sessionStorage，也不进 pinia 持久化状态
  * - 解锁成功后 hash 和盐一起清掉；登出时也清掉
  *
  * 锁屏只是遮挡界面，不是安全边界：解锁是纯前端比对，刷新页面就会解锁。
  */
+import { sm3 } from 'sm-crypto'
+
 export const LOCK_SALT_BYTES = 16
+
+type Sm3HashFn = (data: string | number[]) => string
 
 interface LockSecret {
   salt: Uint8Array
@@ -16,15 +21,30 @@ interface LockSecret {
 
 let secret: LockSecret | null = null
 
+function hexToBytes(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < out.length; i++) {
+    out[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  }
+  return out
+}
+
 async function digest(salt: Uint8Array, password: string): Promise<Uint8Array> {
   const pw = new TextEncoder().encode(password)
   const buf = new Uint8Array(salt.length + pw.length)
   buf.set(salt)
   buf.set(pw, salt.length)
-  const out = new Uint8Array(await crypto.subtle.digest('SHA-256', buf))
-  buf.fill(0)
-  pw.fill(0)
-  return out
+  try {
+    const subtle = globalThis.crypto?.subtle
+    if (subtle && typeof subtle.digest === 'function') {
+      return new Uint8Array(await subtle.digest('SHA-256', buf))
+    }
+    const hex = (sm3 as unknown as Sm3HashFn)(Array.from(buf))
+    return hexToBytes(hex)
+  } finally {
+    buf.fill(0)
+    pw.fill(0)
+  }
 }
 
 function equal(a: Uint8Array, b: Uint8Array): boolean {

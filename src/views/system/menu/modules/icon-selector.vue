@@ -25,7 +25,11 @@
       :placeholder="$t('pages.system.menu.iconSelector.search')"
       clearable
       class="icon-search"
-    />
+    >
+      <template #prefix>
+        <ArtSvgIcon icon="ri:search-line" class="icon-search-prefix" />
+      </template>
+    </ElInput>
     <div class="icon-grid">
       <button
         v-for="icon in filteredIcons"
@@ -158,45 +162,80 @@
 <!-- popper 挂载在 body，scoped 够不到，统一以 popper-class 限定作用域防污染 -->
 <style>
   .icon-selector-popper .icon-search {
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
 
+  .icon-selector-popper .icon-search-prefix {
+    font-size: 14px;
+    color: var(--art-gray-500);
+  }
+
+  /* 精确行高倍率（5 行 × 38px + 4 × 4px 间距 + 4px 上下内边距 = 210px），杜绝底部半行裁切 */
   .icon-selector-popper .icon-grid {
+    box-sizing: border-box;
     display: grid;
     grid-template-columns: repeat(8, 1fr);
+    grid-auto-rows: 38px;
     gap: 4px;
-    max-height: 240px;
+    align-content: start;
+    max-height: 210px;
+    padding: 2px 4px 2px 2px;
     overflow-y: auto;
+    scrollbar-width: thin;
   }
 
   .icon-selector-popper .icon-cell {
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    height: 40px;
+    height: 38px;
     padding: 0;
-    font-size: 20px;
-    color: inherit;
+    font-size: 19px;
+    color: var(--art-gray-700);
     cursor: pointer;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: var(--art-radius-sm, 6px);
+    transition:
+      background-color 0.14s ease,
+      border-color 0.14s ease,
+      color 0.14s ease;
   }
 
   .icon-selector-popper .icon-cell:hover {
+    color: var(--art-gray-900);
+    background-color: var(--art-hover-color);
+    border-color: var(--el-border-color-hover);
+  }
+
+  .icon-selector-popper .icon-cell:focus-visible {
     border-color: var(--el-color-primary);
+    outline: none;
+    box-shadow: var(--art-focus-ring);
   }
 
   .icon-selector-popper .icon-cell.is-active {
-    color: var(--el-color-primary);
-    background-color: var(--el-color-primary-light-9);
-    border-color: var(--el-color-primary);
+    color: var(--art-primary-text, var(--el-color-primary));
+    background-color: var(--art-el-active-color);
+    border-color: color-mix(
+      in srgb,
+      var(--art-primary-text, var(--el-color-primary)) 45%,
+      transparent
+    );
+  }
+
+  .icon-selector-popper .icon-cell.is-active:hover {
+    color: var(--art-primary-text, var(--el-color-primary));
+    background-color: var(--art-el-active-color);
+    border-color: var(--art-primary-text, var(--el-color-primary));
   }
 
   .icon-selector-popper .icon-empty {
     grid-column: 1 / -1;
-    padding: 16px 0;
+    padding: 24px 0;
+    font-size: 13px;
     color: var(--el-text-color-secondary);
     text-align: center;
   }

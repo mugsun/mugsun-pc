@@ -94,60 +94,70 @@
       class="flow-designer-dialog"
       :close-on-click-modal="false"
     >
-      <ElForm ref="designFormRef" :model="design" label-width="90px">
-        <ElFormItem
-          :label="$t('pages.system.flowDef.flowCode')"
-          prop="flowCode"
-          :rules="[
-            {
-              required: true,
-              whitespace: true,
-              message: t('pages.system.flowDef.flowCodeRequired'),
-              trigger: 'blur'
-            }
-          ]"
-        >
-          <ElInput
-            v-model="design.flowCode"
-            :placeholder="$t('pages.system.flowDef.flowCodePlaceholder')"
-            style="width: min(260px, 100%)"
-          />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('pages.system.flowDef.flowName')"
-          prop="flowName"
-          :rules="[
-            {
-              required: true,
-              whitespace: true,
-              message: t('pages.system.flowDef.flowNameRequired'),
-              trigger: 'blur'
-            }
-          ]"
-        >
-          <ElInput
-            v-model="design.flowName"
-            :placeholder="$t('pages.system.flowDef.flowNamePlaceholder')"
-            style="width: min(260px, 100%)"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.flowDef.bindForm')">
-          <ElSelect
-            v-model="design.formKey"
-            clearable
-            filterable
-            :placeholder="$t('pages.system.flowDef.bindFormPlaceholder')"
-            style="width: min(360px, 100%)"
-            @change="onFormChange"
-          >
-            <ElOption v-for="f in forms" :key="f.value" :label="f.label" :value="f.value" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.flowDef.approvalNodes')">
-          <ElButton data-gate-action="edit" size="small" type="primary" @click="addNode">{{
-            $t('pages.system.flowDef.addNode')
-          }}</ElButton>
-        </ElFormItem>
+      <ElForm ref="designFormRef" :model="design" :label-width="designLabelWidth">
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('pages.system.flowDef.flowCode')"
+              prop="flowCode"
+              :rules="[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('pages.system.flowDef.flowCodeRequired'),
+                  trigger: 'blur'
+                }
+              ]"
+            >
+              <ElInput
+                v-model="design.flowCode"
+                :placeholder="$t('pages.system.flowDef.flowCodePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem
+              :label="$t('pages.system.flowDef.flowName')"
+              prop="flowName"
+              :rules="[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('pages.system.flowDef.flowNameRequired'),
+                  trigger: 'blur'
+                }
+              ]"
+            >
+              <ElInput
+                v-model="design.flowName"
+                :placeholder="$t('pages.system.flowDef.flowNamePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem :label="$t('pages.system.flowDef.bindForm')">
+              <ElSelect
+                v-model="design.formKey"
+                clearable
+                filterable
+                :placeholder="$t('pages.system.flowDef.bindFormPlaceholder')"
+                style="width: 100%"
+                @change="onFormChange"
+              >
+                <ElOption v-for="f in forms" :key="f.value" :label="f.label" :value="f.value" />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="24">
+            <ElFormItem :label="$t('pages.system.flowDef.approvalNodes')">
+              <ElButton data-gate-action="edit" type="primary" @click="addNode"
+                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                  $t('pages.system.flowDef.addNode')
+                }}</ElButton
+              >
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
       </ElForm>
 
       <!-- 可视化流程图 -->
@@ -158,12 +168,11 @@
           <div class="flow-node flow-node--task">
             <ElInput
               v-model="node.name"
-              size="small"
               :placeholder="$t('pages.system.flowDef.nodeNamePlaceholder')"
               class="node-input"
             />
             <div v-for="(c, ci) in node.candidates" :key="ci" class="cand-row">
-              <ElSelect v-model="c.type" size="small" class="cand-type" @change="c.value = ''">
+              <ElSelect v-model="c.type" class="cand-type" @change="c.value = ''">
                 <ElOption :label="$t('pages.system.flowDef.role')" value="role" />
                 <ElOption :label="$t('pages.system.flowDef.dept')" value="dept" />
                 <ElOption :label="$t('pages.system.flowDef.specifiedUser')" value="user" />
@@ -173,7 +182,6 @@
               <ElSelect
                 v-if="c.type === 'role'"
                 v-model="c.value"
-                size="small"
                 :placeholder="$t('pages.system.flowDef.role')"
                 class="cand-val"
               >
@@ -182,7 +190,6 @@
               <ElSelect
                 v-else-if="c.type === 'dept'"
                 v-model="c.value"
-                size="small"
                 :placeholder="$t('pages.system.flowDef.dept')"
                 class="cand-val"
               >
@@ -191,7 +198,6 @@
               <ElSelect
                 v-else-if="c.type === 'user'"
                 v-model="c.value"
-                size="small"
                 filterable
                 remote
                 :remote-method="searchUsers"
@@ -206,37 +212,25 @@
                 v-if="node.candidates.length > 1"
                 link
                 type="danger"
-                size="small"
                 @click="node.candidates.splice(ci, 1)"
                 >×</ElButton
               >
             </div>
             <div class="node-ops">
-              <ElButton
-                data-gate-action="edit"
-                link
-                type="primary"
-                size="small"
-                @click="addCandidate(node)"
-                >{{ $t('pages.system.flowDef.addCandidate') }}</ElButton
-              >
+              <ElButton data-gate-action="edit" link type="primary" @click="addCandidate(node)">{{
+                $t('pages.system.flowDef.addCandidate')
+              }}</ElButton>
               <ElButton
                 data-gate-action="edit"
                 v-if="design.formKey"
                 link
                 type="warning"
-                size="small"
                 @click="openPerms(node)"
                 >{{ $t('pages.system.flowDef.fieldPerms') }}</ElButton
               >
-              <ElButton
-                data-gate-action="delete"
-                link
-                type="danger"
-                size="small"
-                @click="removeNode(idx)"
-                >{{ $t('pages.system.flowDef.delete') }}</ElButton
-              >
+              <ElButton data-gate-action="delete" link type="danger" @click="removeNode(idx)">{{
+                $t('pages.system.flowDef.delete')
+              }}</ElButton>
             </div>
           </div>
         </template>
@@ -325,12 +319,12 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm label-width="90px">
+      <ElForm :label-width="designLabelWidth">
         <ElFormItem :label="$t('pages.system.flowDef.businessId')" required>
           <ElInput
             v-model="startBusinessId"
             :placeholder="$t('pages.system.flowDef.businessId')"
-            style="width: min(320px, 100%)"
+            style="width: 100%"
           />
         </ElFormItem>
         <template v-if="startCtx.flowCode === 'leave'">
@@ -340,6 +334,7 @@
               type="datetime"
               value-format="YYYY-MM-DD HH:mm:ss"
               :placeholder="$t('pages.system.flowDef.leaveStart')"
+              style="width: 100%"
             />
           </ElFormItem>
           <ElFormItem :label="$t('pages.system.flowDef.leaveEnd')" required>
@@ -348,6 +343,7 @@
               type="datetime"
               value-format="YYYY-MM-DD HH:mm:ss"
               :placeholder="$t('pages.system.flowDef.leaveEnd')"
+              style="width: 100%"
             />
           </ElFormItem>
           <ElFormItem :label="$t('pages.system.flowDef.leaveReason')" required>
@@ -405,10 +401,11 @@
 
   defineOptions({ name: 'FlowDef' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
+  const designLabelWidth = computed(() => (locale.value === 'en' ? '124px' : '90px'))
 
   interface Candidate {
     type: string
@@ -727,68 +724,86 @@
   .flow-diagram {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 10px 8px;
     align-items: center;
-    padding: 20px 12px;
+    padding: 20px 16px;
     margin-top: 8px;
-    background: var(--el-fill-color-light);
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--default-border);
     border-radius: 8px;
   }
 
   .flow-node {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     justify-content: center;
     min-width: 84px;
-    padding: 12px 14px;
+    padding: 10px 14px;
     color: #fff;
     border-radius: 8px;
   }
 
   .flow-node--start {
+    font-weight: 500;
     background: var(--el-color-success);
+    border-radius: 18px;
   }
 
   .flow-node--end {
+    font-weight: 500;
     background: var(--el-color-info);
+    border-radius: 18px;
   }
 
   .flow-node--task {
-    min-width: 170px;
-    background: var(--el-color-primary);
+    align-items: stretch;
+    min-width: 248px;
+    padding: 12px;
+    color: var(--art-gray-900);
+    background: var(--default-box-color);
+    border: 1px solid var(--default-border);
+    border-top: 3px solid var(--el-color-primary);
+    box-shadow: var(--art-shadow-xs);
   }
 
   .node-input {
-    width: 150px;
+    width: 100%;
   }
 
-  /* 蓝底任务节点上的链接按钮垫浅底，保证红色「删除」等文字对比度 */
-  .flow-node--task :deep(.el-button.is-link) {
-    padding: 2px 6px;
-    background: var(--el-bg-color);
-    border-radius: 4px;
+  .flow-node--task :deep(.el-button--primary.is-link) {
+    color: var(--art-primary-text, var(--el-color-primary));
   }
 
   .cand-row {
     display: flex;
-    gap: 4px;
+    gap: 6px;
     align-items: center;
   }
 
   .cand-type {
-    width: 96px;
+    flex-shrink: 0;
+    width: 104px;
   }
 
   .cand-val {
-    width: 118px;
+    flex: 1;
+    min-width: 120px;
   }
 
   .node-ops {
     display: flex;
-    gap: 6px;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    padding-top: 4px;
     margin-top: 2px;
+    border-top: 1px solid var(--default-border);
+  }
+
+  .node-ops :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .flow-arrow {

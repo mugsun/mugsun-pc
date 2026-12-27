@@ -37,7 +37,13 @@
           ><ElSlider v-model="chat.temperature" :min="0" :max="2" :step="0.1" show-input
         /></ElFormItem>
         <ElFormItem :label="$t('aiAppDesign.maxTokens')"
-          ><ElInputNumber v-model="chat.maxTokens" :min="1" :max="128000"
+          ><ElInputNumber
+            v-model="chat.maxTokens"
+            :min="1"
+            :max="128000"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
         /></ElFormItem>
         <ElFormItem label="Top P"
           ><ElSlider v-model="chat.topP" :min="0" :max="1" :step="0.05" show-input
@@ -161,6 +167,8 @@
                   :min="1"
                   :max="100"
                   controls-position="right"
+                  class="w-full"
+                  style="width: 100%"
                 />
               </ElFormItem>
               <ElFormItem :label="$t('aiAppDesign.timeoutMs')">
@@ -170,6 +178,8 @@
                   :max="300000"
                   :step="1000"
                   controls-position="right"
+                  class="w-full"
+                  style="width: 100%"
                 />
               </ElFormItem>
               <ElFormItem :label="$t('aiAppDesign.aggregate')">
@@ -220,6 +230,8 @@
                   :min="2"
                   :max="16"
                   controls-position="right"
+                  class="w-full"
+                  style="width: 100%"
                 />
               </ElFormItem>
               <ElFormItem :label="$t('aiAppDesign.timeoutMs')">
@@ -229,6 +241,8 @@
                   :max="300000"
                   :step="1000"
                   controls-position="right"
+                  class="w-full"
+                  style="width: 100%"
                 />
               </ElFormItem>
               <div class="branches-block">
@@ -341,15 +355,15 @@
               c.inputCount ?? '?'
             }})</div
           >
-          <pre class="mini">{{ JSON.stringify(c.iterations, null, 2) }}</pre>
+          <pre class="art-code-pre mini">{{ JSON.stringify(c.iterations, null, 2) }}</pre>
         </div>
         <div v-if="c.branches?.length" class="control-sec">
           <div class="sec-title">{{ $t('aiAppDesign.parallelBranches') }}</div>
-          <pre class="mini">{{ JSON.stringify(c.branches, null, 2) }}</pre>
+          <pre class="art-code-pre mini">{{ JSON.stringify(c.branches, null, 2) }}</pre>
         </div>
       </div>
     </div>
-    <pre v-if="runResult" class="result">{{ runResult }}</pre>
+    <pre v-if="runResult" class="art-code-pre result">{{ runResult }}</pre>
   </div>
 </template>
 
@@ -932,20 +946,11 @@
 
   .mini {
     max-height: 180px;
-    padding: 6px;
-    margin: 0;
-    overflow: auto;
+    padding: 8px 10px;
     font-size: 12px;
-    background: var(--el-fill-color-light);
-    border-radius: 4px;
   }
 
   .result {
     max-height: 200px;
-    padding: 8px;
-    margin: 0;
-    overflow: auto;
-    background: var(--el-fill-color-light);
-    border-radius: 6px;
   }
 </style>

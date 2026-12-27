@@ -157,6 +157,7 @@
   import type { FormInstance } from 'element-plus'
   import { requiredRule } from '../shared/formRules'
   import { computed, onMounted, reactive, ref, nextTick } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import {
     fetchAiPromptPage,
@@ -264,9 +265,10 @@
       /* 失败提示由请求层展示 */
     }
   }
+  const { copy: writeClipboard } = useClipboard({ legacy: true })
   async function copyContent(row: any) {
     try {
-      await navigator.clipboard.writeText(row.content || '')
+      await writeClipboard(row.content || '')
       ElMessage.success(t('aiPromptList.copied'))
     } catch {
       ElMessage.error(t('common.copyFailed'))

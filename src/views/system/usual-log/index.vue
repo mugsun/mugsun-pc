@@ -29,29 +29,50 @@
       :close-on-click-modal="false"
     >
       <ElDescriptions v-if="detail" :column="1" border label-width="96px" class="ul-desc">
-        <ElDescriptionsItem :label="$t('pages.system.usualLog.level')">{{
-          levelLabel(detail.logLevel)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.usualLog.logId')">{{
-          detail.logId || '—'
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.usualLog.data')">
-          <div class="ul-pre">{{ detail.logData || '—' }}</div>
+        <ElDescriptionsItem :label="$t('pages.system.usualLog.level')">
+          <ElTag :type="levelTagType(detail.logLevel)" size="small">
+            {{ levelLabel(detail.logLevel) }}
+          </ElTag>
         </ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.usualLog.method')">{{
-          detail.method || '—'
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.usualLog.uri')">{{
-          detail.requestUri || '—'
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="IP">{{ detail.remoteIp || '—' }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.usualLog.time')">{{
-          formatTableTime(detail.createTime)
-        }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.usualLog.logId')">
+          <code class="ul-code">{{ detail.logId || '—' }}</code>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.usualLog.data')">
+          <div class="ul-code-block">
+            <pre class="art-code-pre ul-code-pre" :class="{ 'has-copy': !!detail.logData }">{{
+              formatJsonBlock(detail.logData)
+            }}</pre>
+            <ElButton
+              v-if="detail.logData"
+              data-gate-action="query"
+              link
+              type="primary"
+              size="small"
+              class="ul-copy-btn"
+              @click="copyPayload(detail.logData)"
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('common.copy')
+              }}</ElButton
+            >
+          </div>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.usualLog.method')">
+          <ArtHttpMethodTag v-if="detail.method" :method="detail.method" />
+          <span v-else>—</span>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.usualLog.uri')">
+          <code class="ul-code">{{ detail.requestUri || '—' }}</code>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem label="IP">
+          <code class="ul-code">{{ detail.remoteIp || '—' }}</code>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.usualLog.time')">
+          <span class="tabular-nums">{{ formatTableTime(detail.createTime) }}</span>
+        </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.usualLog.userAgent')">
-          <div class="ul-pre">{{
+          <pre class="art-code-pre ul-ua-pre">{{
             detail.userAgent || $t('pages.system.usualLog.userAgentEmpty')
-          }}</div>
+          }}</pre>
         </ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
@@ -60,19 +81,41 @@
 
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
   import { computed, h, onDeactivated, ref } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { fetchUsualLogDetail, fetchUsualLogPage } from '@/api/system-manage'
-  import { ElButton, ElTag } from 'element-plus'
+  import { ElButton, ElMessage, ElTag } from 'element-plus'
   import { formatTableTime } from '@/utils/date'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'UsualLog' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
   const detailVisible = ref(false)
   const detail = ref<any>(null)
+
+  function formatJsonBlock(raw?: string): string {
+    if (!raw) return '—'
+    try {
+      return JSON.stringify(JSON.parse(raw), null, 2)
+    } catch {
+      return raw
+    }
+  }
+
+  async function copyPayload(raw?: string): Promise<void> {
+    if (!raw) return
+    try {
+      await copy(formatJsonBlock(raw))
+      ElMessage.success(t('common.copied'))
+    } catch {
+      ElMessage.warning(t('common.copyFailed'))
+    }
+  }
 
   function levelLabel(value?: string) {
     if (value === 'info') return t('pages.system.usualLog.info')
@@ -262,10 +305,37 @@
     word-break: break-word;
   }
 
-  .ul-pre {
-    max-height: 200px;
-    overflow: auto;
-    word-break: break-word;
-    white-space: pre-wrap;
+  .ul-code {
+    font-family: var(--art-font-mono);
+    font-size: 12px;
+    word-break: break-all;
+  }
+
+  .ul-code-block {
+    position: relative;
+    width: 100%;
+  }
+
+  .ul-code-pre {
+    max-height: 240px;
+  }
+
+  .ul-code-pre.has-copy {
+    padding-right: 72px;
+  }
+
+  .ul-ua-pre {
+    max-height: 120px;
+  }
+
+  .ul-copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    color: var(--art-primary-text, var(--el-color-primary));
+    background: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: 5px;
   }
 </style>

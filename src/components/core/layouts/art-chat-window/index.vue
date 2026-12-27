@@ -1,42 +1,52 @@
 <!-- 系统聊天窗口 -->
 <template>
   <div>
-    <ElDrawer v-model="isDrawerVisible" :size="isMobile ? '100%' : '480px'" :with-header="false">
-      <div class="mb-5 flex-cb">
-        <div>
-          <span class="text-base font-medium">Art Bot</span>
-          <div class="mt-1.5 flex-c gap-1">
-            <div
-              class="h-2 w-2 rounded-full"
-              :class="isOnline ? 'bg-success/100' : 'bg-danger/100'"
-            ></div>
-            <span class="text-xs text-g-600">{{
-              isOnline ? $t('components.chatWindow.online') : $t('components.chatWindow.offline')
-            }}</span>
+    <ElDrawer
+      v-model="isDrawerVisible"
+      :size="isMobile ? '100%' : '480px'"
+      :with-header="false"
+      class="art-chat-drawer"
+    >
+      <div class="chat-shell">
+        <div class="chat-header flex-cb">
+          <div>
+            <span class="text-base font-semibold text-g-900">Art Bot</span>
+            <div class="mt-1 flex-c gap-1.5">
+              <div
+                class="h-2 w-2 rounded-full"
+                :class="isOnline ? 'bg-success/100' : 'bg-danger/100'"
+              ></div>
+              <span class="text-xs text-g-600">{{
+                isOnline ? $t('components.chatWindow.online') : $t('components.chatWindow.offline')
+              }}</span>
+            </div>
+          </div>
+          <div
+            class="chat-close-btn"
+            role="button"
+            tabindex="0"
+            :aria-label="$t('common.cancel')"
+            @click="closeChat"
+            @keydown.enter.prevent="closeChat"
+            @keydown.space.prevent="closeChat"
+          >
+            <ElIcon :size="16">
+              <Close />
+            </ElIcon>
           </div>
         </div>
-        <div>
-          <ElIcon class="c-p" :size="20" @click="closeChat">
-            <Close />
-          </ElIcon>
-        </div>
-      </div>
-      <div class="flex h-[calc(100%-70px)] flex-col">
         <!-- 聊天消息区域 -->
-        <div
-          class="flex-1 overflow-y-auto border-t-d px-4 py-7.5 [&::-webkit-scrollbar]:!w-1"
-          ref="messageContainer"
-        >
+        <div class="chat-messages [&::-webkit-scrollbar]:!w-1" ref="messageContainer">
           <template v-for="(message, index) in messages" :key="index">
             <div
               :class="[
-                'mb-7.5 flex w-full items-start gap-2',
+                'mb-6 flex w-full items-start gap-2.5 last:mb-0',
                 message.isMe ? 'flex-row-reverse' : 'flex-row'
               ]"
             >
               <ElAvatar :size="32" :src="message.avatar" class="shrink-0" />
               <div
-                :class="['flex max-w-[70%] flex-col', message.isMe ? 'items-end' : 'items-start']"
+                :class="['flex max-w-[74%] flex-col', message.isMe ? 'items-end' : 'items-start']"
               >
                 <div
                   :class="[
@@ -44,13 +54,13 @@
                     message.isMe ? 'flex-row-reverse' : 'flex-row'
                   ]"
                 >
-                  <span class="font-medium">{{ message.sender }}</span>
-                  <span class="text-g-600">{{ message.time }}</span>
+                  <span class="font-medium text-g-800">{{ message.sender }}</span>
+                  <span class="text-g-500">{{ message.time }}</span>
                 </div>
                 <div
                   :class="[
-                    'rounded-md px-3.5 py-2.5 text-sm leading-[1.4] text-g-900',
-                    message.isMe ? 'message-right bg-theme/15' : 'message-left bg-g-300/50'
+                    'chat-bubble rounded-md px-3.5 py-2.5 text-sm leading-[1.5] text-g-900',
+                    message.isMe ? 'message-right bg-theme/15' : 'message-left'
                   ]"
                   >{{ message.content }}</div
                 >
@@ -60,7 +70,7 @@
         </div>
 
         <!-- 聊天输入区域 -->
-        <div class="px-4 pt-4">
+        <div class="chat-composer">
           <ElInput
             v-model="messageText"
             type="textarea"
@@ -266,3 +276,72 @@
     mittBus.off('openChat', openChat)
   })
 </script>
+
+<style lang="scss" scoped>
+  .chat-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .chat-header {
+    flex-shrink: 0;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--default-border);
+  }
+
+  .chat-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--art-gray-500);
+    cursor: pointer;
+    border-radius: var(--art-radius-sm, 6px);
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      color: var(--art-gray-900);
+      background-color: var(--art-hover-color);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--art-focus-ring);
+    }
+  }
+
+  .chat-messages {
+    flex: 1;
+    min-height: 0;
+    padding: 20px;
+    overflow-y: auto;
+  }
+
+  .chat-bubble.message-left {
+    background-color: var(--art-surface-subtle);
+    border: 1px solid var(--default-border);
+  }
+
+  .chat-composer {
+    flex-shrink: 0;
+    padding: 14px 20px 18px;
+    border-top: 1px solid var(--default-border);
+  }
+</style>
+
+<style lang="scss">
+  .art-chat-drawer.el-drawer {
+    background-color: var(--el-bg-color-overlay, var(--default-box-color));
+    border-left: 1px solid var(--default-border);
+    box-shadow: var(--art-shadow-dialog);
+
+    .el-drawer__body {
+      padding: 0;
+      overflow: hidden;
+    }
+  }
+</style>

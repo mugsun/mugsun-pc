@@ -24,7 +24,7 @@
           }}</div>
           <div class="body">
             <div>{{ m.content }}</div>
-            <pre v-if="m.sql" class="sql">{{ m.sql }}</pre>
+            <pre v-if="m.sql" class="art-code-pre sql">{{ m.sql }}</pre>
             <ElTable
               v-if="m.rows?.length"
               :data="m.rows"
@@ -265,10 +265,7 @@
   }
 
   .sql {
-    padding: 8px;
-    margin: 8px 0 0;
-    white-space: pre-wrap;
-    background: var(--el-fill-color-light);
+    margin-top: 8px;
   }
 
   .ops {

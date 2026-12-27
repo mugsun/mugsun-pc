@@ -176,6 +176,7 @@
           : $t('pages.system.client.editTitle')
       "
       width="min(480px, 94vw)"
+      align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
@@ -197,19 +198,31 @@
           </div>
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.client.colMaxOnline')">
-          <ElInputNumber v-model="form.maxOnline" :min="0" />
+          <ElInputNumber v-model="form.maxOnline" :min="0" class="w-full" style="width: 100%" />
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.client.formTokenTimeout')">
-          <ElInputNumber v-model="form.tokenTimeout" :min="60" :step="600" />
+          <ElInputNumber
+            v-model="form.tokenTimeout"
+            :min="60"
+            :step="600"
+            class="w-full"
+            style="width: 100%"
+          />
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="submitLoading" @click="submit">{{
-          $t('pages.system.client.saveBtn')
-        }}</ElButton>
+        <div class="dialog-footer">
+          <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+            $t('common.cancel')
+          }}</ElButton>
+          <ElButton
+            data-gate-action="edit"
+            type="primary"
+            :loading="submitLoading"
+            @click="submit"
+            >{{ $t('pages.system.client.saveBtn') }}</ElButton
+          >
+        </div>
       </template>
     </ElDialog>
   </div>

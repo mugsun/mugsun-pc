@@ -3,7 +3,7 @@
   <ElDialog
     v-model="dialogVisible"
     :title="type === 'add' ? $t('pages.system.param.addParam') : $t('pages.system.param.editParam')"
-    width="500px"
+    width="min(500px, 94vw)"
     align-center
     :close-on-click-modal="false"
   >
@@ -86,7 +86,7 @@
 
   const { t, locale } = useI18n()
 
-  const formLabelWidth = computed(() => (locale.value === 'en' ? '120px' : '80px'))
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '136px' : '84px'))
 
   const dialogVisible = computed({
     get: () => props.visible,

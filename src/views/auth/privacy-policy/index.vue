@@ -40,18 +40,21 @@
   .privacy-policy-page {
     min-height: 100vh;
     padding: 48px 16px;
-    background: var(--art-bg-color);
+    background: var(--default-bg-color);
 
     .policy-card {
       max-width: 760px;
       padding: 40px 48px;
       margin: 0 auto;
-      background: var(--art-main-bg-color);
-      border-radius: 8px;
+      background: var(--default-box-color);
+      border: 1px solid var(--art-card-border);
+      border-radius: var(--art-radius-lg, 10px);
+      box-shadow: var(--art-shadow-card);
 
       .title {
         margin: 0 0 8px;
         font-size: 24px;
+        color: var(--art-gray-900);
       }
 
       .updated {
@@ -63,6 +66,7 @@
       h2 {
         margin: 24px 0 8px;
         font-size: 16px;
+        color: var(--art-gray-900);
       }
 
       p {
@@ -77,8 +81,12 @@
         font-size: 14px;
 
         a {
-          color: var(--theme-color);
+          color: var(--art-primary-text, var(--theme-color));
           text-decoration: none;
+
+          &:hover {
+            text-decoration: underline;
+          }
         }
       }
     }

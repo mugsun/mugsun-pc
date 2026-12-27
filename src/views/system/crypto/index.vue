@@ -75,18 +75,67 @@
       </ElDialog>
 
       <div v-if="requestCipher" class="result mt-4">
-        <ElDescriptions :column="1" border>
-          <ElDescriptionsItem :label="$t('pages.system.crypto.labelPlain')">{{
-            inputText
-          }}</ElDescriptionsItem>
+        <ElDescriptions :column="1" border label-width="112px" class="crypto-desc">
+          <ElDescriptionsItem :label="$t('pages.system.crypto.labelPlain')">
+            <pre class="art-code-pre crypto-code-pre">{{ inputText }}</pre>
+          </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.crypto.labelRequestCipher')">
-            <span class="cipher">{{ requestCipher }}</span>
+            <div class="crypto-code-block">
+              <pre class="art-code-pre crypto-code-pre cipher has-copy">{{ requestCipher }}</pre>
+              <ElButton
+                data-gate-action="query"
+                link
+                type="primary"
+                size="small"
+                class="crypto-copy-btn"
+                @click="copyPayload(requestCipher)"
+                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                  $t('common.copy')
+                }}</ElButton
+              >
+            </div>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.crypto.labelResponseCipher')">
-            <span class="cipher">{{ responseCipher }}</span>
+            <div class="crypto-code-block">
+              <pre
+                class="art-code-pre crypto-code-pre cipher"
+                :class="{ 'has-copy': !!responseCipher }"
+                >{{ responseCipher || '—' }}</pre
+              >
+              <ElButton
+                v-if="responseCipher"
+                data-gate-action="query"
+                link
+                type="primary"
+                size="small"
+                class="crypto-copy-btn"
+                @click="copyPayload(responseCipher)"
+                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                  $t('common.copy')
+                }}</ElButton
+              >
+            </div>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.crypto.labelDecrypted')">
-            <pre class="plain">{{ decrypted }}</pre>
+            <div class="crypto-code-block">
+              <pre
+                class="art-code-pre crypto-code-pre plain"
+                :class="{ 'has-copy': !!decrypted }"
+                >{{ decrypted || '—' }}</pre
+              >
+              <ElButton
+                v-if="decrypted"
+                data-gate-action="query"
+                link
+                type="primary"
+                size="small"
+                class="crypto-copy-btn"
+                @click="copyPayload(decrypted)"
+                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                  $t('common.copy')
+                }}</ElButton
+              >
+            </div>
           </ElDescriptionsItem>
         </ElDescriptions>
       </div>
@@ -95,6 +144,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useClipboard } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
   import request from '@/utils/http'
   import { HttpError, isHttpError } from '@/utils/http/error'
@@ -111,7 +161,18 @@
   defineOptions({ name: 'CryptoDemo' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
   const userStore = useUserStore()
+
+  const copyPayload = async (val: string): Promise<void> => {
+    if (!val) return
+    try {
+      await copy(val)
+      ElMessage.success(t('common.copied'))
+    } catch {
+      ElMessage.warning(t('common.copyFailed'))
+    }
+  }
 
   const KEY_ERROR_ID = 'crypto-key-error'
   const keyErrorKey = ref('')
@@ -241,25 +302,48 @@
       margin: 12px 0;
 
       code {
-        font-family: var(--el-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+        font-family: var(--art-font-mono);
         font-size: 0.95em;
         white-space: nowrap;
       }
     }
 
-    .cipher {
-      font-family: monospace;
-      color: var(--el-color-danger);
+    .crypto-desc :deep(.el-descriptions__label) {
+      white-space: nowrap;
+    }
+
+    .crypto-code-block {
+      position: relative;
+      width: 100%;
+    }
+
+    .crypto-code-pre {
+      max-height: 180px;
       word-break: break-all;
     }
 
+    .crypto-code-pre.has-copy {
+      padding-right: 72px;
+    }
+
+    .crypto-copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 3px 8px;
+      color: var(--art-primary-text, var(--el-color-primary));
+      background: var(--el-bg-color-overlay, var(--default-box-color));
+      border: 1px solid var(--default-border);
+      border-radius: 5px;
+    }
+
+    .cipher {
+      color: var(--el-color-danger);
+    }
+
     .plain {
-      margin: 0;
-      font-family: monospace;
       font-weight: 500;
       color: var(--el-color-success);
-      word-break: break-all;
-      white-space: pre-wrap;
     }
   }
 </style>

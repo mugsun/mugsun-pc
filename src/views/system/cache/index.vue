@@ -111,23 +111,40 @@
       v-if="viewVisible"
       v-model="viewVisible"
       :title="$t('pages.system.cache.detailTitle')"
-      width="min(560px, 94vw)"
+      width="min(620px, 94vw)"
+      align-center
       destroy-on-close
       @closed="viewVisible = false"
       :close-on-click-modal="false"
     >
       <ElDescriptions :column="1" border label-width="88px" class="cache-desc">
-        <ElDescriptionsItem :label="$t('pages.system.cache.colKey')"
-          ><span class="cache-key">{{ detail.key }}</span></ElDescriptionsItem
-        >
-        <ElDescriptionsItem :label="$t('pages.system.cache.detailType')">{{
-          detail.type
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.cache.detailTtl')">{{
-          formatTtl(detail.ttl)
-        }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.cache.colKey')">
+          <code class="cache-key">{{ detail.key }}</code>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.cache.detailType')">
+          <ElTag type="info" size="small">{{ detail.type || '—' }}</ElTag>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.cache.detailTtl')">
+          <span class="tabular-nums">{{ formatTtl(detail.ttl) }}</span>
+        </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.cache.detailValue')">
-          <pre class="cache-value">{{ detail.value }}</pre>
+          <div class="cache-code-block">
+            <pre class="art-code-pre cache-value" :class="{ 'has-copy': !!formattedDetailValue }">{{
+              formattedDetailValue || '—'
+            }}</pre>
+            <ElButton
+              v-if="formattedDetailValue"
+              data-gate-action="query"
+              link
+              type="primary"
+              size="small"
+              class="cache-copy-btn"
+              @click="copyCacheValue"
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('common.copy')
+              }}</ElButton
+            >
+          </div>
         </ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
@@ -135,7 +152,8 @@
 </template>
 
 <script setup lang="ts">
-  import { reactive, ref, onMounted, onDeactivated } from 'vue'
+  import { computed, reactive, ref, onMounted, onDeactivated } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { fetchCacheGroups, fetchCacheKeys, fetchCacheValue, fetchRemoveCache } from '@/api/cache'
   import { useI18n } from 'vue-i18n'
@@ -143,6 +161,7 @@
   defineOptions({ name: 'Cache' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
 
   const groupTableRef = ref<any>(null)
   const groups = ref<any[]>([])
@@ -158,6 +177,34 @@
     if (ttl === '' || ttl == null || Number.isNaN(n) || n === -2) return '—'
     if (n === -1) return '∞'
     return `${n} s`
+  }
+
+  const formattedDetailValue = computed(() => {
+    const raw = detail.value
+    if (raw == null || raw === '') return ''
+    if (typeof raw !== 'string') {
+      try {
+        return JSON.stringify(raw, null, 2)
+      } catch {
+        return String(raw)
+      }
+    }
+    try {
+      return JSON.stringify(JSON.parse(raw), null, 2)
+    } catch {
+      return raw
+    }
+  })
+
+  const copyCacheValue = async (): Promise<void> => {
+    const text = formattedDetailValue.value
+    if (!text) return
+    try {
+      await copy(text)
+      ElMessage.success(t('common.copied'))
+    } catch {
+      ElMessage.warning(t('common.copyFailed'))
+    }
   }
 
   const loadGroups = async () => {
@@ -284,17 +331,33 @@
     }
 
     .cache-key {
+      font-family: var(--art-font-mono);
+      font-size: 12px;
       word-break: break-all;
     }
 
+    .cache-code-block {
+      position: relative;
+      width: 100%;
+    }
+
     .cache-value {
-      max-width: 100%;
-      max-height: 200px;
-      margin: 0;
-      overflow: auto;
-      font-size: 12px;
-      word-break: break-all;
-      white-space: pre-wrap;
+      max-height: 260px;
+    }
+
+    .cache-value.has-copy {
+      padding-right: 72px;
+    }
+
+    .cache-copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 3px 8px;
+      color: var(--art-primary-text, var(--el-color-primary));
+      background: var(--el-bg-color-overlay, var(--default-box-color));
+      border: 1px solid var(--default-border);
+      border-radius: 5px;
     }
   }
 </style>

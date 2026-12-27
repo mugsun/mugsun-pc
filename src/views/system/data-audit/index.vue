@@ -45,36 +45,39 @@
           label-width="88px"
           class="da-desc"
         >
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.bizObject')">{{
-            bizLabel(current.bizTable)
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.bizId')">{{
-            current.bizId
-          }}</ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('pages.system.dataAudit.bizObject')">
+            <ElTag type="info" size="small">{{ bizLabel(current.bizTable) }}</ElTag>
+          </ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('pages.system.dataAudit.bizId')">
+            <code class="da-code">{{ current.bizId || '—' }}</code>
+          </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.dataAudit.operator')">{{
             current.operatorName || current.operator || '—'
           }}</ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.time')">{{
-            formatTableTime(current.createTime)
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.action')">{{
-            actionLabel(current.action)
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.httpMethod')">{{
-            current.httpMethod || '—'
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.requestPath')">{{
-            current.requestPath || '—'
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.clientIp')">{{
-            current.clientIp || '—'
-          }}</ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('pages.system.dataAudit.time')">
+            <span class="tabular-nums">{{ formatTableTime(current.createTime) }}</span>
+          </ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('pages.system.dataAudit.action')">
+            <ElTag :type="actionTagType(current.action)" size="small">
+              {{ actionLabel(current.action) }}
+            </ElTag>
+          </ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('pages.system.dataAudit.httpMethod')">
+            <ArtHttpMethodTag v-if="current.httpMethod" :method="current.httpMethod" />
+            <span v-else>—</span>
+          </ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('pages.system.dataAudit.requestPath')">
+            <code class="da-code">{{ current.requestPath || '—' }}</code>
+          </ElDescriptionsItem>
+          <ElDescriptionsItem :label="$t('pages.system.dataAudit.clientIp')">
+            <code class="da-code">{{ current.clientIp || '—' }}</code>
+          </ElDescriptionsItem>
         </ElDescriptions>
 
         <ElDivider content-position="left">{{
           $t('pages.system.dataAudit.fieldChanges')
         }}</ElDivider>
-        <ElTimeline v-if="changes.length">
+        <ElTimeline v-if="changes.length" class="da-timeline">
           <ElTimelineItem
             v-for="(c, i) in changes"
             :key="i"
@@ -109,6 +112,7 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
+  import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
   import { h, computed, onDeactivated, ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
@@ -141,6 +145,13 @@
     if (value === 'update') return t('pages.system.dataAudit.update')
     if (value === 'delete') return t('pages.system.dataAudit.delete')
     return value || '—'
+  }
+
+  const actionTagType = (value?: string): 'success' | 'warning' | 'danger' | 'info' => {
+    if (value === 'create') return 'success'
+    if (value === 'update') return 'warning'
+    if (value === 'delete') return 'danger'
+    return 'info'
   }
 
   const searchForm = ref({ bizTable: '', action: '', requestPath: '' })
@@ -365,33 +376,212 @@
     margin-bottom: 12px;
   }
 
+  .da-code {
+    font-family: var(--art-font-mono);
+    font-size: 12px;
+    word-break: break-all;
+  }
+
+  .da-timeline {
+    padding-left: 4px;
+  }
+
   .change-line {
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
     align-items: center;
+  }
+
+  .change-line .old,
+  .change-line .new {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    font-family: var(--art-font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    word-break: break-all;
+    border-radius: 5px;
   }
 
   .change-line .old {
     color: var(--el-color-danger);
     text-decoration: line-through;
+    background: color-mix(in srgb, var(--el-color-danger) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--el-color-danger) 24%, transparent);
   }
 
   .change-line .new {
     font-weight: 600;
     color: var(--el-color-success);
+    background: color-mix(in srgb, var(--el-color-success) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--el-color-success) 26%, transparent);
   }
 
   .change-line .arrow {
+    flex-shrink: 0;
     color: var(--el-text-color-secondary);
   }
 
+  /* position: relative 必须加在滚动容器上，约束 diff2html 行号列 position: absolute 不越界撑爆弹窗 */
   .diff-view {
-    max-height: 340px;
+    position: relative;
+    max-height: 44vh;
     overflow: auto;
+    background: var(--default-box-color);
+    border: 1px solid var(--default-border);
+    border-radius: 8px;
+  }
+
+  .diff-view :deep(.d2h-file-wrapper) {
+    margin-bottom: 0;
+    border: none;
+    border-radius: 0;
   }
 
   .diff-view :deep(.d2h-file-header) {
     display: none;
+  }
+
+  .diff-view :deep(.d2h-file-diff),
+  .diff-view :deep(.d2h-file-side-diff) {
+    position: relative;
+  }
+
+  .diff-view :deep(.d2h-file-side-diff:first-child) {
+    border-right: 1px solid var(--default-border);
+  }
+
+  .diff-view :deep(.d2h-diff-table) {
+    font-family: var(--art-font-mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+
+  .diff-view :deep(.d2h-code-linenumber),
+  .diff-view :deep(.d2h-code-side-linenumber) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 暗黑模式 diff2html 完整深色覆盖：杜绝亮色 #fff / #dfd / 绿底绿字渗漏 */
+  html.dark .diff-view {
+    --d2h-bg-color: #141720;
+    --d2h-border-color: rgb(255 255 255 / 8%);
+    --d2h-dim-color: #64748b;
+    --d2h-line-border-color: rgb(255 255 255 / 8%);
+    --d2h-file-header-bg-color: #1b1f2b;
+    --d2h-file-header-border-color: rgb(255 255 255 / 8%);
+    --d2h-empty-placeholder-bg-color: #11141c;
+    --d2h-empty-placeholder-border-color: rgb(255 255 255 / 6%);
+    --d2h-ins-bg-color: #0d2b22;
+    --d2h-ins-border-color: rgb(255 255 255 / 8%);
+    --d2h-ins-highlight-bg-color: rgb(16 185 129 / 28%);
+    --d2h-ins-label-color: #a7f3d0;
+    --d2h-del-bg-color: #2f141a;
+    --d2h-del-border-color: rgb(255 255 255 / 8%);
+    --d2h-del-highlight-bg-color: rgb(244 63 94 / 28%);
+    --d2h-del-label-color: #fecaca;
+    --d2h-change-del-color: #2f141a;
+    --d2h-change-ins-color: #0d2b22;
+    --d2h-info-bg-color: #1b1f2b;
+    --d2h-info-border-color: rgb(255 255 255 / 8%);
+
+    background: #141720;
+    border-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-wrapper),
+  html.dark .diff-view :deep(.d2h-file-wrapper),
+  html.dark .diff-view :deep(.d2h-diff-table) {
+    color: #cbd5e1;
+    background-color: #141720;
+    border-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-file-header) {
+    background-color: #1b1f2b;
+    border-bottom-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-file-side-diff:first-child) {
+    border-right-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-cntx),
+  html.dark .diff-view :deep(.d2h-diff-tbody tr) {
+    color: #cbd5e1;
+    background-color: #141720;
+    border-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-code-linenumber),
+  html.dark .diff-view :deep(.d2h-code-side-linenumber) {
+    color: #64748b;
+    background-color: #141720;
+    border-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-code-side-emptyplaceholder),
+  html.dark .diff-view :deep(.d2h-emptyplaceholder) {
+    background-color: #11141c;
+    border-color: rgb(255 255 255 / 6%);
+  }
+
+  html.dark .diff-view :deep(.d2h-info) {
+    color: #94a3b8;
+    background-color: #1b1f2b;
+    border-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-ins),
+  html.dark .diff-view :deep(.d2h-file-diff .d2h-ins.d2h-change) {
+    color: #a7f3d0;
+    background-color: #0d2b22;
+    border-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-ins .d2h-code-line-ctn),
+  html.dark .diff-view :deep(.d2h-ins .d2h-code-line-prefix) {
+    color: #a7f3d0;
+  }
+
+  html.dark .diff-view :deep(.d2h-code-linenumber.d2h-ins),
+  html.dark .diff-view :deep(.d2h-code-side-linenumber.d2h-ins) {
+    color: #a7f3d0;
+    background-color: #166534;
+    border-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-del),
+  html.dark .diff-view :deep(.d2h-file-diff .d2h-del.d2h-change) {
+    color: #fecaca;
+    background-color: #2f141a;
+    border-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-del .d2h-code-line-ctn),
+  html.dark .diff-view :deep(.d2h-del .d2h-code-line-prefix) {
+    color: #fecaca;
+  }
+
+  html.dark .diff-view :deep(.d2h-code-linenumber.d2h-del),
+  html.dark .diff-view :deep(.d2h-code-side-linenumber.d2h-del) {
+    color: #fecaca;
+    background-color: #4c1d24;
+    border-color: rgb(255 255 255 / 8%);
+  }
+
+  html.dark .diff-view :deep(.d2h-code-line ins),
+  html.dark .diff-view :deep(.d2h-code-side-line ins) {
+    color: #d1fae5;
+    background-color: rgb(16 185 129 / 28%);
+  }
+
+  html.dark .diff-view :deep(.d2h-code-line del),
+  html.dark .diff-view :deep(.d2h-code-side-line del) {
+    color: #ffe4e6;
+    background-color: rgb(244 63 94 / 28%);
   }
 
   .da-desc :deep(.el-descriptions__label) {

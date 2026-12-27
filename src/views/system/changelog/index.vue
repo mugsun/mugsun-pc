@@ -135,54 +135,71 @@
           ? $t('pages.system.changelog.editRecordTitle')
           : $t('pages.system.changelog.addRecordTitle')
       "
-      width="min(640px, 94vw)"
+      width="min(780px, 94vw)"
       align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
-        <ElFormItem :label="$t('pages.system.changelog.version')" prop="version">
-          <ElInput
-            v-model="form.version"
-            :placeholder="$t('pages.system.changelog.versionPlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.changelog.type')" prop="changeType">
-          <ElSelect v-model="form.changeType" class="cl-full">
-            <ElOption
-              v-for="item in TYPES"
-              :key="item.value"
-              :label="$t(item.label)"
-              :value="item.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.changelog.title')" prop="title">
-          <ElInput
-            v-model="form.title"
-            maxlength="255"
-            :placeholder="$t('pages.system.changelog.titlePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.changelog.publishTime')">
-          <ElDatePicker
-            v-model="form.publishTime"
-            type="datetime"
-            value-format="YYYY-MM-DD HH:mm:ss"
-            :placeholder="$t('pages.system.changelog.publishTimePlaceholder')"
-          />
-        </ElFormItem>
+      <ElForm ref="formRef" :model="form" :rules="rules" :label-width="formLabelWidth">
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.changelog.version')" prop="version">
+              <ElInput
+                v-model="form.version"
+                :placeholder="$t('pages.system.changelog.versionPlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.changelog.type')" prop="changeType">
+              <ElSelect v-model="form.changeType" class="w-full" style="width: 100%">
+                <ElOption
+                  v-for="item in TYPES"
+                  :key="item.value"
+                  :label="$t(item.label)"
+                  :value="item.value"
+                />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.changelog.title')" prop="title">
+              <ElInput
+                v-model="form.title"
+                maxlength="255"
+                :placeholder="$t('pages.system.changelog.titlePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="12">
+            <ElFormItem :label="$t('pages.system.changelog.publishTime')">
+              <ElDatePicker
+                v-model="form.publishTime"
+                type="datetime"
+                value-format="YYYY-MM-DD HH:mm:ss"
+                :placeholder="$t('pages.system.changelog.publishTimePlaceholder')"
+                class="w-full"
+                style="width: 100%"
+              />
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
         <ElFormItem :label="$t('pages.system.changelog.content')">
           <ArtWangEditor v-model="form.content" height="320px" />
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" :disabled="submitting" @click="dialogVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="submitting" @click="submit">{{
-          $t('pages.system.changelog.submitBtn')
-        }}</ElButton>
+        <div class="dialog-footer">
+          <ElButton
+            data-gate-ignore="shell"
+            :disabled="submitting"
+            @click="dialogVisible = false"
+            >{{ $t('common.cancel') }}</ElButton
+          >
+          <ElButton data-gate-action="edit" type="primary" :loading="submitting" @click="submit">{{
+            $t('pages.system.changelog.submitBtn')
+          }}</ElButton>
+        </div>
       </template>
     </ElDialog>
   </div>
@@ -200,7 +217,8 @@
 
   defineOptions({ name: 'ChangeLog' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '116px' : '80px'))
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
   const TYPES = [
@@ -407,9 +425,5 @@
     display: flex;
     justify-content: flex-end;
     margin-top: 12px;
-  }
-
-  .cl-full {
-    width: 100%;
   }
 </style>

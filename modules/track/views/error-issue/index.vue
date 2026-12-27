@@ -134,7 +134,9 @@
           </div>
           <div v-if="detail.latestStack" class="track-issue-kv">
             <span class="track-issue-k">{{ $t('pages.track.error.stack') }}</span>
-            <pre class="track-issue-pre">{{ detail.latestStack }}</pre>
+            <pre class="art-code-pre art-code-pre--error track-issue-pre">{{
+              detail.latestStack
+            }}</pre>
           </div>
           <div v-if="detail.recentReleases && detail.recentReleases.length" class="track-issue-kv">
             <span class="track-issue-k">{{ $t('pages.track.errorIssue.recentReleases') }}</span>
@@ -807,16 +809,8 @@
 
     .track-issue-pre {
       flex: 1;
-      max-height: 200px;
-      padding: 8px;
-      margin: 0;
-      overflow: auto;
-      font-family: monospace;
-      font-size: 12px;
-      word-break: break-all;
-      white-space: pre-wrap;
-      background: var(--el-fill-color-light);
-      border-radius: 6px;
+      min-width: 0;
+      max-height: 240px;
     }
 
     .track-issue-actions {

@@ -8,26 +8,16 @@
       <div class="g-node" :class="`g-node--${node.type}`">
         <div class="g-node-hd">
           <span class="g-type">{{ typeLabel(node.type) }}</span>
-          <ElInput
-            v-model="node.name"
-            size="small"
-            :placeholder="typeLabel(node.type)"
-            class="g-name"
-          />
-          <ElButton
-            data-gate-action="delete"
-            link
-            type="danger"
-            size="small"
-            @click="removeNode(idx)"
-            >{{ $t('pages.system.flowGraph.delete') }}</ElButton
-          >
+          <ElInput v-model="node.name" :placeholder="typeLabel(node.type)" class="g-name" />
+          <ElButton data-gate-action="delete" link type="danger" @click="removeNode(idx)">{{
+            $t('pages.system.flowGraph.delete')
+          }}</ElButton>
         </div>
 
         <!-- 审批节点 -->
         <div v-if="node.type === 'approval'" class="g-node-bd">
           <div v-for="(c, ci) in node.candidates" :key="ci" class="g-cand">
-            <ElSelect v-model="c.type" size="small" class="g-cand-type" @change="c.value = ''">
+            <ElSelect v-model="c.type" class="g-cand-type" @change="c.value = ''">
               <ElOption :label="$t('pages.system.flowGraph.role')" value="role" />
               <ElOption :label="$t('pages.system.flowGraph.dept')" value="dept" />
               <ElOption :label="$t('pages.system.flowGraph.specifiedUser')" value="user" />
@@ -37,7 +27,6 @@
             <ElSelect
               v-if="c.type === 'role'"
               v-model="c.value"
-              size="small"
               class="g-cand-val"
               :placeholder="$t('pages.system.flowGraph.role')"
             >
@@ -46,7 +35,6 @@
             <ElSelect
               v-else-if="c.type === 'dept'"
               v-model="c.value"
-              size="small"
               class="g-cand-val"
               :placeholder="$t('pages.system.flowGraph.dept')"
             >
@@ -55,7 +43,6 @@
             <ElSelect
               v-else-if="c.type === 'user'"
               v-model="c.value"
-              size="small"
               filterable
               remote
               :remote-method="reg.searchUsers"
@@ -71,7 +58,6 @@
               v-if="node.candidates.length > 1"
               link
               type="danger"
-              size="small"
               @click="node.candidates.splice(ci, 1)"
               >×</ElButton
             >
@@ -81,11 +67,11 @@
               data-gate-action="edit"
               link
               type="primary"
-              size="small"
+              class="g-primary-link"
               @click="node.candidates.push({ type: 'role', value: '' })"
               >{{ $t('pages.system.flowGraph.addCandidate') }}</ElButton
             >
-            <ElSelect v-model="node.nodeRatio" size="small" class="g-ratio">
+            <ElSelect v-model="node.nodeRatio" class="g-ratio">
               <ElOption :label="$t('pages.system.flowGraph.ratioAny')" value="0" />
               <ElOption :label="$t('pages.system.flowGraph.ratioAll')" value="100" />
               <ElOption :label="$t('pages.system.flowGraph.ratioMajority')" value="50" />
@@ -99,7 +85,6 @@
             <span class="g-ai-label">{{ $t('pages.system.flowGraph.aiFlow') }}</span>
             <ElSelect
               v-model="node.aiFlowId"
-              size="small"
               filterable
               clearable
               class="g-ai-flow"
@@ -116,7 +101,8 @@
             <ElButton
               data-gate-action="query"
               link
-              size="small"
+              type="primary"
+              class="g-primary-link"
               :loading="aiApps.loading"
               @click="aiApps.reload()"
               >{{ $t('pages.system.flowGraph.refresh') }}</ElButton
@@ -126,7 +112,6 @@
             <span class="g-ai-label">{{ $t('pages.system.flowGraph.aiTimeout') }}</span>
             <ElInputNumber
               v-model="node.timeoutMs"
-              size="small"
               :min="1000"
               :max="300000"
               :step="1000"
@@ -137,13 +122,7 @@
           </div>
           <div class="g-ai-row">
             <span class="g-ai-label">{{ $t('pages.system.flowGraph.aiOnFailure') }}</span>
-            <ElSelect
-              v-model="node.onFailure"
-              size="small"
-              class="g-ai-fail"
-              allow-create
-              filterable
-            >
+            <ElSelect v-model="node.onFailure" class="g-ai-fail" allow-create filterable>
               <ElOption :label="$t('pages.system.flowGraph.aiFailRejectLast')" value="rejectLast" />
               <ElOption :label="$t('pages.system.flowGraph.aiFailStay')" value="stay" />
               <ElOption
@@ -161,13 +140,11 @@
             <div v-for="(e, ei) in node.inputMap || []" :key="`in-${ei}`" class="g-rule">
               <ElInput
                 v-model="e.key"
-                size="small"
                 class="g-rf"
                 :placeholder="$t('pages.system.flowGraph.aiMapKey')"
               />
               <ElInput
                 v-model="e.value"
-                size="small"
                 class="g-rv-wide"
                 :placeholder="$t('pages.system.flowGraph.aiMapValue')"
               />
@@ -175,7 +152,6 @@
                 data-gate-action="delete"
                 link
                 type="danger"
-                size="small"
                 @click="node.inputMap && node.inputMap.splice(ei, 1)"
                 >×</ElButton
               >
@@ -183,7 +159,8 @@
             <ElButton
               data-gate-action="edit"
               link
-              size="small"
+              type="primary"
+              class="g-primary-link"
               @click="(node.inputMap ||= []).push({ key: '', value: '' })"
               >{{ $t('pages.system.flowGraph.aiAddMap') }}</ElButton
             >
@@ -193,13 +170,11 @@
             <div v-for="(e, ei) in node.outputMap || []" :key="`out-${ei}`" class="g-rule">
               <ElInput
                 v-model="e.key"
-                size="small"
                 class="g-rf"
                 :placeholder="$t('pages.system.flowGraph.aiOutputMapFrom')"
               />
               <ElInput
                 v-model="e.value"
-                size="small"
                 class="g-rv-wide"
                 :placeholder="$t('pages.system.flowGraph.aiOutputMapTo')"
               />
@@ -207,7 +182,6 @@
                 data-gate-action="delete"
                 link
                 type="danger"
-                size="small"
                 @click="node.outputMap && node.outputMap.splice(ei, 1)"
                 >×</ElButton
               >
@@ -215,7 +189,8 @@
             <ElButton
               data-gate-action="edit"
               link
-              size="small"
+              type="primary"
+              class="g-primary-link"
               @click="(node.outputMap ||= []).push({ key: '', value: '' })"
               >{{ $t('pages.system.flowGraph.aiAddMap') }}</ElButton
             >
@@ -229,7 +204,6 @@
             <div class="g-branch-hd">
               <ElInput
                 v-model="b.name"
-                size="small"
                 :placeholder="$t('pages.system.flowGraph.branchNamePlaceholder')"
                 class="g-bname"
               />
@@ -238,29 +212,26 @@
                 v-if="node.branches.length > 1"
                 link
                 type="danger"
-                size="small"
                 @click="node.branches.splice(bi, 1)"
                 >×</ElButton
               >
             </div>
             <div v-if="node.type === 'condition'" class="g-rules">
-              <ElCheckbox v-model="b.isDefault" size="small">{{
+              <ElCheckbox v-model="b.isDefault">{{
                 $t('pages.system.flowGraph.elseDefault')
               }}</ElCheckbox>
               <template v-if="!b.isDefault">
                 <div v-for="(r, ri) in b.conditions" :key="ri" class="g-rule">
                   <ElInput
                     v-model="r.field"
-                    size="small"
                     :placeholder="$t('pages.system.flowGraph.variable')"
                     class="g-rf"
                   />
-                  <ElSelect v-model="r.op" size="small" class="g-ro">
+                  <ElSelect v-model="r.op" class="g-ro">
                     <ElOption v-for="o in OPS" :key="o.value" :label="o.label" :value="o.value" />
                   </ElSelect>
                   <ElInput
                     v-model="r.value"
-                    size="small"
                     :placeholder="$t('pages.system.flowGraph.valuePlaceholder')"
                     class="g-rv"
                   />
@@ -268,7 +239,6 @@
                     data-gate-action="delete"
                     link
                     type="danger"
-                    size="small"
                     @click="b.conditions.splice(ri, 1)"
                     >×</ElButton
                   >
@@ -277,11 +247,12 @@
                   <ElButton
                     data-gate-action="edit"
                     link
-                    size="small"
+                    type="primary"
+                    class="g-primary-link"
                     @click="b.conditions.push({ field: '', op: 'eq', value: '' })"
                     >{{ $t('pages.system.flowGraph.addConditionBtn') }}</ElButton
                   >
-                  <ElRadioGroup v-if="b.conditions.length > 1" v-model="b.logic" size="small">
+                  <ElRadioGroup v-if="b.conditions.length > 1" v-model="b.logic">
                     <ElRadioButton value="AND">{{
                       $t('pages.system.flowGraph.logicAnd')
                     }}</ElRadioButton>
@@ -299,7 +270,7 @@
               data-gate-action="create"
               link
               type="primary"
-              size="small"
+              class="g-primary-link"
               @click="node.branches.push(newBranch())"
               >{{ $t('pages.system.flowGraph.addBranch') }}</ElButton
             >
@@ -389,17 +360,19 @@
 
   .g-add {
     display: flex;
+    align-items: center;
     justify-content: center;
-    height: 24px;
+    height: 30px;
   }
 
   .g-node {
-    width: 240px;
-    padding: 8px 10px;
-    background: var(--el-bg-color);
-    border: 1px solid var(--el-border-color);
+    width: 280px;
+    padding: 10px 12px;
+    background: var(--default-box-color);
+    border: 1px solid var(--default-border);
     border-left: 3px solid var(--el-color-primary);
     border-radius: 8px;
+    box-shadow: var(--art-shadow-xs);
   }
 
   .g-node--condition {
@@ -413,21 +386,27 @@
   }
 
   .g-node--ai {
-    width: 320px;
+    width: 360px;
     border-left-color: var(--el-color-primary-dark-2);
+  }
+
+  .g-node :deep(.g-primary-link),
+  .g-node :deep(.el-button--primary.is-link) {
+    color: var(--art-primary-text, var(--el-color-primary));
   }
 
   .g-node-hd {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
 
   .g-type {
     flex-shrink: 0;
     font-size: 12px;
-    color: var(--el-text-color-secondary);
+    font-weight: 500;
+    color: var(--art-gray-600);
   }
 
   .g-name {
@@ -437,42 +416,46 @@
   .g-cand,
   .g-rule {
     display: flex;
-    gap: 4px;
+    gap: 6px;
     align-items: center;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
   }
 
   .g-cand-type {
-    width: 92px;
+    flex-shrink: 0;
+    width: 96px;
   }
 
   .g-cand-val {
-    width: 110px;
+    flex: 1;
+    min-width: 112px;
   }
 
   .g-ratio {
-    width: 132px;
+    flex: 1;
+    min-width: 132px;
   }
 
   .g-row {
     display: flex;
     gap: 8px;
     align-items: center;
-    margin-top: 2px;
+    justify-content: space-between;
+    margin-top: 4px;
   }
 
   .g-ai-row {
     display: flex;
     gap: 6px;
     align-items: center;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
 
   .g-ai-label {
     flex-shrink: 0;
-    width: 64px;
+    width: 68px;
     font-size: 12px;
-    color: var(--el-text-color-secondary);
+    color: var(--art-gray-600);
   }
 
   .g-ai-flow {
@@ -481,7 +464,7 @@
   }
 
   .g-ai-timeout {
-    width: 140px;
+    width: 148px;
   }
 
   .g-ai-fail {
@@ -491,18 +474,18 @@
 
   .g-ai-hint {
     font-size: 12px;
-    color: var(--el-text-color-secondary);
+    color: var(--art-gray-500);
   }
 
   .g-ai-map {
-    margin-top: 4px;
-    margin-bottom: 6px;
+    margin-top: 6px;
+    margin-bottom: 8px;
   }
 
   .g-ai-map-hd {
     margin-bottom: 4px;
     font-size: 12px;
-    color: var(--el-text-color-secondary);
+    color: var(--art-gray-600);
   }
 
   .g-rv-wide {
@@ -514,7 +497,7 @@
     margin: 4px 0 0;
     font-size: 12px;
     line-height: 1.4;
-    color: var(--el-text-color-secondary);
+    color: var(--art-gray-500);
   }
 
   .g-branches {
@@ -527,40 +510,43 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 8px;
-    background: var(--el-fill-color-lighter);
+    padding: 10px;
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--default-border);
     border-radius: 8px;
   }
 
   .g-branch-hd {
     display: flex;
-    gap: 4px;
+    gap: 6px;
     align-items: center;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
   }
 
   .g-bname {
-    width: 120px;
+    width: 140px;
   }
 
   .g-rules {
-    width: 260px;
-    padding: 6px;
-    margin-bottom: 6px;
-    background: var(--el-bg-color);
+    width: 296px;
+    padding: 8px;
+    margin-bottom: 8px;
+    background: var(--default-box-color);
+    border: 1px solid var(--default-border);
     border-radius: 6px;
   }
 
   .g-rf {
-    width: 78px;
+    width: 84px;
   }
 
   .g-ro {
-    width: 92px;
+    width: 96px;
   }
 
   .g-rv {
-    width: 64px;
+    flex: 1;
+    min-width: 68px;
   }
 
   .g-add-branch {

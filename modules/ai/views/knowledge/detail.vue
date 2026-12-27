@@ -244,6 +244,9 @@
             :min="KB_SEGMENT_LENGTH_MIN"
             :max="KB_SEGMENT_LENGTH_MAX"
             :disabled="uploading"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
           />
         </ElFormItem>
         <ElFormItem :label="$t('aiKbDetail.overlap')">
@@ -252,6 +255,9 @@
             :min="0"
             :max="overlapMax"
             :disabled="uploading"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
           />
           <span class="hint overlap-hint">{{
             $t('aiKbDetail.overlapHint', { max: overlapMax })
@@ -972,7 +978,9 @@
   }
 
   .overlap-hint {
-    margin-left: 12px;
+    display: block;
+    width: 100%;
+    margin-top: 4px;
   }
 
   .vec-stats {

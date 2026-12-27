@@ -127,13 +127,13 @@
       <p class="gis-lab-sum">{{ meta?.summary }}</p>
       <ElTabs v-model="tab">
         <ElTabPane :label="$t('pages.gis.labCode')" name="code">
-          <pre class="gis-pre">{{ snippet }}</pre>
+          <pre class="art-code-pre gis-pre">{{ snippet }}</pre>
           <ElButton data-gate-action="query" size="small" @click="copy(snippet)">{{
             $t('pages.gis.labCopy')
           }}</ElButton>
         </ElTabPane>
         <ElTabPane :label="$t('pages.gis.labData')" name="data">
-          <pre class="gis-pre">{{ jsonView || $t('pages.gis.labDataEmpty') }}</pre>
+          <pre class="art-code-pre gis-pre">{{ jsonView || $t('pages.gis.labDataEmpty') }}</pre>
           <div class="gis-lab-actions">
             <ElButton
               data-gate-action="edit"
@@ -178,6 +178,7 @@
     watch
   } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { useClipboard } from '@vueuse/core'
   import { onBeforeRouteLeave } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import Feature from 'ol/Feature'
@@ -448,9 +449,15 @@
     }
   }
 
+  const { copy: writeClipboard } = useClipboard({ legacy: true })
+
   const copy = async (text: string): Promise<void> => {
-    await navigator.clipboard.writeText(text)
-    ElMessage.success(t('pages.gis.copiedContent'))
+    try {
+      await writeClipboard(text)
+      ElMessage.success(t('pages.gis.copiedContent'))
+    } catch {
+      ElMessage.error(t('common.copyFailed'))
+    }
   }
 
   const togglePlay = (): void => {
@@ -926,15 +933,7 @@
   .gis-pre {
     min-height: 80px;
     max-height: 220px;
-    padding: 10px;
-    margin: 0 0 8px;
-    overflow: auto;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 12px;
-    line-height: 1.55;
-    white-space: pre-wrap;
-    background: var(--el-fill-color-light);
-    border-radius: 6px;
+    margin-bottom: 8px;
   }
 
   .gis-lab-actions {

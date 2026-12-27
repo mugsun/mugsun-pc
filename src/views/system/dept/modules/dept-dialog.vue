@@ -12,6 +12,7 @@
         <ElSelect
           v-model="formData.parentId"
           :placeholder="$t('pages.system.dept.placeholder.parent')"
+          class="w-full"
           style="width: 100%"
         >
           <ElOption :label="$t('pages.system.dept.topDept')" :value="0" />
@@ -39,6 +40,7 @@
         <ElSelect
           v-model="formData.category"
           :placeholder="$t('pages.system.dept.placeholder.category')"
+          class="w-full"
           style="width: 100%"
         >
           <ElOption :label="$t('pages.system.dept.categoryCompany')" value="company" />
@@ -52,6 +54,7 @@
           :placeholder="$t('pages.system.dept.placeholder.leader')"
           filterable
           clearable
+          class="w-full"
           style="width: 100%"
         >
           <ElOption
@@ -63,7 +66,7 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem :label="$t('pages.system.dept.fields.sort')" prop="sort">
-        <ElInputNumber v-model="formData.sort" :min="0" />
+        <ElInputNumber v-model="formData.sort" :min="0" class="w-full" style="width: 100%" />
       </ElFormItem>
     </ElForm>
     <template #footer>

@@ -174,7 +174,13 @@
           <ElInput v-model="form.path" :placeholder="$t('pages.system.topMenu.pathPlaceholder')" />
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.topMenu.sort')">
-          <ElInputNumber v-model="form.sort" :min="0" :max="9999" />
+          <ElInputNumber
+            v-model="form.sort"
+            :min="0"
+            :max="9999"
+            class="w-full"
+            style="width: 100%"
+          />
         </ElFormItem>
       </ElForm>
       <template #footer>
@@ -190,39 +196,70 @@
     <ElDialog
       v-model="grantVisible"
       :title="grantTitle"
-      width="min(480px, 94vw)"
+      width="min(560px, 94vw)"
       align-center
       :close-on-click-modal="false"
     >
-      <div class="grant-tools">
-        <ElSwitch v-model="linkNodes" :active-text="$t('pages.system.topMenu.linkNodes')" />
-        <span>
-          <ElButton data-gate-action="edit" size="small" @click="checkAll">{{
-            $t('pages.system.topMenu.selectAll')
-          }}</ElButton>
-          <ElButton data-gate-action="edit" size="small" @click="clearChecked">{{
-            $t('pages.system.topMenu.clearChecked')
-          }}</ElButton>
-        </span>
+      <div class="art-tree-panel">
+        <div class="art-tree-panel__header grant-panel-header">
+          <ElInput
+            v-model="grantFilter"
+            size="small"
+            clearable
+            class="grant-tree-filter"
+            :placeholder="$t('pages.system.genDatasource.namePlaceholder')"
+          >
+            <template #prefix>
+              <ArtSvgIcon icon="ri:search-line" class="grant-tree-search-icon" />
+            </template>
+          </ElInput>
+          <div class="grant-panel-actions">
+            <ElButton data-gate-action="edit" size="small" link type="primary" @click="checkAll">{{
+              $t('pages.system.topMenu.selectAll')
+            }}</ElButton>
+            <ElButton data-gate-action="edit" size="small" link @click="clearChecked">{{
+              $t('pages.system.topMenu.clearChecked')
+            }}</ElButton>
+            <ElButton data-gate-ignore="shell" size="small" link @click="toggleGrantExpand">{{
+              grantAllExpanded
+                ? $t('pages.system.menu.collapseAll')
+                : $t('pages.system.menu.expandAll')
+            }}</ElButton>
+          </div>
+          <span class="art-tree-panel__count">{{ grantCountText }}</span>
+        </div>
+        <div class="grant-link-bar">
+          <ElSwitch
+            v-model="linkNodes"
+            size="small"
+            :active-text="$t('pages.system.topMenu.linkNodes')"
+          />
+          <span class="grant-hint">{{ $t('pages.system.topMenu.linkHint') }}</span>
+        </div>
+        <div class="art-tree-panel__body grant-tree-body">
+          <ElTree
+            ref="treeRef"
+            class="grant-tree"
+            :data="tree"
+            node-key="id"
+            show-checkbox
+            default-expand-all
+            :check-strictly="!linkNodes"
+            :filter-node-method="filterGrantNode"
+            :props="{ label: 'menuName', children: 'children' }"
+            @check="syncGrantCount"
+          />
+        </div>
       </div>
-      <p class="grant-hint">{{ $t('pages.system.topMenu.linkHint') }}</p>
-      <ElTree
-        ref="treeRef"
-        class="grant-tree"
-        :data="tree"
-        node-key="id"
-        show-checkbox
-        default-expand-all
-        :check-strictly="!linkNodes"
-        :props="{ label: 'menuName', children: 'children' }"
-      />
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="grantVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="submitGrant">{{
-          $t('common.confirm')
-        }}</ElButton>
+        <div class="dialog-footer">
+          <ElButton data-gate-ignore="shell" @click="grantVisible = false">{{
+            $t('common.cancel')
+          }}</ElButton>
+          <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="submitGrant">{{
+            $t('common.confirm')
+          }}</ElButton>
+        </div>
       </template>
     </ElDialog>
   </div>
@@ -230,7 +267,7 @@
 
 <script setup lang="ts">
   import type { FormInstance } from 'element-plus'
-  import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+  import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -251,7 +288,7 @@
 
   defineOptions({ name: 'TopMenu' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
   const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
@@ -282,7 +319,31 @@
   const tree = ref<any[]>([])
   const linkNodes = ref(false)
   const treeRef = ref<any>()
+  const grantFilter = ref('')
+  const grantAllExpanded = ref(true)
+  const grantCheckedCount = ref(0)
   const grantTitle = computed(() => t('pages.system.topMenu.grantTitle', { name: grantName.value }))
+  const grantCountText = computed(() =>
+    locale.value === 'en'
+      ? `${grantCheckedCount.value} selected`
+      : `已选 ${grantCheckedCount.value} 项`
+  )
+
+  const syncGrantCount = (): void => {
+    grantCheckedCount.value = treeRef.value?.getCheckedKeys(false)?.length ?? 0
+  }
+
+  const filterGrantNode = (value: string, data: Record<string, any>): boolean => {
+    const keyword = value.trim().toLowerCase()
+    if (!keyword) return true
+    return String(data.menuName || '')
+      .toLowerCase()
+      .includes(keyword)
+  }
+
+  watch(grantFilter, (val) => {
+    treeRef.value?.filter(val)
+  })
 
   const load = async () => {
     loading.value = true
@@ -374,12 +435,16 @@
     grantId.value = String(row.id)
     grantName.value = row.name
     linkNodes.value = false
+    grantFilter.value = ''
+    grantAllExpanded.value = true
+    grantCheckedCount.value = 0
     try {
       const data = await fetchTopMenuGrant(grantId.value)
       tree.value = data?.tree || []
       grantVisible.value = true
       await nextTick()
       treeRef.value?.setCheckedKeys(data?.checked || [], false)
+      syncGrantCount()
     } catch {
       /* 失败提示由请求层展示 */
     }
@@ -396,10 +461,21 @@
     const ids: string[] = []
     collectIds(tree.value, ids)
     treeRef.value?.setCheckedKeys(ids, false)
+    syncGrantCount()
   }
 
   const clearChecked = () => {
     treeRef.value?.setCheckedKeys([], false)
+    syncGrantCount()
+  }
+
+  const toggleGrantExpand = () => {
+    const next = !grantAllExpanded.value
+    grantAllExpanded.value = next
+    const nodesMap = treeRef.value?.store?.nodesMap || {}
+    Object.values(nodesMap).forEach((node: any) => {
+      node.expanded = next
+    })
   }
 
   const submitGrant = async () => {
@@ -429,22 +505,49 @@
     margin-bottom: 12px;
   }
 
-  .grant-tools {
+  .grant-panel-header {
+    justify-content: space-between;
+  }
+
+  .grant-tree-filter {
+    flex: 1 1 150px;
+    min-width: 132px;
+  }
+
+  .grant-tree-search-icon {
+    font-size: 13px;
+    color: var(--el-text-color-placeholder);
+  }
+
+  .grant-panel-actions {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .grant-panel-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .grant-link-bar {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 8px;
+    padding: 6px 12px;
+    background-color: var(--art-surface-subtle);
+    border-bottom: 1px solid var(--default-border);
   }
 
   .grant-hint {
-    margin: 0 0 8px;
     font-size: 12px;
     color: var(--el-text-color-secondary);
   }
 
-  .grant-tree {
-    max-height: 360px;
-    overflow: auto;
+  .grant-tree-body {
+    max-height: min(380px, 48vh);
+    padding-bottom: 14px;
   }
 </style>

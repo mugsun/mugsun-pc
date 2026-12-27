@@ -3,7 +3,7 @@
   <ElDialog
     v-model="dialogVisible"
     :title="type === 'add' ? $t('pages.system.role.addRole') : $t('pages.system.role.editRole')"
-    width="500px"
+    width="min(500px, 94vw)"
     align-center
     :close-on-click-modal="false"
   >
@@ -29,7 +29,7 @@
         }}</div>
       </ElFormItem>
       <ElFormItem :label="$t('pages.system.role.fields.dataScope')" prop="dataScope">
-        <ElSelect v-model="formData.dataScope" style="width: 100%">
+        <ElSelect v-model="formData.dataScope" class="w-full" style="width: 100%">
           <ElOption :label="$t('pages.system.role.scope.all')" :value="1" />
           <ElOption :label="$t('pages.system.role.scope.dept')" :value="2" />
           <ElOption :label="$t('pages.system.role.scope.deptAndChildren')" :value="3" />
@@ -52,11 +52,18 @@
           :props="{ label: 'deptName', children: 'children' }"
           :render-after-expand="false"
           :placeholder="$t('pages.system.role.placeholder.deptIds')"
+          class="w-full"
           style="width: 100%"
         />
       </ElFormItem>
       <ElFormItem :label="$t('pages.system.role.fields.sort')" prop="sort">
-        <ElInputNumber v-model="formData.sort" :min="0" :max="9999" />
+        <ElInputNumber
+          v-model="formData.sort"
+          :min="0"
+          :max="9999"
+          class="w-full"
+          style="width: 100%"
+        />
       </ElFormItem>
     </ElForm>
     <template #footer>
@@ -100,7 +107,7 @@
 
   const { t, locale } = useI18n()
 
-  const formLabelWidth = computed(() => (locale.value === 'en' ? '120px' : '80px'))
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '148px' : '84px'))
 
   const dialogVisible = computed({
     get: () => props.visible,

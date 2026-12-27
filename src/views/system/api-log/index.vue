@@ -51,43 +51,54 @@
       >
         <ElDescriptions :column="1" border label-width="96px" class="al-desc">
           <ElDescriptionsItem :label="$t('pages.system.apiLog.traceId')">
-            {{ current.traceId || '—' }}
+            <code class="api-log-code">{{ current.traceId || '—' }}</code>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.title')">
             {{ current.title || '—' }}
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.handler')">
-            {{ current.method || '—' }}
+            <code class="api-log-code">{{ current.method || '—' }}</code>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.request')">
             <div class="api-log-req-line">
               <ArtHttpMethodTag v-if="current.requestMethod" :method="current.requestMethod" />
-              <code class="font-mono-code">{{ current.requestUri || '—' }}</code>
+              <code class="api-log-code">{{ current.requestUri || '—' }}</code>
             </div>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.operator')">
             {{ current.operatorName || current.operator || '—' }}
           </ElDescriptionsItem>
           <ElDescriptionsItem label="IP">
-            <code class="font-mono-code">{{ current.ip || '—' }}</code>
+            <code class="api-log-code">{{ current.ip || '—' }}</code>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.loginLog.userAgent')">{{
             current.userAgent || '—'
           }}</ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.statusCode')">
-            {{ current.status ?? '—' }}
+            <ElTag :type="statusTagType(current.status)" size="small">
+              {{ current.status ?? '—' }}
+            </ElTag>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.duration')">
-            <span class="tabular-nums">{{
-              current.duration != null ? `${current.duration} ms` : '—'
-            }}</span>
+            <div class="api-log-req-line">
+              <span class="tabular-nums">{{
+                current.duration != null ? `${current.duration} ms` : '—'
+              }}</span>
+              <ElTag v-if="current.slow === 1" type="danger" size="small">
+                {{ $t('pages.system.apiLog.slowTag') }}
+              </ElTag>
+            </div>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.colTime')">
             <span class="tabular-nums">{{ formatTableTime(current.createTime) }}</span>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.params')">
             <div class="api-log-code-block">
-              <pre class="api-log-params">{{ formatJsonBlock(current.params) }}</pre>
+              <pre
+                class="art-code-pre api-log-code-pre"
+                :class="{ 'has-copy': !!current.params }"
+                >{{ formatJsonBlock(current.params) }}</pre
+              >
               <ElButton
                 v-if="current.params"
                 data-gate-action="query"
@@ -96,7 +107,9 @@
                 size="small"
                 class="api-log-copy-btn"
                 @click="copyPayload(current.params)"
-                >{{ $t('common.copy') }}</ElButton
+                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                  $t('common.copy')
+                }}</ElButton
               >
             </div>
           </ElDescriptionsItem>
@@ -104,7 +117,22 @@
             v-if="current.errorMsg"
             :label="$t('pages.system.apiLog.errorSummary')"
           >
-            <pre class="api-log-params api-log-params--error">{{ current.errorMsg }}</pre>
+            <div class="api-log-code-block">
+              <pre class="art-code-pre art-code-pre--error api-log-code-pre has-copy">{{
+                current.errorMsg
+              }}</pre>
+              <ElButton
+                data-gate-action="query"
+                link
+                type="primary"
+                size="small"
+                class="api-log-copy-btn"
+                @click="copyPayload(current.errorMsg)"
+                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                  $t('common.copy')
+                }}</ElButton
+              >
+            </div>
           </ElDescriptionsItem>
         </ElDescriptions>
       </ElDialog>
@@ -114,6 +142,7 @@
 
 <script setup lang="ts">
   import { h, onActivated, onDeactivated, ref } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
   import { useTable } from '@/hooks/core/useTable'
@@ -125,6 +154,7 @@
   defineOptions({ name: 'ApiLog' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
 
   const detailVisible = ref(false)
   const current = ref<Record<string, any>>({})
@@ -231,12 +261,15 @@
     }
   })
 
-  const statusTag = (status: number) => {
-    if (status == null) return h(ElTag, { type: 'info' }, () => '-')
-    if (status < 400) return h(ElTag, { type: 'success' }, () => String(status))
-    if (status < 500) return h(ElTag, { type: 'warning' }, () => String(status))
-    return h(ElTag, { type: 'danger' }, () => String(status))
+  const statusTagType = (status?: number | null): 'info' | 'success' | 'warning' | 'danger' => {
+    if (status == null) return 'info'
+    if (status < 400) return 'success'
+    if (status < 500) return 'warning'
+    return 'danger'
   }
+
+  const statusTag = (status: number) =>
+    h(ElTag, { type: statusTagType(status) }, () => (status == null ? '-' : String(status)))
 
   const onFilterChange = (): void => {
     const params = searchParams as Record<string, unknown>
@@ -270,7 +303,7 @@
 
   const copyPayload = async (raw: string): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(formatJsonBlock(raw))
+      await copy(formatJsonBlock(raw))
       ElMessage.success(t('common.copied'))
     } catch {
       ElMessage.warning(t('common.copyFailed'))
@@ -316,6 +349,12 @@
     width: 150px;
   }
 
+  .api-log-code {
+    font-family: var(--art-font-mono);
+    font-size: 12px;
+    word-break: break-all;
+  }
+
   .api-log-req-line {
     display: inline-flex;
     flex-wrap: wrap;
@@ -325,30 +364,25 @@
 
   .api-log-code-block {
     position: relative;
+    width: 100%;
+  }
+
+  .api-log-code-pre {
+    max-height: 240px;
+  }
+
+  .api-log-code-pre.has-copy {
+    padding-right: 72px;
   }
 
   .api-log-copy-btn {
     position: absolute;
-    top: 4px;
-    right: 6px;
-  }
-
-  .api-log-params {
-    max-height: 220px;
-    padding: 8px 10px;
-    margin: 0;
-    overflow: auto;
-    font-family: var(--art-font-mono);
-    font-size: 12px;
-    line-height: 1.55;
-    word-break: break-word;
-    white-space: pre-wrap;
-    background: var(--art-surface-subtle);
+    top: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    color: var(--art-primary-text, var(--el-color-primary));
+    background: var(--el-bg-color-overlay, var(--default-box-color));
     border: 1px solid var(--default-border);
-    border-radius: 6px;
-  }
-
-  .api-log-params--error {
-    color: var(--el-color-danger);
+    border-radius: 5px;
   }
 </style>

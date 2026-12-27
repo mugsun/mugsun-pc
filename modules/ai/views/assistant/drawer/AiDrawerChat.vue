@@ -101,7 +101,7 @@
           :class-names="{ title: 'ai-dchat__w-title', description: 'ai-dchat__w-desc' }"
         >
           <template #image>
-            <div class="ai-dchat__logo"><ArtLogo :size="32" /></div>
+            <div class="ai-dchat__logo"><ArtLogo :size="44" on-dark /></div>
           </template>
         </Welcome>
         <div class="ai-dchat__prompts" :class="{ 'is-single': promptSingle }">
@@ -905,6 +905,10 @@
     background: var(--el-bg-color);
   }
 
+  :global(html.dark) .ai-dchat {
+    background: var(--el-bg-color-overlay);
+  }
+
   /* —— 顶栏 —— */
   .ai-dchat__hd {
     display: flex;
@@ -1045,8 +1049,24 @@
   }
 
   .ai-dmsg-ai__think pre {
+    max-height: 240px;
+    padding: 10px 12px;
     margin: 0;
+    overflow: auto;
+    font-family: var(--art-font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--el-text-color-secondary);
+    word-break: break-word;
     white-space: pre-wrap;
+    background: var(--art-surface-subtle, var(--el-fill-color-light));
+    border: 1px solid var(--default-border, var(--el-border-color-lighter));
+    border-radius: var(--art-radius-sm, 6px);
+  }
+
+  :global(html.dark) .ai-dmsg-ai__think pre {
+    background: #12151f;
+    border-color: rgb(255 255 255 / 8%);
   }
 
   .ai-dmsg-ai__err {
@@ -1192,15 +1212,7 @@
     justify-content: center;
     width: 48px;
     height: 48px;
-    color: #fff;
-    background: linear-gradient(135deg, var(--el-color-primary-light-3), var(--el-color-primary));
     border-radius: 12px;
-
-    --default-box-color: var(--el-color-primary);
-  }
-
-  .ai-dchat__logo :deep(.art-logo) {
-    color: #fff;
   }
 
   .ai-dchat__prompts {
@@ -1231,6 +1243,14 @@
     background: var(--el-bg-color);
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 8px;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+  }
+
+  :global(html.dark) .ai-dchat__prompts :deep(.elx-prompts__item) {
+    background: var(--el-fill-color-light);
+    border-color: rgb(255 255 255 / 9%);
   }
 
   .ai-dchat__prompts :deep(.elx-prompts__item .elx-prompts__item-label) {
@@ -1240,8 +1260,13 @@
   }
 
   .ai-dchat__prompts :deep(.elx-prompts__item:hover) {
-    background: var(--el-bg-color);
-    border-color: var(--el-color-primary);
+    background: var(--art-surface-subtle, var(--el-bg-color));
+    border-color: color-mix(in srgb, var(--el-color-primary) 55%, var(--el-border-color));
+  }
+
+  :global(html.dark) .ai-dchat__prompts :deep(.elx-prompts__item:hover) {
+    background: var(--el-fill-color-dark);
+    border-color: color-mix(in srgb, var(--art-primary-text) 55%, transparent);
   }
 
   /* —— 没配模型 —— */
@@ -1256,7 +1281,14 @@
     font-size: 13px;
     color: var(--el-color-warning);
     background: var(--el-color-warning-light-9);
+    border: 1px solid color-mix(in srgb, var(--el-color-warning) 24%, transparent);
     border-radius: 8px;
+  }
+
+  :global(html.dark) .ai-dchat__nomodel {
+    color: #fbbf24;
+    background: rgb(245 158 11 / 12%);
+    border-color: rgb(245 158 11 / 28%);
   }
 
   .ai-dchat__nomodel-text {
@@ -1290,27 +1322,34 @@
   }
 
   /*
-   * XSender 自带 :focus-within（footer 里的 chip/发送也会触发）。
-   * 先关掉库默认高亮，再用 :has 只在输入区聚焦时加回。
+   * XSender 自带 :focus-within（footer 里的 chip/发送也会触发）以及 2px ::after 外框。
+   * 关掉库默认重描边与光晕，改为细腻的 1px 聚焦边框，初始打开自动聚焦不再刺眼。
    */
+  .ai-dchat__sender::after,
+  .ai-dchat__sender:focus-within::after,
+  .ai-dchat__sender:has(.elx-x-sender__content:focus-within)::after {
+    border-color: transparent;
+    border-width: 0;
+  }
+
   .ai-dchat__sender:focus-within {
     border-color: var(--el-border-color);
     box-shadow: none;
   }
 
-  .ai-dchat__sender:focus-within::after {
-    border-color: var(--el-border-color);
-    border-width: 1px;
-  }
-
   .ai-dchat__sender:has(.elx-x-sender__content:focus-within) {
-    border-color: var(--el-color-primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 15%, transparent);
+    border-color: color-mix(in srgb, var(--el-color-primary) 55%, var(--el-border-color));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
   }
 
-  .ai-dchat__sender:has(.elx-x-sender__content:focus-within)::after {
-    border-color: var(--el-color-primary);
-    border-width: 1px;
+  :global(html.dark) .ai-dchat__sender {
+    background: var(--el-bg-color);
+    border-color: rgb(255 255 255 / 12%);
+  }
+
+  :global(html.dark) .ai-dchat__sender:has(.elx-x-sender__content:focus-within) {
+    border-color: color-mix(in srgb, var(--art-primary-text) 55%, rgb(255 255 255 / 16%));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--art-primary-text) 14%, transparent);
   }
 
   .ai-dchat__sender :deep(.elx-x-sender__content) {
@@ -1320,6 +1359,7 @@
   .ai-dchat__sender :deep(.chat-rich-text),
   .ai-dchat__sender :deep(.chat-placeholder-wrap) {
     font-size: 14px;
+    font-weight: 400;
     line-height: 22px;
   }
 
@@ -1493,7 +1533,7 @@
   }
 
   .el-popover.ai-dchat-history .elx-conversations-item.elx-conversations-item--active {
-    background-color: var(--el-color-primary-light-9);
+    background-color: var(--art-active-color, var(--el-color-primary-light-9));
   }
 
   .el-popover.ai-dchat-history .elx-conversations-item__content .elx-conversations-item__label {
@@ -1502,7 +1542,8 @@
   }
 
   .el-popover.ai-dchat-history .elx-conversations-item--active .elx-conversations-item__label {
-    color: var(--el-color-primary);
+    font-weight: 500;
+    color: var(--art-primary-text, var(--el-color-primary));
   }
 
   .el-popover.ai-dchat-history
@@ -1512,6 +1553,7 @@
   }
 
   .ai-dchat-chip-menu .el-dropdown-menu__item.is-active {
-    color: var(--el-color-primary);
+    font-weight: 500;
+    color: var(--art-primary-text, var(--el-color-primary));
   }
 </style>

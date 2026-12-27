@@ -142,6 +142,7 @@
 
 <script setup lang="ts">
   import FileSaver from 'file-saver'
+  import { useClipboard } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { UploadFilled } from '@element-plus/icons-vue'
   import { ElMessage } from 'element-plus'
@@ -162,6 +163,8 @@
   const emit = defineEmits<Emits>()
 
   const { t } = useI18n()
+  // legacy: true 兜底非安全上下文（http 内网）下 navigator.clipboard 不可用
+  const { copy } = useClipboard({ legacy: true })
 
   const dialogVisible = computed({
     get: () => props.visible,
@@ -226,7 +229,7 @@
     if (!rows.length) return
     const payload = rows.map((r) => `${r.username}\t${r.initialPassword}`).join('\n')
     try {
-      await navigator.clipboard.writeText(payload)
+      await copy(payload)
       ElMessage.success(t('common.copied'))
     } catch {
       ElMessage.error(t('common.copyFailed'))
@@ -261,9 +264,12 @@
 <style scoped>
   .import-tips {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 12px;
+    font-size: 13px;
     color: var(--el-text-color-secondary);
   }
 
@@ -273,8 +279,11 @@
 
   .fail-header {
     display: flex;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
     margin: 12px 0 8px;
+    font-size: 13px;
+    font-weight: 500;
   }
 </style>

@@ -89,7 +89,12 @@
           <ElInput v-model="form.url" :placeholder="$t('aiForm.phJdbc')" />
         </ElFormItem>
         <ElFormItem :label="$t('aiForm.dim')"
-          ><ElInputNumber v-model="form.dimensions" :min="1"
+          ><ElInputNumber
+            v-model="form.dimensions"
+            :min="1"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
         /></ElFormItem>
         <ElFormItem :label="$t('aiForm.remark')"><ElInput v-model="form.remark" /></ElFormItem>
       </ElForm>

@@ -10,19 +10,27 @@
       :title="$t('pages.system.userCenter.forceChangeTitle')"
       :description="$t('pages.system.userCenter.forceChangeDesc')"
     />
-    <ElRow :gutter="16" class="uc-row" :class="{ 'is-force-pwd': needChangePassword }">
-      <ElCol :xs="24" :md="10" class="uc-col-info">
-        <ElCard>
-          <template #header>{{ $t('pages.system.userCenter.infoTitle') }}</template>
+    <div class="uc-row" :class="{ 'is-force-pwd': needChangePassword }">
+      <div class="uc-col-info">
+        <ElCard shadow="never" class="uc-info-card">
+          <template #header>
+            <span class="uc-card-title">{{ $t('pages.system.userCenter.infoTitle') }}</span>
+          </template>
           <div class="uc-avatar-row">
-            <img
-              v-if="info.avatar"
-              :src="resolveAvatarUrl(info.avatar)"
-              class="uc-avatar"
-              :alt="$t('pages.system.userCenter.avatarAlt')"
-            />
-            <div v-else class="uc-avatar uc-avatar-fallback">
-              {{ (info.nickName || info.userName || '?').slice(0, 1) }}
+            <div class="uc-profile-identity">
+              <img
+                v-if="info.avatar"
+                :src="resolveAvatarUrl(info.avatar)"
+                class="uc-avatar"
+                :alt="$t('pages.system.userCenter.avatarAlt')"
+              />
+              <div v-else class="uc-avatar uc-avatar-fallback">
+                {{ (info.nickName || info.userName || '?').slice(0, 1) }}
+              </div>
+              <div class="uc-profile-meta">
+                <div class="uc-profile-name">{{ info.nickName || info.userName }}</div>
+                <div class="uc-profile-account">@{{ info.userName }}</div>
+              </div>
             </div>
             <ElTooltip
               :disabled="!needChangePassword"
@@ -34,7 +42,6 @@
                 <ElButton
                   data-gate-action="edit"
                   v-if="needChangePassword"
-                  size="small"
                   disabled
                   aria-disabled="true"
                   class="is-force-locked"
@@ -47,7 +54,7 @@
                   accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp"
                   :on-change="handleAvatarChange"
                 >
-                  <ElButton data-gate-action="import" size="small" :loading="avatarUploading"
+                  <ElButton data-gate-action="import" :loading="avatarUploading"
                     ><ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
                       $t('pages.system.userCenter.changeAvatar')
                     }}</ElButton
@@ -56,7 +63,7 @@
               </span>
             </ElTooltip>
           </div>
-          <ElDescriptions :column="1" border>
+          <ElDescriptions :column="1" border :label-width="descLabelWidth" class="uc-descriptions">
             <ElDescriptionsItem :label="$t('pages.system.userCenter.labelUsername')">{{
               info.userName
             }}</ElDescriptionsItem>
@@ -74,12 +81,20 @@
             }}</ElDescriptionsItem>
           </ElDescriptions>
         </ElCard>
-      </ElCol>
+      </div>
 
-      <ElCol :xs="24" :md="14" class="uc-col-forms">
-        <ElCard class="uc-form-card uc-pwd-card" ref="pwdCardRef">
-          <template #header>{{ $t('pages.system.userCenter.editPasswordTitle') }}</template>
-          <ElForm ref="pwdRef" :model="pwdForm" :rules="pwdRules" label-width="90px">
+      <div class="uc-col-forms">
+        <ElCard shadow="never" class="uc-form-card uc-pwd-card" ref="pwdCardRef">
+          <template #header>
+            <span class="uc-card-title">{{ $t('pages.system.userCenter.editPasswordTitle') }}</span>
+          </template>
+          <ElForm
+            ref="pwdRef"
+            :model="pwdForm"
+            :rules="pwdRules"
+            :label-width="formLabelWidth"
+            class="uc-form"
+          >
             <ElFormItem :label="$t('pages.system.userCenter.oldPassword')" prop="oldPassword">
               <ElInput
                 ref="oldPwdInputRef"
@@ -87,7 +102,7 @@
                 type="password"
                 autocomplete="current-password"
                 show-password
-                style="max-width: 320px"
+                class="w-full"
               />
             </ElFormItem>
             <ElFormItem :label="$t('pages.system.userCenter.newPassword')" prop="newPassword">
@@ -96,7 +111,7 @@
                 type="password"
                 autocomplete="new-password"
                 show-password
-                style="max-width: 320px"
+                class="w-full"
               />
             </ElFormItem>
             <ElFormItem
@@ -108,10 +123,10 @@
                 type="password"
                 autocomplete="new-password"
                 show-password
-                style="max-width: 320px"
+                class="w-full"
               />
             </ElFormItem>
-            <ElFormItem>
+            <ElFormItem class="uc-form-actions">
               <ElButton
                 data-gate-action="edit"
                 type="primary"
@@ -123,23 +138,26 @@
           </ElForm>
         </ElCard>
 
-        <ElCard class="uc-form-card uc-nickname-card">
-          <template #header>{{ $t('pages.system.userCenter.editNicknameTitle') }}</template>
+        <ElCard shadow="never" class="uc-form-card uc-nickname-card">
+          <template #header>
+            <span class="uc-card-title">{{ $t('pages.system.userCenter.editNicknameTitle') }}</span>
+          </template>
           <ElForm
             ref="infoRef"
             :model="infoForm"
             :rules="infoRules"
-            label-width="90px"
+            :label-width="formLabelWidth"
             :disabled="needChangePassword"
+            class="uc-form"
           >
             <ElFormItem :label="$t('pages.system.userCenter.labelNickname')" prop="nickname">
               <ElInput
                 v-model="infoForm.nickname"
                 :placeholder="$t('pages.system.userCenter.nicknamePlaceholder')"
-                style="max-width: 320px"
+                class="w-full"
               />
             </ElFormItem>
-            <ElFormItem>
+            <ElFormItem class="uc-form-actions">
               <ElTooltip
                 :disabled="!needChangePassword"
                 :content="$t('pages.system.userCenter.forceChangeTitle')"
@@ -164,26 +182,24 @@
         </ElCard>
 
         <!-- 第三方账号：mock 来源仅 dev 且后端允许时可见（门控与登录页对齐，生产绝不出现） -->
-        <ElCard class="uc-form-card" v-if="showMockBind && !needChangePassword">
-          <template #header>{{ $t('pages.system.userCenter.socialTitle') }}</template>
+        <ElCard shadow="never" class="uc-form-card" v-if="showMockBind && !needChangePassword">
+          <template #header>
+            <span class="uc-card-title">{{ $t('pages.system.userCenter.socialTitle') }}</span>
+          </template>
           <div class="uc-social">
-            <span>{{ $t('pages.system.userCenter.mockSocial') }}</span>
-            <div>
-              <ElButton
-                data-gate-action="edit"
-                type="primary"
-                size="small"
-                @click="bindSocial('mock')"
-                >{{ $t('pages.system.userCenter.bind') }}</ElButton
-              >
-              <ElButton data-gate-action="edit" size="small" @click="unbindSocial('mock')">{{
+            <span class="uc-social-name">{{ $t('pages.system.userCenter.mockSocial') }}</span>
+            <div class="uc-social-actions">
+              <ElButton data-gate-action="edit" type="primary" @click="bindSocial('mock')">{{
+                $t('pages.system.userCenter.bind')
+              }}</ElButton>
+              <ElButton data-gate-action="edit" @click="unbindSocial('mock')">{{
                 $t('pages.system.userCenter.unbind')
               }}</ElButton>
             </div>
           </div>
         </ElCard>
-      </ElCol>
-    </ElRow>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -203,7 +219,9 @@
 
   defineOptions({ name: 'UserCenter' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '148px' : '90px'))
+  const descLabelWidth = computed(() => (locale.value === 'en' ? '96px' : '76px'))
 
   const userStore = useUserStore()
   const settingStore = useSettingStore()
@@ -431,31 +449,85 @@
 
 <style scoped>
   /* 个人信息 + 三张表单卡为自由增长内容：art-full-height 定高下页面须自备纵向滚动，
-     否则矮视口下修改密码卡底部被视口切断且无法到达（同 track/funnel 修法）。
-     横向要明确关掉：ElRow 的 gutter 靠负外边距左右各探出 8px，不关会多出一条没用的横向滚动条 */
+     采用 CSS Grid 替代 ElRow 负外边距 gutter，彻底消除 8px 横向溢出 */
   .user-center-page {
     overflow: hidden auto;
   }
 
-  .user-center-page > .el-row {
+  .uc-row {
+    display: grid;
     flex-shrink: 0;
+    grid-template-columns: minmax(0, 10fr) minmax(0, 14fr);
+    gap: 16px;
+    align-items: start;
+  }
 
-    /* 窄屏下左右两栏折成上下两行，gutter 只管左右间距，上下要自己留，否则两张卡片贴在一起 */
-    row-gap: 16px;
+  .uc-col-info,
+  .uc-col-forms {
+    min-width: 0;
+  }
+
+  .uc-card-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--art-gray-900);
   }
 
   .uc-form-card {
     margin-bottom: 16px;
   }
 
+  .uc-form-card:last-child {
+    margin-bottom: 0;
+  }
+
+  .uc-form {
+    max-width: 460px;
+  }
+
+  .uc-form-actions {
+    margin-bottom: 0;
+  }
+
   .uc-avatar-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
     align-items: center;
+    justify-content: space-between;
     margin-bottom: 16px;
   }
 
+  .uc-profile-identity {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .uc-profile-meta {
+    min-width: 0;
+  }
+
+  .uc-profile-name {
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--art-gray-900);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .uc-profile-account {
+    margin-top: 2px;
+    font-family: var(--art-font-mono);
+    font-size: 12.5px;
+    color: var(--el-text-color-secondary);
+  }
+
   .uc-avatar {
+    flex-shrink: 0;
     width: 56px;
     height: 56px;
     object-fit: cover;
@@ -468,6 +540,7 @@
     align-items: center;
     justify-content: center;
     font-size: 22px;
+    font-weight: 600;
     color: var(--el-color-white);
     user-select: none;
     background: var(--theme-color);
@@ -503,13 +576,35 @@
 
   .uc-social {
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
     align-items: center;
     justify-content: space-between;
   }
 
+  .uc-social-name {
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+  }
+
+  .uc-social-actions {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .uc-social-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
   .uc-force-lock-wrap {
     cursor: not-allowed;
+  }
+
+  @media (width <= 991px) {
+    .uc-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   /* 强制改密 + ≤767：改密卡排到个人信息上面（display:contents 拆开 forms 列） */

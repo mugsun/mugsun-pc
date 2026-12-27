@@ -240,30 +240,36 @@
       :close-on-click-modal="false"
     >
       <ElAlert type="warning" :closable="false" :title="$t('pages.system.apiKey.resultWarning')" />
-      <ElDescriptions :column="1" border class="apikey-result">
+      <ElDescriptions :column="1" border label-width="104px" class="apikey-result">
         <ElDescriptionsItem label="AccessKey">
           <div class="apikey-copy-row">
-            <span>{{ generated.accessKey }}</span>
+            <code class="apikey-code">{{ generated.accessKey }}</code>
             <ElButton
               data-gate-ignore="shell"
               link
               type="primary"
               size="small"
+              class="apikey-copy-link"
               @click="copyValue(generated.accessKey)"
-              >{{ $t('common.copy') }}</ElButton
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('common.copy')
+              }}</ElButton
             >
           </div>
         </ElDescriptionsItem>
         <ElDescriptionsItem label="SecretKey">
           <div class="apikey-copy-row">
-            <span>{{ generated.secretKey }}</span>
+            <code class="apikey-code">{{ generated.secretKey }}</code>
             <ElButton
               data-gate-ignore="shell"
               link
               type="primary"
               size="small"
+              class="apikey-copy-link"
               @click="copyValue(generated.secretKey)"
-              >{{ $t('common.copy') }}</ElButton
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('common.copy')
+              }}</ElButton
             >
           </div>
         </ElDescriptionsItem>
@@ -365,39 +371,64 @@
     <ElDialog
       v-model="logDetailVisible"
       :title="$t('pages.system.apiKey.detailTitle')"
-      width="min(520px, 94vw)"
+      width="min(600px, 94vw)"
       align-center
       append-to-body
       :close-on-click-modal="false"
     >
-      <ElDescriptions v-if="logDetail" :column="1" border>
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.method')">{{
-          logDetail.method || '—'
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.path')">{{
-          logDetail.requestUri || '—'
-        }}</ElDescriptionsItem>
+      <ElDescriptions v-if="logDetail" :column="1" border label-width="96px" class="apikey-desc">
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.method')">
+          <ArtHttpMethodTag v-if="logDetail.method" :method="logDetail.method" />
+          <span v-else>—</span>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.path')">
+          <code class="apikey-code">{{ logDetail.requestUri || '—' }}</code>
+        </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.apiKey.result')">
-          {{
-            logDetail.status === 1 ? $t('pages.system.apiKey.pass') : $t('pages.system.apiKey.deny')
-          }}
+          <ElTag :type="logDetail.status === 1 ? 'success' : 'danger'" size="small">
+            {{
+              logDetail.status === 1
+                ? $t('pages.system.apiKey.pass')
+                : $t('pages.system.apiKey.deny')
+            }}
+          </ElTag>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.apiKey.message')">{{
           logDetail.msg || '—'
         }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="IP">{{ logDetail.remoteIp || '—' }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.cost')"
-          >{{ logDetail.costMs ?? 0 }} ms</ElDescriptionsItem
-        >
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.time')">{{
-          formatTableTime(logDetail.createTime)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.userAgent')">{{
-          logDetail.userAgent || $t('pages.system.apiKey.userAgentEmpty')
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.params')">{{
-          logDetail.params || '—'
-        }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="IP">
+          <code class="apikey-code">{{ logDetail.remoteIp || '—' }}</code>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.cost')">
+          <span class="tabular-nums">{{ logDetail.costMs ?? 0 }} ms</span>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.time')">
+          <span class="tabular-nums">{{ formatTableTime(logDetail.createTime) }}</span>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.userAgent')">
+          <pre class="art-code-pre apikey-ua-pre">{{
+            logDetail.userAgent || $t('pages.system.apiKey.userAgentEmpty')
+          }}</pre>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.apiKey.params')">
+          <div class="apikey-code-block">
+            <pre class="art-code-pre apikey-code-pre" :class="{ 'has-copy': !!logDetail.params }">{{
+              formatJsonBlock(logDetail.params)
+            }}</pre>
+            <ElButton
+              v-if="logDetail.params"
+              data-gate-action="query"
+              link
+              type="primary"
+              size="small"
+              class="apikey-code-copy-btn"
+              @click="copyValue(formatJsonBlock(logDetail.params))"
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('common.copy')
+              }}</ElButton
+            >
+          </div>
+        </ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
   </div>
@@ -405,9 +436,10 @@
 
 <script setup lang="ts">
   import { ref, reactive, computed, onDeactivated, onBeforeUnmount, onMounted } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useClipboard, useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
+  import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
   import {
     fetchApiKeyPage,
     fetchGenerateApiKey,
@@ -425,16 +457,26 @@
   defineOptions({ name: 'ApiKey' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
+
+  const formatJsonBlock = (raw?: string): string => {
+    if (!raw) return '—'
+    try {
+      return JSON.stringify(JSON.parse(raw), null, 2)
+    } catch {
+      return raw
+    }
+  }
 
   const copyValue = async (val?: string): Promise<void> => {
     if (!val) return
     try {
-      await navigator.clipboard.writeText(val)
-      ElMessage.success(t('common.copySuccess'))
+      await copy(val)
+      ElMessage.success(t('common.copied'))
     } catch {
-      ElMessage.warning(t('common.copy'))
+      ElMessage.warning(t('common.copyFailed'))
     }
   }
 
@@ -737,6 +779,53 @@
     gap: 8px;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .apikey-code {
+    font-family: var(--art-font-mono);
+    font-size: 12px;
+    word-break: break-all;
+  }
+
+  .apikey-copy-link {
+    flex-shrink: 0;
+    color: var(--art-primary-text, var(--el-color-primary));
+  }
+
+  .apikey-desc :deep(.el-descriptions__label) {
+    white-space: nowrap;
+  }
+
+  .apikey-desc :deep(.el-descriptions__content) {
+    word-break: break-word;
+  }
+
+  .apikey-code-block {
+    position: relative;
+    width: 100%;
+  }
+
+  .apikey-code-pre {
+    max-height: 220px;
+  }
+
+  .apikey-code-pre.has-copy {
+    padding-right: 72px;
+  }
+
+  .apikey-ua-pre {
+    max-height: 120px;
+  }
+
+  .apikey-code-copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    color: var(--art-primary-text, var(--el-color-primary));
+    background: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: 5px;
   }
 
   .apikey-log-bar {

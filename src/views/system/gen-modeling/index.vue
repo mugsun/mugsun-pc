@@ -210,13 +210,27 @@
         v-if="ddlVisible"
         v-model="ddlVisible"
         :title="$t('pages.system.genModeling.ddlPreviewTitle')"
-        width="min(660px, 94vw)"
+        width="min(680px, 94vw)"
         align-center
         destroy-on-close
         @closed="ddlVisible = false"
         :close-on-click-modal="false"
       >
-        <pre class="ddl-pre">{{ ddlText }}</pre>
+        <div class="ddl-code-block">
+          <pre class="art-code-pre ddl-pre" :class="{ 'has-copy': !!ddlText }">{{ ddlText }}</pre>
+          <ElButton
+            v-if="ddlText"
+            data-gate-action="query"
+            link
+            type="primary"
+            size="small"
+            class="ddl-copy-btn"
+            @click="copyDdl"
+            ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+              $t('common.copy')
+            }}</ElButton
+          >
+        </div>
       </ElDialog>
 
       <ElDialog
@@ -333,7 +347,7 @@
 
 <script setup lang="ts">
   import { computed, onDeactivated, onMounted, ref } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useClipboard, useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
   import {
     fetchGenList,
@@ -354,6 +368,7 @@
   defineOptions({ name: 'GenModeling' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
   const { width: viewportWidth } = useWindowSize()
   const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
@@ -539,6 +554,16 @@
     ElMessageBox.close()
   }
 
+  const copyDdl = async (): Promise<void> => {
+    if (!ddlText.value) return
+    try {
+      await copy(ddlText.value)
+      ElMessage.success(t('common.copied'))
+    } catch {
+      ElMessage.warning(t('common.copyFailed'))
+    }
+  }
+
   const preview = async (row: any): Promise<void> => {
     colVisible.value = false
     try {
@@ -666,7 +691,7 @@
   .modeling-tip {
     font-size: 12px;
     line-height: 1.5;
-    color: var(--art-text-gray-500);
+    color: var(--art-gray-500);
   }
 
   @media (width <= 768px) {
@@ -705,17 +730,28 @@
     margin-top: 16px;
   }
 
+  .ddl-code-block {
+    position: relative;
+    width: 100%;
+  }
+
   .ddl-pre {
-    max-height: 420px;
-    padding: 12px;
-    overflow: auto;
-    font-family: var(--art-font-mono);
-    font-size: 12px;
-    line-height: 1.6;
-    word-break: break-all;
-    white-space: pre-wrap;
-    background: var(--art-gray-100);
-    border-radius: 6px;
+    max-height: 440px;
+  }
+
+  .ddl-pre.has-copy {
+    padding-right: 72px;
+  }
+
+  .ddl-copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    color: var(--art-primary-text, var(--el-color-primary));
+    background: var(--el-bg-color-overlay, var(--default-box-color));
+    border: 1px solid var(--default-border);
+    border-radius: 5px;
   }
 
   /* 页签内容自由增长（候选表/管理表行数不定）：卡片体与 tabs 改 flex 列布局，

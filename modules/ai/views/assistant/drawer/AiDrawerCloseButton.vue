@@ -32,15 +32,18 @@
     margin: 0;
     color: var(--el-text-color-regular);
     border-radius: 8px;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
   }
 
   .ai-dclose.el-button:hover,
   .ai-dclose.el-button:focus-visible {
-    color: var(--el-text-color-regular);
+    color: var(--el-text-color-primary);
     background: var(--el-fill-color-light);
   }
 
-  /* --el-color-primary 即 #5D87FF；暗色沿用同一组变量 */
+  /* 暗色沿用同一组语义变量 */
   .ai-dclose.el-button:focus-visible {
     outline: 2px solid var(--el-color-primary) !important;
     outline-offset: 2px;

@@ -91,7 +91,7 @@
       :close-on-click-modal="false"
     >
       <p class="gis-layer-hint">{{ $t('pages.gis.layerHint') }}</p>
-      <ElForm label-position="top" :label-width="formLabelWidth">
+      <ElForm class="gis-layer-form" label-position="top" :label-width="formLabelWidth">
         <ElRow :gutter="16">
           <ElCol :xs="24" :sm="12">
             <ElFormItem :label="$t('pages.gis.layerName')" required>
@@ -169,11 +169,11 @@
             </ElCol>
           </template>
           <ElCol v-if="isPayload" :span="24">
-            <ElFormItem :label="$t('pages.gis.layerPayload')">
+            <ElFormItem :label="$t('pages.gis.layerPayload')" class="gis-payload-item">
               <ElInput
                 v-model="form.payload"
                 type="textarea"
-                :rows="6"
+                :rows="4"
                 :placeholder="$t('pages.gis.layerPayloadHint')"
               />
             </ElFormItem>
@@ -540,9 +540,23 @@
 <style src="../gis-shell.css"></style>
 <style scoped>
   .gis-layer-hint {
-    margin: 0 0 12px;
+    margin: 0 0 10px;
     font-size: 12px;
+    line-height: 1.45;
     color: var(--el-text-color-secondary);
+  }
+
+  .gis-layer-form :deep(.el-form-item) {
+    margin-bottom: 12px;
+  }
+
+  .gis-layer-form :deep(.el-form-item__label) {
+    margin-bottom: 4px;
+    line-height: 20px;
+  }
+
+  .gis-layer-form :deep(.gis-payload-item) {
+    margin-bottom: 10px;
   }
 
   .gis-import-row {
@@ -577,9 +591,7 @@
   .gis-layer-dialog .el-dialog {
     display: flex;
     flex-direction: column;
-    max-height: calc(100vh - 32px);
-    margin-top: 16px;
-    margin-bottom: 16px;
+    max-height: calc(100vh - 64px);
   }
 
   .gis-layer-dialog .el-dialog__body,

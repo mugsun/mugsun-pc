@@ -115,7 +115,9 @@
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.log.fieldParams')">
             <div class="log-code-block">
-              <pre class="log-params">{{ formatJsonBlock(current.params) }}</pre>
+              <pre class="art-code-pre log-code-pre" :class="{ 'has-copy': !!current.params }">{{
+                formatJsonBlock(current.params)
+              }}</pre>
               <ElButton
                 v-if="current.params"
                 data-gate-action="query"
@@ -124,12 +126,29 @@
                 size="small"
                 class="log-copy-btn"
                 @click="copyPayload(current.params)"
-                >{{ $t('common.copy') }}</ElButton
+                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                  $t('common.copy')
+                }}</ElButton
               >
             </div>
           </ElDescriptionsItem>
           <ElDescriptionsItem v-if="current.errorMsg" :label="$t('pages.system.log.fieldError')">
-            <pre class="log-params log-params--error">{{ current.errorMsg }}</pre>
+            <div class="log-code-block">
+              <pre class="art-code-pre art-code-pre--error log-code-pre has-copy">{{
+                current.errorMsg
+              }}</pre>
+              <ElButton
+                data-gate-action="query"
+                link
+                type="primary"
+                size="small"
+                class="log-copy-btn"
+                @click="copyPayload(current.errorMsg)"
+                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                  $t('common.copy')
+                }}</ElButton
+              >
+            </div>
           </ElDescriptionsItem>
         </ElDescriptions>
       </ElDialog>
@@ -139,6 +158,7 @@
 
 <script setup lang="ts">
   import { computed, h, onDeactivated, ref } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
@@ -151,6 +171,7 @@
   defineOptions({ name: 'OperLog' })
 
   const { t } = useI18n()
+  const { copy } = useClipboard({ legacy: true })
 
   const detailVisible = ref(false)
   const current = ref<Record<string, any>>({})
@@ -317,7 +338,7 @@
 
   const copyPayload = async (raw: string): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(formatJsonBlock(raw))
+      await copy(formatJsonBlock(raw))
       ElMessage.success(t('common.copied'))
     } catch {
       ElMessage.warning(t('common.copyFailed'))
@@ -398,31 +419,26 @@
 
   .log-code-block {
     position: relative;
+    width: 100%;
+  }
+
+  .log-code-pre {
+    max-height: 240px;
+  }
+
+  .log-code-pre.has-copy {
+    padding-right: 72px;
   }
 
   .log-copy-btn {
     position: absolute;
-    top: 4px;
-    right: 6px;
-  }
-
-  .log-params {
-    max-height: 220px;
-    padding: 8px 10px;
-    margin: 0;
-    overflow: auto;
-    font-family: var(--art-font-mono);
-    font-size: 12px;
-    line-height: 1.55;
-    word-break: break-word;
-    white-space: pre-wrap;
-    background: var(--art-surface-subtle);
+    top: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    color: var(--art-primary-text, var(--el-color-primary));
+    background: var(--el-bg-color-overlay, var(--default-box-color));
     border: 1px solid var(--default-border);
-    border-radius: 6px;
-  }
-
-  .log-params--error {
-    color: var(--el-color-danger);
+    border-radius: 5px;
   }
 
   .verify-detail {

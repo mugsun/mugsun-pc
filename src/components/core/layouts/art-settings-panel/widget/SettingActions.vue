@@ -25,7 +25,7 @@
 
   const { t } = useI18n()
   const settingStore = useSettingStore()
-  const { copy, copied } = useClipboard()
+  const { copy, copied } = useClipboard({ legacy: true })
   const { switchThemeStyles } = useTheme()
 
   /** 枚举映射表 */
@@ -140,6 +140,8 @@
           message: t('setting.actions.copySuccess'),
           duration: 3000
         })
+      } else {
+        ElMessage.error(t('setting.actions.copyFailed'))
       }
     } catch (error) {
       console.error('复制配置失败:', error)

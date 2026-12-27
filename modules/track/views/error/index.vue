@@ -239,7 +239,7 @@
       ]),
       h('div', { class: 'track-error-kv' }, [
         h('span', { class: 'track-error-k' }, t('pages.track.error.stack')),
-        h('pre', { class: 'track-error-pre' }, row.stack || '-')
+        h('pre', { class: 'art-code-pre art-code-pre--error track-error-pre' }, row.stack || '-')
       ]),
       // 堆栈还原：仅带 release 的错误行可定位符号表；组件内自查符号表存在性并给引导
       row.release
@@ -250,7 +250,7 @@
         : null,
       h('div', { class: 'track-error-kv' }, [
         h('span', { class: 'track-error-k' }, t('pages.track.error.context')),
-        h('pre', { class: 'track-error-pre' }, prettyProps(row.props))
+        h('pre', { class: 'art-code-pre track-error-pre' }, prettyProps(row.props))
       ])
     ])
 
@@ -394,16 +394,8 @@
 
       .track-error-pre {
         flex: 1;
+        min-width: 0;
         max-height: 240px;
-        padding: 8px;
-        margin: 0;
-        overflow: auto;
-        font-family: monospace;
-        font-size: 12px;
-        word-break: break-all;
-        white-space: pre-wrap;
-        background: var(--el-fill-color-light);
-        border-radius: 6px;
       }
     }
   }

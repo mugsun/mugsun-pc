@@ -34,13 +34,30 @@
       <ElForm :model="form" label-width="auto">
         <!-- 范围当前仅支持租户级（tenant） -->
         <ElFormItem :label="$t('aiForm.monthlyTokenLimit')"
-          ><ElInputNumber v-model="form.tokenLimit" :min="0"
+          ><ElInputNumber
+            v-model="form.tokenLimit"
+            :min="0"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
         /></ElFormItem>
         <ElFormItem :label="$t('aiForm.monthlyCostLimit')"
-          ><ElInputNumber v-model="form.amountLimit" :min="0" :precision="2"
+          ><ElInputNumber
+            v-model="form.amountLimit"
+            :min="0"
+            :precision="2"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
         /></ElFormItem>
         <ElFormItem :label="$t('aiForm.warnThreshold')"
-          ><ElInputNumber v-model="form.warnPercent" :min="1" :max="100"
+          ><ElInputNumber
+            v-model="form.warnPercent"
+            :min="1"
+            :max="100"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
         /></ElFormItem>
         <ElFormItem :label="$t('aiForm.overLimitAction')">
           <ElSelect v-model="form.overAction" style="width: 100%">

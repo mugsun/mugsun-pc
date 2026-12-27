@@ -7,61 +7,93 @@
         ? $t('pages.system.serialNumber.addBtn')
         : $t('pages.system.serialNumber.editTitle')
     "
-    width="min(560px, 94vw)"
+    width="min(640px, 94vw)"
     align-center
     :close-on-click-modal="false"
   >
-    <ElForm ref="formRef" :model="formData" :rules="rules" label-width="auto">
-      <ElFormItem :label="$t('pages.system.serialNumber.colCode')" prop="code">
-        <ElInput
-          v-model="formData.code"
-          :disabled="type === 'edit'"
-          :placeholder="$t('pages.system.serialNumber.codePlaceholder')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.serialNumber.colName')" prop="businessName">
-        <ElInput
-          v-model="formData.businessName"
-          maxlength="64"
-          :placeholder="$t('pages.system.serialNumber.namePlaceholder')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.serialNumber.colFormat')" prop="format">
-        <ElInput
-          v-model="formData.format"
-          maxlength="64"
-          :placeholder="$t('pages.system.serialNumber.formatPlaceholder')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.serialNumber.colRule')" prop="ruleType">
-        <ElSelect v-model="formData.ruleType" class="sn-full">
-          <ElOption value="none" :label="$t('pages.system.serialNumber.ruleNone')" />
-          <ElOption value="year" :label="$t('pages.system.serialNumber.ruleYear')" />
-          <ElOption value="month" :label="$t('pages.system.serialNumber.ruleMonth')" />
-          <ElOption value="day" :label="$t('pages.system.serialNumber.ruleDay')" />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.serialNumber.initLabel')" prop="initNumber">
-        <ElInputNumber v-model="formData.initNumber" :min="0" :max="1000000000000" :step="1" />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.serialNumber.stepLabel')" prop="stepRandomRange">
-        <ElInputNumber v-model="formData.stepRandomRange" :min="1" :max="100" :step="1" />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.serialNumber.remarkLabel')">
-        <ElInput
-          v-model="formData.remark"
-          maxlength="255"
-          :placeholder="$t('pages.system.serialNumber.remarkPlaceholder')"
-        />
-      </ElFormItem>
+    <ElForm ref="formRef" :model="formData" :rules="rules" :label-width="formLabelWidth">
+      <ElRow :gutter="16">
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.serialNumber.colCode')" prop="code">
+            <ElInput
+              v-model="formData.code"
+              :disabled="type === 'edit'"
+              :placeholder="$t('pages.system.serialNumber.codePlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.serialNumber.colName')" prop="businessName">
+            <ElInput
+              v-model="formData.businessName"
+              maxlength="64"
+              :placeholder="$t('pages.system.serialNumber.namePlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.serialNumber.colFormat')" prop="format">
+            <ElInput
+              v-model="formData.format"
+              maxlength="64"
+              :placeholder="$t('pages.system.serialNumber.formatPlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.serialNumber.colRule')" prop="ruleType">
+            <ElSelect v-model="formData.ruleType" class="w-full" style="width: 100%">
+              <ElOption value="none" :label="$t('pages.system.serialNumber.ruleNone')" />
+              <ElOption value="year" :label="$t('pages.system.serialNumber.ruleYear')" />
+              <ElOption value="month" :label="$t('pages.system.serialNumber.ruleMonth')" />
+              <ElOption value="day" :label="$t('pages.system.serialNumber.ruleDay')" />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.serialNumber.initLabel')" prop="initNumber">
+            <ElInputNumber
+              v-model="formData.initNumber"
+              :min="0"
+              :max="1000000000000"
+              :step="1"
+              class="w-full"
+              style="width: 100%"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.serialNumber.stepLabel')" prop="stepRandomRange">
+            <ElInputNumber
+              v-model="formData.stepRandomRange"
+              :min="1"
+              :max="100"
+              :step="1"
+              class="w-full"
+              style="width: 100%"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="24">
+          <ElFormItem :label="$t('pages.system.serialNumber.remarkLabel')">
+            <ElInput
+              v-model="formData.remark"
+              maxlength="255"
+              :placeholder="$t('pages.system.serialNumber.remarkPlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
     </ElForm>
     <template #footer>
-      <ElButton data-gate-ignore="shell" :disabled="saving" @click="dialogVisible = false">{{
-        $t('common.cancel')
-      }}</ElButton>
-      <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="handleSubmit">{{
-        $t('pages.system.serialNumber.submitBtn')
-      }}</ElButton>
+      <div class="dialog-footer">
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="dialogVisible = false">{{
+          $t('common.cancel')
+        }}</ElButton>
+        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="handleSubmit">{{
+          $t('pages.system.serialNumber.submitBtn')
+        }}</ElButton>
+      </div>
     </template>
   </ElDialog>
 </template>
@@ -84,7 +116,8 @@
 
   const props = withDefaults(defineProps<Props>(), { saving: false })
   const emit = defineEmits<Emits>()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '108px' : '84px'))
   const formRef = ref<FormInstance>()
   const formData = reactive({
     id: undefined as string | undefined,
@@ -147,9 +180,3 @@
     emit('submit', { ...formData })
   }
 </script>
-
-<style scoped>
-  .sn-full {
-    width: 100%;
-  }
-</style>

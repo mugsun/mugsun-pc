@@ -139,6 +139,7 @@
       :title="$t('pages.system.flowGraph.designerTitle')"
       fullscreen
       destroy-on-close
+      class="fg-designer-dialog"
       :close-on-click-modal="false"
     >
       <ElForm
@@ -433,27 +434,46 @@
   }
 
   .fg-form {
+    flex-shrink: 0;
+    padding: 12px 16px 0;
+    margin-bottom: 12px;
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--default-border);
+    border-radius: 8px;
+  }
+
+  .fg-form :deep(.el-form-item) {
     margin-bottom: 12px;
   }
 
   .fg-canvas {
     display: flex;
+    flex: 1;
     flex-direction: column;
     align-items: center;
-    padding: 24px;
+    min-height: 480px;
+    padding: 28px 24px;
     overflow: auto;
-    background: var(--el-fill-color-lighter);
+    background-color: var(--art-surface-subtle);
+    background-image: radial-gradient(var(--default-border-dashed) 1px, transparent 1px);
+    background-size: 18px 18px;
+    border: 1px solid var(--default-border);
     border-radius: 8px;
   }
 
   .fg-terminal {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 90px;
-    padding: 10px;
+    min-width: 96px;
+    height: 36px;
+    padding: 0 18px;
+    font-size: 13px;
+    font-weight: 500;
     color: #fff;
     border-radius: 18px;
+    box-shadow: var(--art-shadow-xs);
   }
 
   .fg-terminal--start {
@@ -474,5 +494,25 @@
   .fg-table-wrap {
     flex: 1;
     min-height: 0;
+  }
+</style>
+
+<!-- 全屏设计器弹窗占满 100vh，消除全局 el-dialog max-height: calc(100vh - 48px) 造成的底部 48px 露底缝隙 -->
+<style>
+  .el-dialog.is-fullscreen.fg-designer-dialog {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    max-height: 100vh;
+    margin: 0;
+    border-radius: 0 !important;
+  }
+
+  .el-dialog.is-fullscreen.fg-designer-dialog .el-dialog__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
   }
 </style>

@@ -9,7 +9,7 @@
       $t('pages.track.error.restoring')
     }}</span>
     <span v-else-if="state === 'none'" class="track-restore-tip">{{ hint }}</span>
-    <pre v-else class="track-error-pre track-restore-pre"><div
+    <pre v-else class="art-code-pre art-code-pre--error track-error-pre track-restore-pre"><div
       v-for="(l, i) in lines"
       :key="i"
     >{{ l.pre }}<span v-if="l.mapped" class="track-restore-hl">{{ l.loc }}</span><template v-else>{{ l.loc }}</template>{{ l.post }}</div></pre>
@@ -156,11 +156,12 @@
     }
 
     .track-restore-pre {
+      max-height: 240px;
       margin-top: 4px;
 
       .track-restore-hl {
         font-weight: 600;
-        color: var(--el-color-primary);
+        color: var(--art-primary-text, var(--el-color-primary));
       }
     }
   }

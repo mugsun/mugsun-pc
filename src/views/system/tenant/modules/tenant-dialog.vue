@@ -3,59 +3,83 @@
   <ElDialog
     v-model="dialogVisible"
     :title="isEdit ? $t('pages.system.tenant.editTitle') : $t('pages.system.tenant.create')"
-    width="min(500px, 94vw)"
+    width="min(640px, 94vw)"
     align-center
     destroy-on-close
     :close-on-click-modal="false"
   >
-    <ElForm ref="formRef" :model="formData" :rules="rules" label-width="auto">
-      <ElFormItem :label="$t('pages.system.tenant.tenantName')" prop="tenantName">
-        <ElInput
-          v-model="formData.tenantName"
-          :placeholder="$t('pages.system.tenant.namePlaceholder')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.tenant.contactUser')" prop="contactUser">
-        <ElInput
-          v-model="formData.contactUser"
-          :placeholder="$t('pages.system.tenant.contactUserPlaceholder')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.tenant.contactPhone')" prop="contactPhone">
-        <ElInput
-          v-model="formData.contactPhone"
-          :placeholder="$t('pages.system.tenant.contactPhonePlaceholder')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.tenant.package')" prop="packageId">
-        <ElSelect
-          v-model="formData.packageId"
-          clearable
-          :placeholder="$t('pages.system.tenant.noLimitFeature')"
-          style="width: 100%"
-        >
-          <ElOption v-for="p in packages" :key="p.id" :label="p.name" :value="p.id" />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.tenant.expireTime')" prop="expireTime">
-        <ElDatePicker
-          v-model="formData.expireTime"
-          type="datetime"
-          value-format="YYYY-MM-DDTHH:mm:ss"
-          :placeholder="$t('pages.system.tenant.expirePlaceholder')"
-          style="width: 100%"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.tenant.accountLimit')" prop="accountCount">
-        <ElInputNumber v-model="formData.accountCount" :min="-1" :step="1" style="width: 100%" />
-        <span class="form-tip">{{ $t('pages.system.tenant.accountTip') }}</span>
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.tenant.status')" prop="status">
-        <ElRadioGroup v-model="formData.status">
-          <ElRadio :value="1">{{ $t('pages.system.tenant.normal') }}</ElRadio>
-          <ElRadio :value="0">{{ $t('pages.system.tenant.disabled') }}</ElRadio>
-        </ElRadioGroup>
-      </ElFormItem>
+    <ElForm ref="formRef" :model="formData" :rules="rules" :label-width="formLabelWidth">
+      <ElRow :gutter="16">
+        <ElCol :xs="24" :sm="24">
+          <ElFormItem :label="$t('pages.system.tenant.tenantName')" prop="tenantName">
+            <ElInput
+              v-model="formData.tenantName"
+              :placeholder="$t('pages.system.tenant.namePlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.tenant.contactUser')" prop="contactUser">
+            <ElInput
+              v-model="formData.contactUser"
+              :placeholder="$t('pages.system.tenant.contactUserPlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.tenant.contactPhone')" prop="contactPhone">
+            <ElInput
+              v-model="formData.contactPhone"
+              :placeholder="$t('pages.system.tenant.contactPhonePlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.tenant.package')" prop="packageId">
+            <ElSelect
+              v-model="formData.packageId"
+              clearable
+              :placeholder="$t('pages.system.tenant.noLimitFeature')"
+              class="w-full"
+              style="width: 100%"
+            >
+              <ElOption v-for="p in packages" :key="p.id" :label="p.name" :value="p.id" />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.tenant.expireTime')" prop="expireTime">
+            <ElDatePicker
+              v-model="formData.expireTime"
+              type="datetime"
+              value-format="YYYY-MM-DDTHH:mm:ss"
+              :placeholder="$t('pages.system.tenant.expirePlaceholder')"
+              class="w-full"
+              style="width: 100%"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.tenant.accountLimit')" prop="accountCount">
+            <ElInputNumber
+              v-model="formData.accountCount"
+              :min="-1"
+              :step="1"
+              class="w-full"
+              style="width: 100%"
+            />
+            <div class="form-tip">{{ $t('pages.system.tenant.accountTip') }}</div>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="12">
+          <ElFormItem :label="$t('pages.system.tenant.status')" prop="status">
+            <ElRadioGroup v-model="formData.status">
+              <ElRadio :value="1">{{ $t('pages.system.tenant.normal') }}</ElRadio>
+              <ElRadio :value="0">{{ $t('pages.system.tenant.disabled') }}</ElRadio>
+            </ElRadioGroup>
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
@@ -90,7 +114,8 @@
   const props = withDefaults(defineProps<Props>(), { row: null, packages: () => [], saving: false })
   const emit = defineEmits<Emits>()
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '128px' : '84px'))
 
   const dialogVisible = computed({
     get: () => props.visible,
@@ -163,8 +188,9 @@
 
 <style scoped>
   .form-tip {
-    margin-left: 8px;
+    margin-top: 4px;
     font-size: 12px;
+    line-height: 1.4;
     color: var(--el-text-color-secondary);
   }
 </style>

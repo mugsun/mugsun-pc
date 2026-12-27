@@ -3,7 +3,7 @@
   <ElDialog
     v-model="dialogVisible"
     :title="$t('pages.track.app.uploadSourcemap')"
-    width="520px"
+    width="min(520px, 94vw)"
     align-center
     destroy-on-close
     @closed="resetState"

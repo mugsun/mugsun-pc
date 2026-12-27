@@ -568,7 +568,8 @@
   }
 
   .flow-more {
-    margin-left: 12px;
+    margin-left: 4px;
+    vertical-align: middle;
   }
 
   .flow-his-node {
@@ -578,7 +579,7 @@
   .flow-his-meta {
     margin-top: 2px;
     font-size: 12px;
-    color: var(--art-text-gray-600);
+    color: var(--art-gray-600);
   }
 
   /* 页签内表格自由增长：卡片体与 tabs 改 flex 列布局，el-tabs__content 内部滚动，

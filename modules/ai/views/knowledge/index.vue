@@ -103,10 +103,24 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="TopK"
-          ><ElInputNumber v-model="form.topK" :min="1" :max="20"
+          ><ElInputNumber
+            v-model="form.topK"
+            :min="1"
+            :max="20"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
         /></ElFormItem>
         <ElFormItem :label="$t('aiForm.minScore')"
-          ><ElInputNumber v-model="form.minScore" :min="0" :max="1" :step="0.05" :precision="2"
+          ><ElInputNumber
+            v-model="form.minScore"
+            :min="0"
+            :max="1"
+            :step="0.05"
+            :precision="2"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
         /></ElFormItem>
         <ElFormItem :label="$t('aiForm.status')"
           ><ElSwitch v-model="form.status" :active-value="1" :inactive-value="0"

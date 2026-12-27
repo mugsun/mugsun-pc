@@ -130,55 +130,114 @@
           ? $t('pages.system.tenantPackage.editTitle')
           : $t('pages.system.tenantPackage.create')
       "
-      width="min(600px, 94vw)"
+      width="min(640px, 94vw)"
       align-center
       destroy-on-close
       class="tpkg-dialog"
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
-        <ElFormItem :label="$t('pages.system.tenantPackage.name')" prop="name">
-          <ElInput
-            v-model="form.name"
-            :placeholder="$t('pages.system.tenantPackage.namePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.tenantPackage.status')">
-          <ElSwitch v-model="form.status" :active-value="1" :inactive-value="0" />
-        </ElFormItem>
+      <ElForm ref="formRef" :model="form" :rules="rules" :label-width="formLabelWidth">
+        <ElRow :gutter="16">
+          <ElCol :xs="24" :sm="16">
+            <ElFormItem :label="$t('pages.system.tenantPackage.name')" prop="name">
+              <ElInput
+                v-model="form.name"
+                :placeholder="$t('pages.system.tenantPackage.namePlaceholder')"
+              />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :xs="24" :sm="8">
+            <ElFormItem :label="$t('pages.system.tenantPackage.status')">
+              <ElSwitch v-model="form.status" :active-value="1" :inactive-value="0" />
+            </ElFormItem>
+          </ElCol>
+        </ElRow>
         <ElFormItem :label="$t('pages.system.tenantPackage.menuLabel')">
-          <ElTree
-            ref="treeRef"
-            :data="menuTree"
-            show-checkbox
-            node-key="value"
-            :default-expand-all="true"
-            :props="{ label: 'label', children: 'children' }"
-            class="tpkg-tree"
-          />
+          <div class="art-tree-panel tpkg-tree-panel">
+            <div class="art-tree-panel__header tpkg-tree-header">
+              <ElInput
+                v-model="treeFilter"
+                size="small"
+                clearable
+                class="tpkg-tree-filter"
+                :placeholder="$t('pages.system.genDatasource.namePlaceholder')"
+              >
+                <template #prefix>
+                  <ArtSvgIcon icon="ri:search-line" class="tpkg-tree-search-icon" />
+                </template>
+              </ElInput>
+              <div class="tpkg-tree-actions">
+                <ElButton
+                  data-gate-ignore="shell"
+                  size="small"
+                  link
+                  type="primary"
+                  @click="selectAllMenus"
+                  >{{ $t('pages.system.topMenu.selectAll') }}</ElButton
+                >
+                <ElButton data-gate-ignore="shell" size="small" link @click="clearAllMenus">{{
+                  $t('pages.system.topMenu.clearChecked')
+                }}</ElButton>
+                <ElButton data-gate-ignore="shell" size="small" link @click="toggleExpandMenus">{{
+                  allExpanded
+                    ? $t('pages.system.menu.collapseAll')
+                    : $t('pages.system.menu.expandAll')
+                }}</ElButton>
+              </div>
+              <span class="art-tree-panel__count">{{ selectedMenuCountText }}</span>
+            </div>
+            <div class="art-tree-panel__body tpkg-tree-body">
+              <ElTree
+                ref="treeRef"
+                :data="menuTree"
+                show-checkbox
+                node-key="value"
+                :default-expand-all="true"
+                :filter-node-method="filterMenuNode"
+                :props="{ label: 'label', children: 'children' }"
+                @check="syncCheckedMenuCount"
+              />
+            </div>
+          </div>
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.tenantPackage.remark')" prop="remark">
           <ElInput
             v-model="form.remark"
             type="textarea"
+            :rows="2"
             :placeholder="$t('pages.system.tenantPackage.remarkPlaceholder')"
           />
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="dialogSaving" @click="submit">{{
-          $t('pages.system.tenantPackage.save')
-        }}</ElButton>
+        <div class="dialog-footer">
+          <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+            $t('common.cancel')
+          }}</ElButton>
+          <ElButton
+            data-gate-action="edit"
+            type="primary"
+            :loading="dialogSaving"
+            @click="submit"
+            >{{ $t('pages.system.tenantPackage.save') }}</ElButton
+          >
+        </div>
       </template>
     </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, reactive, onMounted, nextTick, onDeactivated, onBeforeUnmount } from 'vue'
+  import {
+    computed,
+    ref,
+    reactive,
+    watch,
+    onMounted,
+    nextTick,
+    onDeactivated,
+    onBeforeUnmount
+  } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
@@ -196,7 +255,8 @@
 
   defineOptions({ name: 'TenantPackage' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '84px'))
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
 
@@ -257,6 +317,59 @@
   const dialogSaving = ref(false)
   const formRef = ref<FormInstance>()
   const treeRef = ref<any>()
+  const treeFilter = ref('')
+  const allExpanded = ref(true)
+  const checkedMenuCount = ref(0)
+
+  const selectedMenuCountText = computed(() =>
+    locale.value === 'en'
+      ? `${checkedMenuCount.value} selected`
+      : `已选 ${checkedMenuCount.value} 项`
+  )
+
+  const syncCheckedMenuCount = (): void => {
+    checkedMenuCount.value = treeRef.value?.getCheckedKeys(true)?.length ?? 0
+  }
+
+  const filterMenuNode = (value: string, data: Record<string, any>): boolean => {
+    const keyword = value.trim().toLowerCase()
+    if (!keyword) return true
+    return String(data.label || '')
+      .toLowerCase()
+      .includes(keyword)
+  }
+
+  watch(treeFilter, (val) => {
+    treeRef.value?.filter(val)
+  })
+
+  const collectTreeValues = (nodes: TreeNode[], out: string[]): void => {
+    for (const node of nodes || []) {
+      out.push(node.value)
+      if (node.children?.length) collectTreeValues(node.children, out)
+    }
+  }
+
+  const selectAllMenus = (): void => {
+    const keys: string[] = []
+    collectTreeValues(menuTree.value, keys)
+    treeRef.value?.setCheckedKeys(keys)
+    syncCheckedMenuCount()
+  }
+
+  const clearAllMenus = (): void => {
+    treeRef.value?.setCheckedKeys([])
+    syncCheckedMenuCount()
+  }
+
+  const toggleExpandMenus = (): void => {
+    const next = !allExpanded.value
+    allExpanded.value = next
+    const nodesMap = treeRef.value?.store?.nodesMap || {}
+    Object.values(nodesMap).forEach((node: any) => {
+      node.expanded = next
+    })
+  }
 
   const form = reactive<Record<string, any>>({ id: null, name: '', status: 1, remark: '' })
 
@@ -327,15 +440,26 @@
 
   const showCreate = (): void => {
     Object.assign(form, { id: null, name: '', status: 1, remark: '' })
+    treeFilter.value = ''
+    allExpanded.value = true
+    checkedMenuCount.value = 0
     dialogVisible.value = true
-    nextTick(() => treeRef.value?.setCheckedKeys([]))
+    nextTick(() => {
+      treeRef.value?.setCheckedKeys([])
+      syncCheckedMenuCount()
+    })
   }
 
   const showEdit = (row: any): void => {
     Object.assign(form, { id: row.id, name: row.name, status: row.status, remark: row.remark })
+    treeFilter.value = ''
+    allExpanded.value = true
     dialogVisible.value = true
     const keys = (row.menuKeys || '').split(',').filter(Boolean)
-    nextTick(() => treeRef.value?.setCheckedKeys(keys))
+    nextTick(() => {
+      treeRef.value?.setCheckedKeys(keys)
+      syncCheckedMenuCount()
+    })
   }
 
   const submit = async (): Promise<void> => {
@@ -432,13 +556,38 @@
     margin-top: 12px;
   }
 
-  .tpkg-tree {
+  .tpkg-tree-panel {
     width: 100%;
-    max-height: 300px;
-    padding: 8px;
-    overflow-y: auto;
-    border: 1px solid var(--el-border-color);
-    border-radius: 6px;
+  }
+
+  .tpkg-tree-header {
+    justify-content: space-between;
+  }
+
+  .tpkg-tree-filter {
+    flex: 1 1 150px;
+    min-width: 132px;
+  }
+
+  .tpkg-tree-search-icon {
+    font-size: 13px;
+    color: var(--el-text-color-placeholder);
+  }
+
+  .tpkg-tree-actions {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .tpkg-tree-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .tpkg-tree-body {
+    max-height: 312px;
+    padding-bottom: 14px;
   }
 </style>
 

@@ -66,4 +66,27 @@ describe('lockSecret', () => {
     expect(localStorage.length).toBe(0)
     expect(sessionStorage.length).toBe(0)
   })
+
+  it('非安全上下文（crypto.subtle 为 undefined）下自动降级 SM3 完成加锁与解锁闭环', async () => {
+    const subtleSpy = vi.spyOn(globalThis.crypto, 'subtle', 'get').mockReturnValue(undefined as any)
+    try {
+      const pw = 'lan-http-lock-pw'
+      await setLockSecret(pw)
+      expect(hasLockSecret()).toBe(true)
+      const s = __peekLockSecretForTest()!
+      expect(s.salt.length).toBe(LOCK_SALT_BYTES)
+      expect(s.hash.length).toBe(32)
+      const asText = new TextDecoder().decode(new Uint8Array([...s.salt, ...s.hash]))
+      expect(asText).not.toContain(pw)
+      expect(await verifyAndClearLockSecret('wrong-pw')).toBe(false)
+      expect(hasLockSecret()).toBe(true)
+      expect(await verifyAndClearLockSecret(pw)).toBe(true)
+      expect(hasLockSecret()).toBe(false)
+      expect(Array.from(s.salt).every((x) => x === 0)).toBe(true)
+      expect(Array.from(s.hash).every((x) => x === 0)).toBe(true)
+      expect(await verifyAndClearLockSecret(pw)).toBe(false)
+    } finally {
+      subtleSpy.mockRestore()
+    }
+  })
 })

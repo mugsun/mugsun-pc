@@ -85,7 +85,13 @@
       </div>
 
       <!-- 列设置 -->
-      <ElPopover v-if="shouldShow('columns')" placement="bottom" trigger="click">
+      <ElPopover
+        v-if="shouldShow('columns')"
+        placement="bottom-end"
+        trigger="click"
+        :width="224"
+        popper-class="art-table-columns-popover"
+      >
         <template #reference>
           <div
             class="button"
@@ -98,8 +104,14 @@
             <ArtSvgIcon icon="ri:align-right" />
           </div>
         </template>
-        <div>
-          <ElScrollbar max-height="460px">
+        <div class="column-popover">
+          <div class="column-popover__header">
+            <span class="column-popover__title">{{ t('table.columns') }}</span>
+            <span class="column-popover__count">
+              {{ visibleColumnCount }} / {{ columns.length }}
+            </span>
+          </div>
+          <ElScrollbar max-height="384px">
             <VueDraggable
               v-model="columns"
               :disabled="false"
@@ -110,16 +122,13 @@
               <div
                 v-for="item in columns"
                 :key="item.prop || item.type"
-                class="column-option flex-c"
+                class="column-option"
                 :class="{ 'fixed-column': item.fixed }"
               >
-                <div
-                  class="drag-icon mr-2 h-4.5 flex-cc text-g-500"
-                  :class="item.fixed ? 'cursor-default text-g-300' : 'cursor-move'"
-                >
+                <div class="drag-icon" :class="item.fixed ? 'is-fixed' : 'is-draggable'">
                   <ArtSvgIcon
                     :icon="item.fixed ? 'ri:unpin-line' : 'ri:drag-move-2-fill'"
-                    class="text-base"
+                    class="text-sm"
                   />
                 </div>
                 <ElCheckbox
@@ -142,7 +151,7 @@
         </div>
       </ElPopover>
       <!-- 其他设置 -->
-      <ElPopover v-if="shouldShow('settings')" placement="bottom" trigger="click">
+      <ElPopover v-if="shouldShow('settings')" placement="bottom-end" trigger="click" :width="180">
         <template #reference>
           <div
             class="button"
@@ -155,16 +164,27 @@
             <ArtSvgIcon icon="ri:settings-line" />
           </div>
         </template>
-        <div>
-          <ElCheckbox v-if="showZebra" v-model="isZebra" :value="true">{{
-            t('table.zebra')
-          }}</ElCheckbox>
-          <ElCheckbox v-if="showBorder" v-model="isBorder" :value="true">{{
-            t('table.border')
-          }}</ElCheckbox>
-          <ElCheckbox v-if="showHeaderBackground" v-model="isHeaderBackground" :value="true">{{
-            t('table.headerBackground')
-          }}</ElCheckbox>
+        <div class="column-popover">
+          <div class="column-popover__header">
+            <span class="column-popover__title">{{ t('table.settings') }}</span>
+          </div>
+          <div class="settings-popover-list">
+            <div v-if="showZebra" class="column-option">
+              <ElCheckbox v-model="isZebra" :value="true" class="flex-1">{{
+                t('table.zebra')
+              }}</ElCheckbox>
+            </div>
+            <div v-if="showBorder" class="column-option">
+              <ElCheckbox v-model="isBorder" :value="true" class="flex-1">{{
+                t('table.border')
+              }}</ElCheckbox>
+            </div>
+            <div v-if="showHeaderBackground" class="column-option">
+              <ElCheckbox v-model="isHeaderBackground" :value="true" class="flex-1">{{
+                t('table.headerBackground')
+              }}</ElCheckbox>
+            </div>
+          </div>
         </div>
       </ElPopover>
       <slot name="right"></slot>
@@ -233,6 +253,11 @@
     }
     return col.checked ?? true
   }
+
+  /** 当前已勾选显示列数量 */
+  const visibleColumnCount = computed(
+    () => columns.value.filter((col) => getColumnVisibility(col)).length
+  )
 
   /**
    * 更新列的显示状态
@@ -459,7 +484,92 @@
     }
   }
 
-  .column-option :deep(.el-checkbox) {
-    height: 28px;
+  .column-popover {
+    &__header {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px 8px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid var(--default-border);
+    }
+
+    &__title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--art-gray-900);
+    }
+
+    &__count {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--art-gray-500);
+    }
+  }
+
+  .column-option {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 6px;
+    border-radius: var(--art-radius-sm, 6px);
+    transition: background-color 0.14s ease;
+
+    &:hover {
+      background-color: var(--art-hover-color);
+
+      .drag-icon.is-draggable {
+        color: var(--art-gray-700);
+      }
+    }
+
+    .drag-icon {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      margin-right: 6px;
+      color: var(--art-gray-400);
+      transition: color 0.14s ease;
+
+      &.is-draggable {
+        cursor: grab;
+
+        &:active {
+          cursor: grabbing;
+        }
+      }
+
+      &.is-fixed {
+        cursor: default;
+        opacity: 0.6;
+      }
+    }
+
+    :deep(.el-checkbox) {
+      --el-checkbox-checked-text-color: var(--art-gray-900);
+
+      height: 32px;
+      margin-right: 0;
+
+      .el-checkbox__label {
+        font-size: 13px;
+        font-weight: 400;
+        color: var(--art-gray-700);
+      }
+
+      &.is-checked .el-checkbox__label {
+        color: var(--art-gray-900);
+      }
+    }
+  }
+
+  .settings-popover-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 </style>

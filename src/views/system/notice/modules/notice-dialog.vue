@@ -9,36 +9,47 @@
     @open="onOpen"
     :close-on-click-modal="false"
   >
-    <ElForm ref="formRef" :model="formData" :rules="rules" label-width="auto">
-      <ElFormItem :label="$t('pages.system.notice.colTitle')" prop="title">
-        <ElInput
-          v-model="formData.title"
-          :placeholder="$t('pages.system.notice.formTitlePlaceholder')"
-        />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.notice.colCategory')" prop="category">
-        <ElSelect
-          v-model="formData.category"
-          :placeholder="$t('pages.system.notice.formCategoryPlaceholder')"
-          style="width: 220px"
-        >
-          <ElOption
-            v-for="opt in CATEGORY_OPTIONS"
-            :key="opt.value"
-            :label="opt.label"
-            :value="opt.value"
-          />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.notice.colTop')" prop="isTop">
-        <ElSwitch v-model="formData.isTop" :active-value="1" :inactive-value="0" />
-      </ElFormItem>
-      <ElFormItem :label="$t('pages.system.notice.colScope')" prop="allVisible">
-        <ElRadioGroup v-model="formData.allVisible">
-          <ElRadio :value="1">{{ $t('pages.system.notice.scopeAll') }}</ElRadio>
-          <ElRadio :value="0">{{ $t('pages.system.notice.scopeCustom') }}</ElRadio>
-        </ElRadioGroup>
-      </ElFormItem>
+    <ElForm ref="formRef" :model="formData" :rules="rules" :label-width="formLabelWidth">
+      <ElRow :gutter="16">
+        <ElCol :xs="24" :sm="15">
+          <ElFormItem :label="$t('pages.system.notice.colTitle')" prop="title">
+            <ElInput
+              v-model="formData.title"
+              :placeholder="$t('pages.system.notice.formTitlePlaceholder')"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="9">
+          <ElFormItem :label="$t('pages.system.notice.colCategory')" prop="category">
+            <ElSelect
+              v-model="formData.category"
+              :placeholder="$t('pages.system.notice.formCategoryPlaceholder')"
+              class="w-full"
+              style="width: 100%"
+            >
+              <ElOption
+                v-for="opt in CATEGORY_OPTIONS"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="15">
+          <ElFormItem :label="$t('pages.system.notice.colScope')" prop="allVisible">
+            <ElRadioGroup v-model="formData.allVisible">
+              <ElRadio :value="1">{{ $t('pages.system.notice.scopeAll') }}</ElRadio>
+              <ElRadio :value="0">{{ $t('pages.system.notice.scopeCustom') }}</ElRadio>
+            </ElRadioGroup>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :xs="24" :sm="9">
+          <ElFormItem :label="$t('pages.system.notice.colTop')" prop="isTop">
+            <ElSwitch v-model="formData.isTop" :active-value="1" :inactive-value="0" />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
       <ElFormItem
         v-if="formData.allVisible === 0"
         :label="$t('pages.system.notice.scopeTargetLabel')"
@@ -97,7 +108,8 @@
   const props = withDefaults(defineProps<Props>(), { saving: false })
   const emit = defineEmits<Emits>()
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '108px' : '84px'))
 
   const CATEGORY_OPTIONS = computed(() => [
     { label: t('pages.system.notice.categoryNotice'), value: 'notice' },

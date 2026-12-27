@@ -48,7 +48,12 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem :label="$t('aiForm.rateLimit')"
-          ><ElInputNumber v-model="form.rateLimit" :min="0"
+          ><ElInputNumber
+            v-model="form.rateLimit"
+            :min="0"
+            controls-position="right"
+            class="w-full"
+            style="width: 100%"
         /></ElFormItem>
         <ElFormItem :label="$t('aiForm.allowIps')"
           ><ElInput v-model="form.allowIps" :placeholder="$t('aiForm.phCidr')"

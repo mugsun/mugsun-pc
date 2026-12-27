@@ -3,7 +3,7 @@
   <ElDialog
     v-model="dialogVisible"
     :title="type === 'add' ? $t('pages.system.post.addPost') : $t('pages.system.post.editPost')"
-    width="500px"
+    width="min(500px, 94vw)"
     align-center
     :close-on-click-modal="false"
   >
@@ -28,6 +28,7 @@
         <ElSelect
           v-model="formData.category"
           :placeholder="$t('pages.system.post.placeholder.category')"
+          class="w-full"
           style="width: 100%"
         >
           <ElOption :label="$t('pages.system.post.categoryManage')" value="manage" />
@@ -36,7 +37,13 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem :label="$t('pages.system.post.fields.sort')" prop="sort">
-        <ElInputNumber v-model="formData.sort" :min="0" :max="9999" />
+        <ElInputNumber
+          v-model="formData.sort"
+          :min="0"
+          :max="9999"
+          class="w-full"
+          style="width: 100%"
+        />
       </ElFormItem>
     </ElForm>
     <template #footer>
@@ -78,7 +85,7 @@
 
   const { t, locale } = useI18n()
 
-  const formLabelWidth = computed(() => (locale.value === 'en' ? '120px' : '80px'))
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '128px' : '84px'))
 
   const dialogVisible = computed({
     get: () => props.visible,

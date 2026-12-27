@@ -300,13 +300,13 @@
   }
 
   .dark .ai-fab {
-    color: var(--art-dark-theme-text, var(--theme-color));
+    color: var(--art-primary-text, var(--theme-color));
     background: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
     border-color: color-mix(in srgb, var(--el-color-primary) 28%, transparent);
   }
 
   .dark .ai-fab:hover {
-    color: var(--art-dark-theme-text, var(--theme-color));
+    color: var(--art-primary-text, var(--theme-color));
     background: color-mix(in srgb, var(--el-color-primary) 22%, transparent);
     border-color: color-mix(in srgb, var(--el-color-primary) 42%, transparent);
   }
@@ -347,6 +347,17 @@
 
 <style>
   /* 抽屉 append-to-body，scoped 选不到 */
+  .ai-drawer.el-drawer {
+    background: var(--el-bg-color);
+    border-left: 1px solid var(--default-border, var(--el-border-color-lighter));
+    box-shadow: var(--art-shadow-dialog, var(--el-box-shadow));
+  }
+
+  html.dark .ai-drawer.el-drawer {
+    background: var(--el-bg-color-overlay);
+    border-left: 1px solid rgb(255 255 255 / 9%);
+  }
+
   .ai-drawer.el-drawer .el-drawer__body {
     padding: 0;
     overflow: hidden;
@@ -358,6 +369,10 @@
     flex-direction: column;
     height: 100%;
     background: var(--el-bg-color);
+  }
+
+  html.dark .ai-drawer .ai-drawer__shell {
+    background: var(--el-bg-color-overlay);
   }
 
   .ai-drawer .ai-drawer__state {

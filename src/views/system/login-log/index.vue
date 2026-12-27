@@ -31,16 +31,18 @@
       :close-on-click-modal="false"
     >
       <ElDescriptions v-if="detail" :column="1" border label-width="96px" class="ll-desc">
-        <ElDescriptionsItem :label="$t('pages.system.loginLog.username')">{{
-          detail.username
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.loginLog.grantType')">{{
-          grantLabel(detail.grantType)
-        }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.loginLog.username')">
+          <span class="ll-username">{{ detail.username }}</span>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.loginLog.grantType')">
+          <ElTag type="info" size="small">{{ grantLabel(detail.grantType) }}</ElTag>
+        </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.loginLog.client')">{{
           detail.device || '—'
         }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="IP">{{ detail.ip || '—' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="IP">
+          <code class="ll-code">{{ detail.ip || '—' }}</code>
+        </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.loginLog.location')">{{
           detail.loginLocation || '—'
         }}</ElDescriptionsItem>
@@ -50,20 +52,20 @@
         <ElDescriptionsItem :label="$t('pages.system.loginLog.os')">{{
           detail.os || '—'
         }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.loginLog.result')">{{
-          detail.status === 1
-            ? $t('pages.system.loginLog.statusSuccess')
-            : $t('pages.system.loginLog.statusFail')
-        }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.loginLog.result')">
+          <ArtStatusTag :code="DICT_CODE.LOGIN_RESULT" :value="detail.status" />
+        </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.loginLog.msg')">{{
           detail.msg || '—'
         }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.loginLog.loginTime')">{{
-          formatTableTime(detail.loginTime)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.loginLog.userAgent')">{{
-          detail.userAgent || $t('pages.system.loginLog.userAgentEmpty')
-        }}</ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.loginLog.loginTime')">
+          <span class="tabular-nums">{{ formatTableTime(detail.loginTime) }}</span>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="$t('pages.system.loginLog.userAgent')">
+          <pre class="art-code-pre ll-ua-pre">{{
+            detail.userAgent || $t('pages.system.loginLog.userAgentEmpty')
+          }}</pre>
+        </ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
   </div>
@@ -383,5 +385,19 @@
 
   .ll-desc :deep(.el-descriptions__content) {
     word-break: break-word;
+  }
+
+  .ll-username {
+    font-weight: 500;
+  }
+
+  .ll-code {
+    font-family: var(--art-font-mono);
+    font-size: 12px;
+    word-break: break-all;
+  }
+
+  .ll-ua-pre {
+    max-height: 120px;
   }
 </style>
