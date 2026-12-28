@@ -1,9 +1,9 @@
 <div align="center">
-  <a href="https://docs.mugsun.com/en/pc/">
+  <a href="https://mugsun.com/en/pc/">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/logo-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/logo.svg" />
-      <img src="https://docs.mugsun.com/logo.svg" alt="Mugsun" width="220" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/logo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/logo.svg" />
+      <img src="https://mugsun.com/logo.svg" alt="Mugsun" width="220" />
     </picture>
   </a>
 
@@ -25,18 +25,20 @@
   <p>
     <a href="./README.md">简体中文</a> · <strong>English</strong>
     &nbsp;&nbsp;|&nbsp;&nbsp;
-    <a href="https://docs.mugsun.com/en/pc/">Docs</a> ·
+    <a href="https://mugsun.com/en/pc/">Docs</a> ·
+    <a href="https://demo.mugsun.com">Live Demo</a> ·
     <a href="#60-second-quick-start">Quick Start</a> ·
     <a href="#architecture--layout">Architecture</a> ·
+    <a href="https://gitee.com/mugsun/mugsun-pc">Gitee Mirror</a> ·
     <a href="./CHANGELOG.md">Changelog</a>
   </p>
 </div>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/track/track-overview-dark-en.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/readme/track-overview-en.png" />
-    <img src="https://docs.mugsun.com/readme/track-overview-en.png" alt="mugsun-pc analytics overview dashboard (light &amp; dark theme)" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/track/track-overview-dark-en.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/readme/track-overview-en.png" />
+    <img src="https://mugsun.com/readme/track-overview-en.png" alt="mugsun-pc analytics overview dashboard (light &amp; dark theme)" width="100%" />
   </picture>
 </p>
 
@@ -48,17 +50,17 @@ Built-in **English / Chinese** i18n and **WCAG 2.1 AA light & dark themes** — 
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/pc/system-menu-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/readme/system-menu.png" />
-        <img src="https://docs.mugsun.com/readme/system-menu.png" alt="System RBAC &amp; Dynamic Menus" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/pc/system-menu-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/readme/system-menu.png" />
+        <img src="https://mugsun.com/readme/system-menu.png" alt="System RBAC &amp; Dynamic Menus" width="100%" />
       </picture>
       <p align="center"><strong>System RBAC &amp; Dynamic Menus</strong></p>
     </td>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration.png" />
-        <img src="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration.png" alt="AI App Orchestration Studio" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/pc/ai-app-orchestration-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/screenshots/pc/ai-app-orchestration.png" />
+        <img src="https://mugsun.com/screenshots/pc/ai-app-orchestration.png" alt="AI App Orchestration Studio" width="100%" />
       </picture>
       <p align="center"><strong>AI App Orchestration Studio</strong></p>
     </td>
@@ -66,17 +68,17 @@ Built-in **English / Chinese** i18n and **WCAG 2.1 AA light & dark themes** — 
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/gis/gis-workspace-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/gis/gis-workspace.png" />
-        <img src="https://docs.mugsun.com/screenshots/gis/gis-workspace.png" alt="2D OpenLayers &amp; 3D Cesium GIS Workspace" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/gis/gis-workspace-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/screenshots/gis/gis-workspace.png" />
+        <img src="https://mugsun.com/screenshots/gis/gis-workspace.png" alt="2D OpenLayers &amp; 3D Cesium GIS Workspace" width="100%" />
       </picture>
       <p align="center"><strong>2D OpenLayers &amp; 3D Cesium GIS Workspace</strong></p>
     </td>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/codegen/gen-preview-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/codegen/gen-preview.png" />
-        <img src="https://docs.mugsun.com/screenshots/codegen/gen-preview.png" alt="Low-Code Generator &amp; Live Code Preview" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/codegen/gen-preview-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/screenshots/codegen/gen-preview.png" />
+        <img src="https://mugsun.com/screenshots/codegen/gen-preview.png" alt="Low-Code Generator &amp; Live Code Preview" width="100%" />
       </picture>
       <p align="center"><strong>Low-Code Generator &amp; Live Code Preview</strong></p>
     </td>
@@ -85,7 +87,7 @@ Built-in **English / Chinese** i18n and **WCAG 2.1 AA light & dark themes** — 
 
 ## 60-Second Quick Start
 
-> Prerequisites: **Node.js >= 22.13**, **pnpm >= 11.11**, and a running [mugsun-boot](https://github.com/mugsun/mugsun-boot) backend on `:8080` (for a zero-install full-stack trial, follow the Docker Compose walkthrough in [Getting Started](https://docs.mugsun.com/en/guide/getting-started)).
+> Prerequisites: **Node.js >= 22.13**, **pnpm >= 11.11**, and a running [mugsun-boot](https://github.com/mugsun/mugsun-boot) backend on `:8080` (for a zero-install full-stack trial, follow the Docker Compose walkthrough in [Getting Started](https://mugsun.com/en/guide/getting-started)).
 
 ### Local Development
 
@@ -109,7 +111,7 @@ docker build -t mugsun/pc:local .
 docker run -d -p 8088:8080 -e MUGSUN_API_UPSTREAM=http://<backend-host>:8080 mugsun/pc:local
 ```
 
-The container runs a non-root Nginx serving static assets and proxying `/api/xxx` to `/xxx` on the backend. Because `MUGSUN_API_UPSTREAM` and `MUGSUN_CSP_MODE` are injected at container startup, a single image promotes cleanly across staging and production. See [Docker Deployment](https://docs.mugsun.com/en/pc/deploy-docker) for full options.
+The container runs a non-root Nginx serving static assets and proxying `/api/xxx` to `/xxx` on the backend. Because `MUGSUN_API_UPSTREAM` and `MUGSUN_CSP_MODE` are injected at container startup, a single image promotes cleanly across staging and production. See [Docker Deployment](https://mugsun.com/en/pc/deploy-docker) for full options.
 
 <details>
 <summary>Environment variables, proxy tuning &amp; local <code>@mugsun/track-web</code> SDK linking</summary>
@@ -162,8 +164,8 @@ flowchart LR
 | **Multi-Tenancy** | Core built-in | Tenant lifecycle, tenant packages, tenant datasources & strict client-side cross-tenant state isolation |
 | **Workflow & Low-Code** | Core built-in | Visual flow designer (with AI approval nodes), approval center, todo workbench, form designer, data modeling & live codegen |
 | **Open Platform & Ops** | Core built-in | OAuth2 clients & consent debugger, API keys, OSS storage, SMS & multi-channel templates, scheduled jobs, audit/login/error logs & rate limits |
-| **AI Center** (`modules/ai`) | Opt-in plugin | Multi-provider models & encrypted secrets, vector knowledge bases, app orchestration canvas, prompts, MCP tools, datasets, billing & chat drawer ([Docs](https://docs.mugsun.com/en/pc/ai-center)) |
-| **2D/3D GIS** (`modules/gis`) | Opt-in plugin | Unified OpenLayers 2D & Cesium 3D workspace, basemap providers, layer styling, scene management & spatial analysis lab ([Docs](https://docs.mugsun.com/en/pc/gis)) |
+| **AI Center** (`modules/ai`) | Opt-in plugin | Multi-provider models & encrypted secrets, vector knowledge bases, app orchestration canvas, prompts, MCP tools, datasets, billing & chat drawer ([Docs](https://mugsun.com/en/pc/ai-center)) |
+| **2D/3D GIS** (`modules/gis`) | Opt-in plugin | Unified OpenLayers 2D & Cesium 3D workspace, basemap providers, layer styling, scene management & spatial analysis lab ([Docs](https://mugsun.com/en/pc/gis)) |
 | **Analytics & Replay** (`modules/track`) | Opt-in plugin | Overview, funnels, retention, user journeys, Web Vitals, error issue triage + source-map stack restore, natural-language Ask & `rrweb` session replay |
 
 Every opt-in module supports both **build-time tree-shaking** and **runtime backend capability gating** (`isGisRuntimeOn` / `isAiRuntimeOn` / `isTrackRuntimeOn`). Flip any flag to `false` in `.env` and rebuild to drop its routes and plugins — you can also delete the matching folder under `modules/`:
@@ -179,9 +181,9 @@ VITE_ENABLE_AI = true
 | Pillar | Enforced Controls & Verified Baselines |
 | --- | --- |
 | **SM2 / SM4 Transport Crypto & XSS Defense** | **SM2** password encryption on sign-in/password change (fail-closed, never falls back to plaintext); **SM4-GCM** payload encryption bootstrapped into memory via `/api/crypto/bootstrap` and purged on logout/tenant switch; 5 behavioral captcha modes & `DOMPurify` on all `v-html` sinks |
-| **Strict CSP & Zero-`eval` Dist Guard** | Non-root Nginx with `report-only` / `enforce` CSP and full security headers ([CSP Guide](https://docs.mugsun.com/en/pc/csp)); `scripts/ci/check-dist-no-eval.sh` bans `eval`/`new Function`/`Function(` in entry & `vue-i18n` chunks (with library content fingerprinting for third-party allowlists) plus containerized CSP E2E |
+| **Strict CSP & Zero-`eval` Dist Guard** | Non-root Nginx with `report-only` / `enforce` CSP and full security headers ([CSP Guide](https://mugsun.com/en/pc/csp)); `scripts/ci/check-dist-no-eval.sh` bans `eval`/`new Function`/`Function(` in entry & `vue-i18n` chunks (with library content fingerprinting for third-party allowlists) plus containerized CSP E2E |
 | **Unit, Property & Mutation Testing** | **883** Vitest unit & `fast-check` property-based tests across 104 suites + **StrykerJS** incremental mutation testing (`>= 90%` break threshold on HTTP error & locale utilities) |
-| **4-Matrix Playwright UI Self-Check** | Backend-free `pnpm test:ui-check` verifies dialogs, empty-submit validation & layout health across **ZH / EN × Light / Dark** combinations ([UI Self-Check](https://docs.mugsun.com/en/pc/ui-check)) |
+| **4-Matrix Playwright UI Self-Check** | Backend-free `pnpm test:ui-check` verifies dialogs, empty-submit validation & layout health across **ZH / EN × Light / Dark** combinations ([UI Self-Check](https://mugsun.com/en/pc/ui-check)) |
 | **Bundle Budgets & Supply-Chain Audits** | `scripts/ci/check-dist-budget.sh` enforces entry chunk `<= 260 KiB` gzip, initial preloaded JS `<= 380 KiB` gzip, zero `highlight.js` in initial chunks & zero uncompiled `:deep(` CSS leaks; CI also enforces AST semantic button checks, cross-stack icon/permission CDC, Trivy & Semgrep SAST |
 
 ## Common Commands
@@ -198,7 +200,7 @@ VITE_ENABLE_AI = true
 | `pnpm check:dist-eval` / `pnpm check:dist-budget` | Verify zero-`eval` chunks and entry `<= 260 KiB` gzip budget |
 | `pnpm gen:api` | Regenerate `src/types/api/openapi.d.ts` from a running `mugsun-boot` instance |
 
-> **Scope note**: `mugsun-pc` pairs directly with `mugsun-boot` — there is no standalone mock backend and no public hosted demo.
+> **Scope note**: `mugsun-pc` pairs directly with `mugsun-boot` with no standalone mock backend. A public read-only demo is live at <https://demo.mugsun.com> (visitor `demo` / `MugsunDemo2026!`; write, upload, and AI routes are blocked).
 
 ## Mugsun Ecosystem
 
@@ -209,7 +211,7 @@ VITE_ENABLE_AI = true
 | [mugsun-core](https://github.com/mugsun/mugsun-core) | `v1.0.0` | Maven Central foundation (BOM + zero-Spring core tool + 16 Spring Boot 4 starters) |
 | [mugsun-track](https://github.com/mugsun/mugsun-track) | `v1.0.0` | Self-hosted browser analytics SDK (`@mugsun/track-web`: events, Web Vitals, errors & replay) |
 | [mugsun-uniappx-ui](https://github.com/mugsun/mugsun-uniappx-ui) | `v1.0.3` | Native uni-app x Vapor UI library for 5 platforms (151 components + 9 scene templates) |
-| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | `v1.0.0` | Bilingual documentation site [docs.mugsun.com](https://docs.mugsun.com/en/) & `llms.txt` source |
+| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | `v1.0.0` | Bilingual documentation site [mugsun.com](https://mugsun.com/en/) & `llms.txt` source |
 | [mugsun-skills](https://github.com/mugsun/mugsun-skills) | `v1.0.0` | 11 Agent Skills for AI coding workflows (planning, design, SQL migrations, TDD, patrol & review) |
 
 > ⭐ **100% MIT open source — no paywalls, no encrypted bundles.** If Mugsun saves your team engineering time, give the repository a **Star** or open an [Issue](https://github.com/mugsun/mugsun-pc/issues) with feedback and feature requests.

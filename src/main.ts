@@ -35,7 +35,8 @@ async function bootstrap() {
   setupGlobDirectives(app)
   setupErrorHandle(app)
 
-  if (enableTrack) {
+  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+  if (enableTrack && !isDemoMode) {
     const loaders = Object.values(trackPluginMods)
     if (loaders[0]) {
       const track = await loaders[0]()

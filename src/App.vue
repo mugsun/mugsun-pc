@@ -7,6 +7,27 @@
       shadow: 'never'
     }"
   >
+    <div v-if="showDemoBanner" class="ms-demo-banner" role="status">
+      <span class="ms-demo-banner__text">
+        当前为公网只读演示站（写入 / 上传 / AI 接口已拦截）。想体验完整功能？
+        <a
+          class="ms-demo-banner__link"
+          href="https://mugsun.com/guide/getting-started"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          三条命令本地运行 →
+        </a>
+      </span>
+      <button
+        type="button"
+        class="ms-demo-banner__close"
+        aria-label="关闭只读提示"
+        @click="dismissDemoBanner"
+      >
+        ×
+      </button>
+    </div>
     <ArtNetworkBanner />
     <ArtSessionIdleModal />
     <RouterView></RouterView>
@@ -27,6 +48,13 @@
 
   const userStore = useUserStore()
   const { language } = storeToRefs(userStore)
+
+  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+  const demoBannerDismissed = ref(false)
+  const showDemoBanner = computed(() => isDemoMode && !demoBannerDismissed.value)
+  const dismissDemoBanner = () => {
+    demoBannerDismissed.value = true
+  }
 
   const currentElementLocale = computed(() => elementLocale(language.value))
 
@@ -62,3 +90,56 @@
     stopVersionCheck()
   })
 </script>
+
+<style scoped>
+  .ms-demo-banner {
+    position: fixed;
+    right: 16px;
+    bottom: 12px;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(560px, calc(100vw - 32px));
+    padding: 6px 12px;
+    border: 1px solid var(--el-color-primary-light-5);
+    border-radius: 999px;
+    background: var(--el-bg-color-overlay);
+    box-shadow: var(--el-box-shadow-light);
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--el-text-color-regular);
+  }
+
+  .ms-demo-banner__text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ms-demo-banner__link {
+    margin-left: 4px;
+    font-weight: 500;
+    color: var(--el-color-primary);
+    text-decoration: none;
+  }
+
+  .ms-demo-banner__link:hover {
+    text-decoration: underline;
+  }
+
+  .ms-demo-banner__close {
+    flex-shrink: 0;
+    padding: 0 4px;
+    border: none;
+    background: transparent;
+    font-size: 15px;
+    line-height: 1;
+    color: var(--el-text-color-secondary);
+    cursor: pointer;
+  }
+
+  .ms-demo-banner__close:hover {
+    color: var(--el-text-color-primary);
+  }
+</style>

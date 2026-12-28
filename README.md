@@ -1,9 +1,9 @@
 <div align="center">
-  <a href="https://docs.mugsun.com/pc/">
+  <a href="https://mugsun.com/pc/">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/logo-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/logo.svg" />
-      <img src="https://docs.mugsun.com/logo.svg" alt="Mugsun" width="220" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/logo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/logo.svg" />
+      <img src="https://mugsun.com/logo.svg" alt="Mugsun" width="220" />
     </picture>
   </a>
 
@@ -25,18 +25,20 @@
   <p>
     <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
     &nbsp;&nbsp;|&nbsp;&nbsp;
-    <a href="https://docs.mugsun.com/pc/">在线文档</a> ·
+    <a href="https://mugsun.com/pc/">在线文档</a> ·
+    <a href="https://demo.mugsun.com">在线演示</a> ·
     <a href="#60-秒快速启动">快速开始</a> ·
     <a href="#架构与目录结构">架构设计</a> ·
+    <a href="https://gitee.com/mugsun/mugsun-pc">Gitee 镜像</a> ·
     <a href="./CHANGELOG.md">更新日志</a>
   </p>
 </div>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/track/track-overview-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/readme/track-overview.png" />
-    <img src="https://docs.mugsun.com/readme/track-overview.png" alt="mugsun-pc 埋点数据概览（亮暗主题自适应）" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/track/track-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/readme/track-overview.png" />
+    <img src="https://mugsun.com/readme/track-overview.png" alt="mugsun-pc 埋点数据概览（亮暗主题自适应）" width="100%" />
   </picture>
 </p>
 
@@ -48,17 +50,17 @@
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/pc/system-menu-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/readme/system-menu.png" />
-        <img src="https://docs.mugsun.com/readme/system-menu.png" alt="系统菜单与动态 RBAC 权限" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/pc/system-menu-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/readme/system-menu.png" />
+        <img src="https://mugsun.com/readme/system-menu.png" alt="系统菜单与动态 RBAC 权限" width="100%" />
       </picture>
       <p align="center"><strong>系统菜单与动态 RBAC 权限</strong></p>
     </td>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration.png" />
-        <img src="https://docs.mugsun.com/screenshots/pc/ai-app-orchestration.png" alt="AI 应用编排与智能体工作台" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/pc/ai-app-orchestration-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/screenshots/pc/ai-app-orchestration.png" />
+        <img src="https://mugsun.com/screenshots/pc/ai-app-orchestration.png" alt="AI 应用编排与智能体工作台" width="100%" />
       </picture>
       <p align="center"><strong>AI 应用编排与智能体工作台</strong></p>
     </td>
@@ -66,17 +68,17 @@
   <tr>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/gis/gis-workspace-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/gis/gis-workspace.png" />
-        <img src="https://docs.mugsun.com/screenshots/gis/gis-workspace.png" alt="OpenLayers 二维 / Cesium 三维 GIS 工作区" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/gis/gis-workspace-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/screenshots/gis/gis-workspace.png" />
+        <img src="https://mugsun.com/screenshots/gis/gis-workspace.png" alt="OpenLayers 二维 / Cesium 三维 GIS 工作区" width="100%" />
       </picture>
       <p align="center"><strong>OpenLayers 二维 / Cesium 三维 GIS 工作区</strong></p>
     </td>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://docs.mugsun.com/screenshots/codegen/gen-preview-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="https://docs.mugsun.com/screenshots/codegen/gen-preview.png" />
-        <img src="https://docs.mugsun.com/screenshots/codegen/gen-preview.png" alt="低代码生成器与实时源码预览" width="100%" />
+        <source media="(prefers-color-scheme: dark)" srcset="https://mugsun.com/screenshots/codegen/gen-preview-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="https://mugsun.com/screenshots/codegen/gen-preview.png" />
+        <img src="https://mugsun.com/screenshots/codegen/gen-preview.png" alt="低代码生成器与实时源码预览" width="100%" />
       </picture>
       <p align="center"><strong>低代码生成器与实时源码预览</strong></p>
     </td>
@@ -85,7 +87,7 @@
 
 ## 60 秒快速启动
 
-> 前置条件：**Node.js >= 22.13**、**pnpm >= 11.11**，以及已在 `:8080` 启动的 [mugsun-boot](https://github.com/mugsun/mugsun-boot) 后端（首次体验也可按[快速开始指南](https://docs.mugsun.com/guide/getting-started)用 Docker Compose 一键拉起全栈）。
+> 前置条件：**Node.js >= 22.13**、**pnpm >= 11.11**，以及已在 `:8080` 启动的 [mugsun-boot](https://github.com/mugsun/mugsun-boot) 后端（首次体验也可按[快速开始指南](https://mugsun.com/guide/getting-started)用 Docker Compose 一键拉起全栈）。
 
 ### 本地开发
 
@@ -109,7 +111,7 @@ docker build -t mugsun/pc:local .
 docker run -d -p 8088:8080 -e MUGSUN_API_UPSTREAM=http://<backend-host>:8080 mugsun/pc:local
 ```
 
-容器内置非 root 运行的 Nginx，提供静态资源并将 `/api/xxx` 反向代理至后端 `/xxx`；通过环境变量 `MUGSUN_API_UPSTREAM` 与 `MUGSUN_CSP_MODE` 运行时注入配置，一套镜像通用于多环境。完整参数见 [Docker 部署文档](https://docs.mugsun.com/pc/deploy-docker)。
+容器内置非 root 运行的 Nginx，提供静态资源并将 `/api/xxx` 反向代理至后端 `/xxx`；通过环境变量 `MUGSUN_API_UPSTREAM` 与 `MUGSUN_CSP_MODE` 运行时注入配置，一套镜像通用于多环境。完整参数见 [Docker 部署文档](https://mugsun.com/pc/deploy-docker)。
 
 <details>
 <summary>环境变量、代理端口与本地联调 <code>@mugsun/track-web</code> 源码</summary>
@@ -162,8 +164,8 @@ flowchart LR
 | **多租户运营** | 核心内置 | 租户管理、租户套餐、租户数据源与跨租户客户端状态隔离 |
 | **工作流与低代码** | 核心内置 | 可视化流程设计器（支持 AI 审批节点）、审批中心、待办工作台、表单设计器、数据建模与在线代码生成 |
 | **开放平台与运维监控** | 核心内置 | OAuth2 客户端/授权调试、API 密钥、对象存储、短信与多渠道通知模板、定时任务、操作/登录/错误日志与限流规则 |
-| **AI 智能中心**（`modules/ai`） | 按需插拔 | 多模型与密钥托管、知识库向量检索、应用编排画布、提示词、MCP 工具、数据集、用量配额账单与悬浮对话助手（[文档](https://docs.mugsun.com/pc/ai-center)） |
-| **二三维 GIS 工作台**（`modules/gis`） | 按需插拔 | OpenLayers 2D 与 Cesium 3D 融合工作区、底图服务商、图层样式、场景管理与空间分析实验台（[文档](https://docs.mugsun.com/pc/gis)） |
+| **AI 智能中心**（`modules/ai`） | 按需插拔 | 多模型与密钥托管、知识库向量检索、应用编排画布、提示词、MCP 工具、数据集、用量配额账单与悬浮对话助手（[文档](https://mugsun.com/pc/ai-center)） |
+| **二三维 GIS 工作台**（`modules/gis`） | 按需插拔 | OpenLayers 2D 与 Cesium 3D 融合工作区、底图服务商、图层样式、场景管理与空间分析实验台（[文档](https://mugsun.com/pc/gis)） |
 | **埋点与会话回放**（`modules/track`） | 按需插拔 | 数据概览、漏斗、留存、访问路径、Web Vitals 性能、错误问题单 + SourceMap 堆栈还原、自然语言问数据与 `rrweb` 回放 |
 
 三个业务模块均支持**构建期裁剪 + 运行期后端能力探测**（`isGisRuntimeOn` / `isAiRuntimeOn` / `isTrackRuntimeOn`）。在 `.env` 中关闭对应开关并重新构建即可剔除路由与插件，也可直接删除 `modules/` 下对应目录：
@@ -179,9 +181,9 @@ VITE_ENABLE_AI = true
 | 维度 | 工程守卫与量化基线 |
 | --- | --- |
 | **国密传输与身份加固** | 登录/改密支持 **SM2** 公钥加密（失败即 fail-closed 拒降明文）；接口负载支持 **SM4-GCM** 加密（密钥由 `/api/crypto/bootstrap` 下发至纯内存，登出/切租户即焚）；内置 5 类行为验证码与全量 `DOMPurify` 富文本净化 |
-| **严格 CSP 与零 `eval` 守卫** | Nginx 支持 `report-only` / `enforce` CSP 与全套安全响应头（[CSP 文档](https://docs.mugsun.com/pc/csp)）；CI 运行 `scripts/ci/check-dist-no-eval.sh` 禁止入口及 `vue-i18n` chunk 含 `eval`/`new Function`/`Function(`（第三方白名单附内容指纹防假冒），并跑容器级 CSP E2E |
+| **严格 CSP 与零 `eval` 守卫** | Nginx 支持 `report-only` / `enforce` CSP 与全套安全响应头（[CSP 文档](https://mugsun.com/pc/csp)）；CI 运行 `scripts/ci/check-dist-no-eval.sh` 禁止入口及 `vue-i18n` chunk 含 `eval`/`new Function`/`Function(`（第三方白名单附内容指纹防假冒），并跑容器级 CSP E2E |
 | **单测、属性与变异测试** | **883** 条 Vitest 单元与 `fast-check` 属性测试（104 个测试文件）+ **StrykerJS** 增量变异测试（核心 HTTP 错误与语言处理模块断路阈值 `>= 90%`） |
-| **四态 Playwright UI 自检** | `pnpm test:ui-check` 无需后端即可离线巡检 **中文 / 英文 × 亮色 / 暗色** 四象限下的表单空提交、弹窗布局与可见性回归（[UI 自检文档](https://docs.mugsun.com/pc/ui-check)） |
+| **四态 Playwright UI 自检** | `pnpm test:ui-check` 无需后端即可离线巡检 **中文 / 英文 × 亮色 / 暗色** 四象限下的表单空提交、弹窗布局与可见性回归（[UI 自检文档](https://mugsun.com/pc/ui-check)） |
 | **产物体积预算与供应链审计** | `scripts/ci/check-dist-budget.sh` 强制入口 JS `<= 260 KiB` gzip、首屏预加载总 JS `<= 380 KiB` gzip、禁止首屏拉入 `highlight.js`、禁止 CSS 泄露未编译 `:deep(`；CI 同步执行 AST 语义按钮巡检、跨仓图标/权限契约校验、Trivy 与 Semgrep SAST |
 
 ## 常用开发与验证命令
@@ -198,7 +200,7 @@ VITE_ENABLE_AI = true
 | `pnpm check:dist-eval` / `pnpm check:dist-budget` | 校验生产产物零 `eval` 与首屏体积预算（`<= 260 KiB` 入口 gzip） |
 | `pnpm gen:api` | 从运行中的 `mugsun-boot` OpenAPI 规范生成 `src/types/api/openapi.d.ts` |
 
-> **使用前提**：本仓库为 `mugsun-boot` 配套管理后台，无独立 mock 后端，亦未提供公开在线演示环境。
+> **使用前提**：本仓库为 `mugsun-boot` 配套管理后台，无独立 mock 后端。公网只读演示站已上线：<https://demo.mugsun.com>（访客账号 `demo`，密码 `MugsunDemo2026!`，写入 / 上传 / AI 接口已拦截）。
 
 ## Mugsun 开源生态
 
@@ -209,7 +211,7 @@ VITE_ENABLE_AI = true
 | [mugsun-core](https://github.com/mugsun/mugsun-core) | `v1.0.0` | Maven Central 公共基座（BOM + 零 Spring 工具包 + 16 个 Spring Boot 4 Starter） |
 | [mugsun-track](https://github.com/mugsun/mugsun-track) | `v1.0.0` | 自托管浏览器埋点 SDK（`@mugsun/track-web`，行为、Web Vitals、错误与会话回放） |
 | [mugsun-uniappx-ui](https://github.com/mugsun/mugsun-uniappx-ui) | `v1.0.3` | 原生 uni-app x 蒸汽模式五端 UI 组件库（151 个组件 + 9 套场景模板） |
-| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | `v1.0.0` | 双语文档站 [docs.mugsun.com](https://docs.mugsun.com/) 与 `llms.txt` 源码 |
+| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | `v1.0.0` | 双语文档站 [mugsun.com](https://mugsun.com/) 与 `llms.txt` 源码 |
 | [mugsun-skills](https://github.com/mugsun/mugsun-skills) | `v1.0.0` | 11 套 Agent Skills 工程化协作技能包（规划、设计、多库迁移、TDD、巡检与审查） |
 
 > ⭐ **100% MIT 开源，无加密包、无商业墙。** 如果这个项目帮你的团队省下了搭建与踩坑时间，欢迎点亮右上角的 **Star**，或在 [Issues](https://github.com/mugsun/mugsun-pc/issues) 提出建议与需求。

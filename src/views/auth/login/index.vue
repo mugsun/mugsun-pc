@@ -16,8 +16,32 @@
             <h3 class="title">{{ $t('login.title') }}</h3>
             <p class="sub-title">{{ loginSubtitle }}</p>
 
+            <div v-if="isDemoMode" class="demo-account-box">
+              <div class="demo-account-head">
+                <span class="demo-account-badge">只读演示站</span>
+                <ElButton
+                  v-if="demoUsername || demoPassword"
+                  class="demo-account-fill"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="fillDemoAccount"
+                >
+                  一键填入访客账号
+                </ElButton>
+              </div>
+              <p v-if="demoUsername || demoPassword" class="demo-account-creds">
+                访客账号：<code>{{ demoUsername }}</code>
+                <span v-if="demoPassword"> · 密码：<code>{{ demoPassword }}</code></span>
+              </p>
+              <p class="demo-account-note">
+                所有增删改、上传、AI 与开放接口均已拦截（应用层 + 数据库只读双层保护）。
+              </p>
+            </div>
+
             <!-- GPU 合成态分段切换器（键盘 ArrowLeft / ArrowRight / Home / End 漫游） -->
             <div
+              v-if="!isDemoMode"
               class="auth-seg"
               role="tablist"
               :aria-label="$t('pages.auth.login.modeTablistLabel')"
@@ -206,6 +230,7 @@
                   $t('login.rememberPwd')
                 }}</ElCheckbox>
                 <RouterLink
+                  v-if="!isDemoMode"
                   class="font-medium text-theme hover:underline underline-offset-2"
                   :to="{ name: 'ForgetPassword' }"
                   >{{ $t('login.forgetPwd') }}</RouterLink
@@ -278,7 +303,7 @@
               </ElButton>
             </div>
 
-            <div class="mt-5 text-[13px] text-g-500 register-hint">
+            <div v-if="!isDemoMode" class="mt-5 text-[13px] text-g-500 register-hint">
               <span :class="{ 'mr-1': locale !== LanguageEnum.ZH }">{{
                 $t('login.noAccount')
               }}</span>
@@ -399,6 +424,16 @@
       socialSources.value = []
       socialMockAllowed.value = false
     }
+  }
+
+  // 公网只读演示站（仅 VITE_DEMO_MODE === 'true' 时启用，正常生产构建完全无副作用）
+  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+  const demoUsername = isDemoMode ? (import.meta.env.VITE_DEMO_USERNAME || '').trim() : ''
+  const demoPassword = isDemoMode ? import.meta.env.VITE_DEMO_PASSWORD || '' : ''
+  const fillDemoAccount = () => {
+    loginType.value = 'account'
+    if (demoUsername) formData.username = demoUsername
+    if (demoPassword) formData.password = demoPassword
   }
 
   /** 记住账号：仅持久化用户名（不落密码，防凭据泄露），下次登录自动回填 */
@@ -610,7 +645,9 @@
   onMounted(() => {
     // 回填记住的账号（仅用户名，密码绝不持久化）
     const remembered = localStorage.getItem(REMEMBERED_USERNAME_KEY)
-    if (remembered) {
+    if (isDemoMode && (demoUsername || demoPassword)) {
+      fillDemoAccount()
+    } else if (remembered) {
       formData.username = remembered
       formData.rememberPassword = true
     } else if (import.meta.env.DEV) {
@@ -619,7 +656,9 @@
       formData.password = '123456'
     }
     captchaGate.loadConfig()
-    smsGate.loadConfig()
+    if (!isDemoMode) {
+      smsGate.loadConfig()
+    }
     loadSocialSources()
   })
 
@@ -736,5 +775,60 @@
   /* 登录错误常驻区：与验证码错误态(CaptchaConfigError)同处表单内，间距对齐表单项节奏 */
   .login-error-alert {
     margin-bottom: 16px;
+  }
+
+  .demo-account-box {
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--el-color-primary-light-7);
+    border-radius: 8px;
+    background: var(--el-color-primary-light-9);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--el-text-color-regular);
+  }
+
+  .demo-account-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .demo-account-badge {
+    font-weight: 600;
+    color: var(--el-color-primary);
+  }
+
+  .demo-account-fill {
+    font-weight: 600;
+    color: var(--el-color-primary) !important;
+  }
+
+  .demo-account-fill:hover,
+  .demo-account-fill:focus,
+  .demo-account-fill:active {
+    color: var(--el-color-primary-dark-2) !important;
+    text-decoration: underline;
+    opacity: 1 !important;
+  }
+
+  .demo-account-creds {
+    margin: 0 0 2px;
+  }
+
+  .demo-account-creds code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--el-bg-color);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: var(--el-text-color-primary);
+  }
+
+  .demo-account-note {
+    margin: 0;
+    font-size: 11px;
+    color: var(--el-text-color-secondary);
   }
 </style>

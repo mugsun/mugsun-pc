@@ -59,4 +59,10 @@ interface ImportMetaEnv {
   readonly VITE_CAPTCHA_MOCK?: string
   /** 仅 mock：旋转容差（度），缺省 10 */
   readonly VITE_CAPTCHA_MOCK_ROTATE_TOL?: string
+  /** 公网只读演示站开关（仅 true 时启用） */
+  readonly VITE_DEMO_MODE?: string
+  /** 公网只读演示站访客账号（仅 VITE_DEMO_MODE='true' 时生效） */
+  readonly VITE_DEMO_USERNAME?: string
+  /** 公网只读演示站访客口令（仅 VITE_DEMO_MODE='true' 时生效） */
+  readonly VITE_DEMO_PASSWORD?: string
 }
