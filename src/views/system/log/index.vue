@@ -27,9 +27,13 @@
 
       <ArtTable
         :loading="loading"
+        :error-message="error?.message || ''"
+        :has-active-filters="hasActiveFilters"
         :data="data as any[]"
         :columns="columns"
         :pagination="pagination"
+        @retry="refreshData"
+        @reset-filters="handleResetSearch"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       >
@@ -227,11 +231,39 @@
     }
   ])
 
+  const toOptionalNumber = (val: unknown): number | undefined => {
+    if (val === undefined || val === null || val === '') return undefined
+    const n = Number(val)
+    return Number.isFinite(n) ? n : undefined
+  }
+
+  const syncSearchFormFromUrl = (params: Record<string, unknown>): void => {
+    const beginTime = typeof params.beginTime === 'string' ? params.beginTime : ''
+    const endTime = typeof params.endTime === 'string' ? params.endTime : ''
+    searchForm.value = {
+      title: typeof params.title === 'string' ? params.title : '',
+      operator: typeof params.operator === 'string' ? params.operator : '',
+      status: toOptionalNumber(params.status),
+      timeRange: beginTime && endTime ? [beginTime, endTime] : undefined
+    }
+  }
+
+  const hasActiveFilters = computed(
+    () =>
+      !!(
+        searchForm.value.title ||
+        searchForm.value.operator ||
+        searchForm.value.status !== undefined ||
+        (Array.isArray(searchForm.value.timeRange) && searchForm.value.timeRange.length === 2)
+      )
+  )
+
   const {
     columns,
     columnChecks,
     data,
     loading,
+    error,
     pagination,
     handleSizeChange,
     handleCurrentChange,
@@ -310,6 +342,10 @@
             h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })
         }
       ]
+    },
+    syncUrl: true,
+    hooks: {
+      onUrlSync: syncSearchFormFromUrl
     },
     transform: {
       responseAdapter: (resp: any) => ({

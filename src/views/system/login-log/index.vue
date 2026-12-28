@@ -14,9 +14,13 @@
 
       <ArtTable
         :loading="loading"
+        :error-message="error?.message || ''"
+        :has-active-filters="hasActiveFilters"
         :data="data as any[]"
         :columns="columns"
         :pagination="pagination"
+        @retry="refreshData"
+        @reset-filters="handleResetSearch"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       >
@@ -73,8 +77,7 @@
 
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { computed, h, onDeactivated, ref, watch } from 'vue'
-  import { useRoute } from 'vue-router'
+  import { computed, h, onDeactivated, ref } from 'vue'
   import ArtStatusTag from '@/components/core/base/art-status-tag/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import { useTable } from '@/hooks/core/useTable'
@@ -89,7 +92,6 @@
   defineOptions({ name: 'LoginLog' })
 
   const { t } = useI18n()
-  const route = useRoute()
   const detailVisible = ref(false)
   const detail = ref<any>(null)
 
@@ -110,15 +112,38 @@
     }
   }
 
-  // ===== 查询栏（首屏即读取路由 query，避免先发全量再发筛选双请求）=====
-  const initialUsername = typeof route.query.username === 'string' ? route.query.username : ''
-  const initialExact = route.query.exact === '1' ? true : undefined
+  // ===== 查询栏（URL Query 同步由 useTable syncUrl 统一托管）=====
   const searchForm = ref({
-    username: initialUsername,
+    username: '',
     ip: '',
     status: undefined as number | undefined,
     grantType: ''
   })
+
+  const toOptionalNumber = (val: unknown): number | undefined => {
+    if (val === undefined || val === null || val === '') return undefined
+    const n = Number(val)
+    return Number.isFinite(n) ? n : undefined
+  }
+
+  const syncSearchFormFromUrl = (params: Record<string, unknown>): void => {
+    searchForm.value = {
+      username: typeof params.username === 'string' ? params.username : '',
+      ip: typeof params.ip === 'string' ? params.ip : '',
+      status: toOptionalNumber(params.status),
+      grantType: typeof params.grantType === 'string' ? params.grantType : ''
+    }
+  }
+
+  const hasActiveFilters = computed(
+    () =>
+      !!(
+        searchForm.value.username ||
+        searchForm.value.ip ||
+        searchForm.value.status !== undefined ||
+        searchForm.value.grantType
+      )
+  )
   const searchItems = computed(() => [
     {
       key: 'username',
@@ -167,20 +192,18 @@
     columnChecks,
     data,
     loading,
+    error,
     pagination,
     handleSizeChange,
     handleCurrentChange,
     refreshData,
     fetchData,
-    replaceSearchParams
+    replaceSearchParams,
+    resetSearchParams
   } = useTable({
     core: {
       apiFn: fetchLoginLogPage,
-      apiParams: {
-        pageNum: 1,
-        pageSize: 20,
-        ...(initialUsername ? { username: initialUsername, exact: initialExact } : {})
-      },
+      apiParams: { pageNum: 1, pageSize: 20 },
       // 后端分页参数为 pageNum/pageSize
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
@@ -300,6 +323,10 @@
         }
       ]
     },
+    syncUrl: true,
+    hooks: {
+      onUrlSync: syncSearchFormFromUrl
+    },
     transform: {
       // 适配后端 mybatis-flex Page：records + totalRow
       responseAdapter: (resp: any) => ({
@@ -351,37 +378,8 @@
       status: undefined,
       grantType: ''
     }
-    replaceSearchParams({ pageNum: 1, pageSize: pagination.size || 20 })
-    await fetchData()
+    await resetSearchParams()
   }
-
-  // KeepAlive / :key="route.path" 复用时，query 变更（切换用户或清空 query）同步筛选并刷新
-  watch(
-    () => [route.query.username, route.query.exact],
-    async ([u, exact], [oldU]) => {
-      if (route.name !== 'LoginLog' && !route.path.endsWith('/login-log')) return
-      const username = typeof u === 'string' ? u : ''
-      const prevUsername = typeof oldU === 'string' ? oldU : ''
-      if (!username) {
-        if (!prevUsername) return
-        searchForm.value.username = ''
-        replaceSearchParams({
-          pageNum: 1,
-          pageSize: pagination.size || 20
-        })
-        await fetchData()
-        return
-      }
-      searchForm.value.username = username
-      replaceSearchParams({
-        username,
-        exact: exact === '1' ? true : undefined,
-        pageNum: 1,
-        pageSize: pagination.size || 20
-      })
-      await fetchData()
-    }
-  )
 </script>
 
 <style scoped>

@@ -6,6 +6,7 @@
     width="min(500px, 94vw)"
     align-center
     :close-on-click-modal="false"
+    :before-close="beforeClose"
   >
     <ElForm ref="formRef" :model="formData" :rules="rules" :label-width="formLabelWidth">
       <ElFormItem :label="$t('pages.system.role.fields.roleName')" prop="roleName">
@@ -68,7 +69,7 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" :disabled="saving" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton
@@ -88,6 +89,7 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { fetchDeptOptions } from '@/api/system-manage'
   import { fetchRoleDeptIds } from '@/api/role'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
 
   interface Props {
     visible: boolean
@@ -125,6 +127,16 @@
     deptIds: [] as (number | string)[],
     sort: 0
   })
+
+  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+    enabled: () => props.visible
+  })
+
+  const handleCancel = () => {
+    void beforeClose(() => {
+      dialogVisible.value = false
+    })
+  }
 
   const rules = computed<FormRules>(() => ({
     roleName: [
@@ -178,12 +190,16 @@
         formData.dataScope = typeof src.dataScope === 'number' ? src.dataScope : 1
         formData.sort = typeof src.sort === 'number' ? src.sort : 0
         formData.deptIds = []
+        markClean()
         loadDeptTree()
         // 编辑态且为自定义部门：回显已配置的可见部门
         if (formData.id && formData.dataScope === 5) {
           formData.deptIds = (await fetchRoleDeptIds(formData.id)) || []
         }
-        nextTick(() => formRef.value?.clearValidate())
+        nextTick(() => {
+          formRef.value?.clearValidate()
+          markClean()
+        })
       }
     },
     { immediate: true }
@@ -204,6 +220,8 @@
       }
     })
   }
+
+  defineExpose({ markClean })
 </script>
 
 <style scoped>

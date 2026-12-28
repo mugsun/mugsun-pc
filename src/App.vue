@@ -1,34 +1,42 @@
 <template>
   <ElConfigProvider
     size="default"
-    :locale="locales[language]"
+    :locale="currentElementLocale"
     :z-index="ELEMENT_Z_INDEX"
     :card="{
       shadow: 'never'
     }"
   >
+    <ArtNetworkBanner />
+    <ArtSessionIdleModal />
     <RouterView></RouterView>
   </ElConfigProvider>
 </template>
 
 <script setup lang="ts">
   import { useUserStore } from './store/modules/user'
-  import zh from 'element-plus/es/locale/lang/zh-cn'
-  import en from 'element-plus/es/locale/lang/en'
   import { systemUpgrade } from './utils/sys'
   import { toggleTransition } from './utils/ui/animation'
   import { checkStorageCompatibility } from './utils/storage'
-  import { ELEMENT_Z_INDEX } from './locales/element'
+  import { ELEMENT_Z_INDEX, elementLocale, loadElementLocale } from './locales/element'
   import { initializeTheme } from './hooks/core/useTheme'
   import { installElementPlusA11yObserver } from './utils/sys/a11y'
+  import { startVersionCheck, stopVersionCheck } from './utils/sys/version-check'
+  import ArtNetworkBanner from './components/core/layouts/art-network-banner/index.vue'
+  import ArtSessionIdleModal from './components/core/layouts/art-session-idle-modal/index.vue'
 
   const userStore = useUserStore()
   const { language } = storeToRefs(userStore)
 
-  const locales = {
-    zh: zh,
-    en: en
-  }
+  const currentElementLocale = computed(() => elementLocale(language.value))
+
+  watch(
+    language,
+    (lang) => {
+      void loadElementLocale(lang)
+    },
+    { immediate: true }
+  )
 
   watchEffect(() => {
     if (typeof document !== 'undefined') {
@@ -46,5 +54,11 @@
     toggleTransition(false)
     systemUpgrade()
     installElementPlusA11yObserver()
+    userStore.initTabSync()
+    startVersionCheck()
+  })
+
+  onUnmounted(() => {
+    stopVersionCheck()
   })
 </script>

@@ -1,7 +1,15 @@
-import { defineConfig, loadEnv, type Connect, type PreviewServer, type ViteDevServer } from 'vite'
+import {
+  defineConfig,
+  loadEnv,
+  type Connect,
+  type Plugin,
+  type PreviewServer,
+  type ViteDevServer
+} from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'url'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import viteCompression from 'vite-plugin-compression'
@@ -104,6 +112,7 @@ export default ({ mode }: { mode: string }) => {
       cssTarget: ['chrome100', 'edge100', 'firefox100', 'safari15.4'],
       cssMinify: 'lightningcss',
       outDir: 'dist',
+      sourcemap: env.VITE_HIDDEN_SOURCEMAP === 'true' ? 'hidden' : false,
       chunkSizeWarningLimit: 2000,
       minify: 'terser',
       terserOptions: {
@@ -176,6 +185,15 @@ export default ({ mode }: { mode: string }) => {
         threshold: 10240, // 只有大小大于该值的资源会被处理 10240B = 10KB
         deleteOriginFile: false // 压缩后是否删除原文件
       }),
+      viteCompression({
+        verbose: false,
+        disable: false,
+        algorithm: 'brotliCompress',
+        ext: '.br',
+        threshold: 10240,
+        deleteOriginFile: false
+      }),
+      emitVersionJsonPlugin(pkgVersion),
       // UI 自检（pnpm test:ui-check）关掉 devtools：它注入的脚本偶发报错，会污染控制台断言
       process.env.UI_CHECK ? null : vueDevTools(),
       ...(hasCesium
@@ -270,6 +288,27 @@ export default ({ mode }: { mode: string }) => {
 
 function resolvePath(paths: string) {
   return path.resolve(__dirname, paths)
+}
+
+/** 仅在 build 阶段产出 dist/version.json（版本、构建时间与产物指纹） */
+function emitVersionJsonPlugin(pkgVersion: string): Plugin {
+  return {
+    name: 'emit-version-json',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const files = Object.keys(bundle).sort()
+      const buildTime = new Date().toISOString()
+      const hash = createHash('sha256')
+        .update(`${pkgVersion}\n${files.join('\n')}`)
+        .digest('hex')
+        .slice(0, 8)
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: `${JSON.stringify({ version: pkgVersion, buildTime, hash }, null, 2)}\n`
+      })
+    }
+  }
 }
 
 /** 开发/预览把 Cesium Assets/Workers 挂到 /cesiumStatic，避免 SPA 把缺失路径回成 HTML 导致三维停渲 */

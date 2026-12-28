@@ -6,7 +6,7 @@
   <div class="art-table" :class="{ 'is-empty': isEmpty }" :style="containerHeight">
     <ElTable
       ref="elTableRef"
-      v-loading="!!loading"
+      v-loading="!!loading && !isFirstLoading"
       v-bind="mergedTableProps"
       @header-dragend="(nw, ow, col, e) => emit('header-dragend', nw, ow, col, e)"
     >
@@ -52,9 +52,49 @@
       <template v-if="$slots.default" #default><slot /></template>
 
       <template #empty>
-        <div v-if="loading"></div>
-        <ArtEmptyState v-else :error="!!errorMessage" :description="errorMessage || emptyText">
-          <template v-if="$slots['empty-actions']" #actions><slot name="empty-actions" /></template>
+        <div
+          v-if="isFirstLoading"
+          class="art-table-skeleton"
+          role="status"
+          aria-busy="true"
+          :aria-label="label('components.artTable.loading', '正在加载数据...')"
+        >
+          <div
+            v-for="rowIdx in skeletonRowCount"
+            :key="rowIdx"
+            class="art-table-skeleton__row"
+            :class="`is-${size || 'default'}`"
+          >
+            <span
+              v-for="colIdx in skeletonColCount"
+              :key="colIdx"
+              class="art-table-skeleton__cell"
+              :style="{ width: getSkeletonCellWidth(rowIdx, colIdx) }"
+            />
+          </div>
+        </div>
+        <div v-else-if="loading"></div>
+        <ArtEmptyState
+          v-else
+          :error="!!errorMessage"
+          :scene="!errorMessage && hasActiveFilters ? 'empty-search' : undefined"
+          :description="errorMessage || emptyText"
+        >
+          <template v-if="$slots['empty-actions']" #actions>
+            <slot name="empty-actions" />
+          </template>
+          <template v-else-if="errorMessage" #actions>
+            <ElButton type="primary" data-gate-action="query" @click="emit('retry')">
+              <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />
+              {{ label('components.artTable.retry', '重新加载') }}
+            </ElButton>
+          </template>
+          <template v-else-if="hasActiveFilters" #actions>
+            <ElButton data-gate-action="query" @click="emit('reset-filters')">
+              <ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />
+              {{ label('components.artTable.resetFilters', '清空筛选') }}
+            </ElButton>
+          </template>
         </ArtEmptyState>
       </template>
     </ElTable>
@@ -80,9 +120,12 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { ref, computed, nextTick, watchEffect, getCurrentInstance, useAttrs } from 'vue'
   import type { ElTable, TableProps } from 'element-plus'
+  import { ElButton } from 'element-plus'
   import { storeToRefs } from 'pinia'
+  import { useI18n } from 'vue-i18n'
   import { ColumnOption } from '@/types'
   import { useTableStore } from '@/store/modules/table'
   import { useCommon } from '@/hooks/core/useCommon'
@@ -91,6 +134,9 @@
   import { $t } from '@/locales'
 
   defineOptions({ name: 'ArtTable' })
+
+  const { t, te } = useI18n()
+  const label = (key: string, fallback: string) => (te(key) ? t(key) : fallback)
 
   const { width } = useWindowSize()
   const elTableRef = ref<InstanceType<typeof ElTable> | null>(null)
@@ -143,6 +189,8 @@
     emptyText?: string
     /** 请求失败时不要把表格画成空数据 */
     errorMessage?: string
+    /** 当前是否存在激活的筛选条件（空数据时用于区分筛空与真正无数据并展示清空筛选按钮） */
+    hasActiveFilters?: boolean
     /** 是否开启 ArtTableHeader，解决表格高度自适应问题 */
     showTableHeader?: boolean
   }
@@ -156,6 +204,7 @@
     size: undefined,
     emptyHeight: '100%',
     emptyText: $t('components.artTable.emptyText'),
+    hasActiveFilters: false,
     showTableHeader: true
   })
   const instance = getCurrentInstance()
@@ -193,7 +242,19 @@
   const border = computed(() => props.border ?? isBorder.value)
   const stripe = computed(() => props.stripe ?? isZebra.value)
   const size = computed(() => props.size ?? tableSize.value)
-  const isEmpty = computed(() => props.data?.length === 0)
+  const isEmpty = computed(() => !props.data || props.data.length === 0)
+  const isFirstLoading = computed(() => !!props.loading && isEmpty.value)
+  const skeletonRowCount = 6
+  const skeletonColCount = computed(() => {
+    const visibleCols = props.columns.filter(
+      (c) => c.visible !== false && c.checked !== false
+    ).length
+    if (visibleCols <= 0) return 6
+    return Math.max(4, Math.min(8, visibleCols))
+  })
+  const SKELETON_WIDTHS = ['58%', '76%', '44%', '68%', '52%', '84%', '62%', '48%']
+  const getSkeletonCellWidth = (rowIdx: number, colIdx: number): string =>
+    SKELETON_WIDTHS[(rowIdx + colIdx) % SKELETON_WIDTHS.length]
 
   const paginationHeight = ref(0)
   const tableHeaderHeight = ref(0)
@@ -377,6 +438,8 @@
     (e: 'pagination:size-change', val: number): void
     (e: 'pagination:current-change', val: number): void
     (e: 'header-dragend', newWidth: number, oldWidth: number, column: any, event: MouseEvent): void
+    (e: 'retry'): void
+    (e: 'reset-filters'): void
   }>()
 
   // 查找并绑定当前表格容器内的表格头部元素（避免多表格 / keep-alive 下全局 ID 冲突）

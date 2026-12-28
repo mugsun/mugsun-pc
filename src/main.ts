@@ -2,8 +2,8 @@ import App from './App.vue'
 import { createApp } from 'vue'
 import { initStore } from './store'
 import { initRouter } from './router'
-import language from './locales'
-import { bindElementLocale } from './locales/element'
+import language, { getDefaultLanguage, initLocale } from './locales'
+import { bindElementLocale, loadElementLocale } from './locales/element'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 import '@utils/sys/console.ts'
@@ -47,6 +47,10 @@ async function bootstrap() {
       setupTrack(app, trackSetupOptionsFromEnv(import.meta.env))
     }
   }
+
+  // 首屏挂载前并行加载目标语言包与 Element Plus locale，避免闪烁或未翻译 key
+  const initialLang = getDefaultLanguage()
+  await Promise.all([initLocale(initialLang), loadElementLocale(initialLang)])
 
   // Element Plus 自带文案（MessageBox 等组件树外的也算）跟随界面语言
   bindElementLocale(app)

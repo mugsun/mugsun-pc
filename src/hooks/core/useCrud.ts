@@ -52,6 +52,15 @@ interface UseCrudOptions<TApiFn extends (params: any) => Promise<any>> {
   responseAdapter?: (resp: any) => any
   /** 删除成功文案由接口返回，不再另弹「删除成功」 */
   serverSuccess?: boolean
+  /** 高危删除启用 Type-to-Confirm 二次确认 */
+  dangerConfirm?: {
+    expectedText: (row: Record<string, any>) => string
+    title?: (row: Record<string, any>) => string
+    description?: (row: Record<string, any>) => string
+    expectedLabel?: string
+    confirmButtonText?: string
+    cancelButtonText?: string
+  }
 }
 
 export function useCrud<TApiFn extends (params: any) => Promise<any>>(
@@ -68,7 +77,8 @@ export function useCrud<TApiFn extends (params: any) => Promise<any>>(
     label = $t('hooks.crud.defaultLabel'),
     rowName,
     responseAdapter = smartAdapter,
-    serverSuccess = false
+    serverSuccess = false,
+    dangerConfirm
   } = options
 
   const table = useTable({
@@ -94,6 +104,33 @@ export function useCrud<TApiFn extends (params: any) => Promise<any>>(
 
   /** 删除（确认 → removeApi → 删后页码自动回退） */
   const handleDelete = (row: Record<string, any>): void => {
+    const executeRemove = async () => {
+      if (!removeApi) return
+      await removeApi(row[idKey])
+      if (!serverSuccess) ElMessage.success($t('common.deleteSuccess'))
+      await table.refreshRemove()
+    }
+
+    if (dangerConfirm) {
+      void import('@/utils/ui/confirmDanger')
+        .then(({ confirmDangerAction }) =>
+          confirmDangerAction({
+            title: dangerConfirm.title
+              ? dangerConfirm.title(row)
+              : $t('hooks.crud.deleteConfirmTitle', { label }),
+            description: dangerConfirm.description
+              ? dangerConfirm.description(row)
+              : $t('hooks.crud.deleteConfirmMessage', { label, name: nameOf(row) }),
+            expectedText: dangerConfirm.expectedText(row),
+            expectedLabel: dangerConfirm.expectedLabel,
+            confirmButtonText: dangerConfirm.confirmButtonText,
+            cancelButtonText: dangerConfirm.cancelButtonText
+          })
+        )
+        .then((confirmed) => (confirmed ? executeRemove() : undefined))
+      return
+    }
+
     ElMessageBox.confirm(
       $t('hooks.crud.deleteConfirmMessage', { label, name: nameOf(row) }),
       $t('hooks.crud.deleteConfirmTitle', { label }),
@@ -102,17 +139,9 @@ export function useCrud<TApiFn extends (params: any) => Promise<any>>(
         cancelButtonText: $t('common.cancel'),
         type: 'warning'
       }
-    ).then(
-      async () => {
-        if (!removeApi) return
-        await removeApi(row[idKey])
-        if (!serverSuccess) ElMessage.success($t('common.deleteSuccess'))
-        await table.refreshRemove()
-      },
-      () => {
-        // 取消时 ElMessageBox 以 'cancel' 拒绝；只吞确认框的拒绝，删除接口的错误仍交由请求层提示
-      }
-    )
+    ).then(executeRemove, () => {
+      // 取消时 ElMessageBox 以 'cancel' 拒绝；只吞确认框的拒绝，删除接口的错误仍交由请求层提示
+    })
   }
 
   /** 保存（新增回首页 / 编辑保持当前页） */

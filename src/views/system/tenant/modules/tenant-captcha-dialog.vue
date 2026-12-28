@@ -7,6 +7,7 @@
     align-center
     destroy-on-close
     :close-on-click-modal="false"
+    :before-close="beforeClose"
   >
     <ElForm label-width="auto" :label-position="narrow ? 'top' : 'right'">
       <ElFormItem :label="$t('pages.system.tenant.captchaEnabled')">
@@ -58,9 +59,7 @@
       liveText
     }}</div>
     <template #footer>
-      <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
-        $t('common.cancel')
-      }}</ElButton>
+      <ElButton data-gate-ignore="shell" @click="handleCancel">{{ $t('common.cancel') }}</ElButton>
       <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
         $t('pages.system.tenant.submit')
       }}</ElButton>
@@ -82,6 +81,7 @@
     parseTenantCaptchaTypes,
     tenantCaptchaWarning
   } from '@/utils/captcha/tenantTypes'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
 
   defineOptions({ name: 'TenantCaptchaDialog' })
 
@@ -100,6 +100,20 @@
   const enabled = ref(true)
   const types = ref<string[]>([])
   const warning = ref('')
+
+  const { markClean, beforeClose } = useFormDirtyGuard(
+    () => ({
+      enabled: enabled.value,
+      types: [...types.value].sort()
+    }),
+    { enabled: () => props.visible }
+  )
+
+  const handleCancel = () => {
+    void beforeClose(() => {
+      dialogVisible.value = false
+    })
+  }
   const saving = ref(false)
   /** 保存失败的错误编号（本次请求的 X-Trace-Id）；有值即显示弹窗内错误提示 */
   const saveErrorId = ref('')
@@ -129,6 +143,7 @@
       enabled.value = row.captchaEnabled !== 0
       types.value = parseTenantCaptchaTypes(row.captchaTypes)
       warning.value = ''
+      markClean()
     },
     { immediate: true }
   )
@@ -154,6 +169,7 @@
         { traceId }
       )
       emit('saved')
+      markClean()
       warning.value = tenantCaptchaWarning(data)
       if (warning.value) return // 留在弹窗里让管理员看到后端提示
       ElMessage.success(t('pages.system.tenant.captchaSaved'))

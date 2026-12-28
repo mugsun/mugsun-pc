@@ -324,6 +324,7 @@
     fetchRemoveTenantDatasource
   } from '@/api/datasource'
   import { fetchTenantList } from '@/api/system-manage'
+  import { confirmDangerAction } from '@/utils/ui/confirmDanger'
 
   defineOptions({ name: 'TenantDatasource' })
 
@@ -589,26 +590,32 @@
     }
   }
 
-  const confirmRemove = (message: string, ids: (number | string)[]): void => {
-    ElMessageBox.confirm(message, t('pages.system.tenantDatasource.deleteTitle'), {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning'
+  const confirmRemove = async (
+    message: string,
+    ids: (number | string)[],
+    expectedText: string
+  ): Promise<void> => {
+    const confirmed = await confirmDangerAction({
+      title: t('pages.system.tenantDatasource.deleteTitle'),
+      description: message,
+      expectedText
     })
-      .then(async () => {
-        await fetchRemoveTenantDatasource(ids)
-        ElMessage.success(t('pages.system.tenantDatasource.msgDeleted'))
-        loadData()
-      })
-      .catch(() => {
-        /* cancel or request error toast */
-      })
+    if (!confirmed) return
+    try {
+      await fetchRemoveTenantDatasource(ids)
+      ElMessage.success(t('pages.system.tenantDatasource.msgDeleted'))
+      loadData()
+    } catch {
+      /* request error toast */
+    }
   }
 
   const remove = (row: any): void => {
-    confirmRemove(t('pages.system.tenantDatasource.confirmDelete', { code: row.tenantCode }), [
-      row.id
-    ])
+    void confirmRemove(
+      t('pages.system.tenantDatasource.confirmDelete', { code: row.tenantCode }),
+      [row.id],
+      String(row.tenantCode || row.id)
+    )
   }
 
   const removeSelected = (): void => {
@@ -616,11 +623,16 @@
       ElMessage.warning(t('pages.system.tenantDatasource.selectFirst'))
       return
     }
-    confirmRemove(
+    const expected =
+      selectedRows.value.length === 1
+        ? String(selectedRows.value[0].tenantCode || selectedRows.value[0].id)
+        : 'DELETE'
+    void confirmRemove(
       t('pages.system.tenantDatasource.confirmDeleteSelected', {
         count: selectedRows.value.length
       }),
-      selectedRows.value.map((row) => row.id)
+      selectedRows.value.map((row) => row.id),
+      expected
     )
   }
 

@@ -5,6 +5,7 @@
     :title="type === 'add' ? $t('pages.system.user.addUser') : $t('pages.system.user.editUser')"
     width="min(720px, 94vw)"
     :close-on-click-modal="false"
+    :before-close="beforeClose"
     align-center
   >
     <ElForm
@@ -197,7 +198,7 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton
@@ -219,6 +220,7 @@
   import { fetchDeptOptions, fetchPostSelect } from '@/api/system-manage'
   import { fetchRoleSelect } from '@/api/role'
   import { useDict } from '@/hooks'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { DICT_CODE } from '@/utils/constants'
 
   interface Props {
@@ -276,6 +278,16 @@
   })
 
   const formData = reactive<Record<string, any>>(emptyForm())
+
+  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+    enabled: () => props.visible
+  })
+
+  const handleCancel = () => {
+    void beforeClose(() => {
+      dialogVisible.value = false
+    })
+  }
 
   const rules = computed<FormRules>(() => ({
     username: [
@@ -384,6 +396,7 @@
     async ([visible]) => {
       if (visible) {
         Object.assign(formData, emptyForm(), props.userData || {})
+        markClean()
         // 组织选项（每次打开拉最新，单一选项失败不阻断详情回显）
         const [treeRes, postsRes, rolesRes] = await Promise.allSettled([
           fetchDeptOptions(),
@@ -437,7 +450,10 @@
             console.error('[UserDialog] fetch detail failed:', e)
           }
         }
-        nextTick(() => formRef.value?.clearValidate())
+        nextTick(() => {
+          formRef.value?.clearValidate()
+          markClean()
+        })
       }
     },
     { immediate: true }
@@ -454,6 +470,8 @@
       }
     })
   }
+
+  defineExpose({ markClean })
 </script>
 
 <style lang="scss" scoped>

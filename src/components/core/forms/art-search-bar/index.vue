@@ -110,11 +110,42 @@
         </ElCol>
       </ElRow>
     </ElForm>
+    <div
+      v-if="showActiveChips"
+      class="active-filter-chips"
+      role="region"
+      :aria-label="activeFiltersLabel"
+    >
+      <span class="active-filter-chips__label">{{ activeFiltersLabel }}</span>
+      <span v-for="chip in activeChips" :key="chip.key" class="filter-chip">
+        <span class="filter-chip__key">{{ chip.label }}:</span>
+        <span class="filter-chip__value">{{ chip.displayValue }}</span>
+        <button
+          type="button"
+          class="filter-chip__close"
+          :aria-label="`${removeFilterLabel} ${chip.label}`"
+          @click="removeChip(chip.key)"
+        >
+          <ArtSvgIcon icon="ri:close-line" />
+        </button>
+      </span>
+      <ElButton
+        link
+        type="primary"
+        size="small"
+        data-gate-action="query"
+        class="active-filter-chips__clear"
+        @click="handleReset"
+      >
+        {{ clearAllLabel }}
+      </ElButton>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
   import { ArrowUpBold, ArrowDownBold } from '@element-plus/icons-vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { toRaw, type Component } from 'vue'
@@ -162,7 +193,16 @@
   }
 
   const { width } = useWindowSize()
-  const { t } = useI18n()
+  const { t, te } = useI18n()
+  const activeFiltersLabel = computed(() =>
+    te('table.searchBar.activeFilters') ? t('table.searchBar.activeFilters') : '已选筛选'
+  )
+  const clearAllLabel = computed(() =>
+    te('table.searchBar.clearAll') ? t('table.searchBar.clearAll') : '清空全部'
+  )
+  const removeFilterLabel = computed(() =>
+    te('table.searchBar.removeFilter') ? t('table.searchBar.removeFilter') : '移除筛选'
+  )
   const isMobile = computed(() => width.value < 500)
 
   const formInstance = useTemplateRef<FormInstance>('formRef')
@@ -457,6 +497,91 @@
     return isExpanded.value ? t('table.searchBar.collapse') : t('table.searchBar.expand')
   })
 
+  interface FilterChip {
+    key: string
+    label: string
+    displayValue: string
+  }
+
+  const findTreeLabel = (
+    nodes: unknown,
+    target: unknown,
+    valueKey = 'value',
+    labelKey = 'label',
+    childrenKey = 'children'
+  ): string | undefined => {
+    if (!Array.isArray(nodes)) return undefined
+    for (const node of nodes) {
+      if (!node || typeof node !== 'object') continue
+      const rec = node as Record<string, unknown>
+      if (String(rec[valueKey]) === String(target)) {
+        return rec[labelKey] != null ? String(rec[labelKey]) : undefined
+      }
+      if (Array.isArray(rec[childrenKey])) {
+        const nested = findTreeLabel(rec[childrenKey], target, valueKey, labelKey, childrenKey)
+        if (nested !== undefined) return nested
+      }
+    }
+    return undefined
+  }
+
+  const formatChipValue = (item: SearchFormItem, value: unknown): string => {
+    const itemProps = getProps(item) as Record<string, any>
+    const resolveSingle = (single: unknown): string => {
+      if (Array.isArray(itemProps?.options)) {
+        const matched = itemProps.options.find(
+          (opt: Record<string, unknown>) => opt && String(opt.value) === String(single)
+        )
+        if (matched?.label != null) return String(matched.label)
+      }
+      if (item.type === 'treeselect' && Array.isArray(itemProps?.data)) {
+        const treeCfg = (itemProps.props || {}) as Record<string, string>
+        const found = findTreeLabel(
+          itemProps.data,
+          single,
+          treeCfg.value || 'value',
+          treeCfg.label || 'label',
+          treeCfg.children || 'children'
+        )
+        if (found !== undefined) return found
+      }
+      return String(single)
+    }
+
+    if (Array.isArray(value)) {
+      if (item.type === 'daterange' || item.type === 'datetimerange') {
+        return value.map((v) => String(v)).join(' ~ ')
+      }
+      return value.map(resolveSingle).join(', ')
+    }
+    return resolveSingle(value)
+  }
+
+  const activeChips = computed<FilterChip[]>(() => {
+    const result: FilterChip[] = []
+    for (const item of props.items) {
+      if (item.hidden) continue
+      const sanitized = sanitizeOutputValue(modelValue.value[item.key])
+      if (sanitized === undefined) continue
+      const itemLabel = typeof item.label === 'string' ? item.label : item.key
+      result.push({
+        key: item.key,
+        label: itemLabel,
+        displayValue: formatChipValue(item, sanitized)
+      })
+    }
+    return result
+  })
+
+  const showActiveChips = computed(
+    () => shouldShowExpandToggle.value && !isExpanded.value && activeChips.value.length > 0
+  )
+
+  const removeChip = (key: string) => {
+    delete modelValue.value[key]
+    handleSearch()
+  }
+
   /**
    * 操作按钮样式
    */
@@ -596,6 +721,80 @@
       var(--art-primary-text, var(--theme-color)) 16%,
       transparent
     );
+  }
+
+  .active-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    align-items: center;
+    padding: 0 0 10px;
+    font-size: 12px;
+
+    &__label {
+      color: var(--art-gray-500);
+      white-space: nowrap;
+    }
+
+    &__clear {
+      height: 22px;
+      padding: 0 4px;
+      font-size: 12px;
+    }
+  }
+
+  .filter-chip {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    max-width: 240px;
+    height: 24px;
+    padding: 0 4px 0 8px;
+    color: var(--art-gray-800);
+    background-color: var(--el-fill-color-light);
+    border: 1px solid var(--default-border);
+    border-radius: 999px;
+
+    &__key {
+      flex-shrink: 0;
+      color: var(--art-gray-500);
+    }
+
+    &__value {
+      overflow: hidden;
+      font-weight: 500;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &__close {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      font-size: 12px;
+      color: var(--art-gray-500);
+      cursor: pointer;
+      background: transparent;
+      border: 0;
+      border-radius: 50%;
+      transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
+
+      &:hover {
+        color: var(--art-gray-900);
+        background-color: var(--el-fill-color-darker);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--el-color-primary);
+        outline-offset: 1px;
+      }
+    }
   }
 
   // 响应式优化

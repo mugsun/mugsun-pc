@@ -114,6 +114,11 @@
       "skipToMain": "Skip to main content",
       "mainNav": "Main navigation",
       "openWorktabMenu": "Open tab actions menu"
+    },
+    "tenant": {
+      "currentLabel": "Current tenant",
+      "viewAllHint": "Cross-tenant read-only view",
+      "platformHint": "Platform admin view"
     }
   },
   "common": {
@@ -138,7 +143,42 @@
     "search": "Search",
     "reset": "Reset",
     "refresh": "Refresh",
-    "more": "More"
+    "more": "More",
+    "versionCheck": {
+      "title": "New version available",
+      "message": "A new version is available. Save your work and refresh to update.",
+      "dirtyMessage": "Unsaved form changes detected. Please save your work before refreshing.",
+      "refresh": "Refresh now"
+    },
+    "sessionIdle": {
+      "title": "Session expiring soon",
+      "description": "You have been inactive for a while. For your security, your session will expire when the countdown ends. Click Stay Signed In to keep your page and unsaved changes.",
+      "remainingLabel": "Time remaining",
+      "logout": "Sign out now",
+      "continue": "Stay signed in"
+    },
+    "network": {
+      "offline": "Network connection lost. Please check your connection and keep unsaved pages open.",
+      "recovered": "Connection restored"
+    },
+    "dirtyGuard": {
+      "title": "Unsaved Changes",
+      "message": "You have unsaved changes. Are you sure you want to discard them?",
+      "discard": "Discard Changes",
+      "keepEditing": "Keep Editing"
+    },
+    "dangerConfirm": {
+      "expectedLabel": "Type the following text to confirm",
+      "confirmBtn": "Confirm Action",
+      "placeholder": "Type {text}",
+      "inputLabel": "Confirmation text (case-sensitive)",
+      "copyTarget": "Copy confirmation text"
+    },
+    "detailDrawer": {
+      "navGroup": "Record Navigation",
+      "prev": "Previous (↑)",
+      "next": "Next (↓)"
+    }
   },
   "search": {
     "placeholder": "Search page",
@@ -1098,7 +1138,10 @@
       "expand": "Expand",
       "collapse": "Collapse",
       "searchInputPlaceholder": "Please enter",
-      "searchSelectPlaceholder": "Please select"
+      "searchSelectPlaceholder": "Please select",
+      "activeFilters": "Active filters",
+      "clearAll": "Clear all",
+      "removeFilter": "Remove filter"
     },
     "selection": "Select",
     "size": "Table density",
@@ -1118,7 +1161,12 @@
     },
     "zebra": "Zebra",
     "border": "Border",
-    "headerBackground": "Header BG"
+    "headerBackground": "Header BG",
+    "resetColumns": "Reset default",
+    "bulkAction": {
+      "selected": "{count} selected",
+      "clear": "Clear selection"
+    }
   },
   "hooks": {
     "crud": {
@@ -1232,7 +1280,10 @@
       "feedback": "Feedback"
     },
     "artTable": {
-      "emptyText": "No Data"
+      "emptyText": "No Data",
+      "retry": "Reload",
+      "resetFilters": "Clear filters",
+      "loading": "Loading data..."
     },
     "messageBell": {
       "title": "Inbox",

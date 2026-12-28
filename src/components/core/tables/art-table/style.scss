@@ -87,6 +87,65 @@
     :deep(.el-scrollbar__wrap) {
       display: flex;
     }
+
+    :deep(.el-table__empty-text) {
+      width: 100%;
+    }
+  }
+
+  // 首载结构化行骨架屏（对齐表格行高，亮/暗双模式自适应）
+  .art-table-skeleton {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 100%;
+    overflow: hidden;
+    background-color: var(--default-box-color);
+
+    &__row {
+      box-sizing: border-box;
+      display: grid;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      gap: 20px;
+      align-items: center;
+      height: 42px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--art-table-row-border, var(--default-border));
+
+      &.is-small {
+        height: 36px;
+      }
+
+      &.is-large {
+        height: 48px;
+      }
+    }
+
+    &__cell {
+      display: block;
+      height: 14px;
+      background: linear-gradient(
+        90deg,
+        var(--el-fill-color-light) 25%,
+        var(--el-fill-color) 50%,
+        var(--el-fill-color-light) 75%
+      );
+      background-size: 200% 100%;
+      border-radius: 4px;
+      animation: art-table-shimmer 1.4s ease-in-out infinite;
+    }
+  }
+
+  @keyframes art-table-shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+
+    100% {
+      background-position: -200% 0;
+    }
   }
 
   .pagination {

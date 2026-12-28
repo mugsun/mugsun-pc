@@ -148,6 +148,19 @@
               </div>
             </VueDraggable>
           </ElScrollbar>
+          <div v-if="columns.length > 0 && showResetColumns" class="column-popover__footer">
+            <ElButton
+              link
+              type="primary"
+              size="small"
+              data-gate-action="query"
+              :loading="resettingColumns"
+              @click="handleResetColumns"
+            >
+              <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />
+              {{ resetColumnsLabel }}
+            </ElButton>
+          </div>
         </div>
       </ElPopover>
       <!-- 其他设置 -->
@@ -193,18 +206,23 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, ref, onMounted, onUnmounted } from 'vue'
+  import { computed, getCurrentInstance, ref, onMounted, onUnmounted } from 'vue'
   import { storeToRefs } from 'pinia'
   import { TableSizeEnum } from '@/enums/formEnum'
   import { useTableStore } from '@/store/modules/table'
   import { VueDraggable } from 'vue-draggable-plus'
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
-  import { ElScrollbar } from 'element-plus'
+  import { ElButton, ElScrollbar } from 'element-plus'
+  import { fetchResetTableColumn } from '@/api/table-column'
 
   defineOptions({ name: 'ArtTableHeader' })
 
-  const { t } = useI18n()
+  const { t, te } = useI18n()
+  const instance = getCurrentInstance()
+  const resetColumnsLabel = computed(() =>
+    te('table.resetColumns') ? t('table.resetColumns') : '恢复默认'
+  )
 
   interface Props {
     /** 斑马纹 */
@@ -221,6 +239,10 @@
     loading?: boolean
     /** 搜索栏显示状态 */
     showSearchBar?: boolean
+    /** 表格列持久化唯一标识（传入时可在无外部监听时直接调用重置接口） */
+    tableKey?: string
+    /** 是否在列设置弹窗底部展示恢复默认按钮 */
+    showResetColumns?: boolean
   }
 
   const props = withDefaults(defineProps<Props>(), {
@@ -229,7 +251,9 @@
     showHeaderBackground: true,
     fullClass: 'art-page-view',
     layout: 'search,refresh,size,fullscreen,columns,settings',
-    showSearchBar: undefined
+    showSearchBar: undefined,
+    tableKey: undefined,
+    showResetColumns: true
   })
 
   const columns = defineModel<ColumnOption[]>('columns', {
@@ -241,7 +265,29 @@
     (e: 'refresh'): void
     (e: 'search'): void
     (e: 'update:showSearchBar', value: boolean): void
+    (e: 'reset-columns'): void
   }>()
+
+  const resettingColumns = ref(false)
+  const hasResetColumnsListener = computed(() => {
+    const rawProps = instance?.vnode.props as Record<string, unknown> | undefined
+    return Boolean(rawProps?.onResetColumns || rawProps?.['onReset-columns'])
+  })
+
+  const handleResetColumns = async (): Promise<void> => {
+    if (resettingColumns.value) return
+    if (!hasResetColumnsListener.value && props.tableKey) {
+      resettingColumns.value = true
+      try {
+        await fetchResetTableColumn(props.tableKey)
+      } catch (err) {
+        console.warn('[表格列配置] 重置失败', err)
+      } finally {
+        resettingColumns.value = false
+      }
+    }
+    emit('reset-columns')
+  }
 
   /**
    * 获取列的显示状态
@@ -505,6 +551,14 @@
       font-size: 12px;
       font-variant-numeric: tabular-nums;
       color: var(--art-gray-500);
+    }
+
+    &__footer {
+      display: flex;
+      justify-content: flex-end;
+      padding: 8px 4px 2px;
+      margin-top: 6px;
+      border-top: 1px solid var(--default-border);
     }
   }
 

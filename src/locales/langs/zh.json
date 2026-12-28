@@ -114,6 +114,11 @@
       "skipToMain": "跳到主内容",
       "mainNav": "主导航",
       "openWorktabMenu": "打开页签操作菜单"
+    },
+    "tenant": {
+      "currentLabel": "当前租户",
+      "viewAllHint": "跨租户只读视角",
+      "platformHint": "平台管理视角"
     }
   },
   "common": {
@@ -138,7 +143,42 @@
     "search": "查询",
     "reset": "重置",
     "refresh": "刷新",
-    "more": "更多"
+    "more": "更多",
+    "versionCheck": {
+      "title": "发现新版本",
+      "message": "发现新版本，保存当前工作后点击刷新。",
+      "dirtyMessage": "检测到未保存的表单，请先保存当前工作后再点击刷新以加载新版本。",
+      "refresh": "立即刷新"
+    },
+    "sessionIdle": {
+      "title": "会话即将超时",
+      "description": "检测到您长时间未操作，为保护账号安全，会话将在倒计时结束后自动退出。点击「继续工作」可保留当前页面与未提交表单。",
+      "remainingLabel": "剩余时间",
+      "logout": "立即退出",
+      "continue": "继续工作"
+    },
+    "network": {
+      "offline": "当前网络连接已断开，请检查网络设置，暂勿关闭未保存页面。",
+      "recovered": "网络已恢复连接"
+    },
+    "dirtyGuard": {
+      "title": "未保存的修改",
+      "message": "当前有未保存的修改，确定要放弃吗？",
+      "discard": "放弃修改",
+      "keepEditing": "继续编辑"
+    },
+    "dangerConfirm": {
+      "expectedLabel": "请输入以下内容以确认",
+      "confirmBtn": "确认执行",
+      "placeholder": "输入 {text}",
+      "inputLabel": "确认文本（严格区分大小写）",
+      "copyTarget": "复制确认文本"
+    },
+    "detailDrawer": {
+      "navGroup": "记录导航",
+      "prev": "上一条 (↑)",
+      "next": "下一条 (↓)"
+    }
   },
   "search": {
     "placeholder": "搜索页面",
@@ -1098,7 +1138,10 @@
       "expand": "展开",
       "collapse": "收起",
       "searchInputPlaceholder": "请输入",
-      "searchSelectPlaceholder": "请选择"
+      "searchSelectPlaceholder": "请选择",
+      "activeFilters": "已选筛选",
+      "clearAll": "清空全部",
+      "removeFilter": "移除筛选"
     },
     "selection": "选择",
     "size": "表格密度",
@@ -1118,7 +1161,12 @@
     },
     "zebra": "斑马纹",
     "border": "边框",
-    "headerBackground": "表头背景"
+    "headerBackground": "表头背景",
+    "resetColumns": "恢复默认",
+    "bulkAction": {
+      "selected": "已选 {count} 项",
+      "clear": "取消选择"
+    }
   },
   "hooks": {
     "crud": {
@@ -1232,7 +1280,10 @@
       "feedback": "意见反馈"
     },
     "artTable": {
-      "emptyText": "暂无数据"
+      "emptyText": "暂无数据",
+      "retry": "重新加载",
+      "resetFilters": "清空筛选",
+      "loading": "正在加载数据..."
     },
     "messageBell": {
       "title": "站内信",

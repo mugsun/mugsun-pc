@@ -86,6 +86,9 @@
       </div>
 
       <div class="flex-c shrink-0 gap-0.5">
+        <!-- 常驻租户标识（只读） -->
+        <ArtTenantBadge class="max-lg:!hidden mr-1.5" />
+
         <!-- 搜索 -->
         <div
           v-if="shouldShowGlobalSearch"
@@ -266,6 +269,7 @@
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import ArtUserMenu from './widget/ArtUserMenu.vue'
   import ArtMessageBell from './widget/ArtMessageBell.vue'
+  import ArtTenantBadge from './widget/ArtTenantBadge.vue'
 
   defineOptions({ name: 'ArtHeaderBar' })
 

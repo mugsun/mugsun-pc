@@ -181,6 +181,7 @@
   import { useClipboard } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { fetchCacheGroups, fetchCacheKeys, fetchCacheValue, fetchRemoveCache } from '@/api/cache'
+  import { confirmDangerAction } from '@/utils/ui/confirmDanger'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'Cache' })
@@ -295,27 +296,29 @@
       .catch(() => {})
   }
 
-  const clearGroup = () => {
-    ElMessageBox.confirm(
-      t('pages.system.cache.clearGroupConfirm', {
-        name: selectedGroup.value.name,
+  const clearGroup = async () => {
+    if (!selectedGroup.value) return
+    const groupName = String(selectedGroup.value.name)
+    const confirmed = await confirmDangerAction({
+      title: t('pages.system.cache.clearGroupTitle'),
+      description: t('pages.system.cache.clearGroupConfirm', {
+        name: groupName,
         count: keys.value.length
       }),
-      t('pages.system.cache.clearGroupTitle'),
-      {
-        type: 'warning'
+      expectedText: groupName
+    })
+    if (!confirmed) return
+    try {
+      const all = [...keys.value]
+      // 后端批量删除接口按 200 上限分片提交，避免单次大分组超限报错
+      for (let i = 0; i < all.length; i += 200) {
+        await fetchRemoveCache(all.slice(i, i + 200))
       }
-    )
-      .then(async () => {
-        const all = [...keys.value]
-        // 后端批量删除接口按 200 上限分片提交，避免单次大分组超限报错
-        for (let i = 0; i < all.length; i += 200) {
-          await fetchRemoveCache(all.slice(i, i + 200))
-        }
-        ElMessage.success(t('pages.system.cache.clearAllSuccess'))
-        await loadGroups()
-      })
-      .catch(() => {})
+      ElMessage.success(t('pages.system.cache.clearAllSuccess'))
+      await loadGroups()
+    } catch {
+      /* http 拦截器已弹错 */
+    }
   }
 
   onMounted(loadGroups)

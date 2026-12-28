@@ -32,9 +32,13 @@
 
       <ArtTable
         :loading="loading"
+        :error-message="error?.message || ''"
+        :has-active-filters="hasActiveFilters"
         :data="data as any[]"
         :columns="columns"
         :pagination="pagination"
+        @retry="refreshData"
+        @reset-filters="handleResetFilters"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       >
@@ -141,7 +145,7 @@
 </template>
 
 <script setup lang="ts">
-  import { h, onActivated, onDeactivated, ref } from 'vue'
+  import { computed, h, onActivated, onDeactivated, ref } from 'vue'
   import { useClipboard } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
@@ -162,17 +166,31 @@
   const uriFilter = ref('')
   const traceIdFilter = ref('')
 
+  const hasActiveFilters = computed(
+    () => slowFilter.value !== '' || Boolean(uriFilter.value) || Boolean(traceIdFilter.value)
+  )
+
+  const syncFiltersFromUrl = (params: Record<string, unknown>): void => {
+    const rawSlow = params.slow
+    slowFilter.value =
+      rawSlow === 1 || rawSlow === '1' ? 1 : rawSlow === 0 || rawSlow === '0' ? 0 : ''
+    uriFilter.value = typeof params.uri === 'string' ? params.uri : ''
+    traceIdFilter.value = typeof params.traceId === 'string' ? params.traceId : ''
+  }
+
   const {
     columns,
     columnChecks,
     data,
     loading,
+    error,
     pagination,
     searchParams,
     handleSizeChange,
     handleCurrentChange,
     getData,
-    refreshData
+    refreshData,
+    resetSearchParams
   } = useTable({
     core: {
       apiFn: fetchApiLogPage,
@@ -251,6 +269,10 @@
         }
       ]
     },
+    syncUrl: true,
+    hooks: {
+      onUrlSync: syncFiltersFromUrl
+    },
     transform: {
       responseAdapter: (resp: any) => ({
         records: resp?.records ?? [],
@@ -290,6 +312,13 @@
     }
     // 筛选变化回到第一页，避免停留在超出结果范围的页码而看到空表
     getData()
+  }
+
+  const handleResetFilters = async (): Promise<void> => {
+    slowFilter.value = ''
+    uriFilter.value = ''
+    traceIdFilter.value = ''
+    await resetSearchParams()
   }
 
   const formatJsonBlock = (raw?: string): string => {

@@ -35,18 +35,36 @@
         >
       </div>
 
+      <ArtBulkActionBar :selected-count="selectedRows.length" @clear="clearSelection">
+        <ElButton
+          data-gate-action="delete"
+          v-perm="'sys:tenant:remove'"
+          type="danger"
+          size="small"
+          @click="deleteSelected"
+          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+            $t('pages.system.tenant.deleteSelected')
+          }}</ElButton
+        >
+      </ArtBulkActionBar>
+
       <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
-      <div v-loading="loading" class="tenant-table-wrap">
-        <ElTable
-          :data="tableData"
+      <div class="tenant-table-wrap">
+        <ArtTable
+          ref="tableRef"
+          :loading="loading"
+          :error-message="error?.message || ''"
+          :has-active-filters="filtering"
+          :data="tableData as any[]"
+          :empty-text="emptyText"
+          :show-table-header="false"
           height="100%"
           class="tenant-table"
+          @retry="refreshData"
+          @reset-filters="handleResetSearch"
           @selection-change="onSelectionChange"
         >
-          <template #empty>
-            <span>{{ emptyText }}</span>
-          </template>
           <ElTableColumn
             type="selection"
             width="44"
@@ -176,7 +194,7 @@
               >
             </template>
           </ElTableColumn>
-        </ElTable>
+        </ArtTable>
       </div>
 
       <TenantDialog
@@ -186,7 +204,11 @@
         :saving="dialogSaving"
         @submit="handleSubmit"
       />
-      <TenantCaptchaDialog v-model:visible="captchaVisible" :row="captchaRow" @saved="loadData()" />
+      <TenantCaptchaDialog
+        v-model:visible="captchaVisible"
+        :row="captchaRow"
+        @saved="refreshData()"
+      />
     </ElCard>
   </div>
 </template>
@@ -197,6 +219,9 @@
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtBulkActionBar from '@/components/core/tables/art-bulk-action-bar/index.vue'
+  import { useTable } from '@/hooks/core/useTable'
   import {
     fetchTenantList,
     fetchCreateTenant,
@@ -251,14 +276,53 @@
     }
   ])
 
-  const tableData = ref<any[]>([])
+  const tableRef = ref<{ elTableRef?: { clearSelection: () => void } }>()
   const selectedRows = ref<any[]>([])
   const filtering = ref(false)
   const packages = ref<any[]>([])
-  const loading = ref(false)
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
   const current = ref<Record<string, any> | null>(null)
+
+  const toOptionalNumber = (val: unknown): number | undefined => {
+    if (val === undefined || val === null || val === '') return undefined
+    const n = Number(val)
+    return Number.isFinite(n) ? n : undefined
+  }
+
+  const syncSearchFormFromUrl = (params: Record<string, unknown>): void => {
+    const next = {
+      tenantName: typeof params.tenantName === 'string' ? params.tenantName : '',
+      tenantCode: typeof params.tenantCode === 'string' ? params.tenantCode : '',
+      status: toOptionalNumber(params.status)
+    }
+    searchForm.value = next
+    filtering.value = Boolean(next.tenantName || next.tenantCode || next.status !== undefined)
+  }
+
+  const {
+    data: tableData,
+    loading,
+    error,
+    refreshData,
+    fetchData,
+    replaceSearchParams,
+    resetSearchParams
+  } = useTable({
+    core: {
+      apiFn: fetchTenantList,
+      apiParams: { pageNum: 1, pageSize: 10 },
+      excludeParams: ['pageNum', 'pageSize'],
+      paginationKey: { current: 'pageNum', size: 'pageSize' }
+    },
+    syncUrl: true,
+    hooks: {
+      onUrlSync: syncSearchFormFromUrl,
+      onSuccess: () => {
+        selectedRows.value = []
+      }
+    }
+  })
 
   const emptyText = computed(() =>
     filtering.value ? t('pages.system.tenant.emptySearch') : t('pages.system.tenant.empty')
@@ -270,52 +334,37 @@
     selectedRows.value = rows
   }
 
+  const clearSelection = (): void => {
+    selectedRows.value = []
+    tableRef.value?.elTableRef?.clearSelection()
+  }
+
   const packageName = (id: number | string): string =>
     packages.value.find((p) => String(p.id) === String(id))?.name ?? '—'
-
-  // 查询条件以 searchForm 为唯一事实源（v-model 已同步），CRUD 刷新后过滤仍生效
-  const currentParams = (): Record<string, any> => ({
-    tenantName: searchForm.value.tenantName || undefined,
-    tenantCode: searchForm.value.tenantCode || undefined,
-    status: searchForm.value.status
-  })
-
-  const loadData = async (): Promise<void> => {
-    loading.value = true
-    filtering.value = Boolean(
-      searchForm.value.tenantName ||
-        searchForm.value.tenantCode ||
-        searchForm.value.status !== undefined
-    )
-    try {
-      tableData.value = (await fetchTenantList(currentParams())) || []
-      selectedRows.value = []
-    } finally {
-      loading.value = false
-    }
-  }
 
   const loadPackages = async (): Promise<void> => {
     packages.value = (await fetchTenantPackageList()) || []
   }
 
   onMounted(() => {
-    loadData()
     loadPackages()
   })
 
   // ===== 查询栏联动 =====
-  const handleSearch = async (): Promise<void> => {
-    await loadData()
+  const handleSearch = async (params: Record<string, any>): Promise<void> => {
+    filtering.value = Boolean(params.tenantName || params.tenantCode || params.status !== undefined)
+    replaceSearchParams({ ...params })
+    await fetchData()
   }
 
   const handleResetSearch = async (): Promise<void> => {
+    filtering.value = false
     searchForm.value = {
       tenantName: '',
       tenantCode: '',
       status: undefined
     }
-    await loadData()
+    await resetSearchParams()
   }
 
   const openDialog = async (row: Record<string, any> | null): Promise<void> => {
@@ -346,7 +395,7 @@
         await fetchUpdateTenant(form)
         ElMessage.success(t('pages.system.tenant.msgUpdated'))
         dialogVisible.value = false
-        loadData()
+        refreshData()
         return
       }
       const created = await fetchCreateTenant(form)
@@ -355,7 +404,7 @@
       // 先关新建弹窗再展示口令，避免遮罩叠层挡住运维复制
       dialogVisible.value = false
       dialogSaving.value = false
-      loadData()
+      refreshData()
       if (initialPassword) {
         await showOneTimeCredentials({
           title: t('pages.system.tenant.otpTitle'),
@@ -388,7 +437,8 @@
       .then(async () => {
         await fetchRemoveTenant(ids)
         ElMessage.success(t('pages.system.tenant.msgDeleted'))
-        loadData()
+        clearSelection()
+        refreshData()
       })
       .catch(() => {
         /* cancel or request error toast */

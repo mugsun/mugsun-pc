@@ -37,13 +37,30 @@
         </template>
       </ArtTableHeader>
 
+      <ArtBulkActionBar :selected-count="selectedRows.length" @clear="clearSelection">
+        <ElButton
+          data-gate-action="delete"
+          v-perm="'sys:role:remove'"
+          type="danger"
+          size="small"
+          @click="deleteSelected"
+          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+            $t('pages.system.role.deleteSelectedBtn')
+          }}</ElButton
+        >
+      </ArtBulkActionBar>
+
       <ArtTable
         ref="tableRef"
         :loading="loading"
+        :error-message="error?.message || ''"
+        :has-active-filters="filtering"
         :data="data as any[]"
         :columns="columns"
         :pagination="paginationMobile"
         :empty-text="emptyText"
+        @retry="refreshData"
+        @reset-filters="handleResetSearch"
         @selection-change="onSelectionChange"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
@@ -72,6 +89,7 @@
   import { useI18n } from 'vue-i18n'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
+  import ArtBulkActionBar from '@/components/core/tables/art-bulk-action-bar/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { fetchRolePage, saveRole, removeRole } from '@/api/role'
   import RoleDialog from './modules/role-dialog.vue'
@@ -131,11 +149,26 @@
     permissionVisible.value = true
   }
 
+  const syncSearchFormFromUrl = (params: Record<string, unknown>): void => {
+    const next = {
+      roleName: typeof params.roleName === 'string' ? params.roleName : '',
+      roleCode: typeof params.roleCode === 'string' ? params.roleCode : ''
+    }
+    searchForm.value = next
+    filtering.value = !!(next.roleName || next.roleCode)
+  }
+
+  const clearSelection = (): void => {
+    selectedRows.value = []
+    tableRef.value?.elTableRef?.clearSelection()
+  }
+
   const {
     columns,
     columnChecks,
     data,
     loading,
+    error,
     pagination,
     paginationMobile,
     handleSizeChange,
@@ -211,6 +244,10 @@
             ])
         }
       ]
+    },
+    syncUrl: true,
+    hooks: {
+      onUrlSync: syncSearchFormFromUrl
     },
     transform: {
       responseAdapter: (resp: any) => ({

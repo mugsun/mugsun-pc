@@ -376,39 +376,39 @@
       </ElTable>
     </ElDrawer>
 
-    <ElDialog
-      v-model="logDetailVisible"
+    <ArtDetailDrawer
+      v-model:visible="logDetailVisible"
       :title="$t('pages.system.apiKey.detailTitle')"
-      width="min(600px, 94vw)"
-      align-center
-      append-to-body
-      :close-on-click-modal="false"
+      :subtitle="logDetail?.requestUri || ''"
+      :loading="logDetailLoading"
+      :has-prev="hasPrevLog"
+      :has-next="hasNextLog"
+      :position-text="logDetailPositionText"
+      :json="logDetail?.params"
+      :json-title="$t('pages.system.apiKey.params')"
+      @prev="navigateLogDetail(-1)"
+      @next="navigateLogDetail(1)"
     >
+      <template #meta>
+        <ArtHttpMethodTag v-if="logDetail?.method" :method="logDetail.method" />
+        <ElTag v-if="logDetail" :type="logDetail.status === 1 ? 'success' : 'danger'" size="small">
+          {{
+            logDetail.status === 1 ? $t('pages.system.apiKey.pass') : $t('pages.system.apiKey.deny')
+          }}
+        </ElTag>
+        <ElTag v-if="logDetail" type="info" size="small" class="tabular-nums">
+          {{ logDetail.costMs ?? 0 }} ms
+        </ElTag>
+      </template>
       <ElDescriptions v-if="logDetail" :column="1" border label-width="96px" class="apikey-desc">
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.method')">
-          <ArtHttpMethodTag v-if="logDetail.method" :method="logDetail.method" />
-          <span v-else>—</span>
-        </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.apiKey.path')">
           <code class="apikey-code">{{ logDetail.requestUri || '—' }}</code>
-        </ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.result')">
-          <ElTag :type="logDetail.status === 1 ? 'success' : 'danger'" size="small">
-            {{
-              logDetail.status === 1
-                ? $t('pages.system.apiKey.pass')
-                : $t('pages.system.apiKey.deny')
-            }}
-          </ElTag>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.apiKey.message')">{{
           logDetail.msg || '—'
         }}</ElDescriptionsItem>
         <ElDescriptionsItem label="IP">
           <code class="apikey-code">{{ logDetail.remoteIp || '—' }}</code>
-        </ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.cost')">
-          <span class="tabular-nums">{{ logDetail.costMs ?? 0 }} ms</span>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.apiKey.time')">
           <span class="tabular-nums">{{ formatTableTime(logDetail.createTime) }}</span>
@@ -418,27 +418,8 @@
             logDetail.userAgent || $t('pages.system.apiKey.userAgentEmpty')
           }}</pre>
         </ElDescriptionsItem>
-        <ElDescriptionsItem :label="$t('pages.system.apiKey.params')">
-          <div class="apikey-code-block">
-            <pre class="art-code-pre apikey-code-pre" :class="{ 'has-copy': !!logDetail.params }">{{
-              formatJsonBlock(logDetail.params)
-            }}</pre>
-            <ElButton
-              v-if="logDetail.params"
-              data-gate-action="query"
-              link
-              type="primary"
-              size="small"
-              class="apikey-code-copy-btn"
-              @click="copyValue(formatJsonBlock(logDetail.params))"
-              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-                $t('common.copy')
-              }}</ElButton
-            >
-          </div>
-        </ElDescriptionsItem>
       </ElDescriptions>
-    </ElDialog>
+    </ArtDetailDrawer>
   </div>
 </template>
 
@@ -448,6 +429,8 @@
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
+  import ArtDetailDrawer from '@/components/core/others/art-detail-drawer/index.vue'
+  import { confirmDangerAction } from '@/utils/ui/confirmDanger'
   import {
     fetchApiKeyPage,
     fetchGenerateApiKey,
@@ -468,15 +451,6 @@
   const { copy } = useClipboard({ legacy: true })
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
-
-  const formatJsonBlock = (raw?: string): string => {
-    if (!raw) return '—'
-    try {
-      return JSON.stringify(JSON.parse(raw), null, 2)
-    } catch {
-      return raw
-    }
-  }
 
   const copyValue = async (val?: string): Promise<void> => {
     if (!val) return
@@ -520,7 +494,18 @@
   const logIp = ref('')
   const logRows = ref<any[]>([])
   const logDetailVisible = ref(false)
+  const logDetailLoading = ref(false)
+  const logDetailIndex = ref(-1)
   const logDetail = ref<Record<string, any> | null>(null)
+  const hasPrevLog = computed(() => logDetailIndex.value > 0)
+  const hasNextLog = computed(
+    () => logDetailIndex.value >= 0 && logDetailIndex.value < logRows.value.length - 1
+  )
+  const logDetailPositionText = computed(() =>
+    logDetailIndex.value >= 0 && logRows.value.length
+      ? `${logDetailIndex.value + 1} / ${logRows.value.length}`
+      : ''
+  )
 
   const rules = computed<FormRules>(() => ({
     name: [
@@ -622,48 +607,43 @@
       })
   }
 
-  const remove = (row: any): void => {
-    ElMessageBox.confirm(
-      t('pages.system.apiKey.deleteConfirm', { name: row.name }),
-      t('pages.system.apiKey.deleteTitle'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
-    )
-      .then(async () => {
-        await fetchRemoveApiKey(row.id)
-        selectedRows.value = []
-        loadData()
-      })
-      .catch(() => {
-        /* cancel */
-      })
+  const remove = async (row: any): Promise<void> => {
+    const expected = String(row.name || row.accessKey || row.id)
+    const confirmed = await confirmDangerAction({
+      title: t('pages.system.apiKey.deleteTitle'),
+      description: t('pages.system.apiKey.deleteConfirm', { name: row.name }),
+      expectedText: expected
+    })
+    if (!confirmed) return
+    try {
+      await fetchRemoveApiKey(row.id)
+      selectedRows.value = []
+      loadData()
+    } catch {
+      /* http 拦截器已弹错 */
+    }
   }
 
-  const removeSelected = (): void => {
+  const removeSelected = async (): Promise<void> => {
     if (!selectedRows.value.length) {
       ElMessage.warning(t('pages.system.apiKey.deleteEmpty'))
       return
     }
-    ElMessageBox.confirm(
-      t('pages.system.apiKey.deleteBatchConfirm', { count: selectedRows.value.length }),
-      t('pages.system.apiKey.deleteTitle'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
-    )
-      .then(async () => {
-        await fetchRemoveApiKeys(selectedRows.value.map((row) => row.id))
-        selectedRows.value = []
-        loadData()
-      })
-      .catch(() => {
-        /* cancel */
-      })
+    const confirmed = await confirmDangerAction({
+      title: t('pages.system.apiKey.deleteTitle'),
+      description: t('pages.system.apiKey.deleteBatchConfirm', {
+        count: selectedRows.value.length
+      }),
+      expectedText: 'DELETE'
+    })
+    if (!confirmed) return
+    try {
+      await fetchRemoveApiKeys(selectedRows.value.map((row) => row.id))
+      selectedRows.value = []
+      loadData()
+    } catch {
+      /* http 拦截器已弹错 */
+    }
   }
 
   const openLogs = (row: any): void => {
@@ -701,13 +681,30 @@
     loadLogs()
   }
 
-  const openLogDetail = async (row: any): Promise<void> => {
+  const loadLogDetailAt = async (index: number): Promise<void> => {
+    const row = logRows.value[index]
+    if (!row) return
+    logDetailIndex.value = index
+    logDetailVisible.value = true
+    logDetailLoading.value = true
     try {
       logDetail.value = await fetchApiKeyLogDetail(row.id)
-      logDetailVisible.value = true
     } catch {
       /* http 拦截器已弹错 */
+    } finally {
+      logDetailLoading.value = false
     }
+  }
+
+  const openLogDetail = async (row: any): Promise<void> => {
+    const idx = logRows.value.findIndex((item) => item.id === row.id)
+    await loadLogDetailAt(idx >= 0 ? idx : 0)
+  }
+
+  const navigateLogDetail = async (delta: -1 | 1): Promise<void> => {
+    const nextIdx = logDetailIndex.value + delta
+    if (nextIdx < 0 || nextIdx >= logRows.value.length) return
+    await loadLogDetailAt(nextIdx)
   }
 
   const closeOverlays = (): void => {

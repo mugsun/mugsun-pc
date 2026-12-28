@@ -16,7 +16,18 @@
  * @module useTable
  */
 
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick, readonly } from 'vue'
+import {
+  ref,
+  reactive,
+  computed,
+  watch,
+  onMounted,
+  onUnmounted,
+  nextTick,
+  readonly,
+  getCurrentInstance
+} from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useWindowSize } from '@vueuse/core'
 import { useTableColumns } from './useTableColumns'
 import type { ColumnOption } from '@/types/component'
@@ -36,13 +47,22 @@ import {
 import { tableConfig } from '../../utils/table/tableConfig'
 
 // 类型推导工具类型
-type InferApiParams<T> = T extends (params: infer P) => any ? P : never
-type InferApiResponse<T> = T extends (params: any) => Promise<infer R> ? R : never
+type InferApiParams<T> = T extends (params: infer P, ...args: any[]) => any ? P : never
+type InferApiResponse<T> = T extends (...args: any[]) => Promise<infer R> ? R : never
 type InferRecordType<T> = T extends Api.Common.PaginatedResponse<infer U> ? U : never
+
+/** URL Query 双向同步配置 */
+export interface UseTableSyncUrlOptions {
+  /** 允许同步到 URL 的筛选字段白名单（未传时同步除排除项外的全部查询字段） */
+  keys?: string[]
+}
 
 // 优化的配置接口 - 支持自动类型推导
 export interface UseTableConfig<
-  TApiFn extends (params: any) => Promise<any> = (params: any) => Promise<any>,
+  TApiFn extends (params: any, ...args: any[]) => Promise<any> = (
+    params: any,
+    ...args: any[]
+  ) => Promise<any>,
   TRecord = InferRecordType<InferApiResponse<TApiFn>>,
   TParams = InferApiParams<TApiFn>,
   TResponse = InferApiResponse<TApiFn>
@@ -57,6 +77,8 @@ export interface UseTableConfig<
     excludeParams?: string[]
     /** 是否立即加载数据 */
     immediate?: boolean
+    /** 是否向 apiFn 第二参透传 { signal }（默认仅在 apiFn.length >= 2 时透传） */
+    passSignal?: boolean
     /** 列配置工厂函数 */
     columnsFactory?: () => ColumnOption<TRecord>[]
     /** 自定义分页字段映射 */
@@ -67,6 +89,9 @@ export interface UseTableConfig<
       size?: string
     }
   }
+
+  /** URL Query 双向同步（开启后支持刷新恢复与浏览器前进/后退） */
+  syncUrl?: boolean | UseTableSyncUrlOptions
 
   // 数据处理
   transform?: {
@@ -100,6 +125,8 @@ export interface UseTableConfig<
     onLoading?: (loading: boolean) => void
     /** 重置表单回调函数 */
     resetFormCallback?: () => void
+    /** URL Query 恢复或浏览器前进/后退同步回调 */
+    onUrlSync?: (params: Record<string, unknown>) => void
   }
 
   // 调试配置
@@ -111,7 +138,7 @@ export interface UseTableConfig<
   }
 }
 
-export function useTable<TApiFn extends (params: any) => Promise<any>>(
+export function useTable<TApiFn extends (params: any, ...args: any[]) => Promise<any>>(
   config: UseTableConfig<TApiFn>
 ) {
   return useTableImpl(config)
@@ -128,7 +155,7 @@ export function useTable<TApiFn extends (params: any) => Promise<any>>(
  * - 错误处理
  * - 列配置管理
  */
-function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
+function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<any>>(
   config: UseTableConfig<TApiFn>
 ) {
   type TRecord = InferRecordType<InferApiResponse<TApiFn>>
@@ -139,9 +166,11 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
       apiParams = {} as Partial<TParams>,
       excludeParams = [],
       immediate = true,
+      passSignal,
       columnsFactory,
       paginationKey
     },
+    syncUrl,
     transform: { dataTransformer, responseAdapter = defaultResponseAdapter } = {},
     performance: {
       enableCache = false,
@@ -149,12 +178,23 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
       debounceTime = 300,
       maxCacheSize = 50
     } = {},
-    hooks: { onSuccess, onError, onCacheHit, resetFormCallback } = {},
+    hooks: { onSuccess, onError, onCacheHit, resetFormCallback, onUrlSync } = {},
     debug: { enableLog = false } = {}
   } = config
 
   const pageKey = paginationKey?.current || tableConfig.paginationKey.current
   const sizeKey = paginationKey?.size || tableConfig.paginationKey.size
+  const defaultApiParamsRecord = (apiParams || {}) as Record<string, unknown>
+  const defaultPageNum =
+    Number.isInteger(Number(defaultApiParamsRecord[pageKey])) &&
+    Number(defaultApiParamsRecord[pageKey]) > 0
+      ? Number(defaultApiParamsRecord[pageKey])
+      : 1
+  const defaultPageSize =
+    Number.isInteger(Number(defaultApiParamsRecord[sizeKey])) &&
+    Number(defaultApiParamsRecord[sizeKey]) > 0
+      ? Number(defaultApiParamsRecord[sizeKey])
+      : 10
 
   // 响应式触发器，用于缓存变更后通知 cacheInfo 重算
   const cacheUpdateTrigger = ref(0)
@@ -191,18 +231,233 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
   const searchParams = reactive(
     Object.assign(
       {
-        [pageKey]: 1,
-        [sizeKey]: 10
+        [pageKey]: defaultPageNum,
+        [sizeKey]: defaultPageSize
       },
       apiParams || {}
     ) as TParams
   )
 
   const pagination = reactive<Api.Common.PaginationParams>({
-    current: ((searchParams as Record<string, unknown>)[pageKey] as number) || 1,
-    size: ((searchParams as Record<string, unknown>)[sizeKey] as number) || 10,
+    current: ((searchParams as Record<string, unknown>)[pageKey] as number) || defaultPageNum,
+    size: ((searchParams as Record<string, unknown>)[sizeKey] as number) || defaultPageSize,
     total: 0
   })
+
+  // ===== URL Query 双向同步（按需启用，避免无 Router 的单测与普通表格受影响） =====
+  const hasInstance = Boolean(getCurrentInstance())
+  const syncUrlEnabled = Boolean(syncUrl) && hasInstance
+  const syncUrlRoute = syncUrlEnabled ? useRoute() : undefined
+  const syncUrlRouter = syncUrlEnabled ? useRouter() : undefined
+  const urlSyncActive = Boolean(syncUrlRoute && syncUrlRouter)
+  const allowedUrlKeys =
+    typeof syncUrl === 'object' && Array.isArray(syncUrl.keys) ? new Set(syncUrl.keys) : null
+  const initialRoutePath = urlSyncActive ? syncUrlRoute!.path : ''
+  const trackedUrlKeys = new Set<string>([
+    ...Object.keys(defaultApiParamsRecord).filter((k) => k !== pageKey && k !== sizeKey)
+  ])
+  if (allowedUrlKeys) {
+    allowedUrlKeys.forEach((k) => trackedUrlKeys.add(k))
+  }
+  let isSyncingToUrl = false
+  let isRestoringFromUrl = false
+  let lastWrittenQuerySnapshot = ''
+
+  const isTrackableUrlKey = (key: string): boolean => {
+    if (key === pageKey || key === sizeKey) return true
+    if (excludeParams.includes(key)) return false
+    if (allowedUrlKeys) return allowedUrlKeys.has(key)
+    return true
+  }
+
+  const normalizeQueryValueForCompare = (value: unknown): string | string[] | undefined => {
+    if (value === undefined || value === null || value === '') return undefined
+    if (Array.isArray(value)) {
+      const cleaned = value
+        .filter((item) => item !== undefined && item !== null && item !== '')
+        .map((item) => String(item))
+      return cleaned.length > 0 ? cleaned : undefined
+    }
+    return String(value)
+  }
+
+  const serializeQuery = (query: Record<string, unknown>): string => {
+    const entries: Array<[string, string | string[]]> = []
+    Object.keys(query)
+      .sort()
+      .forEach((key) => {
+        const normalized = normalizeQueryValueForCompare(query[key])
+        if (normalized !== undefined) {
+          entries.push([key, normalized])
+        }
+      })
+    return JSON.stringify(entries)
+  }
+
+  const parseQueryValue = (key: string, raw: unknown): unknown => {
+    if (raw === undefined || raw === null || raw === '') return undefined
+    if (key === pageKey || key === sizeKey) {
+      const str = Array.isArray(raw) ? raw[0] : raw
+      const num = Number(str)
+      return Number.isInteger(num) && num > 0 ? num : undefined
+    }
+    const defaultVal = defaultApiParamsRecord[key]
+    if (Array.isArray(raw)) {
+      const cleaned = raw
+        .filter((item) => item !== undefined && item !== null && String(item) !== '')
+        .map((item) => String(item))
+      if (cleaned.length === 0) return undefined
+      return Array.isArray(defaultVal) ? cleaned : cleaned[0]
+    }
+    const str = String(raw)
+    if (typeof defaultVal === 'number') {
+      const num = Number(str)
+      return Number.isFinite(num) ? num : undefined
+    }
+    if (typeof defaultVal === 'boolean') {
+      if (str === 'true' || str === '1') return true
+      if (str === 'false' || str === '0') return false
+      return undefined
+    }
+    return str
+  }
+
+  const buildNextUrlQuery = (
+    source: Record<string, unknown>
+  ): Record<string, string | string[]> => {
+    const nextQuery: Record<string, string | string[]> = {}
+    const currentQuery = (syncUrlRoute?.query || {}) as Record<string, unknown>
+
+    // 保留非本表格管理的无关 query 参数
+    Object.entries(currentQuery).forEach(([key, val]) => {
+      if (key === pageKey || key === sizeKey) return
+      if (trackedUrlKeys.has(key)) return
+      if (allowedUrlKeys && allowedUrlKeys.has(key)) return
+      if (!allowedUrlKeys && key in source) return
+      const normalized = normalizeQueryValueForCompare(val)
+      if (normalized !== undefined) {
+        nextQuery[key] = normalized
+      }
+    })
+
+    const rawPage = Number(source[pageKey] ?? pagination.current)
+    if (Number.isInteger(rawPage) && rawPage > 0 && rawPage !== defaultPageNum) {
+      nextQuery[pageKey] = String(rawPage)
+    }
+
+    const rawSize = Number(source[sizeKey] ?? pagination.size)
+    if (Number.isInteger(rawSize) && rawSize > 0 && rawSize !== defaultPageSize) {
+      nextQuery[sizeKey] = String(rawSize)
+    }
+
+    Object.entries(source).forEach(([key, val]) => {
+      if (key === pageKey || key === sizeKey) return
+      if (!isTrackableUrlKey(key)) return
+      trackedUrlKeys.add(key)
+      const normalized = normalizeQueryValueForCompare(val)
+      if (normalized !== undefined) {
+        nextQuery[key] = normalized
+      }
+    })
+
+    return nextQuery
+  }
+
+  const writeParamsToUrl = (source: Record<string, unknown>): void => {
+    if (!urlSyncActive || !syncUrlRoute || !syncUrlRouter || isRestoringFromUrl) return
+    if (syncUrlRoute.path !== initialRoutePath) return
+
+    const nextQuery = buildNextUrlQuery(source)
+    const nextSnapshot = serializeQuery(nextQuery)
+    const currentSnapshot = serializeQuery(syncUrlRoute.query as Record<string, unknown>)
+    lastWrittenQuerySnapshot = nextSnapshot
+
+    if (nextSnapshot === currentSnapshot) return
+
+    isSyncingToUrl = true
+    Promise.resolve(syncUrlRouter.replace({ query: nextQuery }))
+      .catch(() => {
+        // 忽略重复导航或被用户中断的 replace
+      })
+      .finally(() => {
+        isSyncingToUrl = false
+      })
+  }
+
+  const restoreParamsFromUrl = (notify = false): Record<string, unknown> => {
+    if (!urlSyncActive || !syncUrlRoute) return {}
+
+    const query = syncUrlRoute.query as Record<string, unknown>
+    const paramsRecord = searchParams as Record<string, unknown>
+    const restored: Record<string, unknown> = {}
+
+    // 清理之前已跟踪但当前 URL 中已被移除的筛选字段（回退到默认值或删除）
+    if (notify) {
+      trackedUrlKeys.forEach((key) => {
+        if (key === pageKey || key === sizeKey) return
+        if (!(key in query)) {
+          if (key in defaultApiParamsRecord) {
+            paramsRecord[key] = defaultApiParamsRecord[key]
+          } else {
+            delete paramsRecord[key]
+          }
+        }
+      })
+    }
+
+    const parsedPage = parseQueryValue(pageKey, query[pageKey])
+    const nextPage = typeof parsedPage === 'number' ? parsedPage : defaultPageNum
+    const parsedSize = parseQueryValue(sizeKey, query[sizeKey])
+    const nextSize = typeof parsedSize === 'number' ? parsedSize : defaultPageSize
+
+    if (notify || pageKey in query) {
+      pagination.current = nextPage
+      paramsRecord[pageKey] = nextPage
+      restored[pageKey] = nextPage
+    }
+    if (notify || sizeKey in query) {
+      pagination.size = nextSize
+      paramsRecord[sizeKey] = nextSize
+      restored[sizeKey] = nextSize
+    }
+
+    Object.entries(query).forEach(([key, raw]) => {
+      if (key === pageKey || key === sizeKey) return
+      if (!isTrackableUrlKey(key)) return
+      const parsed = parseQueryValue(key, raw)
+      if (parsed === undefined) return
+      trackedUrlKeys.add(key)
+      paramsRecord[key] = parsed
+      restored[key] = parsed
+    })
+
+    lastWrittenQuerySnapshot = serializeQuery(query)
+    if (onUrlSync && (notify || Object.keys(restored).length > 0)) {
+      onUrlSync(restored)
+    }
+    return restored
+  }
+
+  if (urlSyncActive) {
+    restoreParamsFromUrl(false)
+    watch(
+      () => syncUrlRoute!.query,
+      (newQuery) => {
+        if (isSyncingToUrl) return
+        if (syncUrlRoute!.path !== initialRoutePath) return
+        const snapshot = serializeQuery(newQuery as Record<string, unknown>)
+        if (snapshot === lastWrittenQuerySnapshot) return
+
+        isRestoringFromUrl = true
+        try {
+          restoreParamsFromUrl(true)
+          void getData()
+        } finally {
+          isRestoringFromUrl = false
+        }
+      }
+    )
+  }
 
   const { width } = useWindowSize()
   const mobilePagination = computed(() => ({
@@ -286,6 +541,10 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
         requestParams = filteredParams as TParams
       }
 
+      if (urlSyncActive) {
+        writeParamsToUrl(requestParams as Record<string, unknown>)
+      }
+
       if (useCache && cache) {
         const cachedItem = cache.get(requestParams)
         if (cachedItem) {
@@ -313,7 +572,11 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
         }
       }
 
-      const response = await apiFn(requestParams)
+      const shouldPassSignal =
+        passSignal === true || (passSignal === undefined && apiFn.length >= 2)
+      const response = shouldPassSignal
+        ? await apiFn(requestParams, { signal: currentController.signal })
+        : await apiFn(requestParams)
 
       // 已被新请求取代的陈旧请求静默丢弃（不碰活跃请求状态）
       if (abortController !== currentController) {

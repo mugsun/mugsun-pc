@@ -15,12 +15,25 @@
  * @module utils/http
  */
 
-import axios, { AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
+import axios, {
+  AxiosError,
+  AxiosRequestConfig,
+  AxiosResponse,
+  InternalAxiosRequestConfig
+} from 'axios'
 import { ElLoading } from 'element-plus'
 import { useUserStore } from '@/store/modules/user'
 import { ApiStatus } from './status'
-import { HttpError, handleError, showError, showNoAnswerYet, showSuccess } from './error'
+import {
+  HttpError,
+  type ErrorResponse,
+  handleError,
+  showError,
+  showNoAnswerYet,
+  showSuccess
+} from './error'
 import { reportApiError } from './api-error-report'
+import { mergeAbortSignals, prepareRetryConfig } from './retry'
 import { TRACE_HEADER, extractTraceId, newTraceId } from './traceId'
 import i18n, { $t } from '@/locales'
 import { unref } from 'vue'
@@ -56,6 +69,10 @@ interface ExtendedAxiosRequestConfig extends AxiosRequestConfig {
   skipCancel?: boolean
   /** 内部标记：本请求已因 401 刷新重试过一次（防循环重试） */
   _retried?: boolean
+  /** 是否允许瞬态故障自动重试（仅对 GET / HEAD 生效；传 false 关闭） */
+  retry?: boolean
+  /** 内部重试计数 */
+  _retryCount?: number
   /**
    * 请求发出后还没有等到答复（等到超时，或网关先返回 504）时，改用这句话按警告提示，不弹「网络异常」：
    * 服务端多半还在处理，说成失败会让人再提交一次。调用方用 isNoAnswerYet(error) 判断后自己收尾（关窗口、刷新列表）。
@@ -214,7 +231,15 @@ axiosInstance.interceptors.response.use(
       traceId
     })
   },
-  (error) => {
+  async (error) => {
+    try {
+      const retryConfig = await prepareRetryConfig(error)
+      if (retryConfig) {
+        return axiosInstance.request(retryConfig)
+      }
+    } catch (retryError) {
+      return Promise.reject(handleError(retryError as AxiosError<ErrorResponse>))
+    }
     if (error.response?.status === ApiStatus.unauthorized) {
       const config = error.config as ExtendedAxiosRequestConfig | undefined
       const traceId = extractTraceId(error.response?.headers, error.config?.headers)
@@ -379,10 +404,13 @@ async function request<T = any>(config: ExtendedAxiosRequestConfig): Promise<T> 
   }
 
   const controller = cancelExcluded ? null : new AbortController()
+  const mergedSignal = controller
+    ? mergeAbortSignals(config.signal as AbortSignal | undefined, controller.signal)
+    : null
   const exec = (async (): Promise<T> => {
     try {
       const res = await axiosInstance.request<BaseResponse<T>>(
-        controller ? { ...config, signal: controller.signal } : config
+        mergedSignal ? { ...config, signal: mergedSignal.signal } : config
       )
       if (config.showSuccessMessage && res.data.msg) {
         showSuccess(res.data.msg)
@@ -403,6 +431,7 @@ async function request<T = any>(config: ExtendedAxiosRequestConfig): Promise<T> 
       }
       return Promise.reject(error)
     } finally {
+      mergedSignal?.cleanup()
       // 仅当登记仍是本次请求时清理，避免误删路由中断后同 key 的新条目
       if (controller && pendingMap.get(key)?.controller === controller) pendingMap.delete(key)
     }

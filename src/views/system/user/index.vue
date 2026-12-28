@@ -11,7 +11,13 @@
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        table-key="system-user"
+        :loading="loading"
+        @refresh="refreshData"
+        @reset-columns="handleResetColumns"
+      >
         <template #left>
           <ElButton
             v-perm="'sys:user:add'"
@@ -70,13 +76,31 @@
         </template>
       </ArtTableHeader>
 
+      <ArtBulkActionBar :selected-count="selectedRows.length" @clear="clearSelection">
+        <ElButton
+          v-perm="'sys:user:remove'"
+          data-gate-action="delete"
+          type="danger"
+          size="small"
+          @click="deleteSelected"
+        >
+          <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+            $t('pages.system.user.deleteSelected')
+          }}</ElButton
+        >
+      </ArtBulkActionBar>
+
       <ArtTable
+        ref="tableRef"
         :loading="loading"
-        :error-message="error?.message"
+        :error-message="error?.message || ''"
+        :has-active-filters="filtering"
         :data="data as any[]"
         :columns="columns"
         :pagination="pagination"
         :empty-text="emptyText"
+        @retry="refreshData"
+        @reset-filters="handleResetSearch"
         @selection-change="onSelectionChange"
         @header-dragend="onHeaderDragend"
         @pagination:size-change="handleSizeChange"
@@ -203,6 +227,7 @@
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
+  import ArtBulkActionBar from '@/components/core/tables/art-bulk-action-bar/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { useTableColumnPersist } from '@/hooks/core/useTableColumnPersist'
   import {
@@ -245,6 +270,11 @@
   const userStore = useUserStore()
   const filtering = ref(false)
   const selectedRows = ref<any[]>([])
+  const tableRef = ref<{ elTableRef?: { clearSelection: () => void } }>()
+  const clearSelection = (): void => {
+    selectedRows.value = []
+    tableRef.value?.elTableRef?.clearSelection()
+  }
   const emptyText = computed(() =>
     filtering.value ? t('pages.system.user.emptySearch') : t('pages.system.user.emptyList')
   )
@@ -584,6 +614,30 @@
     }
   ]
 
+  const toOptionalNumber = (val: unknown): number | undefined => {
+    if (val === undefined || val === null || val === '') return undefined
+    const n = Number(val)
+    return Number.isFinite(n) ? n : undefined
+  }
+
+  const syncSearchFormFromUrl = (params: Record<string, unknown>): void => {
+    const next = {
+      username: typeof params.username === 'string' ? params.username : '',
+      nickname: typeof params.nickname === 'string' ? params.nickname : '',
+      phone: typeof params.phone === 'string' ? params.phone : '',
+      status: toOptionalNumber(params.status),
+      deptId: toOptionalNumber(params.deptId)
+    }
+    searchForm.value = next
+    filtering.value = !!(
+      next.username ||
+      next.nickname ||
+      next.phone ||
+      next.status !== undefined ||
+      next.deptId !== undefined
+    )
+  }
+
   const {
     columns,
     columnChecks,
@@ -608,6 +662,10 @@
       // 后端分页参数为 pageNum/pageSize
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory
+    },
+    syncUrl: true,
+    hooks: {
+      onUrlSync: syncSearchFormFromUrl
     },
     transform: {
       // 适配后端 mybatis-flex Page：records + totalRow

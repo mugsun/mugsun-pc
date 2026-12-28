@@ -7,6 +7,7 @@
     align-center
     destroy-on-close
     :close-on-click-modal="false"
+    :before-close="beforeClose"
   >
     <ElForm ref="formRef" :model="formData" :rules="rules" :label-width="formLabelWidth">
       <ElRow :gutter="16">
@@ -84,7 +85,7 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="handleSubmit">{{
@@ -98,6 +99,7 @@
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
 
   interface Props {
     visible: boolean
@@ -137,6 +139,16 @@
     status: 1
   })
 
+  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+    enabled: () => props.visible
+  })
+
+  const handleCancel = () => {
+    void beforeClose(() => {
+      dialogVisible.value = false
+    })
+  }
+
   const rules = computed<FormRules>(() => ({
     tenantName: [
       { required: true, message: t('pages.system.tenant.namePlaceholder'), trigger: 'blur' },
@@ -172,7 +184,10 @@
           accountCount: r?.accountCount ?? -1,
           status: r?.status ?? 1
         })
-        nextTick(() => formRef.value?.clearValidate())
+        nextTick(() => {
+          formRef.value?.clearValidate()
+          markClean()
+        })
       }
     }
   )
@@ -185,6 +200,8 @@
       }
     })
   }
+
+  defineExpose({ markClean })
 </script>
 
 <style scoped>

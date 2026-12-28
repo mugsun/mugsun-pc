@@ -51,7 +51,21 @@ import { StorageConfig } from '@/utils/storage/storage-config'
 import { trackReset } from '@/plugins/track'
 import { clearLockSecret } from '@/utils/lock/lockSecret'
 import { clearTransportKey } from '@/utils/crypto/transportKey'
-import request, { TOKEN_SCHEME } from '@/utils/http'
+import * as httpModule from '@/utils/http'
+import { broadcastTabEvent, subscribeTabEvents } from '@/utils/sys/tab-sync'
+
+/** 安全取消全部在途请求（兼容仅 mock 了 default/TOKEN_SCHEME 的历史单测） */
+function cancelInFlightRequests(): void {
+  if (
+    'cancelPendingRequests' in httpModule &&
+    typeof httpModule.cancelPendingRequests === 'function'
+  ) {
+    httpModule.cancelPendingRequests()
+  }
+}
+
+/** 跨标签页同步订阅清理函数（模块级幂等保护） */
+let tabSyncUnsubscribe: (() => void) | null = null
 
 /** 登出时后端撤销当前会话与 refresh 族：
  *  1) 同步调用静态导入的 request.post（消除 Rollup 生产包中动态 import('@/utils/http')
@@ -59,12 +73,12 @@ import request, { TOKEN_SCHEME } from '@/utils/http'
  *  2) 清空本地状态前捕获 accessToken 与 refreshToken，并标记 skipCancel: true（配合
  *     http 层 /auth/logout 豁免），确保登出请求跨越路由跳转稳定送达服务端注销 Sa-Token 与断开 WS */
 function revokeSessionOnLogout(accessTokenValue: string, refreshTokenValue: string): void {
-  void request
+  void httpModule.default
     .post({
       url: '/api/auth/logout',
       data: refreshTokenValue ? { refreshToken: refreshTokenValue } : {},
       headers: accessTokenValue
-        ? { Authorization: `${TOKEN_SCHEME}${accessTokenValue}` }
+        ? { Authorization: `${httpModule.TOKEN_SCHEME}${accessTokenValue}` }
         : undefined,
       skipAuthRefresh: true,
       skipCancel: true,
@@ -148,11 +162,21 @@ export const useUserStore = defineStore(
     /**
      * 退出登录
      * 清空所有用户相关状态（含字典、消息、搜索历史与工作台标签页）并跳转到登录页
+     * @param options.broadcast 是否向其他标签页广播 LOGOUT 事件（收到他页广播时传 false 防风暴）
+     * @param options.revokeRemote 是否向后端撤销当前会话（收到他页广播时传 false）
      */
-    const logOut = () => {
+    const logOut = (options?: { broadcast?: boolean; revokeRemote?: boolean }) => {
+      const shouldBroadcast = options?.broadcast !== false
+      const shouldRevokeRemote = options?.revokeRemote !== false
+      const hadSession = Boolean(isLogin.value || accessToken.value || refreshToken.value)
+
       // 后端撤销当前会话与 refresh 族（清空前捕获；仅有 accessToken 时也须发包以注销 Sa-Token 与断开 WS）
-      if (accessToken.value || refreshToken.value) {
+      if (shouldRevokeRemote && (accessToken.value || refreshToken.value)) {
         revokeSessionOnLogout(accessToken.value, refreshToken.value)
+      }
+      // 通知其他同源标签页同步登出（仅在有会话时广播，防匿名重定向触发广播风暴）
+      if (shouldBroadcast && hadSession) {
+        broadcastTabEvent('LOGOUT', { reason: 'manual' })
       }
       // 埋点登出重置：清登录身份、更换 anonymous_id、轮换会话（仅在已登录时执行，
       // 匿名访问被重定向登录页触发的 logOut 不轮换，保持匿名会话连续性）
@@ -200,6 +224,28 @@ export const useUserStore = defineStore(
     }
 
     /**
+     * 初始化跨标签页状态同步监听（幂等注册）
+     * 收到其他标签页的 LOGOUT / TENANT_CHANGED 时中止在途请求并清理本地会话，不二次广播
+     */
+    const initTabSync = (): (() => void) => {
+      if (tabSyncUnsubscribe) return tabSyncUnsubscribe
+      const rawUnsubscribe = subscribeTabEvents((message) => {
+        if (message.type === 'LOGOUT' || message.type === 'TENANT_CHANGED') {
+          cancelInFlightRequests()
+          logOut({ broadcast: false, revokeRemote: false })
+        }
+      })
+      const unsubscribe = (): void => {
+        rawUnsubscribe()
+        if (tabSyncUnsubscribe === unsubscribe) {
+          tabSyncUnsubscribe = null
+        }
+      }
+      tabSyncUnsubscribe = unsubscribe
+      return unsubscribe
+    }
+
+    /**
      * 检查并清理工作台标签页
      * 如果不是同一用户登录，清空工作台标签页
      * 应在登录成功后调用
@@ -237,6 +283,7 @@ export const useUserStore = defineStore(
       setLockStatus,
       setToken,
       logOut,
+      initTabSync,
       checkAndClearWorktabs
     }
   },

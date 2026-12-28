@@ -240,6 +240,7 @@
     fetchSaveGenDatasource,
     fetchTestGenDatasource
   } from '@/api/system-manage'
+  import { confirmDangerAction } from '@/utils/ui/confirmDanger'
 
   defineOptions({ name: 'GenDatasource' })
 
@@ -401,16 +402,13 @@
     }
   }
 
-  async function removeIds(ids: string[]) {
-    try {
-      await ElMessageBox.confirm(
-        t('pages.system.genDatasource.removeConfirm', { count: ids.length }),
-        t('pages.system.genDatasource.removeTitle'),
-        { type: 'warning' }
-      )
-    } catch {
-      return
-    }
+  async function removeIds(ids: string[], expectedText: string) {
+    const confirmed = await confirmDangerAction({
+      title: t('pages.system.genDatasource.removeTitle'),
+      description: t('pages.system.genDatasource.removeConfirm', { count: ids.length }),
+      expectedText
+    })
+    if (!confirmed) return
     try {
       await fetchRemoveGenDatasource(ids)
     } catch {
@@ -420,7 +418,7 @@
   }
 
   function removeOne(row: any) {
-    removeIds([String(row.id)])
+    void removeIds([String(row.id)], String(row.dsName || row.id))
   }
 
   function removeSelected() {
@@ -428,7 +426,14 @@
       ElMessage.warning(t('pages.system.genDatasource.selectDelete'))
       return
     }
-    removeIds(selected.value.map((row) => String(row.id)))
+    const expected =
+      selected.value.length === 1
+        ? String(selected.value[0].dsName || selected.value[0].id)
+        : 'DELETE'
+    void removeIds(
+      selected.value.map((row) => String(row.id)),
+      expected
+    )
   }
 
   onMounted(load)

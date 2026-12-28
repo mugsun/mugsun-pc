@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 生产产物性能与样式体积预算守卫：
-# 1) 入口 JS（dist/index.html 指向的 module script）gzip 体积 <= MAX_ENTRY_GZIP_KB（默认 260 KiB）；
-# 2) 首屏预加载总 JS（entry + modulepreload 合计）gzip 体积 <= MAX_INITIAL_JS_GZIP_KB（默认 380 KiB，基线 608 KiB）；
+# 1) 入口 JS（dist/index.html 指向的 module script）gzip 体积 <= MAX_ENTRY_GZIP_KB（默认 160 KiB，懒加载语言包后基线 137 KiB）；
+# 2) 首屏预加载总 JS（entry + modulepreload 合计）gzip 体积 <= MAX_INITIAL_JS_GZIP_KB（默认 250 KiB，基线 228 KiB）；
 # 3) 首屏入口与预加载 chunk 不得包含全量 highlight.js；
 # 4) dist/assets/*.css 中不得泄露未编译的 Vue :deep( 伪类。
 set -euo pipefail
@@ -11,8 +11,8 @@ cd "$ROOT"
 DIST_DIR="${DIST_DIR:-dist}"
 ASSETS="${DIST_DIR}/assets"
 INDEX_HTML="${DIST_DIR}/index.html"
-MAX_ENTRY_GZIP_KB="${MAX_ENTRY_GZIP_KB:-260}"
-MAX_INITIAL_JS_GZIP_KB="${MAX_INITIAL_JS_GZIP_KB:-380}"
+MAX_ENTRY_GZIP_KB="${MAX_ENTRY_GZIP_KB:-160}"
+MAX_INITIAL_JS_GZIP_KB="${MAX_INITIAL_JS_GZIP_KB:-250}"
 
 die() { echo "check-dist-budget: $*" >&2; exit 1; }
 log() { echo "check-dist-budget: $*"; }

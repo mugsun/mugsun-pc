@@ -14,7 +14,10 @@ export default defineConfig({
   // 挂载测试（tests/unit/**/*.mount.test.ts）需要编译 .vue；不启用 auto-import，被测组件需显式 import
   plugins: [vue()],
   // 与 vite.config.ts define 保持一致
-  define: { __PKG_VERSION__: JSON.stringify(pkgVersion) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkgVersion),
+    __PKG_VERSION__: JSON.stringify(pkgVersion)
+  },
   resolve: {
     alias: {
       '@/gis': resolvePath('modules/gis/lib'),
@@ -32,6 +35,7 @@ export default defineConfig({
   test: {
     // 组合式函数需宿主组件实例触发 onMounted，故需 DOM 环境
     environment: 'jsdom',
+    setupFiles: ['tests/setup.ts'],
     include: ['tests/unit/**/*.test.ts'],
     // e2e 由 Playwright 独立运行，避免 vitest 误收
     exclude: ['e2e/**', 'node_modules/**'],

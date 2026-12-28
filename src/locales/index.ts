@@ -20,15 +20,16 @@
  * @module locales
  */
 
+import { isRef, watch } from 'vue'
 import { createI18n } from 'vue-i18n'
-import type { I18n, I18nOptions } from 'vue-i18n'
+import type { I18n, I18nOptions, LocaleMessageValue, VueMessageType } from 'vue-i18n'
 import { LanguageEnum } from '@/enums/appEnum'
 import { getSystemStorage } from '@/utils/storage'
 import { StorageKeyManager } from '@/utils/storage/storage-key-manager'
 
-// 同步导入语言文件
-import enMessages from './langs/en.json'
-import zhMessages from './langs/zh.json'
+export { LanguageEnum }
+
+type LocaleMessages = Record<string, LocaleMessageValue<VueMessageType>>
 
 /**
  * 存储键管理器实例
@@ -36,11 +37,18 @@ import zhMessages from './langs/zh.json'
 const storageKeyManager = new StorageKeyManager()
 
 /**
- * 语言消息对象
+ * 语言包按需动态加载器
  */
-const messages = {
-  [LanguageEnum.EN]: enMessages,
-  [LanguageEnum.ZH]: zhMessages
+const localeLoaders: Record<LanguageEnum, () => Promise<{ default: LocaleMessages }>> = {
+  [LanguageEnum.ZH]: () => import('./langs/zh.json'),
+  [LanguageEnum.EN]: () => import('./langs/en.json')
+}
+
+const loadedLocales = new Set<LanguageEnum>()
+const pendingLocaleLoads = new Map<LanguageEnum, Promise<LocaleMessages>>()
+
+const normalizeLanguage = (lang?: string): LanguageEnum => {
+  return lang === LanguageEnum.EN ? LanguageEnum.EN : LanguageEnum.ZH
 }
 
 /**
@@ -56,7 +64,7 @@ export const languageOptions = [
  * 从存储中获取语言设置
  * @returns 语言设置，如果获取失败则返回默认语言
  */
-const getDefaultLanguage = (): LanguageEnum => {
+export const getDefaultLanguage = (): LanguageEnum => {
   // 尝试从版本化的存储中获取语言设置
   try {
     const storageKey = storageKeyManager.getStorageKey('user')
@@ -91,20 +99,103 @@ const getDefaultLanguage = (): LanguageEnum => {
 }
 
 /**
- * i18n 配置选项
+ * i18n 配置选项（初始 messages 为空，由 initLocale / loadLocaleMessages 按需加载）
  */
 const i18nOptions: I18nOptions = {
   locale: getDefaultLanguage(),
   legacy: false,
   globalInjection: true,
   fallbackLocale: LanguageEnum.ZH,
-  messages
+  messages: {}
 }
 
 /**
  * i18n 实例
  */
 const i18n: I18n = createI18n(i18nOptions)
+
+if (import.meta.env.MODE === 'test') {
+  const seed = (
+    globalThis as typeof globalThis & {
+      __MUGSUN_TEST_LOCALES__?: { zh?: LocaleMessages; en?: LocaleMessages }
+    }
+  ).__MUGSUN_TEST_LOCALES__
+  if (seed?.zh) {
+    i18n.global.setLocaleMessage(LanguageEnum.ZH, seed.zh)
+    loadedLocales.add(LanguageEnum.ZH)
+  }
+  if (seed?.en) {
+    i18n.global.setLocaleMessage(LanguageEnum.EN, seed.en)
+    loadedLocales.add(LanguageEnum.EN)
+  }
+}
+
+const applyLocale = (lang: LanguageEnum): void => {
+  if (isRef(i18n.global.locale)) {
+    i18n.global.locale.value = lang
+  } else {
+    i18n.global.locale = lang
+  }
+}
+
+/**
+ * 按需加载并缓存指定语言包，同时注册到 vue-i18n 实例
+ */
+export async function loadLocaleMessages(lang: LanguageEnum): Promise<LocaleMessages> {
+  const target = normalizeLanguage(lang)
+  if (loadedLocales.has(target)) {
+    return i18n.global.getLocaleMessage(target) as LocaleMessages
+  }
+
+  const inFlight = pendingLocaleLoads.get(target)
+  if (inFlight) {
+    return inFlight
+  }
+
+  const promise = localeLoaders[target]()
+    .then((mod) => {
+      const msgs = mod.default
+      i18n.global.setLocaleMessage(target, msgs)
+      loadedLocales.add(target)
+      return msgs
+    })
+    .finally(() => {
+      pendingLocaleLoads.delete(target)
+    })
+
+  pendingLocaleLoads.set(target, promise)
+  return promise
+}
+
+/**
+ * 应用启动前初始化并加载目标语言包，保证首屏零闪烁、零未翻译 key
+ */
+export async function initLocale(lang?: LanguageEnum): Promise<LanguageEnum> {
+  const target = normalizeLanguage(lang ?? getDefaultLanguage())
+  await loadLocaleMessages(target)
+  applyLocale(target)
+  return target
+}
+
+/**
+ * 切换应用语言：先加载目标语言包，再更新当前 locale
+ */
+export async function setAppLocale(lang: LanguageEnum): Promise<LanguageEnum> {
+  const target = normalizeLanguage(lang)
+  await loadLocaleMessages(target)
+  applyLocale(target)
+  return target
+}
+
+// 兼容直接修改 locale.value 的既有调用方，确保目标语言包会被自动懒加载
+if (isRef(i18n.global.locale)) {
+  watch(i18n.global.locale, (nextLocale) => {
+    const target = normalizeLanguage(nextLocale)
+    if (!loadedLocales.has(target)) {
+      void loadLocaleMessages(target)
+    }
+  })
+}
 
 /**
  * 翻译函数类型

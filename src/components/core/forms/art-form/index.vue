@@ -7,6 +7,7 @@
       ref="formRef"
       :model="modelValue"
       :label-position="labelPosition"
+      :scroll-to-error="scrollToError"
       v-bind="{ ...$attrs }"
     >
       <ElRow class="flex flex-wrap" :gutter="gutter">
@@ -200,6 +201,8 @@
     showSubmit?: boolean
     /** 是否禁用提交按钮 */
     disabledSubmit?: boolean
+    /** 校验失败时自动滚动到首个错误项（默认启用，允许外部覆写为 false） */
+    scrollToError?: boolean
     /** 提交时是否清洗空值 */
     sanitizeOutput?: Partial<SanitizeOutputOptions>
   }
@@ -229,6 +232,7 @@
     showReset: true,
     showSubmit: true,
     disabledSubmit: false,
+    scrollToError: true,
     sanitizeOutput: () => ({})
   })
 
@@ -501,7 +505,7 @@
   })
 
   // 解构 props 以便在模板中直接使用
-  const { span, gutter, labelPosition, labelWidth } = toRefs(props)
+  const { span, gutter, labelPosition, labelWidth, scrollToError } = toRefs(props)
 </script>
 
 <style lang="scss" scoped>
