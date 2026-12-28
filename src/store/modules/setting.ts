@@ -87,6 +87,8 @@ export const useSettingStore = defineStore(
     const showFestivalText = ref(SETTING_DEFAULT_CONFIG.showFestivalText)
     /** 是否显示水印 */
     const watermarkVisible = ref(SETTING_DEFAULT_CONFIG.watermarkVisible)
+    /** 等保策略是否锁定水印（不可手动关闭，不持久化） */
+    const watermarkLocked = ref(false)
 
     // 功能设置
     /** 是否自动关闭 */
@@ -341,11 +343,20 @@ export const useSettingStore = defineStore(
     }
 
     /**
-     * 设置水印显示
+     * 设置水印显示（等保策略锁定时拒绝关闭）
      * @param visible 是否显示
      */
     const setWatermarkVisible = (visible: boolean) => {
+      if (watermarkLocked.value && !visible) return
       watermarkVisible.value = visible
+    }
+
+    /**
+     * 设置水印策略锁定状态（不持久化）
+     * @param locked 是否锁定
+     */
+    const setWatermarkLocked = (locked: boolean) => {
+      watermarkLocked.value = locked
     }
 
     /**
@@ -405,6 +416,7 @@ export const useSettingStore = defineStore(
       menuOpen,
       refresh,
       watermarkVisible,
+      watermarkLocked,
       customRadius,
       holidayFireworksLoaded,
       showFestivalText,
@@ -441,6 +453,7 @@ export const useSettingStore = defineStore(
       setMenuOpen,
       reload,
       setWatermarkVisible,
+      setWatermarkLocked,
       setCustomRadius,
       setholidayFireworksLoaded,
       setShowFestivalText,
@@ -451,7 +464,8 @@ export const useSettingStore = defineStore(
   {
     persist: {
       key: 'setting',
-      storage: localStorage
+      storage: localStorage,
+      omit: ['watermarkLocked']
     }
   }
 )

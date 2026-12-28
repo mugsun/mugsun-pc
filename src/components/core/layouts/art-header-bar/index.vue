@@ -31,6 +31,9 @@
         <ArtIconButton
           v-if="isLeftMenu && shouldShowMenuButton"
           icon="ri:menu-2-fill"
+          :aria-label="$t('topBar.actions.toggleMenu')"
+          :title="$t('topBar.actions.toggleMenu')"
+          :aria-expanded="menuOpen"
           @click="visibleMenu"
         />
 
@@ -39,12 +42,18 @@
           v-if="shouldShowRefreshButton"
           icon="ri:refresh-line"
           class="refresh-btn max-sm:!hidden"
+          :aria-label="$t('common.refresh')"
+          :title="$t('common.refresh')"
           @click="reload"
         />
 
         <!-- 快速入口 -->
         <ArtFastEnter v-if="shouldShowFastEnter && width >= headerBarFastEnterMinWidth">
-          <ArtIconButton icon="ri:function-line" />
+          <ArtIconButton
+            icon="ri:function-line"
+            :aria-label="$t('pages.dashboard.console.shortcuts')"
+            :title="$t('pages.dashboard.console.shortcuts')"
+          />
         </ArtFastEnter>
 
         <!-- 面包屑 -->
@@ -119,6 +128,16 @@
           :icon="isFullscreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-fill'"
           :class="!isFullscreen ? 'full-screen-btn' : 'exit-full-screen-btn'"
           class="max-md:!hidden"
+          :aria-label="
+            isFullscreen
+              ? $t('topBar.actions.exitFullscreen')
+              : $t('topBar.actions.enterFullscreen')
+          "
+          :title="
+            isFullscreen
+              ? $t('topBar.actions.exitFullscreen')
+              : $t('topBar.actions.enterFullscreen')
+          "
           @click="toggleFullScreen"
         />
 
@@ -128,7 +147,12 @@
           popper-class="langDropDownStyle"
           v-if="shouldShowLanguage"
         >
-          <ArtIconButton icon="ri:translate-2" class="language-btn" />
+          <ArtIconButton
+            icon="ri:translate-2"
+            class="language-btn"
+            :aria-label="$t('topBar.actions.switchLanguage')"
+            :title="$t('topBar.actions.switchLanguage')"
+          />
           <template #dropdown>
             <ElDropdownMenu>
               <div v-for="item in languageOptions" :key="item.value" class="lang-btn-item">
@@ -152,10 +176,13 @@
           v-if="shouldShowChat"
           icon="ri:message-3-line"
           class="chat-button relative"
+          :aria-label="$t('menus.template.chat')"
+          :title="$t('menus.template.chat')"
           @click="openChat"
         >
           <span
             class="breathing-dot absolute top-1.5 right-1.5 size-1.5 !bg-success rounded-full"
+            aria-hidden="true"
           ></span>
         </ArtIconButton>
 
@@ -170,7 +197,13 @@
           >
             <template #reference>
               <div class="flex-cc">
-                <ArtIconButton icon="ri:settings-line" class="setting-btn" @click="openSetting" />
+                <ArtIconButton
+                  icon="ri:settings-line"
+                  class="setting-btn"
+                  :aria-label="$t('config.component.settingsPanel')"
+                  :title="$t('config.component.settingsPanel')"
+                  @click="openSetting"
+                />
               </div>
             </template>
             <template #default>
@@ -197,6 +230,8 @@
         <ArtIconButton
           v-if="shouldShowThemeToggle"
           data-testid="theme-toggle"
+          :aria-label="$t('topBar.actions.switchTheme')"
+          :title="$t('topBar.actions.switchTheme')"
           @click="themeAnimation"
           :icon="isDark ? 'ri:sun-fill' : 'ri:moon-line'"
         />

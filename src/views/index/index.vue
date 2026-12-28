@@ -1,18 +1,24 @@
 <!-- 布局容器 -->
 <template>
   <div class="app-layout">
+    <a class="skip-to-main" href="#app-main" @click.prevent="skipToMain">
+      {{ $t('topBar.actions.skipToMain') }}
+    </a>
+
     <aside id="app-sidebar">
       <ArtSidebarMenu />
     </aside>
 
-    <main id="app-main">
-      <div id="app-header">
+    <div id="app-content-shell">
+      <header id="app-header">
         <ArtHeaderBar />
-      </div>
-      <div id="app-content">
-        <ArtPageContent />
-      </div>
-    </main>
+      </header>
+      <main id="app-main" tabindex="-1">
+        <div id="app-content">
+          <ArtPageContent />
+        </div>
+      </main>
+    </div>
 
     <div id="app-global">
       <ArtGlobalComponent />
@@ -22,6 +28,14 @@
 
 <script setup lang="ts">
   defineOptions({ name: 'AppLayout' })
+
+  const skipToMain = (): void => {
+    const main = document.getElementById('app-main')
+    if (main) {
+      main.focus()
+      main.scrollIntoView({ block: 'start' })
+    }
+  }
 </script>
 
 <style lang="scss" scoped>

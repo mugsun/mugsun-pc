@@ -87,7 +87,7 @@ function isIgnorableScriptError(message: Event | string, source?: string): boole
 }
 
 /** 门禁错误探针窗口缓存（仅在 --mode gate 或测试时供门禁引擎读取，避免 drop_console 致盲） */
-function pushGateError(kind: string, detail: unknown) {
+export function pushGateError(kind: string, detail: unknown) {
   if (typeof window === 'undefined') return
   const win = window as unknown as {
     __GATE_ERRORS__?: Array<{ kind: string; detail: string; ts: number }>
@@ -188,12 +188,14 @@ export function registerResourceErrorHandler() {
         target &&
         (target.tagName === 'IMG' || target.tagName === 'SCRIPT' || target.tagName === 'LINK')
       ) {
+        const src =
+          (target as HTMLImageElement).src ||
+          (target as HTMLScriptElement).src ||
+          (target as HTMLLinkElement).href
+        pushGateError('resource', `${target.tagName}: ${src || 'unknown'}`)
         console.error('[ResourceError]', {
           tagName: target.tagName,
-          src:
-            (target as HTMLImageElement).src ||
-            (target as HTMLScriptElement).src ||
-            (target as HTMLLinkElement).href
+          src
         })
         // reportError({ type: 'resource', target })
       }

@@ -141,7 +141,15 @@ describe('请求发出后还没等到答复（BOOT-092）', () => {
   it.each(settled)('$name：已经有了结果，照常按失败提示', async ({ adapter, shown }) => {
     const err = await failure(adapter, NOTE)
     expect(elError).toHaveBeenCalledTimes(1)
-    expect(elError).toHaveBeenCalledWith(shown)
+    const callArg = elError.mock.calls[0][0]
+    if (typeof callArg === 'string') {
+      expect(callArg).toBe(shown)
+    } else {
+      // 5xx / 网络异常自动附带可复制 Trace ID 的 VNode 提示
+      expect(callArg?.message).toBeTruthy()
+      expect(JSON.stringify(callArg.message)).toContain(shown)
+      expect(err.traceId).toBeTruthy()
+    }
     expect(elWarning).not.toHaveBeenCalled()
     expect(isNoAnswerYet(err)).toBe(false)
     expect(err.timedOut).toBe(false)
@@ -149,7 +157,13 @@ describe('请求发出后还没等到答复（BOOT-092）', () => {
 
   it('调用方没给说明时提示不变（仍弹「网络异常」），但错误上仍能判断出是没等到答复', async () => {
     const err = await failure(timesOut)
-    expect(elError).toHaveBeenCalledWith('httpMsg.networkError')
+    const callArg = elError.mock.calls[0][0]
+    if (typeof callArg === 'string') {
+      expect(callArg).toBe('httpMsg.networkError')
+    } else {
+      expect(JSON.stringify(callArg.message)).toContain('httpMsg.networkError')
+      expect(err.traceId).toBeTruthy()
+    }
     expect(elWarning).not.toHaveBeenCalled()
     expect(isNoAnswerYet(err)).toBe(true)
   })

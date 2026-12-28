@@ -15,7 +15,7 @@
           {{ $t('components.screenLock.devToolsDetected') }}<br />
           {{ $t('components.screenLock.devToolsWarning') }}
         </p>
-        <div class="mt-7.5 text-sm text-gray-400">Security Lock Activated</div>
+        <div class="mt-7.5 text-sm text-gray-400">{{ $t('lockScreen.securityActivated') }}</div>
       </div>
     </div>
 
@@ -63,7 +63,15 @@
     </div>
 
     <!-- 解锁界面（零图片毛玻璃锁屏舞台） -->
-    <div v-else class="unlock-content">
+    <div
+      v-else
+      ref="unlockOverlayRef"
+      class="unlock-content"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('components.screenLock.lockedTitle')"
+      @keydown="handleUnlockTrapKeydown"
+    >
       <ArtAmbientBackdrop />
       <div class="unlock-stage">
         <div class="unlock-brand">
@@ -147,6 +155,7 @@
   const visible = ref<boolean>(false)
   const lockInputRef = ref<any>(null)
   const unlockInputRef = ref<any>(null)
+  const unlockOverlayRef = ref<HTMLElement | null>(null)
   const showDevToolsWarning = ref<boolean>(false)
 
   const formRef = ref<FormInstance>()
@@ -274,11 +283,76 @@
     }
   }
 
+  const isEditableElement = (target: EventTarget | null): boolean => {
+    if (!(target instanceof HTMLElement)) return false
+    const tag = target.tagName
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+  }
+
   const handleKeydown = (event: KeyboardEvent) => {
-    if (event.altKey && event.key.toLowerCase() === '¬') {
+    if (isLock.value) return
+    const isAltL =
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      (event.code === 'KeyL' || event.key.toLowerCase() === 'l')
+    if (!isAltL || isEditableElement(event.target)) return
+    event.preventDefault()
+    visible.value = true
+  }
+
+  const FOCUSABLE_SELECTOR =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+  const handleUnlockTrapKeydown = (event: KeyboardEvent) => {
+    if (event.key !== 'Tab' || !unlockOverlayRef.value) return
+    const focusables = Array.from(
+      unlockOverlayRef.value.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+    ).filter((el) => !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true')
+    if (focusables.length === 0) {
       event.preventDefault()
-      visible.value = true
+      return
     }
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    const active = document.activeElement as HTMLElement | null
+    const inside = active ? unlockOverlayRef.value.contains(active) : false
+
+    if (event.shiftKey) {
+      if (!inside || active === first) {
+        event.preventDefault()
+        last.focus()
+      }
+    } else if (!inside || active === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+
+  const savedInertStates = new Map<HTMLElement, boolean>()
+  const BACKGROUND_SHELL_IDS = ['app-layout', 'app-sidebar', 'app-header', 'app-main']
+
+  const applyBackgroundInert = () => {
+    const overlay = unlockOverlayRef.value
+    for (const id of BACKGROUND_SHELL_IDS) {
+      const el = document.getElementById(id)
+      if (!el || (overlay && el.contains(overlay))) continue
+      if (!savedInertStates.has(el)) {
+        savedInertStates.set(el, Boolean((el as HTMLElement & { inert?: boolean }).inert))
+      }
+      ;(el as HTMLElement & { inert?: boolean }).inert = true
+      el.setAttribute('inert', '')
+    }
+  }
+
+  const restoreBackgroundInert = () => {
+    savedInertStates.forEach((prevInert, el) => {
+      ;(el as HTMLElement & { inert?: boolean }).inert = prevInert
+      if (!prevInert) {
+        el.removeAttribute('inert')
+      }
+    })
+    savedInertStates.clear()
   }
 
   const handleDialogOpen = () => {
@@ -346,19 +420,43 @@
     visible.value = true
   }
 
+  let cleanupDevTools: (() => void) | null = null
+
+  const startDevToolsGuard = () => {
+    if (cleanupDevTools) return
+    cleanupDevTools = disableDevTools()
+  }
+
+  const stopDevToolsGuard = () => {
+    if (cleanupDevTools) {
+      cleanupDevTools()
+      cleanupDevTools = null
+    }
+  }
+
+  const activateLockEffects = () => {
+    document.body.style.overflow = 'hidden'
+    startDevToolsGuard()
+    nextTick(() => {
+      applyBackgroundInert()
+      unlockInputRef.value?.input?.focus()
+    })
+  }
+
+  const deactivateLockEffects = () => {
+    document.body.style.overflow = 'auto'
+    showDevToolsWarning.value = false
+    stopDevToolsGuard()
+    restoreBackgroundInert()
+  }
+
   watch(isLock, (newValue) => {
     if (newValue) {
-      document.body.style.overflow = 'hidden'
-      setTimeout(() => {
-        unlockInputRef.value?.input?.focus()
-      }, 100)
+      activateLockEffects()
     } else {
-      document.body.style.overflow = 'auto'
-      showDevToolsWarning.value = false
+      deactivateLockEffects()
     }
   })
-
-  let cleanupDevTools: (() => void) | null = null
 
   onMounted(() => {
     mittBus.on('openLockScreen', openLockScreen)
@@ -366,21 +464,14 @@
 
     if (isLock.value) {
       visible.value = true
-      setTimeout(() => {
-        unlockInputRef.value?.input?.focus()
-      }, 100)
+      activateLockEffects()
     }
-
-    cleanupDevTools = disableDevTools()
   })
 
   onUnmounted(() => {
+    mittBus.off('openLockScreen', openLockScreen)
     document.removeEventListener('keydown', handleKeydown)
-    document.body.style.overflow = 'auto'
-    if (cleanupDevTools) {
-      cleanupDevTools()
-      cleanupDevTools = null
-    }
+    deactivateLockEffects()
   })
 </script>
 

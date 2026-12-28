@@ -1,4 +1,4 @@
-<!-- 全局搜索组件 -->
+<!-- 全局搜索 / 命令面板组件 -->
 <template>
   <div class="layout-search">
     <ElDialog
@@ -13,98 +13,181 @@
       <ElInput
         v-model.trim="searchVal"
         :placeholder="$t('search.placeholder')"
+        :aria-label="$t('search.placeholder')"
+        container-role="combobox"
+        aria-autocomplete="list"
+        :aria-expanded="isListboxExpanded"
+        :aria-controls="listboxId"
+        :aria-activedescendant="activeOptionId"
         @input="search"
-        @blur="searchBlur"
         ref="searchInput"
         :prefix-icon="Search"
         class="search-input h-11"
       >
         <template #suffix>
-          <div class="search-enter-hint flex-cc">
+          <div class="search-enter-hint flex-cc" aria-hidden="true">
             <ArtSvgIcon icon="ri:arrow-left-line" />
           </div>
         </template>
       </ElInput>
-      <ElScrollbar
-        v-show="hasListContent"
-        class="mt-3.5"
-        max-height="360px"
-        ref="searchResultScrollbar"
-        always
-      >
-        <div class="result w-full" v-show="searchResult.length">
-          <div
-            class="box !mt-0 c-p text-base leading-none"
-            v-for="(item, index) in searchResult"
-            :key="index"
-          >
-            <div
-              class="search-result-item mt-1.5 flex-cb"
-              :class="{ 'is-highlighted': isHighlighted(index) }"
-              @click="searchGoPage(item)"
-              @mouseenter="highlightOnHover(index)"
-            >
-              <span class="truncate">{{ formatMenuTitle(item.meta.title) }}</span>
-              <ArtSvgIcon
-                v-show="isHighlighted(index)"
-                icon="ri:arrow-left-line"
-                class="shrink-0"
-              />
-            </div>
-          </div>
-        </div>
 
-        <!-- 后端业务数据联想（用户/部门/角色/通知） -->
-        <div class="result w-full" v-show="dataResult.length">
-          <p class="search-section-title mt-3">{{ $t('search.dataTitle') }}</p>
-          <div
-            class="box !mt-0 c-p text-base leading-none"
-            v-for="(item, index) in dataResult"
-            :key="'data-' + index"
-          >
-            <div
-              class="search-result-item search-data-item mt-1.5 flex-cb"
-              @click="goDataPage(item)"
-            >
-              <span class="flex min-w-0 items-center gap-2 truncate">
-                <span class="search-type-badge shrink-0">
-                  {{ item.typeName }}
-                </span>
-                <span class="truncate">{{ item.title }}</span>
-                <span v-if="item.subtitle" class="search-item-sub shrink-0 text-xs">
-                  {{ item.subtitle }}
-                </span>
-              </span>
-              <ArtSvgIcon icon="ri:arrow-left-line" class="search-item-arrow shrink-0" />
-            </div>
-          </div>
-        </div>
-
-        <div
-          v-show="!searchVal && searchResult.length === 0 && historyResult.length > 0"
-          class="history-result"
+      <div v-show="showPanelBody" class="search-panel-body mt-3.5">
+        <ElScrollbar
+          v-show="flatItems.length > 0"
+          max-height="360px"
+          ref="searchResultScrollbar"
+          always
         >
-          <p class="search-section-title">{{ $t('search.historyTitle') }}</p>
-          <div class="mt-1.5 w-full">
+          <div
+            :id="listboxId"
+            role="listbox"
+            :aria-label="tr('search.listboxLabel', '全局搜索结果', 'Global search results')"
+            class="search-listbox w-full"
+          >
             <div
-              class="box search-result-item mt-1.5 c-p flex-cb"
-              v-for="(item, index) in historyResult"
-              :key="index"
-              :class="{ 'is-highlighted': historyHIndex === index }"
-              @click="searchGoPage(item)"
-              @mouseenter="highlightOnHoverHistory(index)"
+              v-for="(section, sIdx) in groupedSections"
+              :key="section.group"
+              role="group"
+              :aria-labelledby="`search-group-${section.group}`"
+              class="search-section w-full"
+              :class="{ 'mt-3': sIdx > 0 }"
             >
-              <span class="truncate">{{ formatMenuTitle(item.meta.title) }}</span>
-              <div
-                class="selected-icon size-5 shrink-0 select-none rounded-full flex-cc c-p"
-                @click.stop="deleteHistory(index)"
+              <p
+                :id="`search-group-${section.group}`"
+                role="presentation"
+                class="search-section-title"
               >
-                <ArtSvgIcon icon="ri:close-large-fill" class="text-xs" />
+                {{ section.title }}
+              </p>
+              <div
+                v-for="item in section.items"
+                :key="item.key"
+                class="box !mt-0 c-p text-base leading-none"
+              >
+                <div
+                  :id="item.id"
+                  role="option"
+                  :aria-selected="isHighlighted(item.globalIndex)"
+                  class="search-result-item mt-1.5 flex-cb"
+                  :class="{
+                    'is-highlighted': isHighlighted(item.globalIndex),
+                    'search-data-item': item.group === 'data'
+                  }"
+                  @click="executeItem(item)"
+                  @mouseenter="highlightOnHover(item.globalIndex)"
+                >
+                  <!-- 快捷系统动作 -->
+                  <template v-if="item.group === 'actions'">
+                    <span class="flex min-w-0 items-center gap-2 truncate">
+                      <ArtSvgIcon
+                        :icon="item.action.icon"
+                        class="search-item-icon shrink-0 text-[15px]"
+                      />
+                      <span class="truncate">{{ item.action.title }}</span>
+                      <span v-if="item.action.subtitle" class="search-item-sub shrink-0 text-xs">
+                        {{ item.action.subtitle }}
+                      </span>
+                    </span>
+                    <ArtSvgIcon
+                      v-show="isHighlighted(item.globalIndex)"
+                      icon="ri:arrow-left-line"
+                      class="search-item-arrow shrink-0"
+                    />
+                  </template>
+
+                  <!-- 最近访问页签 -->
+                  <template v-else-if="item.group === 'recent'">
+                    <span class="flex min-w-0 items-center gap-2 truncate">
+                      <ArtSvgIcon
+                        :icon="item.tab.icon || 'ri:history-line'"
+                        class="search-item-icon shrink-0 text-[15px]"
+                      />
+                      <span class="truncate">{{ item.title }}</span>
+                    </span>
+                    <ArtSvgIcon
+                      v-show="isHighlighted(item.globalIndex)"
+                      icon="ri:arrow-left-line"
+                      class="search-item-arrow shrink-0"
+                    />
+                  </template>
+
+                  <!-- 菜单导航 -->
+                  <template v-else-if="item.group === 'menus'">
+                    <span class="flex min-w-0 items-center gap-2 truncate">
+                      <ArtSvgIcon
+                        :icon="item.route.meta?.icon || 'ri:menu-line'"
+                        class="search-item-icon shrink-0 text-[15px]"
+                      />
+                      <span class="truncate">{{ item.title }}</span>
+                    </span>
+                    <ArtSvgIcon
+                      v-show="isHighlighted(item.globalIndex)"
+                      icon="ri:arrow-left-line"
+                      class="search-item-arrow shrink-0"
+                    />
+                  </template>
+
+                  <!-- 业务数据联想 -->
+                  <template v-else-if="item.group === 'data'">
+                    <span class="flex min-w-0 items-center gap-2 truncate">
+                      <span class="search-type-badge shrink-0">
+                        {{ item.data.typeName }}
+                      </span>
+                      <span class="truncate">{{ item.data.title }}</span>
+                      <span v-if="item.data.subtitle" class="search-item-sub shrink-0 text-xs">
+                        {{ item.data.subtitle }}
+                      </span>
+                    </span>
+                    <ArtSvgIcon icon="ri:arrow-left-line" class="search-item-arrow shrink-0" />
+                  </template>
+
+                  <!-- 搜索历史 -->
+                  <template v-else>
+                    <span class="truncate">{{ item.title }}</span>
+                    <button
+                      type="button"
+                      class="selected-icon history-delete-btn shrink-0 select-none rounded-full flex-cc c-p"
+                      :aria-label="deleteHistoryLabel(item.title)"
+                      @click.stop="deleteHistory(item.historyIndex)"
+                    >
+                      <ArtSvgIcon icon="ri:close-large-fill" class="text-xs" aria-hidden="true" />
+                    </button>
+                  </template>
+                </div>
               </div>
             </div>
           </div>
+        </ElScrollbar>
+
+        <!-- 轻量业务数据搜索加载态 -->
+        <div
+          v-if="showLoadingState"
+          data-testid="search-loading"
+          role="status"
+          aria-live="polite"
+          class="search-status-row flex-c gap-2"
+          :class="{ 'mt-2.5': flatItems.length > 0 }"
+        >
+          <ArtSvgIcon
+            icon="ri:refresh-line"
+            class="search-loading-spinner shrink-0 text-[15px]"
+            aria-hidden="true"
+          />
+          <span>{{ tr('search.loading', '正在搜索业务数据...', 'Searching data...') }}</span>
         </div>
-      </ElScrollbar>
+
+        <!-- 无命中空态 -->
+        <div
+          v-else-if="showEmptyState"
+          data-testid="search-empty"
+          role="status"
+          aria-live="polite"
+          class="search-empty-state flex-cc flex-col gap-2"
+        >
+          <ArtSvgIcon icon="ri:search-line" class="text-xl search-empty-icon" aria-hidden="true" />
+          <p class="search-empty-text">{{ emptyStateText }}</p>
+        </div>
+      </div>
 
       <template #footer>
         <div class="search-footer flex w-full flex-wrap items-center gap-y-2">
@@ -130,43 +213,412 @@
 </template>
 
 <script lang="ts" setup>
-  import { useUserStore } from '@/store/modules/user'
-  import { AppRouteRecord } from '@/types/router'
+  import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+  import { useRouter, type LocationQueryRaw } from 'vue-router'
+  import { storeToRefs } from 'pinia'
+  import { useI18n } from 'vue-i18n'
+  import {
+    ElDialog,
+    ElInput,
+    ElScrollbar,
+    type InputInstance,
+    type ScrollbarInstance
+  } from 'element-plus'
   import { Search } from '@element-plus/icons-vue'
-  import { mittBus } from '@/utils/sys'
+  import { useDebounceFn } from '@vueuse/core'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import { useUserStore } from '@/store/modules/user'
   import { useMenuStore } from '@/store/modules/menu'
+  import { useWorktabStore } from '@/store/modules/worktab'
+  import { useSettingStore } from '@/store/modules/setting'
+  import { useCommon } from '@/hooks/core/useCommon'
+  import { themeAnimation } from '@/utils/ui/animation'
+  import { LanguageEnum } from '@/enums/appEnum'
+  import { mittBus } from '@/utils/sys'
   import { formatMenuTitle } from '@/utils/router'
   import { handleMenuJump } from '@/utils/navigation'
-  import { type ScrollbarInstance } from 'element-plus'
-  import { useDebounceFn } from '@vueuse/core'
   import { fetchSearchSuggest, type SearchSuggestItem } from '@/api/search'
+  import type { AppRouteRecord } from '@/types/router'
+  import type { WorkTab } from '@/types'
 
   defineOptions({ name: 'ArtGlobalSearch' })
 
+  type SearchGroupKey = 'recent' | 'actions' | 'history' | 'menus' | 'data'
+
+  interface PaletteAction {
+    id: string
+    icon: string
+    title: string
+    subtitle?: string
+    keywords: string[]
+    core?: boolean
+    restoreFocusOnRun?: boolean
+    run: () => void
+  }
+
+  type PaletteItem =
+    | {
+        id: string
+        group: 'actions'
+        key: string
+        globalIndex: number
+        action: PaletteAction
+      }
+    | {
+        id: string
+        group: 'recent'
+        key: string
+        globalIndex: number
+        tab: WorkTab
+        title: string
+      }
+    | {
+        id: string
+        group: 'menus'
+        key: string
+        globalIndex: number
+        route: AppRouteRecord
+        title: string
+      }
+    | {
+        id: string
+        group: 'data'
+        key: string
+        globalIndex: number
+        data: SearchSuggestItem
+      }
+    | {
+        id: string
+        group: 'history'
+        key: string
+        globalIndex: number
+        historyIndex: number
+        route: AppRouteRecord
+        title: string
+      }
+
+  interface GroupedSection {
+    group: SearchGroupKey
+    title: string
+    items: PaletteItem[]
+  }
+
+  const HISTORY_MAX_LENGTH = 10
+  const RECENT_MAX_LENGTH = 5
+  const listboxId = 'art-global-search-listbox'
+
   const router = useRouter()
+  const { t, te, locale } = useI18n()
   const userStore = useUserStore()
+  const settingStore = useSettingStore()
   const { menuList } = storeToRefs(useMenuStore())
+  const { opened: openedTabs } = storeToRefs(useWorktabStore())
+  const { isDark } = storeToRefs(settingStore)
+  const { searchHistory: historyResult } = storeToRefs(userStore)
+  const { homePath, refresh } = useCommon()
 
   const showSearchDialog = ref(false)
   const searchVal = ref('')
   const searchResult = ref<AppRouteRecord[]>([])
   const dataResult = ref<SearchSuggestItem[]>([])
-  const historyMaxLength = 10
+  const isSearching = ref(false)
+  const activeIndex = ref(0)
+  const isKeyboardNavigating = ref(false)
 
-  const { searchHistory: historyResult } = storeToRefs(userStore)
+  const searchInput = ref<InputInstance | null>(null)
+  const searchResultScrollbar = ref<ScrollbarInstance>()
 
-  const hasListContent = computed(
-    () =>
-      searchResult.value.length > 0 ||
-      dataResult.value.length > 0 ||
-      (!searchVal.value && historyResult.value.length > 0)
+  let suggestSeq = 0
+  let lastFocusedElement: HTMLElement | null = null
+  let skipRestoreFocus = false
+  let focusTimer: ReturnType<typeof setTimeout> | undefined
+  let keyboardNavTimer: ReturnType<typeof setTimeout> | undefined
+
+  const isEnglish = computed(() => locale.value === LanguageEnum.EN)
+
+  const tr = (
+    key: string,
+    zhFallback: string,
+    enFallback: string,
+    params?: Record<string, string>
+  ) => {
+    if (te(key)) {
+      return params ? t(key, params) : t(key)
+    }
+    const template = isEnglish.value ? enFallback : zhFallback
+    if (!params) return template
+    return Object.entries(params).reduce((acc, [k, v]) => acc.replaceAll(`{${k}}`, v), template)
+  }
+
+  const deleteHistoryLabel = (title: string) =>
+    tr('search.deleteHistoryAria', `删除历史记录：${title}`, `Remove history item: ${title}`, {
+      title
+    })
+
+  const emptyStateText = computed(() =>
+    tr('search.empty', '未找到与「{keyword}」匹配的结果', 'No results found for "{keyword}"', {
+      keyword: searchVal.value.trim()
+    })
   )
 
-  const searchInput = ref<HTMLInputElement | null>(null)
-  const highlightedIndex = ref(0)
-  const historyHIndex = ref(0)
-  const searchResultScrollbar = ref<ScrollbarInstance>()
-  const isKeyboardNavigating = ref(false) // 新增状态：是否正在使用键盘导航
+  const toggleLanguageAction = () => {
+    const nextLang = locale.value === LanguageEnum.ZH ? LanguageEnum.EN : LanguageEnum.ZH
+    locale.value = nextLang
+    userStore.setLanguage(nextLang)
+    setTimeout(() => {
+      refresh()
+    }, 50)
+  }
+
+  const allActions = computed<PaletteAction[]>(() => [
+    {
+      id: 'toggle-theme',
+      icon: isDark.value ? 'ri:sun-fill' : 'ri:moon-line',
+      title: isDark.value
+        ? tr('search.action.toggleThemeLight', '切换为亮色主题', 'Switch to light theme')
+        : tr('search.action.toggleThemeDark', '切换为暗色主题', 'Switch to dark theme'),
+      keywords: [
+        '主题',
+        '亮色',
+        '暗色',
+        '深色',
+        '浅色',
+        '夜间',
+        '日间',
+        '切换主题',
+        'theme',
+        'dark',
+        'light',
+        'mode',
+        'toggle theme'
+      ],
+      core: true,
+      restoreFocusOnRun: true,
+      run: () => themeAnimation(undefined)
+    },
+    {
+      id: 'toggle-language',
+      icon: 'ri:translate-2',
+      title: tr('search.action.toggleLanguage', '切换语言为 English', 'Switch language to Chinese'),
+      keywords: [
+        '语言',
+        '中文',
+        '英文',
+        '切换语言',
+        '国际化',
+        '简体中文',
+        'language',
+        'lang',
+        'english',
+        'chinese',
+        'zh',
+        'en',
+        'i18n',
+        'locale'
+      ],
+      core: false,
+      run: toggleLanguageAction
+    },
+    {
+      id: 'lock-screen',
+      icon: 'ri:lock-line',
+      title: tr('search.action.lockScreen', '锁定屏幕', 'Lock screen'),
+      keywords: ['锁屏', '锁定', '锁定屏幕', '离开', 'lock', 'lock screen', 'lockscreen', 'screen'],
+      core: true,
+      run: () => mittBus.emit('openLockScreen')
+    },
+    {
+      id: 'open-settings',
+      icon: 'ri:settings-3-line',
+      title: tr('search.action.openSettings', '打开系统设置', 'Open system settings'),
+      keywords: [
+        '设置',
+        '系统设置',
+        '偏好',
+        '配置',
+        '外观',
+        '布局',
+        'setting',
+        'settings',
+        'preferences',
+        'config'
+      ],
+      core: true,
+      run: () => mittBus.emit('openSetting')
+    },
+    {
+      id: 'go-home',
+      icon: 'ri:home-line',
+      title: tr('search.action.goHome', '返回工作台', 'Back to workbench'),
+      keywords: [
+        '工作台',
+        '首页',
+        '主页',
+        '仪表盘',
+        '返回工作台',
+        'home',
+        'workbench',
+        'dashboard',
+        'console'
+      ],
+      core: true,
+      run: () => {
+        router.push(homePath.value || '/')
+      }
+    }
+  ])
+
+  const matchesActionQuery = (action: PaletteAction, rawQuery: string) => {
+    const tokens = rawQuery.toLowerCase().trim().split(/\s+/).filter(Boolean)
+    if (tokens.length === 0) return action.core === true
+    const haystack = [action.title, action.subtitle || '', ...action.keywords]
+      .join(' ')
+      .toLowerCase()
+    return tokens.every((tok) => haystack.includes(tok))
+  }
+
+  const matchedActions = computed<PaletteAction[]>(() => {
+    const query = searchVal.value.trim()
+    if (!query) {
+      return allActions.value.filter((a) => a.core)
+    }
+    return allActions.value.filter((a) => matchesActionQuery(a, query))
+  })
+
+  const recentTabs = computed<WorkTab[]>(() => {
+    if (searchVal.value.trim()) return []
+    const currentPath = router.currentRoute.value?.path
+    const opened = Array.isArray(openedTabs.value) ? openedTabs.value : []
+    return [...opened]
+      .reverse()
+      .filter((tab) => tab?.path && tab.path !== currentPath)
+      .slice(0, RECENT_MAX_LENGTH)
+  })
+
+  const groupTitles = computed<Record<SearchGroupKey, string>>(() => ({
+    recent: tr('search.recentTitle', '最近访问', 'Recent tabs'),
+    actions: tr('search.actionsTitle', '快捷操作', 'Quick actions'),
+    history: t('search.historyTitle'),
+    menus: tr('search.menusTitle', '页面导航', 'Pages'),
+    data: t('search.dataTitle')
+  }))
+
+  // 统一扁平分组索引模型：所有分组共享单一线性 activeIndex (0..flatItems.length - 1)
+  type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
+  const flatItems = computed<PaletteItem[]>(() => {
+    const items: PaletteItem[] = []
+    const pushItem = (entry: DistributiveOmit<PaletteItem, 'id' | 'globalIndex'>) => {
+      const globalIndex = items.length
+      items.push({
+        ...entry,
+        id: `art-search-opt-${globalIndex}`,
+        globalIndex
+      } as PaletteItem)
+    }
+
+    const hasQuery = Boolean(searchVal.value.trim())
+
+    if (!hasQuery) {
+      recentTabs.value.forEach((tab, idx) => {
+        pushItem({
+          group: 'recent',
+          key: `recent-${idx}-${tab.path}`,
+          tab,
+          title: tab.customTitle || formatMenuTitle(tab.title) || tab.path
+        })
+      })
+
+      matchedActions.value.forEach((action) => {
+        pushItem({
+          group: 'actions',
+          key: `action-${action.id}`,
+          action
+        })
+      })
+
+      historyResult.value.forEach((route, idx) => {
+        pushItem({
+          group: 'history',
+          key: `history-${idx}-${route.path || String(route.meta?.link || '')}`,
+          historyIndex: idx,
+          route,
+          title: formatMenuTitle(route.meta?.title || '')
+        })
+      })
+    } else {
+      matchedActions.value.forEach((action) => {
+        pushItem({
+          group: 'actions',
+          key: `action-${action.id}`,
+          action
+        })
+      })
+
+      searchResult.value.forEach((route, idx) => {
+        pushItem({
+          group: 'menus',
+          key: `menu-${idx}-${route.path || String(route.meta?.link || '')}`,
+          route,
+          title: formatMenuTitle(route.meta?.title || '')
+        })
+      })
+
+      dataResult.value.forEach((data, idx) => {
+        pushItem({
+          group: 'data',
+          key: `data-${idx}-${data.type}-${data.path}`,
+          data
+        })
+      })
+    }
+
+    return items
+  })
+
+  const groupedSections = computed<GroupedSection[]>(() => {
+    const sections: GroupedSection[] = []
+    const map = new Map<SearchGroupKey, GroupedSection>()
+
+    for (const item of flatItems.value) {
+      let section = map.get(item.group)
+      if (!section) {
+        section = {
+          group: item.group,
+          title: groupTitles.value[item.group],
+          items: []
+        }
+        map.set(item.group, section)
+        sections.push(section)
+      }
+      section.items.push(item)
+    }
+
+    return sections
+  })
+
+  const showLoadingState = computed(() => Boolean(searchVal.value.trim()) && isSearching.value)
+  const showEmptyState = computed(
+    () => Boolean(searchVal.value.trim()) && !isSearching.value && flatItems.value.length === 0
+  )
+  const showPanelBody = computed(
+    () => flatItems.value.length > 0 || showLoadingState.value || showEmptyState.value
+  )
+  const isListboxExpanded = computed(() => showSearchDialog.value && flatItems.value.length > 0)
+  const activeOptionId = computed(() => {
+    if (!showSearchDialog.value || flatItems.value.length === 0) return undefined
+    return flatItems.value[activeIndex.value]?.id
+  })
+
+  watch(flatItems, (items) => {
+    if (items.length === 0) {
+      activeIndex.value = 0
+    } else if (activeIndex.value >= items.length) {
+      activeIndex.value = items.length - 1
+    } else if (activeIndex.value < 0) {
+      activeIndex.value = 0
+    }
+  })
 
   // 生命周期钩子
   onMounted(() => {
@@ -175,63 +627,85 @@
   })
 
   onUnmounted(() => {
+    mittBus.off('openSearchDialog', openSearchDialog)
     document.removeEventListener('keydown', handleKeydown)
+    clearTimeout(focusTimer)
+    clearTimeout(keyboardNavTimer)
   })
 
   // 键盘快捷键处理
   const handleKeydown = (event: KeyboardEvent) => {
-    const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0
+    const isMac = /MAC/i.test(navigator.platform || navigator.userAgent)
     const isCommandKey = isMac ? event.metaKey : event.ctrlKey
 
     if (isCommandKey && event.key.toLowerCase() === 'k') {
       event.preventDefault()
-      showSearchDialog.value = true
-      focusInput()
+      if (!showSearchDialog.value) {
+        openSearchDialog()
+      } else {
+        focusInput()
+      }
+      return
     }
 
-    // 当搜索对话框打开时，处理方向键和回车键
-    if (showSearchDialog.value) {
-      if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        highlightPrevious()
-      } else if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        highlightNext()
-      } else if (event.key === 'Enter') {
-        event.preventDefault()
-        selectHighlighted()
-      } else if (event.key === 'Escape') {
-        event.preventDefault()
-        showSearchDialog.value = false
-      }
+    if (!showSearchDialog.value) return
+
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      highlightPrevious()
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      highlightNext()
+    } else if (event.key === 'Enter') {
+      if (event.isComposing) return
+      event.preventDefault()
+      selectHighlighted()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      showSearchDialog.value = false
     }
   }
 
   const focusInput = () => {
-    setTimeout(() => {
+    clearTimeout(focusTimer)
+    focusTimer = setTimeout(() => {
       searchInput.value?.focus()
+    }, 100)
+  }
+
+  const scheduleKeyboardNavReset = () => {
+    clearTimeout(keyboardNavTimer)
+    keyboardNavTimer = setTimeout(() => {
+      isKeyboardNavigating.value = false
     }, 100)
   }
 
   // 搜索逻辑
   const search = (val: string) => {
-    if (val) {
-      searchResult.value = flattenAndFilterMenuItems(menuList.value, val)
+    const trimmed = val.trim()
+    activeIndex.value = 0
+
+    if (trimmed) {
+      searchResult.value = flattenAndFilterMenuItems(menuList.value, trimmed)
+      isSearching.value = true
     } else {
       searchResult.value = []
+      isSearching.value = false
     }
+
     // 输入变化立即清掉上一次的业务联想，避免显示与当前关键词无关的旧结果
     dataResult.value = []
     suggestSeq++
-    fetchBackendSuggest(val, suggestSeq)
+    fetchBackendSuggest(trimmed, suggestSeq)
   }
-
-  let suggestSeq = 0
 
   // 后端业务数据联想（防抖 + 序号防竞态，避免逐字符打接口与旧响应回写）
   const fetchBackendSuggest = useDebounceFn(async (val: string, seq: number) => {
     if (!val) {
-      dataResult.value = []
+      if (seq === suggestSeq) {
+        dataResult.value = []
+        isSearching.value = false
+      }
       return
     }
     try {
@@ -239,18 +713,15 @@
       if (seq !== suggestSeq || searchVal.value.trim() !== val) return
       dataResult.value = rows
     } catch {
-      if (seq === suggestSeq) dataResult.value = []
+      if (seq === suggestSeq && searchVal.value.trim() === val) {
+        dataResult.value = []
+      }
+    } finally {
+      if (seq === suggestSeq && searchVal.value.trim() === val) {
+        isSearching.value = false
+      }
     }
   }, 300)
-
-  // 联想数据项跳转对应模块
-  const goDataPage = (item: SearchSuggestItem) => {
-    showSearchDialog.value = false
-    router.push(item.path)
-    searchVal.value = ''
-    searchResult.value = []
-    dataResult.value = []
-  }
 
   const flattenAndFilterMenuItems = (items: AppRouteRecord[], val: string): AppRouteRecord[] => {
     const lowerVal = val.toLowerCase()
@@ -278,110 +749,112 @@
     return result
   }
 
-  // 高亮控制并实现滚动条跟随
+  // 统一线性索引高亮与滚动跟随
   const highlightPrevious = () => {
-    isKeyboardNavigating.value = true
-    if (searchVal.value) {
-      highlightedIndex.value =
-        (highlightedIndex.value - 1 + searchResult.value.length) % searchResult.value.length
-      scrollToHighlightedItem()
-    } else {
-      historyHIndex.value =
-        (historyHIndex.value - 1 + historyResult.value.length) % historyResult.value.length
-      scrollToHighlightedHistoryItem()
+    const len = flatItems.value.length
+    if (len === 0) {
+      activeIndex.value = 0
+      return
     }
-    // 延迟重置键盘导航状态，防止立即被 hover 覆盖
-    setTimeout(() => {
-      isKeyboardNavigating.value = false
-    }, 100)
+    isKeyboardNavigating.value = true
+    activeIndex.value = (activeIndex.value - 1 + len) % len
+    scrollToActiveItem()
+    scheduleKeyboardNavReset()
   }
 
   const highlightNext = () => {
-    isKeyboardNavigating.value = true
-    if (searchVal.value) {
-      highlightedIndex.value = (highlightedIndex.value + 1) % searchResult.value.length
-      scrollToHighlightedItem()
-    } else {
-      historyHIndex.value = (historyHIndex.value + 1) % historyResult.value.length
-      scrollToHighlightedHistoryItem()
+    const len = flatItems.value.length
+    if (len === 0) {
+      activeIndex.value = 0
+      return
     }
-    setTimeout(() => {
-      isKeyboardNavigating.value = false
-    }, 100)
+    isKeyboardNavigating.value = true
+    activeIndex.value = (activeIndex.value + 1) % len
+    scrollToActiveItem()
+    scheduleKeyboardNavReset()
   }
 
-  const scrollToHighlightedItem = () => {
+  const scrollToActiveItem = () => {
     nextTick(() => {
-      if (!searchResultScrollbar.value || !searchResult.value.length) return
-
-      const scrollWrapper = searchResultScrollbar.value.wrapRef
-      if (!scrollWrapper) return
-
-      const highlightedElements = scrollWrapper.querySelectorAll('.result .box')
-      if (!highlightedElements[highlightedIndex.value]) return
-
-      const highlightedElement = highlightedElements[highlightedIndex.value] as HTMLElement
-      const itemHeight = highlightedElement.offsetHeight
-      const scrollTop = scrollWrapper.scrollTop
-      const containerHeight = scrollWrapper.clientHeight
-      const itemTop = highlightedElement.offsetTop
-      const itemBottom = itemTop + itemHeight
-
-      if (itemTop < scrollTop) {
-        searchResultScrollbar.value.setScrollTop(itemTop)
-      } else if (itemBottom > scrollTop + containerHeight) {
-        searchResultScrollbar.value.setScrollTop(itemBottom - containerHeight)
-      }
-    })
-  }
-
-  const scrollToHighlightedHistoryItem = () => {
-    nextTick(() => {
-      if (!searchResultScrollbar.value || !historyResult.value.length) return
-
-      const scrollWrapper = searchResultScrollbar.value.wrapRef
-      if (!scrollWrapper) return
-
-      const historyItems = scrollWrapper.querySelectorAll('.history-result .box')
-      if (!historyItems[historyHIndex.value]) return
-
-      const highlightedElement = historyItems[historyHIndex.value] as HTMLElement
-      const itemHeight = highlightedElement.offsetHeight
-      const scrollTop = scrollWrapper.scrollTop
-      const containerHeight = scrollWrapper.clientHeight
-      const itemTop = highlightedElement.offsetTop
-      const itemBottom = itemTop + itemHeight
-
-      if (itemTop < scrollTop) {
-        searchResultScrollbar.value.setScrollTop(itemTop)
-      } else if (itemBottom > scrollTop + containerHeight) {
-        searchResultScrollbar.value.setScrollTop(itemBottom - containerHeight)
+      const active = flatItems.value[activeIndex.value]
+      if (!active) return
+      const el = document.getElementById(active.id)
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'nearest' })
       }
     })
   }
 
   const selectHighlighted = () => {
-    if (searchVal.value && searchResult.value.length) {
-      searchGoPage(searchResult.value[highlightedIndex.value])
-    } else if (!searchVal.value && historyResult.value.length) {
-      searchGoPage(historyResult.value[historyHIndex.value])
+    const item = flatItems.value[activeIndex.value]
+    if (!item) return
+    executeItem(item)
+  }
+
+  const isHighlighted = (index: number) => activeIndex.value === index
+
+  const highlightOnHover = (index: number) => {
+    if (!isKeyboardNavigating.value && index >= 0 && index < flatItems.value.length) {
+      activeIndex.value = index
     }
   }
 
-  const isHighlighted = (index: number) => {
-    return highlightedIndex.value === index
+  const executeItem = (item: PaletteItem) => {
+    if (item.group === 'actions') {
+      skipRestoreFocus = !item.action.restoreFocusOnRun
+      showSearchDialog.value = false
+      resetSearchState()
+      item.action.run()
+      return
+    }
+
+    if (item.group === 'recent') {
+      goRecentTab(item.tab)
+      return
+    }
+
+    if (item.group === 'data') {
+      goDataPage(item.data)
+      return
+    }
+
+    searchGoPage(item.route)
   }
 
-  const searchBlur = () => {
-    highlightedIndex.value = 0
+  const resetSearchState = () => {
+    suggestSeq++
+    searchVal.value = ''
+    searchResult.value = []
+    dataResult.value = []
+    isSearching.value = false
+    activeIndex.value = 0
+  }
+
+  // 联想数据项跳转对应模块
+  const goDataPage = (item: SearchSuggestItem) => {
+    skipRestoreFocus = true
+    showSearchDialog.value = false
+    router.push(item.path)
+    resetSearchState()
+  }
+
+  // 最近页签跳转
+  const goRecentTab = (tab: WorkTab) => {
+    skipRestoreFocus = true
+    showSearchDialog.value = false
+    router.push({
+      path: tab.path,
+      query: tab.query as LocationQueryRaw | undefined
+    })
+    resetSearchState()
   }
 
   const searchGoPage = (item: AppRouteRecord) => {
+    skipRestoreFocus = true
     showSearchDialog.value = false
     addHistory(item)
     handleMenuJump(item)
-    searchVal.value = ''
-    searchResult.value = []
+    resetSearchState()
   }
 
   // 历史记录管理
@@ -392,19 +865,22 @@
   }
 
   const addHistory = (item: AppRouteRecord) => {
-    const itemKey = item.path || String(item.meta.link || '')
+    const itemKey = item.path || String(item.meta?.link || '')
     const hasItemIndex = historyResult.value.findIndex(
       (historyItem: AppRouteRecord) =>
-        (historyItem.path || String(historyItem.meta.link || '')) === itemKey
+        (historyItem.path || String(historyItem.meta?.link || '')) === itemKey
     )
 
     if (hasItemIndex !== -1) {
       historyResult.value.splice(hasItemIndex, 1)
-    } else if (historyResult.value.length >= historyMaxLength) {
+    } else if (historyResult.value.length >= HISTORY_MAX_LENGTH) {
       historyResult.value.pop()
     }
 
-    const cleanedItem = { ...item }
+    const cleanedItem: AppRouteRecord = {
+      ...item,
+      meta: { ...item.meta }
+    }
     delete cleanedItem.children
     delete cleanedItem.meta.authList
     historyResult.value.unshift(cleanedItem)
@@ -412,34 +888,34 @@
   }
 
   const deleteHistory = (index: number) => {
+    if (index < 0 || index >= historyResult.value.length) return
     historyResult.value.splice(index, 1)
     updateHistory()
   }
 
   // 对话框控制
   const openSearchDialog = () => {
+    if (!showSearchDialog.value) {
+      const activeEl = document.activeElement
+      lastFocusedElement =
+        activeEl instanceof HTMLElement && activeEl !== document.body ? activeEl : null
+      skipRestoreFocus = false
+    }
     showSearchDialog.value = true
     focusInput()
   }
 
   const closeSearchDialog = () => {
-    searchVal.value = ''
-    searchResult.value = []
-    dataResult.value = []
-    highlightedIndex.value = 0
-    historyHIndex.value = 0
-  }
-
-  // 修改 hover 高亮逻辑，只有在非键盘导航时才生效
-  const highlightOnHover = (index: number) => {
-    if (!isKeyboardNavigating.value && searchVal.value) {
-      highlightedIndex.value = index
-    }
-  }
-
-  const highlightOnHoverHistory = (index: number) => {
-    if (!isKeyboardNavigating.value && !searchVal.value) {
-      historyHIndex.value = index
+    resetSearchState()
+    const targetToRestore = skipRestoreFocus ? null : lastFocusedElement
+    lastFocusedElement = null
+    skipRestoreFocus = false
+    if (targetToRestore) {
+      nextTick(() => {
+        if (targetToRestore.isConnected && typeof targetToRestore.focus === 'function') {
+          targetToRestore.focus()
+        }
+      })
     }
   }
 </script>
@@ -534,6 +1010,20 @@
       border-color 0.14s ease,
       color 0.14s ease;
 
+    .search-item-icon {
+      color: var(--art-gray-500);
+      transition: color 0.14s ease;
+    }
+
+    .search-item-sub {
+      color: var(--art-gray-500);
+    }
+
+    .search-item-arrow {
+      color: var(--art-gray-400);
+      transition: color 0.14s ease;
+    }
+
     &:hover {
       color: var(--art-gray-900);
       background-color: var(--art-hover-color);
@@ -545,12 +1035,22 @@
       background-color: var(--el-color-primary);
       border-color: transparent;
 
+      .search-item-icon,
+      .search-item-sub,
+      .search-item-arrow {
+        color: rgb(255 255 255 / 88%);
+      }
+
       .selected-icon {
         color: rgb(255 255 255 / 85%);
 
         &:hover {
           color: #fff;
           background-color: rgb(255 255 255 / 16%);
+        }
+
+        &:focus-visible {
+          outline-color: rgb(255 255 255 / 90%);
         }
       }
     }
@@ -566,28 +1066,10 @@
       border-radius: var(--art-radius-xs, 4px);
     }
 
-    .search-item-sub {
-      color: var(--art-gray-500);
-    }
-
-    .search-item-arrow {
-      color: var(--art-gray-400);
-      transition: color 0.14s ease;
-    }
-
-    &:hover {
-      color: #fff;
-      background-color: var(--el-color-primary);
-      border-color: transparent;
-
+    &.is-highlighted {
       .search-type-badge {
         color: #fff;
         background-color: rgb(255 255 255 / 18%);
-      }
-
-      .search-item-sub,
-      .search-item-arrow {
-        color: rgb(255 255 255 / 85%);
       }
     }
   }
@@ -601,6 +1083,64 @@
     &:hover {
       color: var(--art-gray-900);
       background-color: var(--default-border);
+    }
+  }
+
+  .history-delete-btn {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    min-height: 24px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+
+    &:focus-visible {
+      outline: 2px solid var(--el-color-primary);
+      outline-offset: 1px;
+    }
+  }
+
+  .search-status-row {
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--art-gray-500);
+    background-color: var(--art-surface-subtle);
+    border-radius: var(--art-radius-sm, 6px);
+  }
+
+  .search-loading-spinner {
+    animation: art-search-spin 0.9s linear infinite;
+  }
+
+  .search-empty-state {
+    padding: 28px 16px;
+    color: var(--art-gray-500);
+  }
+
+  .search-empty-icon {
+    color: var(--art-gray-400);
+  }
+
+  .search-empty-text {
+    margin: 0;
+    font-size: 13px;
+    color: var(--art-gray-500);
+  }
+
+  @keyframes art-search-spin {
+    from {
+      transform: rotate(0deg);
+    }
+
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .search-loading-spinner {
+      animation: none;
     }
   }
 
@@ -645,8 +1185,7 @@
       }
     }
 
-    .search-result-item.is-highlighted,
-    .search-data-item:hover {
+    .search-result-item.is-highlighted {
       background-color: color-mix(in srgb, var(--el-color-primary) 90%, #fff);
     }
   }

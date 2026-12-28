@@ -12,7 +12,8 @@
     "requestCancelled": "请求已取消",
     "networkError": "网络连接异常，请检查网络连接",
     "requestFailed": "请求失败",
-    "requestConfigError": "请求配置错误"
+    "requestConfigError": "请求配置错误",
+    "traceIdCopied": "错误编号已复制"
   },
   "aiSecret": {
     "add": "新增密钥",
@@ -105,7 +106,14 @@
     "actions": {
       "switchLanguage": "切换语言",
       "switchTheme": "切换明暗主题",
-      "switchThemeColor": "切换主题色"
+      "switchThemeColor": "切换主题色",
+      "toggleMenu": "折叠或展开侧边栏",
+      "enterFullscreen": "进入全屏",
+      "exitFullscreen": "退出全屏",
+      "userMenu": "用户菜单",
+      "skipToMain": "跳到主内容",
+      "mainNav": "主导航",
+      "openWorktabMenu": "打开页签操作菜单"
     }
   },
   "common": {
@@ -138,7 +146,22 @@
     "dataTitle": "数据联想",
     "switchKeydown": "切换",
     "selectKeydown": "选择",
-    "exitKeydown": "关闭"
+    "exitKeydown": "关闭",
+    "listboxLabel": "全局搜索结果",
+    "recentTitle": "最近访问",
+    "actionsTitle": "快捷操作",
+    "menusTitle": "页面导航",
+    "loading": "正在搜索业务数据...",
+    "empty": "未找到与「{keyword}」匹配的结果",
+    "deleteHistoryAria": "删除历史记录：{title}",
+    "action": {
+      "toggleThemeLight": "切换为亮色主题",
+      "toggleThemeDark": "切换为暗色主题",
+      "toggleLanguage": "切换语言为 English",
+      "lockScreen": "锁定屏幕",
+      "openSettings": "打开系统设置",
+      "goHome": "返回工作台"
+    }
   },
   "setting": {
     "menuType": {
@@ -179,7 +202,8 @@
         "menuWidth": "菜单宽度",
         "tabStyle": "标签页风格",
         "pageTransition": "页面切换动画",
-        "borderRadius": "自定义圆角"
+        "borderRadius": "自定义圆角",
+        "watermarkLockedTip": "等保策略已强制开启水印，不可关闭"
       }
     },
     "tabStyle": {
@@ -483,8 +507,10 @@
       "closeOther": "关闭其他",
       "closeAll": "关闭全部",
       "scrollLeft": "向左滚动页签",
-      "scrollRight": "向右滚动页签"
-    }
+      "scrollRight": "向右滚动页签",
+      "closeCurrent": "关闭页签"
+    },
+    "ariaLabel": "已打开的页签"
   },
   "aiApi": {
     "genFailed": "生成失败。请检查后再发送",
@@ -673,7 +699,8 @@
       "inputPlaceholder": "请输入解锁密码",
       "btnText": "解锁",
       "backBtnText": "返回登录"
-    }
+    },
+    "securityActivated": "安全锁定已激活"
   },
   "aiMcpList": {
     "tabAll": "全部",
@@ -1510,7 +1537,9 @@
         "addUser": "新增用户",
         "editUser": "编辑用户",
         "export": "导出",
-        "import": "导入",
+        "import": {
+          "failDetailFileName": "用户导入失败明细.csv"
+        },
         "resetColumns": "恢复默认列",
         "columnsRestored": "已恢复默认列",
         "grant": "授权",
@@ -5018,5 +5047,14 @@
     "newNoticeDefault": "您有一条新的公告",
     "forceOfflineTitle": "强制下线",
     "forceOfflineDefault": "您的账号已被管理员强制下线"
+  },
+  "errorBoundary": {
+    "title": "页面加载遇到问题",
+    "pathLabel": "当前路径：",
+    "reload": "重新加载本页",
+    "copyDiagnostics": "复制诊断信息",
+    "copySuccess": "诊断信息已复制",
+    "copyFailed": "复制失败，请手动重试",
+    "unknownError": "发生未知渲染异常"
   }
 }

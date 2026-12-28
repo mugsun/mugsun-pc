@@ -118,7 +118,7 @@
     }
 
     if (targetPath.startsWith('http')) {
-      window.open(targetPath, '_blank')
+      window.open(targetPath, '_blank', 'noopener,noreferrer')
     } else if (router.hasRoute(targetPath)) {
       router.push({ name: targetPath })
     }

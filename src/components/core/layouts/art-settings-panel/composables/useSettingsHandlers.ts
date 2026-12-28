@@ -67,9 +67,10 @@ export function useSettingsHandlers() {
         domOperations.setHtmlClass('color-weak', settingStore.colorWeak)
       }
     ),
-    watermark: createToggleHandler(() =>
+    watermark: createToggleHandler(() => {
+      if (settingStore.watermarkLocked && settingStore.watermarkVisible) return
       settingStore.setWatermarkVisible(!settingStore.watermarkVisible)
-    ),
+    }),
     menuOpenWidth: createValueHandler<number>((width: number) =>
       settingStore.setMenuOpenWidth(width)
     ),

@@ -1,13 +1,34 @@
 <template>
   <div>
     <SectionTitle :title="$t('setting.basics.title')" class="mt-10" />
-    <SettingItem
-      v-for="config in basicSettingsConfig"
-      :key="config.key"
-      :config="config"
-      :model-value="getSettingValue(config.key)"
-      @change="handleSettingChange(config.handler, $event)"
-    />
+    <template v-for="config in basicSettingsConfig" :key="config.key">
+      <div
+        v-if="config.key === 'watermarkVisible'"
+        class="flex-cb mb-4 last:mb-2"
+        :class="{ 'mobile-hide': config.mobileHide }"
+      >
+        <span class="text-sm">{{ config.label }}</span>
+        <ElTooltip
+          :disabled="!watermarkLocked"
+          :content="$t('setting.basics.list.watermarkLockedTip')"
+          placement="left"
+        >
+          <span class="inline-flex">
+            <ElSwitch
+              :model-value="watermarkVisible"
+              :disabled="watermarkLocked"
+              @change="handleSettingChange(config.handler, $event)"
+            />
+          </span>
+        </ElTooltip>
+      </div>
+      <SettingItem
+        v-else
+        :config="config"
+        :model-value="getSettingValue(config.key)"
+        @change="handleSettingChange(config.handler, $event)"
+      />
+    </template>
   </div>
 </template>
 
@@ -35,6 +56,7 @@
     showNprogress,
     colorWeak,
     watermarkVisible,
+    watermarkLocked,
     menuOpenWidth,
     tabStyle,
     pageTransition,
@@ -53,6 +75,7 @@
     showNprogress,
     colorWeak,
     watermarkVisible,
+    watermarkLocked,
     menuOpenWidth,
     tabStyle,
     pageTransition,

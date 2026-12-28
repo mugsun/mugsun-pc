@@ -411,8 +411,11 @@ async function fetchUserInfo(): Promise<void> {
   userStore.setUserInfo(data)
   // 埋点身份绑定（$identify；事件级 user_id 最终由服务端按 token 裁定）
   trackIdentify(data.userId)
-  // 按后端策略开关全局水印（等保：用户名+日期，防截屏泄露溯源）
-  useSettingStore().setWatermarkVisible(!!data.watermark)
+  // 按后端策略开关并锁定全局水印（等保：用户名+租户+时间，防截屏泄露溯源）
+  const settingStore = useSettingStore()
+  const watermarkEnforced = !!data.watermark
+  settingStore.setWatermarkLocked(watermarkEnforced)
+  settingStore.setWatermarkVisible(watermarkEnforced)
   // 检查并清理工作台标签页（如果是不同用户登录）
   userStore.checkAndClearWorktabs()
   // 登录成功 / 刷新恢复登录态后拉取接口传输密钥（只存内存；失败则禁用加密）

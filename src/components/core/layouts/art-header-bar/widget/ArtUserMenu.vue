@@ -4,20 +4,21 @@
     ref="userMenuPopover"
     placement="bottom-end"
     :width="240"
-    :show-after="260"
-    :hide-after="100"
     :offset="10"
-    trigger="hover"
+    trigger="click"
     :show-arrow="false"
     popper-class="user-menu-popover"
     popper-style="padding: 5px 16px;"
   >
     <template #reference>
-      <div
-        class="size-8 shrink-0 flex-cc rounded-full c-p transition-colors duration-150 hover:bg-hover-color"
+      <button
+        type="button"
+        :aria-label="userMenuAriaLabel"
+        aria-haspopup="menu"
+        class="user-menu-trigger size-8 shrink-0 flex-cc rounded-full c-p bg-transparent border-0 p-0 transition-colors duration-150 hover:bg-hover-color focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--el-color-primary)]"
       >
         <ArtAvatar :src="userInfo.avatar" :name="displayName" :size="28" clickable />
-      </div>
+      </button>
     </template>
     <template #default>
       <div class="pt-2.5 pb-1">
@@ -41,18 +42,32 @@
           </div>
         </div>
         <ul class="py-2.5 mt-2.5 border-t border-[var(--default-border)]">
-          <li class="btn-item" @click="goPage('/system/user-center')">
-            <ArtSvgIcon icon="ri:user-3-line" />
-            <span>{{ $t('topBar.user.userCenter') }}</span>
+          <li>
+            <button
+              type="button"
+              class="btn-item w-full bg-transparent border-0 text-left"
+              @click="goPage('/system/user-center')"
+            >
+              <ArtSvgIcon icon="ri:user-3-line" />
+              <span>{{ $t('topBar.user.userCenter') }}</span>
+            </button>
           </li>
-          <li class="btn-item" @click="openFeedback()">
-            <ArtSvgIcon icon="ri:feedback-line" />
-            <span>{{ $t('components.userMenu.feedback') }}</span>
+          <li>
+            <button
+              type="button"
+              class="btn-item w-full bg-transparent border-0 text-left"
+              @click="openFeedback()"
+            >
+              <ArtSvgIcon icon="ri:feedback-line" />
+              <span>{{ $t('components.userMenu.feedback') }}</span>
+            </button>
           </li>
-          <div class="w-full h-px my-2 bg-[var(--default-border)]"></div>
-          <div class="log-out c-p" @click="loginOut">
-            {{ $t('topBar.user.logout') }}
-          </div>
+          <li class="w-full h-px my-2 bg-[var(--default-border)]" role="separator"></li>
+          <li>
+            <button type="button" class="log-out w-full bg-transparent c-p" @click="loginOut">
+              {{ $t('topBar.user.logout') }}
+            </button>
+          </li>
         </ul>
       </div>
     </template>
@@ -76,6 +91,11 @@
 
   const { getUserInfo: userInfo } = storeToRefs(userStore)
   const displayName = computed(() => userInfo.value.nickName || userInfo.value.userName || '')
+  const userMenuAriaLabel = computed(() =>
+    displayName.value
+      ? `${t('topBar.actions.userMenu')}: ${displayName.value}`
+      : t('topBar.actions.userMenu')
+  )
   const accountHandle = computed(() =>
     userInfo.value.userName && userInfo.value.userName !== displayName.value
       ? `@${userInfo.value.userName}`
@@ -157,6 +177,11 @@
       &:hover {
         color: var(--art-gray-900);
         background-color: var(--art-hover-color);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--el-color-primary);
+        outline-offset: -2px;
       }
     }
   }

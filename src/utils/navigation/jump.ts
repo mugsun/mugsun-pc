@@ -19,7 +19,7 @@ import { isNavigableMenuItem } from './route'
 
 // 打开外部链接
 export const openExternalLink = (link: string) => {
-  window.open(link, '_blank')
+  window.open(link, '_blank', 'noopener,noreferrer')
 }
 
 /**

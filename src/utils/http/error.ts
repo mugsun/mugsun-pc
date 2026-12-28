@@ -20,9 +20,12 @@
  *
  * @module utils/http/error
  */
+import { h } from 'vue'
 import { AxiosError } from 'axios'
 import { ApiStatus } from './status'
 import { $t } from '@/locales'
+import { copyText } from '@/utils/clipboard'
+import { extractTraceId } from './traceId'
 
 // 错误响应接口
 export interface ErrorResponse {
@@ -50,6 +53,8 @@ export interface ErrorLogData {
   method?: string
   /** 错误堆栈信息 */
   stack?: string
+  /** 全链路追踪编号（X-Trace-Id） */
+  trace_id?: string
 }
 
 /** 错误种类：network 无响应；http 非 2xx；business HTTP 200 但业务码失败 */
@@ -72,6 +77,8 @@ export class HttpError extends Error {
   public readonly isDuplicateSubmit: boolean
   /** 请求发出去了，等到超时也没有收到答复（和断网、连不上不同：服务端可能还在处理） */
   public readonly timedOut: boolean
+  /** 全链路追踪编号（优先响应头 x-trace-id，回退请求头 X-Trace-Id） */
+  public readonly traceId?: string
   /**
    * 已向用户提示过（toast）。埋点 SDK 在 skipHandledErrors 为 true 时据此（及 name==='HttpError'）
    * 跳过 $error 上报；管理台本身不再拦截，是否跳过由 SDK 开关决定。
@@ -90,6 +97,7 @@ export class HttpError extends Error {
       bizCode?: number
       duplicateSubmit?: boolean
       timedOut?: boolean
+      traceId?: string
     }
   ) {
     super(message)
@@ -104,6 +112,7 @@ export class HttpError extends Error {
     this.bizCode = options?.bizCode
     this.isDuplicateSubmit = options?.duplicateSubmit ?? false
     this.timedOut = options?.timedOut ?? false
+    this.traceId = options?.traceId
   }
 
   /** 是否网络异常（无响应） */
@@ -129,7 +138,8 @@ export class HttpError extends Error {
       timestamp: this.timestamp,
       url: this.url,
       method: this.method,
-      stack: this.stack
+      stack: this.stack,
+      trace_id: this.traceId
     }
   }
 }
@@ -180,6 +190,7 @@ export function handleError(error: AxiosError<ErrorResponse>): never {
   // 服务端业务文案（非空字符串）优先，含 401/403
   const businessMsg = typeof rawMsg === 'string' && rawMsg.trim() ? rawMsg : ''
   const requestConfig = error.config
+  const traceId = extractTraceId(error.response?.headers, requestConfig?.headers)
 
   // 处理网络错误
   if (!error.response) {
@@ -187,7 +198,8 @@ export function handleError(error: AxiosError<ErrorResponse>): never {
       url: requestConfig?.url,
       method: requestConfig?.method?.toUpperCase(),
       errorKind: 'network',
-      timedOut: isTimeout(error)
+      timedOut: isTimeout(error),
+      traceId
     })
   }
 
@@ -201,8 +213,42 @@ export function handleError(error: AxiosError<ErrorResponse>): never {
     data: error.response.data,
     bizCode: typeof rawCode === 'number' ? rawCode : undefined,
     url: requestConfig?.url,
-    method: requestConfig?.method?.toUpperCase()
+    method: requestConfig?.method?.toUpperCase(),
+    traceId
   })
+}
+
+/** 仅对 5xx / 网络异常 / 超时或网关 504（noAnswerYet）且存在 traceId 时展示可复制的错误编号 */
+function shouldShowTraceChip(error: HttpError): boolean {
+  return Boolean(
+    error.traceId &&
+      (error.code >= ApiStatus.internalServerError || error.isNetworkError || error.noAnswerYet)
+  )
+}
+
+/** 构建带一键复制错误编号标签的错误提示 VNode */
+function buildTraceErrorVNode(error: HttpError, traceId: string) {
+  const shortId = traceId.length > 8 ? traceId.slice(-8) : traceId
+  return h('span', { class: 'inline-flex items-center gap-1.5 flex-wrap' }, [
+    h('span', error.message),
+    h(
+      'button',
+      {
+        type: 'button',
+        class:
+          'inline-flex items-center px-1.5 py-0.5 text-xs font-mono leading-none rounded bg-black/5 hover:bg-black/10 border border-current/20 cursor-pointer transition-colors',
+        title: traceId,
+        'data-trace-id': traceId,
+        onClick: (event: MouseEvent) => {
+          event.stopPropagation()
+          void copyText(traceId).then((ok) => {
+            if (ok) ElMessage.success($t('httpMsg.traceIdCopied'))
+          })
+        }
+      },
+      `#${shortId}`
+    )
+  ])
 }
 
 /**
@@ -214,7 +260,11 @@ export function showError(error: HttpError, showMessage: boolean = true): void {
   if (!showMessage) {
     return
   }
-  ElMessage.error(error.message)
+  if (shouldShowTraceChip(error)) {
+    ElMessage.error({ message: buildTraceErrorVNode(error, error.traceId!) })
+  } else {
+    ElMessage.error(error.message)
+  }
   // 已提示给用户：SDK 在 skipHandledErrors=true 时据此跳过
   error.handled = true
   // 记录错误日志

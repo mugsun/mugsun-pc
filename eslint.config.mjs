@@ -67,6 +67,10 @@ export default [
     files: ['**/*.vue'],
     languageOptions: {
       parserOptions: { parser: tseslint.parser }
+    },
+    rules: {
+      // 其余 5 个已净化文件待补审计注释后升级为 'error'
+      'vue/no-v-html': 'warn'
     }
   },
   // 架构守卫：

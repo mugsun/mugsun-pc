@@ -36,6 +36,18 @@ rules:
     languages: [typescript, javascript]
     severity: ERROR
 
+  - id: mugsun-vue-no-raw-v-html
+    patterns:
+      - pattern-regex: 'v-html\s*=\s*["''][^"'']+["'']'
+      - pattern-not-regex: 'v-html\s*=\s*["''](?:DOMPurify\.sanitize\(|purifier\.sanitize\(|sanitized[A-Za-z0-9_]*|svgSafe|svgContent|diffHtmlStr|renderMd(?:own)?\()'
+    paths:
+      include:
+        - 'src/**/*.vue'
+        - 'modules/**/*.vue'
+    message: '禁止在 Vue 模板中使用未净化的裸 v-html，必须经 DOMPurify.sanitize 净化。'
+    languages: [generic]
+    severity: ERROR
+
   - id: mugsun-ts-no-hardcoded-secret-token
     pattern-regex: '(?i)(?:sk-[a-zA-Z0-9]{24,}|ghp_[a-zA-Z0-9]{30,}|AKIA[0-9A-Z]{16})'
     paths:

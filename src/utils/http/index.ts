@@ -21,6 +21,7 @@ import { useUserStore } from '@/store/modules/user'
 import { ApiStatus } from './status'
 import { HttpError, handleError, showError, showNoAnswerYet, showSuccess } from './error'
 import { reportApiError } from './api-error-report'
+import { TRACE_HEADER, extractTraceId, newTraceId } from './traceId'
 import i18n, { $t } from '@/locales'
 import { unref } from 'vue'
 import { toAcceptLanguage } from './lang'
@@ -164,6 +165,10 @@ axiosInstance.interceptors.request.use(
     if (!request.headers.has('Accept-Language')) {
       request.headers.set('Accept-Language', currentAcceptLanguage())
     }
+    // 全链路追踪编号：调用方未显式传入 X-Trace-Id 时自动注入
+    if (!request.headers.has(TRACE_HEADER)) {
+      request.headers.set(TRACE_HEADER, newTraceId())
+    }
 
     if (request.data && !(request.data instanceof FormData) && !request.headers['Content-Type']) {
       request.headers.set('Content-Type', 'application/json')
@@ -187,11 +192,12 @@ axiosInstance.interceptors.response.use(
     if ((response.config as ExtendedAxiosRequestConfig).skipEnvelope) return response
     const { code, msg, data } = response.data
     if (code === ApiStatus.success) return response
+    const traceId = extractTraceId(response.headers, response.config.headers)
     if (code === ApiStatus.unauthorized) {
       if (canRefresh(response.config as ExtendedAxiosRequestConfig)) {
-        return retryAfterRefresh(response.config, msg)
+        return retryAfterRefresh(response.config, msg, traceId)
       }
-      handleUnauthorizedError(msg)
+      handleUnauthorizedError(msg, traceId)
     }
     const message = msg || $t('httpMsg.requestFailed')
     const url = response.config.url
@@ -204,24 +210,30 @@ axiosInstance.interceptors.response.use(
       url,
       method,
       errorKind: 'business',
-      bizCode: typeof code === 'number' ? code : undefined
+      bizCode: typeof code === 'number' ? code : undefined,
+      traceId
     })
   },
   (error) => {
     if (error.response?.status === ApiStatus.unauthorized) {
       const config = error.config as ExtendedAxiosRequestConfig | undefined
+      const traceId = extractTraceId(error.response?.headers, error.config?.headers)
       if (config && canRefresh(config)) {
-        return retryAfterRefresh(config as InternalAxiosRequestConfig)
+        return retryAfterRefresh(config as InternalAxiosRequestConfig, undefined, traceId)
       }
-      handleUnauthorizedError()
+      handleUnauthorizedError(undefined, traceId)
     }
     return Promise.reject(handleError(error))
   }
 )
 
 /** 统一创建HttpError */
-function createHttpError(message: string, code: number, data?: unknown) {
-  return new HttpError(message, code, data === undefined ? undefined : { data })
+function createHttpError(message: string, code: number, data?: unknown, traceId?: string) {
+  return new HttpError(
+    message,
+    code,
+    data === undefined && traceId === undefined ? undefined : { data, traceId }
+  )
 }
 
 /** 不参与 401 自动刷新重试的端点（登录/刷新/登出本身，防递归与登出复活；/auth/ws-ticket 为正常鉴权换票端点，允许走自动刷新） */
@@ -289,16 +301,22 @@ function refreshAccessToken(): Promise<boolean> {
  */
 async function retryAfterRefresh(
   config: InternalAxiosRequestConfig,
-  message?: string
+  message?: string,
+  traceId?: string
 ): Promise<AxiosResponse> {
   const ok = await refreshAccessToken()
-  if (!ok) return handleUnauthorizedError(message)
+  if (!ok) return handleUnauthorizedError(message, traceId)
   return axiosInstance.request({ ...config, _retried: true } as ExtendedAxiosRequestConfig)
 }
 
 /** 处理401错误（带防抖） */
-function handleUnauthorizedError(message?: string): never {
-  const error = createHttpError(message || $t('httpMsg.unauthorized'), ApiStatus.unauthorized)
+function handleUnauthorizedError(message?: string, traceId?: string): never {
+  const error = createHttpError(
+    message || $t('httpMsg.unauthorized'),
+    ApiStatus.unauthorized,
+    undefined,
+    traceId
+  )
 
   if (!isUnauthorizedErrorShown) {
     isUnauthorizedErrorShown = true

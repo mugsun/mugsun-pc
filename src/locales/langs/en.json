@@ -12,7 +12,8 @@
     "requestCancelled": "Request cancelled",
     "networkError": "Network connection error, please check your connection",
     "requestFailed": "Request failed",
-    "requestConfigError": "Request configuration error"
+    "requestConfigError": "Request configuration error",
+    "traceIdCopied": "Trace ID copied"
   },
   "aiSecret": {
     "add": "New key",
@@ -105,7 +106,14 @@
     "actions": {
       "switchLanguage": "Switch language",
       "switchTheme": "Toggle color theme",
-      "switchThemeColor": "Switch theme color"
+      "switchThemeColor": "Switch theme color",
+      "toggleMenu": "Toggle sidebar menu",
+      "enterFullscreen": "Enter fullscreen",
+      "exitFullscreen": "Exit fullscreen",
+      "userMenu": "User menu",
+      "skipToMain": "Skip to main content",
+      "mainNav": "Main navigation",
+      "openWorktabMenu": "Open tab actions menu"
     }
   },
   "common": {
@@ -138,7 +146,22 @@
     "dataTitle": "Data suggestions",
     "switchKeydown": "Navigate",
     "selectKeydown": "Select",
-    "exitKeydown": "Close"
+    "exitKeydown": "Close",
+    "listboxLabel": "Global search results",
+    "recentTitle": "Recent tabs",
+    "actionsTitle": "Quick actions",
+    "menusTitle": "Pages",
+    "loading": "Searching data...",
+    "empty": "No results found for \"{keyword}\"",
+    "deleteHistoryAria": "Remove history item: {title}",
+    "action": {
+      "toggleThemeLight": "Switch to light theme",
+      "toggleThemeDark": "Switch to dark theme",
+      "toggleLanguage": "Switch language to Chinese",
+      "lockScreen": "Lock screen",
+      "openSettings": "Open system settings",
+      "goHome": "Back to workbench"
+    }
   },
   "setting": {
     "menuType": {
@@ -179,7 +202,8 @@
         "menuWidth": "Menu width",
         "tabStyle": "Tab style",
         "pageTransition": "Page animation",
-        "borderRadius": "Custom radius"
+        "borderRadius": "Custom radius",
+        "watermarkLockedTip": "Watermark is enforced by security policy and cannot be disabled"
       }
     },
     "tabStyle": {
@@ -483,8 +507,10 @@
       "closeOther": "Close other",
       "closeAll": "Close all",
       "scrollLeft": "Scroll tabs left",
-      "scrollRight": "Scroll tabs right"
-    }
+      "scrollRight": "Scroll tabs right",
+      "closeCurrent": "Close tab"
+    },
+    "ariaLabel": "Opened tabs"
   },
   "aiApi": {
     "genFailed": "Generation failed. Check your input and send again.",
@@ -673,7 +699,8 @@
       "inputPlaceholder": "Please input unlock password",
       "btnText": "Unlock",
       "backBtnText": "Back to login"
-    }
+    },
+    "securityActivated": "Security Lock Activated"
   },
   "aiMcpList": {
     "tabAll": "All",
@@ -1510,7 +1537,9 @@
         "addUser": "Add User",
         "editUser": "Edit User",
         "export": "Export",
-        "import": "Import",
+        "import": {
+          "failDetailFileName": "user-import-failures.csv"
+        },
         "resetColumns": "Restore Default Columns",
         "columnsRestored": "Default columns restored",
         "grant": "Authorize",
@@ -5018,5 +5047,14 @@
     "newNoticeDefault": "You have a new announcement",
     "forceOfflineTitle": "Signed Out",
     "forceOfflineDefault": "Your account has been signed out by an administrator"
+  },
+  "errorBoundary": {
+    "title": "Something went wrong on this page",
+    "pathLabel": "Path: ",
+    "reload": "Reload Page",
+    "copyDiagnostics": "Copy Diagnostics",
+    "copySuccess": "Diagnostics copied",
+    "copyFailed": "Copy failed, please try again",
+    "unknownError": "An unexpected rendering error occurred"
   }
 }

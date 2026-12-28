@@ -66,6 +66,8 @@ let retriedCount = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 // 令牌监听注册标记
 let tokenWatchRegistered = false
+// 网络/可见性生命周期监听注册标记
+let lifecycleListenersRegistered = false
 
 // 连接状态（内部可写）
 const connected = ref(false)
@@ -244,12 +246,22 @@ export const computeReconnectDelay = (attempt: number, rand: number = Math.rando
 }
 
 /**
+ * 页面是否处于隐藏状态（后台标签页 / 系统休眠）
+ */
+const isDocumentHidden = (): boolean =>
+  typeof document !== 'undefined' && document.visibilityState === 'hidden'
+
+/**
  * 安排重连：指数退避 + 随机抖动，最多重试 MAX_RECONNECT_RETRIES 次
- * 主动断开或已登出（无令牌）时不再重连
+ * 主动断开、已登出（无令牌）或页面处于隐藏态时不再调度无效重试
  */
 const scheduleReconnect = (): void => {
   if (manualClosed || !socket) return
   if (!useUserStore().accessToken) return
+  if (isDocumentHidden()) {
+    clearRetryTimer()
+    return
+  }
   if (retriedCount >= MAX_RECONNECT_RETRIES) {
     console.warn(`[Socket] 消息推送连接重试 ${MAX_RECONNECT_RETRIES} 次后仍失败，停止重连`)
     return
@@ -259,12 +271,69 @@ const scheduleReconnect = (): void => {
   clearRetryTimer()
   retryTimer = setTimeout(() => {
     retryTimer = null
-    if (manualClosed || !useUserStore().accessToken) return
+    if (manualClosed || !useUserStore().accessToken || isDocumentHidden()) return
     // 重连前重新换票（旧票用后即焚不可复用）；取票失败继续退避
     void openSocketWithTicket().then((ok) => {
       if (!ok) scheduleReconnect()
     })
   }, delay)
+}
+
+/**
+ * 断网恢复或切回前台时自愈重连：
+ * 即使此前已耗尽 MAX_RECONNECT_RETRIES，只要仍处于应连状态且未 OPEN/CONNECTING，立即重置重试计数并建连。
+ */
+const resumeConnectionIfNeeded = (): void => {
+  const userStore = useUserStore()
+  if (
+    manualClosed ||
+    !socket ||
+    !userStore.accessToken ||
+    userStore.getUserInfo?.needChangePassword
+  ) {
+    return
+  }
+  if (socket.status.value === 'OPEN' || socket.status.value === 'CONNECTING' || openingPromise) {
+    return
+  }
+  retriedCount = 0
+  clearRetryTimer()
+  void openSocketWithTicket().then((ok) => {
+    if (!ok && !manualClosed && !useUserStore().getUserInfo?.needChangePassword) {
+      scheduleReconnect()
+    }
+  })
+}
+
+const handleOnline = (): void => {
+  resumeConnectionIfNeeded()
+}
+
+const handleVisibilityChange = (): void => {
+  if (isDocumentHidden()) {
+    clearRetryTimer()
+    return
+  }
+  resumeConnectionIfNeeded()
+}
+
+const registerLifecycleListeners = (): void => {
+  if (lifecycleListenersRegistered) return
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+  window.addEventListener('online', handleOnline)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  lifecycleListenersRegistered = true
+}
+
+const unregisterLifecycleListeners = (): void => {
+  if (!lifecycleListenersRegistered) return
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('online', handleOnline)
+  }
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }
+  lifecycleListenersRegistered = false
 }
 
 /**
@@ -323,6 +392,7 @@ export const connectMessageSocket = (): void => {
   const userStore = useUserStore()
   if (!userStore.accessToken || userStore.getUserInfo?.needChangePassword) return
   registerTokenWatch()
+  registerLifecycleListeners()
   manualClosed = false
   if (!socket) {
     socket = createSocket()
@@ -348,5 +418,6 @@ export const disconnectMessageSocket = (): void => {
   manualClosed = true
   retriedCount = 0
   clearRetryTimer()
+  unregisterLifecycleListeners()
   socket?.close()
 }

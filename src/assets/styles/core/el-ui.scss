@@ -1297,8 +1297,13 @@ html.dark .el-table {
   overflow: hidden;
 }
 
-.el-dropdown-selfdefine:focus {
-  outline: none !important;
+.el-dropdown-selfdefine:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.el-dropdown-selfdefine:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 
 // 处理移动端组件兼容性
@@ -1636,9 +1641,14 @@ html.dark .el-table {
     center / contain no-repeat;
 }
 
-// 去除 el-dropdown 鼠标放上去出现的边框
+// el-dropdown/tooltip 仅在键盘聚焦时显示高对比焦点环，避免鼠标点击残留外框
+.el-tooltip__trigger:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .el-tooltip__trigger:focus-visible {
-  outline: unset;
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 
 // ipad 表单右侧按钮优化
@@ -1823,11 +1833,17 @@ html.dark .el-table {
   }
 }
 
-// 隐藏折叠菜单弹窗 hover 出现的边框
-.menu-left-popper:focus-within,
-.horizontal-menu-popper:focus-within {
-  outline: none !important;
-  box-shadow: none !important;
+// 折叠菜单弹窗仅在键盘聚焦内部项时显示高对比焦点环，避免鼠标悬停出现边框
+.menu-left-popper:focus-within:not(:has(:focus-visible)),
+.horizontal-menu-popper:focus-within:not(:has(:focus-visible)) {
+  outline: none;
+  box-shadow: none;
+}
+
+.menu-left-popper :focus-visible,
+.horizontal-menu-popper :focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 
 // ================================================================

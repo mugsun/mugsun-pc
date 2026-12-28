@@ -29,8 +29,6 @@ const aiPluginMods = import.meta.glob<{ setupAi: (app: ReturnType<typeof createA
 )
 
 async function bootstrap() {
-  document.addEventListener('touchstart', function () {}, { passive: false })
-
   const app = createApp(App)
   initStore(app)
   initRouter(app)

@@ -212,12 +212,33 @@ function stripComments(code) {
   return out
 }
 
+function stripHtmlComments(code) {
+  return code.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '))
+}
+
 function scanSastSource(fileLabel, content, lang) {
   const findings = []
   const cleaned = stripComments(content)
   const lines = cleaned.split('\n')
 
   if (lang === 'ts') {
+    if (fileLabel.endsWith('.vue')) {
+      const hasSanitizer =
+        /\b(?:DOMPurify|purifier)\.sanitize\s*\(/.test(cleaned) ||
+        /\bimport\s*\{[^}]*\brenderMarkdown\b[^}]*\}\s*from\b/.test(cleaned)
+      const htmlLines = stripHtmlComments(content).split('\n')
+      htmlLines.forEach((line, idx) => {
+        if (/\bv-html\s*=\s*["'][^"']+["']/.test(line) && !hasSanitizer) {
+          findings.push({
+            rule: 'mugsun-vue-no-raw-v-html',
+            severity: 'ERROR',
+            file: fileLabel,
+            line: idx + 1,
+            snippet: line.trim().slice(0, 100)
+          })
+        }
+      })
+    }
     lines.forEach((line, idx) => {
       const ln = idx + 1
       if (/\beval\s*\(/.test(line) || /\bnew\s+Function\s*\(/.test(line)) {
@@ -442,18 +463,24 @@ const tsCanary = scanSastSource(
   `const url = "http://x"; eval("1"); el.innerHTML = bad; document.write(x); const k = "${syntheticToken}";`,
   'ts'
 )
+const vueCanary = scanSastSource(
+  'canary.vue',
+  `<template><div v-html="rawUserInput"></div></template>`,
+  'ts'
+)
 const javaCanary = scanSastSource(
   'mugsun-boot/src/main/java/com/mugsun/boot/auth/Canary.java',
   `new ObjectInputStream(in); Runtime.getRuntime().exec(cmd); new ObjectMapper();`,
   'java'
 )
-const canaryVerified = tsCanary.length >= 4 && javaCanary.length >= 3
+const canaryVerified = tsCanary.length >= 4 && vueCanary.length >= 1 && javaCanary.length >= 3
 
 const filesScanned = pcTsFiles.length + bootJavaFiles.length
 const ok =
   trivySummary.executed &&
   trivySummary.secrets_count === 0 &&
   trivySummary.misconfig_high_critical_count === 0 &&
+  trivySummary.unique_critical_cves === 0 &&
   !semgrepCliFailed &&
   canaryVerified &&
   sastFindings.length === 0

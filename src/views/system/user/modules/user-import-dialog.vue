@@ -149,6 +149,7 @@
   import type { UploadFile, UploadInstance, UploadRawFile } from 'element-plus'
   import { downloadUserImportTemplate, importUser } from '@/api/user'
   import type { UserImportResult } from '@/api/user/type'
+  import { buildCsvContent } from '@/utils/csv'
 
   interface Props {
     visible: boolean
@@ -244,20 +245,9 @@
       t('pages.system.user.fields.username'),
       t('pages.system.user.importDialog.reason')
     ]
-    const lines = [
-      header.join(','),
-      ...result.value.failList.map((f) => [f.rowIndex, f.username, f.reason].map(csvCell).join(','))
-    ]
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
-    FileSaver.saveAs(blob, '用户导入失败明细.csv')
-  }
-
-  const csvCell = (value: string | number | undefined): string => {
-    const text = String(value ?? '')
-    if (/[",\r\n]/.test(text)) {
-      return `"${text.replace(/"/g, '""')}"`
-    }
-    return text
+    const rows = result.value.failList.map((f) => [f.rowIndex, f.username, f.reason])
+    const blob = new Blob([buildCsvContent(header, rows)], { type: 'text/csv;charset=utf-8' })
+    FileSaver.saveAs(blob, t('pages.system.user.import.failDetailFileName'))
   }
 </script>
 

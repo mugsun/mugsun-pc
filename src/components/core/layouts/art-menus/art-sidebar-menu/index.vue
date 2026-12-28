@@ -1,7 +1,8 @@
 <!-- 左侧菜单 或 双列菜单 -->
 <template>
-  <div
+  <nav
     class="layout-sidebar"
+    :aria-label="$t('topBar.actions.mainNav')"
     v-if="showLeftMenu || isDualMenu"
     :class="{ 'no-border': menuList.length === 0 }"
   >
@@ -160,7 +161,7 @@
         }"
       />
     </div>
-  </div>
+  </nav>
 </template>
 
 <script setup lang="ts">

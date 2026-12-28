@@ -859,7 +859,7 @@ const track = createTracker({
     }
     const resp: any = await fetchTrackVisualToken({ appKey: appKey.value, targetUrl })
     if (!resp?.token) return
-    window.open(resp.url, '_blank')
+    window.open(resp.url, '_blank', 'noopener,noreferrer')
     visualToken.value = resp.token
     visualExpireAt.value = Date.now() + (resp.expireSeconds ?? 1800) * 1000
     visualDrafts.value = []

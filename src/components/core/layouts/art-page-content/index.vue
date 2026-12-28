@@ -14,27 +14,29 @@
       </div>
     </div>
 
-    <RouterView v-if="isRefresh" v-slot="{ Component, route }" :style="contentStyle">
-      <!-- 缓存路由：KeepAlive 与 Transition 同用会导致 Tab 切换时旧页残留，故不加过渡；按 route.path 建键避免仅 query 变更整页卸载重建 -->
-      <KeepAlive :max="10" :exclude="keepAliveExclude">
-        <component
-          class="art-page-view"
-          :is="Component"
-          :key="route.path"
-          v-if="route.meta.keepAlive"
-        />
-      </KeepAlive>
+    <ArtErrorBoundary>
+      <RouterView v-if="isRefresh" v-slot="{ Component, route }" :style="contentStyle">
+        <!-- 缓存路由：KeepAlive 与 Transition 同用会导致 Tab 切换时旧页残留，故不加过渡；按 route.path 建键避免仅 query 变更整页卸载重建 -->
+        <KeepAlive :max="10" :exclude="keepAliveExclude">
+          <component
+            class="art-page-view"
+            :is="Component"
+            :key="route.path"
+            v-if="route.meta.keepAlive"
+          />
+        </KeepAlive>
 
-      <!-- 非缓存路由动画：按 route.path 建键，确保同路径仅 query 切换（如 /gis/lab?code=...）原地响应不重挂载 -->
-      <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
-        <component
-          class="art-page-view"
-          :is="Component"
-          :key="route.path"
-          v-if="!route.meta.keepAlive"
-        />
-      </Transition>
-    </RouterView>
+        <!-- 非缓存路由动画：按 route.path 建键，确保同路径仅 query 切换（如 /gis/lab?code=...）原地响应不重挂载 -->
+        <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
+          <component
+            class="art-page-view"
+            :is="Component"
+            :key="route.path"
+            v-if="!route.meta.keepAlive"
+          />
+        </Transition>
+      </RouterView>
+    </ArtErrorBoundary>
 
     <!-- 全屏页面切换过渡遮罩（用于提升页面切换视觉体验） -->
     <Teleport to="body">
@@ -51,6 +53,7 @@
   import { useAutoLayoutHeight } from '@/hooks/core/useLayoutHeight'
   import { useSettingStore } from '@/store/modules/setting'
   import { useWorktabStore } from '@/store/modules/worktab'
+  import ArtErrorBoundary from './ArtErrorBoundary.vue'
 
   defineOptions({ name: 'ArtPageContent' })
 

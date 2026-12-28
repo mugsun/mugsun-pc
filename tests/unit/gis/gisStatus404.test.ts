@@ -112,7 +112,7 @@ describe('fetchGisStatus：其他错误保持原行为', () => {
     reply = { status: 500, data: { code: 500, msg: '服务器开小差了' } }
     await expect(fetchGisStatus()).rejects.toMatchObject({ code: 500, handled: true })
     expect(elError).toHaveBeenCalledTimes(1)
-    expect(elError).toHaveBeenCalledWith('服务器开小差了')
+    expect(JSON.stringify(elError.mock.calls[0][0])).toContain('服务器开小差了')
   })
 
   it('HTTP 500 + silent → 抛出但不弹 toast', async () => {
@@ -127,6 +127,6 @@ describe('fetchGisStatus：其他错误保持原行为', () => {
   it('信封业务失败（非 404）照旧抛出并弹 toast', async () => {
     reply = { status: 200, data: { code: 50001, msg: '状态查询失败' } }
     await expect(fetchGisStatus()).rejects.toMatchObject({ bizCode: 50001 })
-    expect(elError).toHaveBeenCalledWith('状态查询失败')
+    expect(JSON.stringify(elError.mock.calls[0][0])).toContain('状态查询失败')
   })
 })

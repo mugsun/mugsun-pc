@@ -103,6 +103,7 @@
         <ElDivider content-position="left">{{
           $t('pages.system.dataAudit.snapshotDiff')
         }}</ElDivider>
+        <!-- 已通过 DOMPurify.sanitize(..., { USE_PROFILES: { html: true } }) 净化 -->
         <!-- eslint-disable-next-line vue/no-v-html -->
         <div class="diff-view" v-html="diffHtmlStr"></div>
       </ElDialog>
@@ -122,6 +123,7 @@
   import { ElTag } from 'element-plus'
   import { createTwoFilesPatch } from 'diff'
   import { html as renderDiff } from 'diff2html'
+  import DOMPurify from 'dompurify'
   import 'diff2html/bundles/css/diff2html.min.css'
   import { useI18n } from 'vue-i18n'
 
@@ -218,11 +220,12 @@
       '',
       ''
     )
-    return renderDiff(patch, {
+    const html = renderDiff(patch, {
       drawFileList: false,
       matching: 'lines',
       outputFormat: lineByLine ? 'line-by-line' : 'side-by-side'
     })
+    return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
   }
 
   const diffHtmlStr = computed(() =>

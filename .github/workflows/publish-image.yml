@@ -124,3 +124,37 @@ jobs:
           subject-name: ghcr.io/mugsun/mugsun-pc
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+
+      - name: Install verified Trivy (SHA-256 pinned)
+        env:
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          set -euo pipefail
+          f="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSLo "${RUNNER_TEMP}/${f}" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${f}"
+          echo "${TRIVY_SHA256}  ${RUNNER_TEMP}/${f}" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/${f}" -C "${RUNNER_TEMP}" trivy
+          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+
+      - name: Generate CycloneDX SBOM
+        env:
+          IMAGE_REF: ghcr.io/mugsun/mugsun-pc@${{ steps.build.outputs.digest }}
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/sbom"
+          trivy image --quiet --format cyclonedx --platform linux/amd64 \
+            --output "${RUNNER_TEMP}/sbom/mugsun-pc-amd64.cdx.json" "${IMAGE_REF}"
+          trivy image --quiet --format cyclonedx --platform linux/arm64 \
+            --output "${RUNNER_TEMP}/sbom/mugsun-pc-arm64.cdx.json" "${IMAGE_REF}"
+
+      - name: Upload CycloneDX SBOM artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom-mugsun-pc-${{ steps.version.outputs.value }}
+          path: ${{ runner.temp }}/sbom/*.cdx.json
+          if-no-files-found: error
+          retention-days: 90

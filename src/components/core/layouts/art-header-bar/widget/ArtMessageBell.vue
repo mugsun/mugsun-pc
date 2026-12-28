@@ -16,7 +16,11 @@
         :hidden="messageStore.unreadCount === 0"
         class="message-badge"
       >
-        <ArtIconButton icon="ri:notification-2-line" />
+        <ArtIconButton
+          icon="ri:notification-2-line"
+          :aria-label="bellAriaLabel"
+          :title="$t('components.messageBell.title')"
+        />
       </ElBadge>
     </template>
     <template #default>
@@ -74,6 +78,12 @@
   const messageStore = useMessageStore()
   const popoverRef = ref()
   const list = ref<any[]>([])
+
+  const bellAriaLabel = computed(() =>
+    messageStore.unreadCount > 0
+      ? `${t('components.messageBell.title')} (${messageStore.unreadCount})`
+      : t('components.messageBell.title')
+  )
 
   const loadRecent = async () => {
     list.value = (await fetchMsgRecent(8)) || []

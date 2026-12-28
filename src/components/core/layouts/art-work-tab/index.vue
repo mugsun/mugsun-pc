@@ -17,9 +17,17 @@
       }"
       ref="scrollRef"
     >
+      <div
+        v-if="list.length"
+        role="tablist"
+        :aria-label="t('worktab.ariaLabel')"
+        :aria-owns="tabOwnerIds"
+        class="sr-only"
+      />
       <ul
         class="whitespace-nowrap !bg-transparent inline-flex items-center w-max"
         :class="[tabStyle === 'tab-google' ? 'pl-1' : '']"
+        role="presentation"
         ref="tabsRef"
         :style="{
           transform: `translateX(${scrollState.translateX}px)`,
@@ -33,28 +41,44 @@
             tabStyle === 'tab-google' ? 'google-tab relative !h-7 !leading-7 !border-none' : ''
           ]"
           :style="{
-            padding: item.fixedTab ? '0 10px' : '0 6px 0 10px'
+            padding: item.fixedTab ? '0 10px' : '0 3px 0 10px'
           }"
           v-for="(item, index) in list"
           :key="item.path"
           :ref="item.path"
           :id="`scroll-li-${index}`"
+          role="presentation"
           @click="clickTab(item)"
           @contextmenu.prevent="(e: MouseEvent) => showMenu(e, item.path)"
         >
-          <ArtSvgIcon
-            v-show="item.icon"
-            :icon="item.icon"
-            class="worktab-icon text-[14px] mr-1.5 shrink-0"
-          />
-          <span class="leading-none">{{ item.customTitle || formatMenuTitle(item.title) }}</span>
-          <span
+          <button
+            type="button"
+            role="tab"
+            :id="`worktab-tab-${index}`"
+            class="worktab-tab-trigger inline-flex items-center h-full bg-transparent border-0 p-0 text-inherit font-inherit cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--el-color-primary)]"
+            :aria-selected="item.path === activeTab"
+            :tabindex="item.path === activeTab || (activeTabIndex === -1 && index === 0) ? 0 : -1"
+            @keydown="onTabKeydown($event, index, item)"
+          >
+            <ArtSvgIcon
+              v-show="item.icon"
+              :icon="item.icon"
+              class="worktab-icon text-[14px] mr-1.5 shrink-0"
+            />
+            <span class="leading-none">{{ item.customTitle || formatMenuTitle(item.title) }}</span>
+          </button>
+          <button
             v-if="list.length > 1 && !item.fixedTab"
-            class="worktab-close inline-flex flex-cc relative ml-1 size-4.5 rounded-full transition-colors duration-150"
+            type="button"
+            class="worktab-close inline-flex flex-cc relative ml-0.5 size-6 bg-transparent border-0 p-0 rounded-full cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--el-color-primary)]"
+            :aria-label="`${t('worktab.btn.closeCurrent')}: ${item.customTitle || formatMenuTitle(item.title)}`"
+            :title="t('worktab.btn.closeCurrent')"
             @click.stop="closeWorktab('current', item.path)"
           >
-            <ArtSvgIcon icon="ri:close-line" class="text-[12px]" />
-          </span>
+            <span class="worktab-close__icon inline-flex flex-cc size-4.5 rounded-full">
+              <ArtSvgIcon icon="ri:close-line" class="text-[12px]" />
+            </span>
+          </button>
           <div
             v-if="tabStyle === 'tab-google'"
             class="line absolute top-0 bottom-0 -left-[3px] w-px h-3.5 my-auto bg-[var(--default-border)] transition-opacity duration-150 pointer-events-none"
@@ -65,31 +89,38 @@
 
     <div class="flex items-center gap-1 shrink-0 ml-2">
       <!-- 页签过多时提供显式左右滚动，避免只能滚轮且左侧页签被裁成半截 -->
-      <div
+      <button
         v-show="canScrollLeft"
-        class="worktab-action-btn flex-cc relative size-7 text-center rounded-md c-p"
+        type="button"
+        class="worktab-action-btn flex-cc relative size-7 p-0 text-center rounded-md c-p focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--el-color-primary)]"
         :title="t('worktab.btn.scrollLeft')"
+        :aria-label="t('worktab.btn.scrollLeft')"
         @click="scrollTabs(-1)"
       >
         <ArtSvgIcon icon="ri:arrow-left-s-line" class="text-[15px]" />
-      </div>
-      <div
+      </button>
+      <button
         v-show="canScrollRight"
-        class="worktab-action-btn flex-cc relative size-7 text-center rounded-md c-p"
+        type="button"
+        class="worktab-action-btn flex-cc relative size-7 p-0 text-center rounded-md c-p focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--el-color-primary)]"
         :title="t('worktab.btn.scrollRight')"
+        :aria-label="t('worktab.btn.scrollRight')"
         @click="scrollTabs(1)"
       >
         <ArtSvgIcon icon="ri:arrow-right-s-line" class="text-[15px]" />
-      </div>
-      <div
-        class="worktab-action-btn flex-cc relative size-7 text-center rounded-md c-p"
+      </button>
+      <button
+        type="button"
+        class="worktab-action-btn flex-cc relative size-7 p-0 text-center rounded-md c-p focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--el-color-primary)]"
         :style="{
           marginTop: tabStyle === 'tab-google' ? '-2px' : ''
         }"
+        :title="t('topBar.actions.openWorktabMenu')"
+        :aria-label="t('topBar.actions.openWorktabMenu')"
         @click="(e: MouseEvent) => showMenu(e, activeTab)"
       >
         <ArtSvgIcon icon="ri:arrow-down-wide-fill" class="text-[14px]" />
-      </div>
+      </button>
     </div>
 
     <ArtMenuRight
@@ -166,6 +197,7 @@
   const list = computed(() => store.opened)
   const activeTab = computed(() => currentRoute.value.path)
   const activeTabIndex = computed(() => list.value.findIndex((tab) => tab.path === activeTab.value))
+  const tabOwnerIds = computed(() => list.value.map((_, index) => `worktab-tab-${index}`).join(' '))
 
   const useContextMenu = () => {
     const getClickedTabInfo = () => {
@@ -506,6 +538,32 @@
       })
     }
 
+    const focusTabAt = (index: number) => {
+      const tabEls = tabsRef.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+      tabEls?.[index]?.focus()
+    }
+
+    const onTabKeydown = (e: KeyboardEvent, index: number, item: WorkTab) => {
+      const count = list.value.length
+      if (!count) return
+      if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        focusTabAt((index + 1) % count)
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        focusTabAt((index - 1 + count) % count)
+      } else if (e.key === 'Home') {
+        e.preventDefault()
+        focusTabAt(0)
+      } else if (e.key === 'End') {
+        e.preventDefault()
+        focusTabAt(count - 1)
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        clickTab(item)
+      }
+    }
+
     const closeWorktab = (type: TabCloseType, tabPath: string) => {
       const path = typeof tabPath === 'string' ? tabPath : route.path
 
@@ -564,6 +622,7 @@
 
     return {
       clickTab,
+      onTabKeydown,
       closeWorktab,
       showMenu,
       handleSelect
@@ -575,7 +634,7 @@
     useScrolling()
   const { setupEventListeners, cleanupEventListeners, adjustPositionAfterClose } =
     useEventHandlers()
-  const { clickTab, closeWorktab, showMenu, handleSelect } =
+  const { clickTab, onTabKeydown, closeWorktab, showMenu, handleSelect } =
     useTabOperations(adjustPositionAfterClose)
 
   const canScrollLeft = computed(() => scrollState.value.translateX < -1)
@@ -662,7 +721,13 @@
     .worktab-close {
       color: var(--art-gray-500);
 
-      &:hover {
+      &__icon {
+        transition:
+          background-color 0.15s ease,
+          color 0.15s ease;
+      }
+
+      &:hover .worktab-close__icon {
         color: var(--art-gray-900);
         background: var(--art-hover-color);
       }
