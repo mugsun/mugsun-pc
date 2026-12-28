@@ -22,6 +22,7 @@
                 <ElButton
                   v-if="demoUsername || demoPassword"
                   class="demo-account-fill"
+                  data-gate-action="edit"
                   link
                   type="primary"
                   size="small"
