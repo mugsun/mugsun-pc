@@ -2,15 +2,14 @@
 <template>
   <ArtException
     :data="{
+      code: '500',
       title: '500',
       desc: $t('exceptionPage.500'),
-      btnText: $t('exceptionPage.gohome'),
-      imgUrl
+      btnText: $t('exceptionPage.gohome')
     }"
   />
 </template>
 
 <script setup lang="ts">
-  import imgUrl from '@imgs/svg/500.svg'
   defineOptions({ name: 'Exception500' })
 </script>

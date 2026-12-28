@@ -38,8 +38,8 @@ export interface ThemeSetting {
   leftLineColor: string
   /** 右侧线条颜色 */
   rightLineColor: string
-  /** 主题图片 */
-  img: string
+  /** 主题图片（已改为纯 CSS 高清预览，仅作可选扩展） */
+  img?: string
 }
 
 // 菜单布局
@@ -48,8 +48,8 @@ export interface MenuLayout {
   name: string
   /** 菜单类型值 */
   value: MenuTypeEnum
-  /** 布局预览图 */
-  img: string
+  /** 布局预览图（已改为纯 CSS 高清预览，仅作可选扩展） */
+  img?: string
   /** 布局描述 */
   description?: string
 }

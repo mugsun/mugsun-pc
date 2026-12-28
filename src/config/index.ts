@@ -30,7 +30,6 @@
 
 import { MenuThemeEnum, MenuTypeEnum, SystemThemeEnum } from '@/enums/appEnum'
 import { SystemConfig } from '@/types/config'
-import { configImages } from './assets/images'
 import fastEnterConfig from './modules/fastEnter'
 import { headerBarConfig } from './modules/headerBar'
 import { authStageConfig } from './modules/authStage'
@@ -52,32 +51,29 @@ const appConfig: SystemConfig = {
       theme: SystemThemeEnum.LIGHT,
       color: ['#fff', '#fff'],
       leftLineColor: '#EDEEF0',
-      rightLineColor: '#EDEEF0',
-      img: configImages.themeStyles.light
+      rightLineColor: '#EDEEF0'
     },
     {
       name: 'Dark',
       theme: SystemThemeEnum.DARK,
       color: ['#22252A'],
       leftLineColor: '#3F4257',
-      rightLineColor: '#3F4257',
-      img: configImages.themeStyles.dark
+      rightLineColor: '#3F4257'
     },
     {
       name: 'System',
       theme: SystemThemeEnum.AUTO,
       color: ['#fff', '#22252A'],
       leftLineColor: '#EDEEF0',
-      rightLineColor: '#3F4257',
-      img: configImages.themeStyles.system
+      rightLineColor: '#3F4257'
     }
   ],
   // 菜单布局列表
   menuLayoutList: [
-    { name: 'Left', value: MenuTypeEnum.LEFT, img: configImages.menuLayouts.vertical },
-    { name: 'Top', value: MenuTypeEnum.TOP, img: configImages.menuLayouts.horizontal },
-    { name: 'Mixed', value: MenuTypeEnum.TOP_LEFT, img: configImages.menuLayouts.mixed },
-    { name: 'Dual Column', value: MenuTypeEnum.DUAL_MENU, img: configImages.menuLayouts.dualColumn }
+    { name: 'Left', value: MenuTypeEnum.LEFT },
+    { name: 'Top', value: MenuTypeEnum.TOP },
+    { name: 'Mixed', value: MenuTypeEnum.TOP_LEFT },
+    { name: 'Dual Column', value: MenuTypeEnum.DUAL_MENU }
   ],
   // 菜单主题列表
   themeList: [
@@ -86,24 +82,21 @@ const appConfig: SystemConfig = {
       background: '#FFFFFF',
       systemNameColor: 'var(--art-gray-800)',
       iconColor: '#6B6B6B',
-      textColor: '#29343D',
-      img: configImages.menuStyles.design
+      textColor: '#29343D'
     },
     {
       theme: MenuThemeEnum.DARK,
       background: '#191A23',
       systemNameColor: '#D9DADB',
       iconColor: '#BABBBD',
-      textColor: '#BABBBD',
-      img: configImages.menuStyles.dark
+      textColor: '#BABBBD'
     },
     {
       theme: MenuThemeEnum.LIGHT,
       background: '#ffffff',
       systemNameColor: 'var(--art-gray-800)',
       iconColor: '#6B6B6B',
-      textColor: '#29343D',
-      img: configImages.menuStyles.light
+      textColor: '#29343D'
     }
   ],
   // 暗黑模式菜单样式

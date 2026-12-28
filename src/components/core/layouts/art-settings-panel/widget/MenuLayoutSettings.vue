@@ -9,7 +9,7 @@
         @click="switchMenuLayouts(item.value)"
       >
         <div class="box" :class="{ 'is-active': item.value === menuType, 'mt-16': index > 2 }">
-          <img :src="item.img" />
+          <SettingPreviewThumb kind="layout" :variant="item.value" />
         </div>
         <p class="name">{{ $t(`setting.menuType.list[${index}]`) }}</p>
       </div>
@@ -19,6 +19,7 @@
 
 <script setup lang="ts">
   import SectionTitle from './SectionTitle.vue'
+  import SettingPreviewThumb from './SettingPreviewThumb.vue'
   import { useSettingStore } from '@/store/modules/setting'
   import { useSettingsConfig } from '../composables/useSettingsConfig'
   import { useSettingsState } from '../composables/useSettingsState'

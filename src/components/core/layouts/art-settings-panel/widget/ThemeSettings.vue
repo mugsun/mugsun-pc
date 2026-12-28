@@ -8,7 +8,7 @@
       @click="switchThemeStyles(item.theme)"
     >
       <div class="box" :class="{ 'is-active': item.theme === systemThemeMode }">
-        <img :src="item.img" />
+        <SettingPreviewThumb kind="theme" :variant="item.theme" />
       </div>
       <p class="name">{{ $t(`setting.theme.list[${index}]`) }}</p>
     </div>
@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import SectionTitle from './SectionTitle.vue'
+  import SettingPreviewThumb from './SettingPreviewThumb.vue'
   import { useSettingStore } from '@/store/modules/setting'
   import { useSettingsConfig } from '../composables/useSettingsConfig'
   import { useTheme } from '@/hooks/core/useTheme'

@@ -184,11 +184,11 @@
     }
 
     .ill-shadow {
-      fill: color-mix(in srgb, var(--art-gray-500) 10%, transparent);
+      fill: rgb(100 116 139 / 10%);
     }
 
     .ill-backdrop {
-      fill: color-mix(in srgb, var(--ill-accent) 7%, transparent);
+      fill: rgb(43 90 224 / 7%);
       transform-origin: 60px 46px;
       animation: ill-breathe 4.2s ease-in-out infinite;
     }
@@ -212,8 +212,30 @@
     }
 
     .ill-accent-soft {
-      fill: color-mix(in srgb, var(--ill-accent) 14%, var(--default-box-color));
+      fill: rgb(43 90 224 / 12%);
       animation: ill-float 3.6s ease-in-out infinite;
+    }
+
+    &.is-error .ill-backdrop {
+      fill: rgb(220 38 38 / 8%);
+    }
+
+    &.is-error .ill-accent-soft {
+      fill: rgb(220 38 38 / 12%);
+    }
+
+    @supports (color: color-mix(in srgb, red, blue)) {
+      .ill-shadow {
+        fill: color-mix(in srgb, var(--art-gray-500) 10%, transparent);
+      }
+
+      .ill-backdrop {
+        fill: color-mix(in srgb, var(--ill-accent) 7%, transparent);
+      }
+
+      .ill-accent-soft {
+        fill: color-mix(in srgb, var(--ill-accent) 14%, var(--default-box-color));
+      }
     }
 
     .ill-accent-stroke {

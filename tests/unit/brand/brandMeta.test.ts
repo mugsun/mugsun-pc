@@ -54,4 +54,28 @@ describe('白标品牌元信息与零图片认证舞台', () => {
       expect(src, rel).not.toMatch(/showcase-card|showcase-chart/)
     }
   })
+
+  it('锁屏、异常页与设置缩略图均已升级为零图片毛玻璃微矢量体系', () => {
+    const lockSrc = readFileSync(
+      path.join(root, 'src/components/core/layouts/art-screen-lock/index.vue'),
+      'utf8'
+    )
+    expect(lockSrc).not.toMatch(/bg_light\.webp|bg_dark\.webp/)
+    expect(lockSrc).toContain('ArtAmbientBackdrop')
+
+    for (const code of ['403', '404', '500']) {
+      const src = readFileSync(path.join(root, `src/views/exception/${code}/index.vue`), 'utf8')
+      expect(src).not.toMatch(new RegExp(`${code}\\.svg`))
+      expect(src).toContain(`code: '${code}'`)
+    }
+
+    for (const widget of ['ThemeSettings.vue', 'MenuLayoutSettings.vue', 'MenuStyleSettings.vue']) {
+      const src = readFileSync(
+        path.join(root, `src/components/core/layouts/art-settings-panel/widget/${widget}`),
+        'utf8'
+      )
+      expect(src).toContain('SettingPreviewThumb')
+      expect(src).not.toContain('<img ')
+    }
+  })
 })

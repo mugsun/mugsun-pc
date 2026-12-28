@@ -1,6 +1,7 @@
 <!-- 隐私政策（注册协议链接落点，静态页） -->
 <template>
   <div class="privacy-policy-page">
+    <ArtAmbientBackdrop />
     <AuthTopBar />
 
     <div class="policy-card">
@@ -44,6 +45,7 @@
 
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import ArtAmbientBackdrop from '@/components/core/others/art-ambient-backdrop/index.vue'
 
   defineOptions({ name: 'PrivacyPolicy' })
 </script>
@@ -52,17 +54,26 @@
   .privacy-policy-page {
     position: relative;
     min-height: 100vh;
+    min-height: 100dvh;
     padding: 72px 16px 48px;
-    background: var(--default-bg-color);
+    overflow-x: hidden;
+    background: #f6f8fc;
 
     .policy-card {
+      position: relative;
+      z-index: 2;
       max-width: 760px;
       padding: 36px 48px 40px;
       margin: 0 auto;
-      background: var(--default-box-color);
-      border: 1px solid var(--art-card-border);
-      border-radius: var(--art-radius-lg, 10px);
-      box-shadow: var(--art-shadow-card);
+      background: rgb(255 255 255 / 88%);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgb(15 23 42 / 8%);
+      border-radius: 16px;
+      box-shadow:
+        0 2px 6px rgb(15 23 42 / 4%),
+        0 18px 44px -18px rgb(15 23 42 / 12%),
+        inset 0 1px 0 rgb(255 255 255 / 90%);
 
       @media (width <= 640px) {
         padding: 24px 20px 28px;
@@ -123,6 +134,18 @@
         margin-top: 32px;
         border-top: 1px solid var(--default-border);
       }
+    }
+  }
+
+  .dark .privacy-policy-page {
+    background: #0b0f19;
+
+    .policy-card {
+      background: rgb(17 22 34 / 88%);
+      border-color: rgb(255 255 255 / 9%);
+      box-shadow:
+        0 24px 56px -20px rgb(0 0 0 / 64%),
+        inset 0 1px 0 rgb(255 255 255 / 8%);
     }
   }
 </style>

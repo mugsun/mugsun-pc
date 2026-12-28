@@ -62,50 +62,62 @@
       </ElDialog>
     </div>
 
-    <!-- 解锁界面 -->
+    <!-- 解锁界面（零图片毛玻璃锁屏舞台） -->
     <div v-else class="unlock-content">
-      <div class="flex-c flex-col w-80">
-        <ArtLogo class="mb-6" :size="64" on-dark />
-        <ArtAvatar class="mt-5" :src="userInfo.avatar" :name="userInfo.userName" :size="64" />
-        <div class="mt-3 mb-3.5 text-base font-medium">
-          {{ userInfo.userName }}
+      <ArtAmbientBackdrop />
+      <div class="unlock-stage">
+        <div class="unlock-brand">
+          <ArtLogo
+            :size="40"
+            wordmark
+            :on-dark="isDark"
+            :word-color="isDark ? '#f1f5f9' : '#0f172a'"
+          />
         </div>
-        <ElForm
-          ref="unlockFormRef"
-          :model="unlockForm"
-          :rules="rules"
-          class="w-full !px-2.5"
-          @submit.prevent="handleUnlock"
-        >
-          <ElFormItem prop="password">
-            <ElInput
-              v-model="unlockForm.password"
-              type="password"
-              :placeholder="$t('lockScreen.unlock.inputPlaceholder')"
-              :show-password="true"
-              autocomplete="new-password"
-              ref="unlockInputRef"
-              class="mt-5"
-            >
-              <template #suffix>
-                <ArtSvgIcon icon="ri:lock-2-line" class="c-p text-base" @click="handleUnlock" />
-              </template>
-            </ElInput>
-          </ElFormItem>
-
-          <ElButton type="primary" class="w-full mt-2" @click="handleUnlock" v-ripple>
-            {{ $t('lockScreen.unlock.btnText') }}
-          </ElButton>
-          <div class="w-full text-center">
-            <ElButton
-              text
-              class="mt-2.5 !text-g-600 hover:!text-theme hover:!bg-transparent"
-              @click="toLogin"
-            >
-              {{ $t('lockScreen.unlock.backBtnText') }}
-            </ElButton>
+        <div class="unlock-card">
+          <div class="unlock-avatar-ring">
+            <ArtAvatar :src="userInfo.avatar" :name="userInfo.userName" :size="60" />
           </div>
-        </ElForm>
+          <div class="unlock-username">
+            {{ userInfo.userName }}
+          </div>
+          <ElForm
+            ref="unlockFormRef"
+            :model="unlockForm"
+            :rules="rules"
+            class="w-full"
+            @submit.prevent="handleUnlock"
+          >
+            <ElFormItem prop="password">
+              <ElInput
+                v-model="unlockForm.password"
+                type="password"
+                :placeholder="$t('lockScreen.unlock.inputPlaceholder')"
+                :show-password="true"
+                autocomplete="new-password"
+                ref="unlockInputRef"
+                class="unlock-input"
+              >
+                <template #suffix>
+                  <ArtSvgIcon icon="ri:lock-2-line" class="c-p text-base" @click="handleUnlock" />
+                </template>
+              </ElInput>
+            </ElFormItem>
+
+            <ElButton type="primary" class="w-full unlock-submit" @click="handleUnlock" v-ripple>
+              {{ $t('lockScreen.unlock.btnText') }}
+            </ElButton>
+            <div class="w-full text-center">
+              <ElButton
+                text
+                class="mt-2.5 !text-g-600 hover:!text-theme hover:!bg-transparent"
+                @click="toLogin"
+              >
+                {{ $t('lockScreen.unlock.backBtnText') }}
+              </ElButton>
+            </div>
+          </ElForm>
+        </div>
       </div>
     </div>
   </div>
@@ -113,10 +125,12 @@
 
 <script setup lang="ts">
   import ArtAvatar from '@/components/core/base/art-avatar/index.vue'
+  import ArtAmbientBackdrop from '@/components/core/others/art-ambient-backdrop/index.vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { setLockSecret, verifyAndClearLockSecret } from '@/utils/lock/lockSecret'
   import { lockFlow, unlockFlow } from '@/utils/lock/lockFlow'
+  import { useSettingStore } from '@/store/modules/setting'
   import { useUserStore } from '@/store/modules/user'
   import { mittBus } from '@/utils/sys'
 
@@ -126,6 +140,8 @@
   // 密码只以加盐 SHA-256 hash 存在内存里（见 utils/lock/lockSecret），不落任何存储。
 
   const userStore = useUserStore()
+  const settingStore = useSettingStore()
+  const { isDark } = storeToRefs(settingStore)
   const { info: userInfo, isLock } = storeToRefs(userStore)
 
   const visible = ref<boolean>(false)
@@ -381,15 +397,89 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    background-color: #fff;
-    background-image: url('@imgs/lock/bg_light.webp');
-    background-size: cover;
-    transition: transform 0.3s ease-in-out;
+    background-color: #f6f8fc;
+    transition: opacity 0.25s ease;
+  }
+
+  .unlock-stage {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    align-items: center;
+    width: min(380px, calc(100vw - 32px));
+    animation: fade-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .unlock-brand {
+    display: flex;
+    justify-content: center;
+  }
+
+  .unlock-card {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 34px 30px 26px;
+    background-color: rgb(255 255 255 / 84%);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgb(15 23 42 / 8%);
+    border-radius: 18px;
+    box-shadow:
+      0 2px 6px rgb(15 23 42 / 4%),
+      0 20px 48px -18px rgb(15 23 42 / 14%),
+      inset 0 1px 0 rgb(255 255 255 / 92%);
+  }
+
+  .unlock-avatar-ring {
+    padding: 3px;
+    background-color: rgb(43 90 224 / 10%);
+    border: 1px solid rgb(43 90 224 / 24%);
+    border-radius: 50%;
+  }
+
+  @supports (color: color-mix(in srgb, red, blue)) {
+    .unlock-avatar-ring {
+      background-color: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 10%, transparent);
+      border-color: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 24%, transparent);
+    }
+  }
+
+  .unlock-username {
+    margin: 14px 0 22px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--art-gray-900);
+    letter-spacing: -0.01em;
+  }
+
+  .unlock-input :deep(.el-input__wrapper) {
+    height: 40px;
+    border-radius: 8px;
+  }
+
+  .unlock-submit {
+    height: 40px;
+    margin-top: 6px;
+    font-weight: 600;
+    border-radius: 8px;
   }
 
   .dark {
     .unlock-content {
-      background-image: url('@imgs/lock/bg_dark.webp');
+      background-color: #0b0f19;
+    }
+
+    .unlock-card {
+      background-color: rgb(17 22 34 / 86%);
+      border-color: rgb(255 255 255 / 9%);
+      box-shadow:
+        0 28px 64px -20px rgb(0 0 0 / 70%),
+        inset 0 1px 0 rgb(255 255 255 / 8%);
     }
   }
 

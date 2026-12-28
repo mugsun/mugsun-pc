@@ -14,7 +14,7 @@
           cursor: disabled ? 'no-drop' : 'pointer'
         }"
       >
-        <img :src="item.img" />
+        <SettingPreviewThumb kind="menuStyle" :variant="item.theme" />
       </div>
     </div>
   </div>
@@ -23,6 +23,7 @@
 <script setup lang="ts">
   import AppConfig from '@/config'
   import SectionTitle from './SectionTitle.vue'
+  import SettingPreviewThumb from './SettingPreviewThumb.vue'
   import { MenuTypeEnum, type MenuThemeEnum } from '@/enums/appEnum'
   import { useSettingStore } from '@/store/modules/setting'
 

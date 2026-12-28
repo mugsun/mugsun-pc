@@ -1,7 +1,9 @@
 <template>
   <div class="art-exception-page">
+    <ArtAmbientBackdrop :tone="data.code === '500' ? 'danger' : 'primary'" />
     <div class="art-exception-inner">
-      <ThemeSvg :src="data.imgUrl" size="100%" class="art-exception-art" />
+      <ArtExceptionArtwork v-if="data.code" :code="data.code" class="art-exception-art" />
+      <ThemeSvg v-else-if="data.imgUrl" :src="data.imgUrl" size="100%" class="art-exception-art" />
       <div class="art-exception-content">
         <h1 v-if="data.title" class="art-exception-title">{{ data.title }}</h1>
         <p class="art-exception-desc">{{ data.desc }}</p>
@@ -14,6 +16,8 @@
 </template>
 
 <script setup lang="ts">
+  import ArtAmbientBackdrop from '@/components/core/others/art-ambient-backdrop/index.vue'
+  import ArtExceptionArtwork from './ArtExceptionArtwork.vue'
   import { useCommon } from '@/hooks/core/useCommon'
   import { useUserStore } from '@/store/modules/user'
 
@@ -27,8 +31,10 @@
     desc: string
     /** 按钮文本 */
     btnText: string
-    /** 图片地址 */
-    imgUrl: string
+    /** 零图片分层毛玻璃插画场景码（优先使用） */
+    code?: '403' | '404' | '500'
+    /** 兼容自定义图片地址 */
+    imgUrl?: string
   }
 
   withDefaults(
@@ -57,17 +63,22 @@
 
 <style scoped lang="scss">
   .art-exception-page {
+    position: relative;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
     min-height: 100vh;
+    min-height: 100dvh;
     padding: 48px 24px;
+    overflow: hidden;
     background-color: var(--default-bg-color);
   }
 
   .art-exception-inner {
+    position: relative;
+    z-index: 2;
     display: flex;
     gap: 56px;
     align-items: center;
@@ -84,7 +95,7 @@
 
   .art-exception-art {
     flex-shrink: 0;
-    width: 360px !important;
+    width: 380px !important;
     max-width: 100%;
   }
 
