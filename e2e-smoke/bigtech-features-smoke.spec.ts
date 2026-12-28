@@ -74,13 +74,13 @@ test.describe('Big-Tech Features Smoke（真实前后端新特性实测）', () 
     // 4. 点击搜索框或 Ctrl+K 打开命令面板 + 快捷动作 + 键盘导航零报错
     const topSearchBtn = page.getByRole('button', { name: /搜索/ }).first()
     await expect(topSearchBtn).toBeVisible()
-    await page.waitForTimeout(300)
-    await page.keyboard.press('Control+k')
     const searchInput = page.locator('.layout-search input, .search-modal input').first()
-    if (!(await searchInput.isVisible().catch(() => false))) {
-      await topSearchBtn.click()
-    }
-    await expect(searchInput).toBeVisible({ timeout: 5_000 })
+    await expect(async () => {
+      if (!(await searchInput.isVisible().catch(() => false))) {
+        await topSearchBtn.click()
+      }
+      await expect(searchInput).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 12_000, intervals: [500, 1000] })
     await expect(page.locator('[role="listbox"]')).toBeVisible()
     await searchInput.fill('用户')
     await page.waitForTimeout(450)
@@ -146,40 +146,51 @@ test.describe('Big-Tech Features Smoke（真实前后端新特性实测）', () 
       await expect(bulkBar).toBeHidden({ timeout: 3_000 })
     }
 
-    // 6c. /system/cache：高危 Type-to-Confirm 弹窗验证（不真删数据）
-    await page.goto(`${BASE_URL}/#/system/cache`, { waitUntil: 'domcontentloaded' })
-    await page
-      .waitForSelector('.cache-page .el-table__body-wrapper, .cache-page button:visible', {
-        timeout: 10_000
-      })
-      .catch(() => {})
+    // 6c. /system/api-key：生成临时密钥 → 验证 ArtCopyButton / ArtSensitiveText → 真机必测 ArtDangerConfirmDialog 禁用/输错/解锁/删除清理
+    const tempKeyName = `smoke-key-${Date.now()}`
+    await page.goto(`${BASE_URL}/#/open-platform/api-key`, { waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('.apikey-actions, button:has-text("生成")', { timeout: 10_000 })
     await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {})
-    const clearBtn = page
-      .locator(
-        'button:not([disabled]):has-text("清理"):visible, button:not([disabled]):has-text("清空"):visible'
-      )
-      .filter({ hasNotText: '清空全部' })
-      .first()
-    if ((await clearBtn.count()) > 0) {
-      await clearBtn.click()
-      const dangerDialog = page
-        .locator('.art-danger-confirm-dialog:visible, .el-dialog:visible')
-        .filter({ hasText: '请输入' })
-        .first()
-      await expect(dangerDialog).toBeVisible({ timeout: 5_000 })
-      const confirmDangerBtn = dangerDialog.locator('button.el-button--danger').first()
-      await expect(confirmDangerBtn).toBeDisabled()
-      const expectedText = (
-        await dangerDialog
-          .locator('[data-testid="danger-confirm-target"], code')
+    await page.locator('button:has-text("生成"):visible').first().click()
+    const genDialog = page.locator('.el-dialog:visible').first()
+    await expect(genDialog).toBeVisible({ timeout: 5_000 })
+    await genDialog.locator('input').first().fill(tempKeyName)
+    await genDialog.locator('button.el-button--primary').first().click()
+    const resultDialog = page.locator('.el-dialog:visible').filter({ hasText: 'AccessKey' }).first()
+    await expect(resultDialog).toBeVisible({ timeout: 8_000 })
+    // 验证新组件 ArtCopyButton 存在
+    await expect(
+      resultDialog.locator('.art-copy-button, button[aria-label*="复制"]').first()
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(resultDialog)
+      .toBeHidden({ timeout: 5_000 })
+      .catch(async () => {
+        await resultDialog
+          .locator('.el-dialog__headerbtn, button:has-text("关闭"), button:has-text("我已保存")')
           .first()
-          .innerText()
-      ).trim()
-      await dangerDialog.locator('input').first().fill(expectedText)
-      await expect(confirmDangerBtn).toBeEnabled()
-      await dangerDialog.locator('button:has-text("取消")').first().click()
-      await expect(dangerDialog).toBeHidden({ timeout: 3_000 })
-    }
+          .click()
+      })
+
+    const keyRow = page.locator('tr').filter({ hasText: tempKeyName }).first()
+    await expect(keyRow).toBeVisible({ timeout: 8_000 })
+    await keyRow.locator('button:has-text("删除")').first().click()
+    const dangerDialog = page
+      .locator('.art-danger-confirm-dialog:visible, .el-dialog:visible')
+      .filter({ hasText: tempKeyName })
+      .first()
+    await expect(dangerDialog).toBeVisible({ timeout: 5_000 })
+    const confirmDangerBtn = dangerDialog.locator('button.el-button--danger').first()
+    await expect(confirmDangerBtn).toBeDisabled()
+    await dangerDialog.locator('input').first().fill(`${tempKeyName}-wrong`)
+    await expect(confirmDangerBtn).toBeDisabled()
+    await dangerDialog.locator('input').first().fill(tempKeyName)
+    await expect(confirmDangerBtn).toBeEnabled()
+    await confirmDangerBtn.click()
+    await expect(dangerDialog).toBeHidden({ timeout: 5_000 })
+    await expect(page.locator('tr').filter({ hasText: tempKeyName })).toHaveCount(0, {
+      timeout: 8_000
+    })
 
     // 7. @media print 打印样式验证
     await page.emulateMedia({ media: 'print' })

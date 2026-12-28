@@ -43,6 +43,39 @@ describe('validateFileSignature', () => {
     expect(detectFileSignature(new Uint8Array(WEBP_BYTES))).toBe('webp')
     expect(detectFileSignature(new Uint8Array(PDF_BYTES))).toBe('pdf')
     expect(detectFileSignature(new Uint8Array(ZIP_BYTES))).toBe('zip')
+    expect(detectFileSignature(new Uint8Array([0x50, 0x4b, 0x05, 0x06]))).toBe('zip')
+    expect(detectFileSignature(new Uint8Array([0x50, 0x4b, 0x07, 0x08]))).toBe('zip')
+    // 过短与部分匹配魔数
+    expect(detectFileSignature(new Uint8Array([0x89, 0x50]))).toBe('unknown')
+    expect(
+      detectFileSignature(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0, 0, 0, 0]))
+    ).toBe('unknown')
+  })
+
+  it('校验 zip 同时允许 zip 与 read-failed 异常处理', async () => {
+    expect(
+      await validateFileSignature(makeFile(ZIP_BYTES, 'a.zip', 'application/zip'), ['zip'])
+    ).toEqual({
+      valid: true,
+      detected: 'zip'
+    })
+    expect(
+      await validateFileSignature(makeFile(ZIP_BYTES, 'a.zip', 'application/zip'), ['zip', 'xlsx'])
+    ).toEqual({
+      valid: true,
+      detected: 'zip'
+    })
+    const badBlob = {
+      size: 10,
+      slice: () => ({
+        arrayBuffer: () => Promise.reject(new Error('io'))
+      })
+    } as unknown as Blob
+    expect(await validateFileSignature(badBlob, ['png'])).toEqual({
+      valid: false,
+      detected: 'unknown',
+      reason: 'read-failed'
+    })
   })
 
   it('校验允许的真实图片和文档格式通过', async () => {

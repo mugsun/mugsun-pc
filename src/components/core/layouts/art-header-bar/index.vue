@@ -478,9 +478,9 @@
     align-items: center;
     justify-content: space-between;
     width: auto;
-    min-width: 128px;
+    min-width: 112px;
     height: 32px;
-    padding: 0 10px;
+    padding: 0 8px;
     margin-right: 2px;
     cursor: pointer;
     background: var(--art-surface-subtle);

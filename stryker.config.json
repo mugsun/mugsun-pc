@@ -26,5 +26,12 @@
   "vitest": {
     "related": true
   },
-  "mutate": ["src/utils/http/error.ts", "src/utils/http/lang.ts", "src/utils/csv.ts"]
+  "mutate": [
+    "src/utils/http/error.ts",
+    "src/utils/http/lang.ts",
+    "src/utils/csv.ts",
+    "src/utils/http/traceId.ts",
+    "src/utils/http/fieldErrors.ts",
+    "src/utils/file/validateFile.ts"
+  ]
 }

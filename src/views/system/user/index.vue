@@ -63,11 +63,6 @@
               $t('pages.system.user.import')
             }}</ElButton
           >
-          <ElButton data-gate-action="query" @click="handleResetColumns" v-ripple>
-            <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-              $t('pages.system.user.resetColumns')
-            }}</ElButton
-          >
           <ElButton v-perm="'sys:user:edit'" data-gate-action="edit" @click="openLocks" v-ripple>
             <ArtSvgIcon icon="ri:lock-line" class="btn-icon" />{{
               $t('pages.system.user.lockList')

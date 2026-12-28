@@ -27,7 +27,7 @@ vi.mock('element-plus', () => ({
 import api from '@/utils/http'
 import { HttpError, handleError, showError } from '@/utils/http/error'
 import { ApiStatus } from '@/utils/http/status'
-import { TRACE_HEADER, extractTraceId } from '@/utils/http/traceId'
+import { TRACE_HEADER, extractTraceId, newTraceId } from '@/utils/http/traceId'
 
 beforeEach(() => {
   elError.mockReset()
@@ -39,17 +39,34 @@ beforeEach(() => {
 })
 
 describe('extractTraceId', () => {
+  it('newTraceId 生成 32 位小写十六进制且每次不同', () => {
+    const a = newTraceId()
+    const b = newTraceId()
+    expect(a).toMatch(/^[0-9a-f]{32}$/)
+    expect(b).toMatch(/^[0-9a-f]{32}$/)
+    expect(a).not.toBe(b)
+  })
+
   it('优先读取响应头 x-trace-id（大小写不敏感），否则回退请求头 X-Trace-Id', () => {
     const resHeaders = new AxiosHeaders({ 'x-trace-id': '  resp-trace-123  ' })
     const reqHeaders = new AxiosHeaders({ 'X-Trace-Id': 'req-trace-456' })
     expect(extractTraceId(resHeaders, reqHeaders)).toBe('resp-trace-123')
 
     expect(extractTraceId({ 'X-TRACE-ID': 'plain-resp-id' }, reqHeaders)).toBe('plain-resp-id')
+    expect(extractTraceId({ 'x-trace-id': '  trimmed-plain  ' }, reqHeaders)).toBe('trimmed-plain')
     expect(extractTraceId({ 'x-trace-id': '   ' }, reqHeaders)).toBe('req-trace-456')
     expect(extractTraceId(undefined, { 'x-trace-id': 'req-only-id' })).toBe('req-only-id')
     expect(extractTraceId(null, undefined)).toBeUndefined()
+    expect(extractTraceId('not-an-object', 42)).toBeUndefined()
     expect(extractTraceId({ 'x-trace-id': 123 }, { 'x-other': 'abc' })).toBeUndefined()
     expect(extractTraceId(new AxiosHeaders({ 'x-trace-id': '   ' }), undefined)).toBeUndefined()
+    expect(extractTraceId({ get: () => 123 }, undefined)).toBeUndefined()
+    const getterHeaders = {
+      get: (k: string) => (k === TRACE_HEADER ? '  getter-id  ' : undefined)
+    }
+    expect(extractTraceId(getterHeaders, undefined)).toBe('getter-id')
+    const emptyGetter = { get: () => '' }
+    expect(extractTraceId(emptyGetter, reqHeaders)).toBe('req-trace-456')
   })
 })
 

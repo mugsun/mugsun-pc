@@ -128,5 +128,75 @@ describe('fieldErrors', () => {
     expect(applied).toEqual({})
     expect(setFieldsError).not.toHaveBeenCalled()
     expect(scrollToField).not.toHaveBeenCalled()
+    expect(applyServerFieldErrors(null, { fieldErrors: { a: 'err' } })).toEqual({ a: 'err' })
+  })
+
+  it('覆盖数组空白项、非法错误条目、嵌套字段别名与 DOM 回退聚焦', () => {
+    expect(
+      extractServerFieldErrors({
+        fieldErrors: {
+          a: ['   ', '有效提示'],
+          b: 123,
+          '   ': '忽略空键'
+        },
+        errors: [
+          null,
+          'bad',
+          { name: 'user', msg: '必填' },
+          { path: 'dept', error: '非法部门' },
+          { field: 'x', message: '' },
+          { field: '   ', message: '无键' }
+        ],
+        data: { fieldErrors: { outerData: '外层错误' } },
+        response: { data: { data: { fieldErrors: { innerRes: '响应内层错误' } } } }
+      })
+    ).toEqual({
+      a: '有效提示',
+      user: '必填',
+      dept: '非法部门',
+      outerData: '外层错误',
+      innerRes: '响应内层错误'
+    })
+
+    // 覆盖 prop 为 undefined、无匹配 field 时回退到 $el.querySelector('.is-error')、scrollToField 兜底 keys[0]
+    const root = document.createElement('div')
+    const errWrap = document.createElement('div')
+    errWrap.className = 'is-error'
+    const textarea = document.createElement('textarea')
+    const focusSpy = vi.spyOn(textarea, 'focus')
+    errWrap.appendChild(textarea)
+    root.appendChild(errWrap)
+
+    const scrollToField = vi.fn()
+    applyServerFieldErrors(
+      {
+        $el: root,
+        scrollToField,
+        fields: [{ prop: undefined }, { prop: 'other' }]
+      },
+      { fieldErrors: { missingProp: '未绑定 prop' } }
+    )
+    expect(scrollToField).toHaveBeenCalledWith('missingProp')
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
+
+    // 覆盖 formRef 有 setFieldsError 且 fields 中匹配但无 $el / 无 focusable 场景
+    const setFieldsError = vi.fn()
+    applyServerFieldErrors(
+      { setFieldsError, fields: [{ prop: 'k1', validateState: '' }] },
+      { fieldErrors: { k1: 'err1' } }
+    )
+    expect(setFieldsError).toHaveBeenCalledWith({ k1: 'err1' })
+
+    // 覆盖禁用 input 不被聚焦
+    const root2 = document.createElement('div')
+    const errWrap2 = document.createElement('div')
+    errWrap2.className = 'is-error'
+    const disabledInput = document.createElement('input')
+    disabledInput.disabled = true
+    const disabledSpy = vi.spyOn(disabledInput, 'focus')
+    errWrap2.appendChild(disabledInput)
+    root2.appendChild(errWrap2)
+    applyServerFieldErrors({ $el: root2 }, { fieldErrors: { k2: 'err2' } })
+    expect(disabledSpy).not.toHaveBeenCalled()
   })
 })

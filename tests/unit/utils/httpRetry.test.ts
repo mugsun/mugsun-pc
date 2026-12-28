@@ -17,7 +17,8 @@ import {
   computeRetryDelay,
   mergeAbortSignals,
   prepareRetryConfig,
-  shouldRetryRequest
+  shouldRetryRequest,
+  sleepWithSignal
 } from '@/utils/http/retry'
 
 function makeError(
@@ -83,6 +84,29 @@ describe('http retry 策略单测', () => {
     expect(shouldRetryRequest(makeError('GET', 503, undefined, { _retryCount: 2 } as never))).toBe(
       false
     )
+
+    // 非 AxiosError / 无 config / 默认 GET / 无 code / 超时 ETIMEDOUT / 已 aborted 信号
+    expect(shouldRetryRequest(new Error('plain'))).toBe(false)
+    expect(shouldRetryRequest(new AxiosError('no cfg', AxiosError.ERR_NETWORK))).toBe(false)
+    const noMethodErr = new AxiosError('net', '', { url: '/x' } as InternalAxiosRequestConfig)
+    expect(shouldRetryRequest(noMethodErr)).toBe(true)
+    const timedOutErr = new AxiosError('slow', AxiosError.ETIMEDOUT, {
+      url: '/x',
+      method: 'GET'
+    } as InternalAxiosRequestConfig)
+    expect(shouldRetryRequest(timedOutErr)).toBe(false)
+    const nonTimeoutAbort = new AxiosError('aborted', AxiosError.ECONNABORTED, {
+      url: '/x',
+      method: 'GET'
+    } as InternalAxiosRequestConfig)
+    expect(shouldRetryRequest(nonTimeoutAbort)).toBe(false)
+    const preAborted = new AbortController()
+    preAborted.abort()
+    expect(
+      shouldRetryRequest(
+        makeError('GET', undefined, AxiosError.ERR_NETWORK, { signal: preAborted.signal })
+      )
+    ).toBe(false)
   })
 
   it('指数退避 + 抖动计算与 prepareRetryConfig 注入 sleep', async () => {
@@ -121,21 +145,99 @@ describe('http retry 策略单测', () => {
     expect(delays).toEqual([110, 240])
   })
 
-  it('mergeAbortSignals 同时响应外部与内部 abort，且 cleanup 后不泄露监听', () => {
+  it('computeRetryDelay 负数 attempt 钳位为 0 且支持默认选项', () => {
+    expect(computeRetryDelay(-3, { baseDelayMs: 100, jitterMs: 50, random: () => 0 })).toBe(100)
+    const d = computeRetryDelay(0)
+    expect(d).toBeGreaterThanOrEqual(300)
+    expect(d).toBeLessThanOrEqual(450)
+  })
+
+  it('sleepWithSignal 支持正常延时与 AbortSignal 提前/中途取消', async () => {
+    await sleepWithSignal(1)
+    const already = new AbortController()
+    already.abort()
+    await expect(sleepWithSignal(50, already.signal)).rejects.toMatchObject({
+      code: AxiosError.ERR_CANCELED
+    })
+
+    const mid = new AbortController()
+    const p = sleepWithSignal(500, mid.signal)
+    mid.abort()
+    await expect(p).rejects.toMatchObject({ code: AxiosError.ERR_CANCELED })
+  })
+
+  it('prepareRetryConfig 在等待期间信号被取消时返回 null', async () => {
+    const ac = new AbortController()
+    const res = await prepareRetryConfig(makeError('GET', 502, undefined, { signal: ac.signal }), {
+      sleep: async () => {
+        ac.abort()
+      }
+    })
+    expect(res).toBeNull()
+  })
+
+  it('mergeAbortSignals 覆盖无 external、AbortSignal.any 分支与手动转发回退分支', () => {
+    const onlyInternal = new AbortController()
+    const m0 = mergeAbortSignals(undefined, onlyInternal.signal)
+    expect(m0.signal).toBe(onlyInternal.signal)
+    m0.cleanup()
+
+    // 原生分支
     const ext = new AbortController()
     const internal = new AbortController()
     const merged = mergeAbortSignals(ext.signal, internal.signal)
     expect(merged.signal.aborted).toBe(false)
     ext.abort('caller-cancel')
     expect(merged.signal.aborted).toBe(true)
+    expect(merged.signal.reason).toBe('caller-cancel')
     merged.cleanup()
 
-    const ext2 = new AbortController()
-    const internal2 = new AbortController()
-    const merged2 = mergeAbortSignals(ext2.signal, internal2.signal)
-    internal2.abort('route-change')
-    expect(merged2.signal.aborted).toBe(true)
-    merged2.cleanup()
+    // 强制走无 AbortSignal.any 的手动转发与预取消分支
+    const origAny = AbortSignal.any
+    Object.defineProperty(AbortSignal, 'any', { value: undefined, configurable: true })
+    try {
+      const e1 = new AbortController()
+      const i1 = new AbortController()
+      const m1 = mergeAbortSignals(e1.signal, i1.signal)
+      expect(m1.signal.aborted).toBe(false)
+      e1.abort('ext-manual')
+      expect(m1.signal.aborted).toBe(true)
+      expect(m1.signal.reason).toBe('ext-manual')
+      m1.cleanup()
+
+      const e2 = new AbortController()
+      const i2 = new AbortController()
+      const m2 = mergeAbortSignals(e2.signal, i2.signal)
+      i2.abort('int-manual')
+      expect(m2.signal.aborted).toBe(true)
+      expect(m2.signal.reason).toBe('int-manual')
+      m2.cleanup()
+
+      const ePre = new AbortController()
+      ePre.abort('pre-ext')
+      const mPreExt = mergeAbortSignals(ePre.signal, new AbortController().signal)
+      expect(mPreExt.signal.aborted).toBe(true)
+      expect(mPreExt.signal.reason).toBe('pre-ext')
+      mPreExt.cleanup()
+
+      const iPre = new AbortController()
+      iPre.abort('pre-int')
+      const mPreInt = mergeAbortSignals(new AbortController().signal, iPre.signal)
+      expect(mPreInt.signal.aborted).toBe(true)
+      expect(mPreInt.signal.reason).toBe('pre-int')
+      mPreInt.cleanup()
+
+      // cleanup 移除监听后不再触发
+      const e3 = new AbortController()
+      const i3 = new AbortController()
+      const m3 = mergeAbortSignals(e3.signal, i3.signal)
+      m3.cleanup()
+      e3.abort('after-cleanup')
+      i3.abort('after-cleanup')
+      expect(m3.signal.aborted).toBe(false)
+    } finally {
+      Object.defineProperty(AbortSignal, 'any', { value: origAny, configurable: true })
+    }
   })
 
   it('api.get 遇 502 后自动重试成功，遇 POST 502 不重试', async () => {
