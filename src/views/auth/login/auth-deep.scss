@@ -78,6 +78,12 @@
   }
 }
 
+.dark .auth-shell--center .auth-right-wrap {
+  :deep(.social-login .el-divider__text) {
+    background-color: #111622;
+  }
+}
+
 /* 矮视口：压缩 Element Plus 子组件间距使表单一屏可达 */
 /* stylelint-disable-next-line media-feature-range-notation */
 @media (max-height: 700px) {

@@ -1,130 +1,145 @@
 <!-- 忘记密码：邮箱验证码重置（账号 → 发码 → 验证码+新密码 → 重置成功回登录） -->
 <template>
-  <div class="auth-shell">
-    <LoginLeftView />
+  <div class="auth-shell" :class="`auth-shell--${authLayout}`">
+    <LoginLeftView :layout="authLayout" />
 
     <div class="auth-right-panel">
-      <AuthTopBar />
+      <AuthTopBar :hide-brand="authLayout === 'center'" />
 
       <div class="auth-right-wrap">
-        <div class="form">
-          <h3 class="title">{{ $t('forgetPassword.title') }}</h3>
-          <p class="sub-title">{{ $t('pages.auth.forgetPassword.subTitle') }}</p>
+        <div v-if="authLayout === 'center'" class="auth-center-brand">
+          <AuthBrandLogo />
+        </div>
 
-          <ElForm
-            class="mt-7.5"
-            ref="formRef"
-            :model="formData"
-            :rules="rules"
-            label-position="top"
-            @keyup.enter="submit"
-          >
-            <ElFormItem prop="username">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.username"
-                :placeholder="$t('login.placeholder.username')"
-                autocomplete="username"
-              >
-                <template #prefix>
-                  <ArtSvgIcon icon="ri:user-3-line" class="auth-input-icon" />
-                </template>
-              </ElInput>
-            </ElFormItem>
+        <div class="auth-card">
+          <div class="form">
+            <h3 class="title">{{ $t('forgetPassword.title') }}</h3>
+            <p class="sub-title">{{ $t('pages.auth.forgetPassword.subTitle') }}</p>
 
-            <ElFormItem prop="tenantId">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.tenantId"
-                :placeholder="$t('pages.auth.tenantPlaceholder')"
-                maxlength="12"
-              >
-                <template #prefix>
-                  <ArtSvgIcon icon="ri:building-line" class="auth-input-icon" />
-                </template>
-              </ElInput>
-            </ElFormItem>
-
-            <!-- 发码前的验证码配置拿不到：错误态（可重试），不回落 -->
-            <CaptchaConfigError :gate="captchaGate" scene="forget" />
-
-            <!-- 邮箱验证码：发码按钮带 60s 倒计时 -->
-            <ElFormItem prop="code">
-              <div class="flex w-full min-w-0 gap-2">
+            <ElForm
+              class="mt-7.5"
+              ref="formRef"
+              :model="formData"
+              :rules="rules"
+              label-position="top"
+              @keyup.enter="submit"
+            >
+              <ElFormItem prop="username">
                 <ElInput
-                  class="custom-height min-w-0 flex-1"
-                  v-model.trim="formData.code"
-                  :placeholder="$t('pages.auth.forgetPassword.emailCodePlaceholder')"
-                  maxlength="6"
-                  inputmode="numeric"
-                  autocomplete="one-time-code"
+                  class="custom-height"
+                  v-model.trim="formData.username"
+                  :placeholder="$t('login.placeholder.username')"
+                  autocomplete="username"
                 >
                   <template #prefix>
-                    <ArtSvgIcon icon="ri:key-2-line" class="auth-input-icon" />
+                    <ArtSvgIcon icon="ri:user-3-line" class="auth-input-icon" />
                   </template>
                 </ElInput>
+              </ElFormItem>
+
+              <ElFormItem prop="tenantId">
+                <ElInput
+                  class="custom-height"
+                  v-model.trim="formData.tenantId"
+                  :placeholder="$t('pages.auth.tenantPlaceholder')"
+                  maxlength="12"
+                >
+                  <template #prefix>
+                    <ArtSvgIcon icon="ri:building-line" class="auth-input-icon" />
+                  </template>
+                </ElInput>
+              </ElFormItem>
+
+              <!-- 发码前的验证码配置拿不到：错误态（可重试），不回落 -->
+              <CaptchaConfigError :gate="captchaGate" scene="forget" />
+
+              <!-- 邮箱验证码：发码按钮带 60s 倒计时 -->
+              <ElFormItem prop="code">
+                <div class="flex w-full min-w-0 gap-2">
+                  <ElInput
+                    class="custom-height min-w-0 flex-1"
+                    v-model.trim="formData.code"
+                    :placeholder="$t('pages.auth.forgetPassword.emailCodePlaceholder')"
+                    maxlength="6"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                  >
+                    <template #prefix>
+                      <ArtSvgIcon icon="ri:key-2-line" class="auth-input-icon" />
+                    </template>
+                  </ElInput>
+                  <ElButton
+                    data-gate-action="edit"
+                    class="custom-height mail-code-btn"
+                    :disabled="countdown > 0 || !captchaGate.ready.value"
+                    :loading="sending"
+                    @click="sendCode"
+                  >
+                    {{ countdown > 0 ? countdown + 's' : $t('pages.auth.sendCode') }}
+                  </ElButton>
+                </div>
+              </ElFormItem>
+
+              <ElFormItem prop="newPassword">
+                <ElInput
+                  class="custom-height"
+                  v-model.trim="formData.newPassword"
+                  :placeholder="$t('pages.auth.forgetPassword.newPasswordPlaceholder')"
+                  type="password"
+                  autocomplete="new-password"
+                  show-password
+                >
+                  <template #prefix>
+                    <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
+                  </template>
+                </ElInput>
+              </ElFormItem>
+
+              <ElFormItem prop="confirmPassword">
+                <ElInput
+                  class="custom-height"
+                  v-model.trim="formData.confirmPassword"
+                  :placeholder="$t('pages.auth.forgetPassword.confirmPasswordPlaceholder')"
+                  type="password"
+                  autocomplete="new-password"
+                  show-password
+                >
+                  <template #prefix>
+                    <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
+                  </template>
+                </ElInput>
+              </ElFormItem>
+
+              <div style="margin-top: 15px">
                 <ElButton
                   data-gate-action="edit"
-                  class="custom-height mail-code-btn"
-                  :disabled="countdown > 0 || !captchaGate.ready.value"
-                  :loading="sending"
-                  @click="sendCode"
+                  class="w-full custom-height"
+                  type="primary"
+                  @click="submit"
+                  :loading="loading"
+                  v-ripple
                 >
-                  {{ countdown > 0 ? countdown + 's' : $t('pages.auth.sendCode') }}
+                  {{ $t('forgetPassword.submitBtnText') }}
                 </ElButton>
               </div>
-            </ElFormItem>
 
-            <ElFormItem prop="newPassword">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.newPassword"
-                :placeholder="$t('pages.auth.forgetPassword.newPasswordPlaceholder')"
-                type="password"
-                autocomplete="new-password"
-                show-password
-              >
-                <template #prefix>
-                  <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
-                </template>
-              </ElInput>
-            </ElFormItem>
-
-            <ElFormItem prop="confirmPassword">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.confirmPassword"
-                :placeholder="$t('pages.auth.forgetPassword.confirmPasswordPlaceholder')"
-                type="password"
-                autocomplete="new-password"
-                show-password
-              >
-                <template #prefix>
-                  <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
-                </template>
-              </ElInput>
-            </ElFormItem>
-
-            <div style="margin-top: 15px">
-              <ElButton
-                data-gate-action="edit"
-                class="w-full custom-height"
-                type="primary"
-                @click="submit"
-                :loading="loading"
-                v-ripple
-              >
-                {{ $t('forgetPassword.submitBtnText') }}
-              </ElButton>
-            </div>
-
-            <div style="margin-top: 15px">
-              <ElButton data-gate-action="edit" class="w-full custom-height" plain @click="toLogin">
-                {{ $t('forgetPassword.backBtnText') }}
-              </ElButton>
-            </div>
-          </ElForm>
+              <div style="margin-top: 15px">
+                <ElButton
+                  data-gate-action="edit"
+                  class="w-full custom-height"
+                  plain
+                  @click="toLogin"
+                >
+                  {{ $t('forgetPassword.backBtnText') }}
+                </ElButton>
+              </div>
+            </ElForm>
+          </div>
         </div>
+
+        <p v-if="authLayout === 'center' && authCopyright" class="auth-center-copyright">
+          {{ authCopyright }}
+        </p>
       </div>
     </div>
     <CaptchaDialog
@@ -141,6 +156,8 @@
 
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
+  import AuthBrandLogo from '@/components/core/views/login/AuthBrandLogo.vue'
+  import { useAuthStage } from '@/hooks/core/useAuthStage'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { fetchForgetCode, fetchForgetReset } from '@/api/auth'
   import { encryptPassword, isGmEncryptError } from '@/utils/gm'
@@ -163,6 +180,7 @@
   }
 
   const { t, locale } = useI18n()
+  const { authLayout, authCopyright } = useAuthStage()
   const router = useRouter()
   const formRef = ref<FormInstance>()
 

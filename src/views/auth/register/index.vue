@@ -1,123 +1,133 @@
 <!-- 注册页面 -->
 <template>
-  <div class="auth-shell">
-    <LoginLeftView />
+  <div class="auth-shell" :class="`auth-shell--${authLayout}`">
+    <LoginLeftView :layout="authLayout" />
 
     <div class="auth-right-panel">
-      <AuthTopBar />
+      <AuthTopBar :hide-brand="authLayout === 'center'" />
 
       <div class="auth-right-wrap">
-        <div class="form">
-          <h3 class="title">{{ $t('register.title') }}</h3>
-          <p class="sub-title">{{ $t('register.subTitle') }}</p>
-          <ElForm
-            class="mt-7.5"
-            ref="formRef"
-            :model="formData"
-            :rules="rules"
-            label-position="top"
-            @keyup.enter="register"
-          >
-            <ElFormItem prop="username">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.username"
-                :placeholder="$t('register.placeholder.username')"
-                autocomplete="username"
-              >
-                <template #prefix>
-                  <ArtSvgIcon icon="ri:user-3-line" class="auth-input-icon" />
-                </template>
-              </ElInput>
-            </ElFormItem>
+        <div v-if="authLayout === 'center'" class="auth-center-brand">
+          <AuthBrandLogo />
+        </div>
 
-            <ElFormItem prop="password">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.password"
-                :placeholder="$t('register.placeholder.password')"
-                type="password"
-                autocomplete="new-password"
-                show-password
-              >
-                <template #prefix>
-                  <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
-                </template>
-              </ElInput>
-            </ElFormItem>
+        <div class="auth-card">
+          <div class="form">
+            <h3 class="title">{{ $t('register.title') }}</h3>
+            <p class="sub-title">{{ $t('register.subTitle') }}</p>
+            <ElForm
+              class="mt-7.5"
+              ref="formRef"
+              :model="formData"
+              :rules="rules"
+              label-position="top"
+              @keyup.enter="register"
+            >
+              <ElFormItem prop="username">
+                <ElInput
+                  class="custom-height"
+                  v-model.trim="formData.username"
+                  :placeholder="$t('register.placeholder.username')"
+                  autocomplete="username"
+                >
+                  <template #prefix>
+                    <ArtSvgIcon icon="ri:user-3-line" class="auth-input-icon" />
+                  </template>
+                </ElInput>
+              </ElFormItem>
 
-            <ElFormItem prop="confirmPassword">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.confirmPassword"
-                :placeholder="$t('register.placeholder.confirmPassword')"
-                type="password"
-                autocomplete="new-password"
-                show-password
-              >
-                <template #prefix>
-                  <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
-                </template>
-              </ElInput>
-            </ElFormItem>
+              <ElFormItem prop="password">
+                <ElInput
+                  class="custom-height"
+                  v-model.trim="formData.password"
+                  :placeholder="$t('register.placeholder.password')"
+                  type="password"
+                  autocomplete="new-password"
+                  show-password
+                >
+                  <template #prefix>
+                    <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
+                  </template>
+                </ElInput>
+              </ElFormItem>
 
-            <ElFormItem prop="phone">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.phone"
-                :placeholder="$t('pages.auth.register.phonePlaceholder')"
-                maxlength="11"
-                inputmode="tel"
-                autocomplete="tel"
-              >
-                <template #prefix>
-                  <ArtSvgIcon icon="ri:device-line" class="auth-input-icon" />
-                </template>
-              </ElInput>
-            </ElFormItem>
+              <ElFormItem prop="confirmPassword">
+                <ElInput
+                  class="custom-height"
+                  v-model.trim="formData.confirmPassword"
+                  :placeholder="$t('register.placeholder.confirmPassword')"
+                  type="password"
+                  autocomplete="new-password"
+                  show-password
+                >
+                  <template #prefix>
+                    <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
+                  </template>
+                </ElInput>
+              </ElFormItem>
 
-            <!-- 验证码配置拿不到：错误态（可重试），不回落 -->
-            <CaptchaConfigError :gate="captchaGate" scene="register" />
+              <ElFormItem prop="phone">
+                <ElInput
+                  class="custom-height"
+                  v-model.trim="formData.phone"
+                  :placeholder="$t('pages.auth.register.phonePlaceholder')"
+                  maxlength="11"
+                  inputmode="tel"
+                  autocomplete="tel"
+                >
+                  <template #prefix>
+                    <ArtSvgIcon icon="ri:device-line" class="auth-input-icon" />
+                  </template>
+                </ElInput>
+              </ElFormItem>
 
-            <ElFormItem prop="agreement">
-              <div class="inline-flex flex-wrap items-center gap-1 text-[13px] leading-snug">
-                <ElCheckbox v-model="formData.agreement">
-                  {{ $t('register.agreeText') }}
-                </ElCheckbox>
+              <!-- 验证码配置拿不到：错误态（可重试），不回落 -->
+              <CaptchaConfigError :gate="captchaGate" scene="register" />
+
+              <ElFormItem prop="agreement">
+                <div class="inline-flex flex-wrap items-center gap-1 text-[13px] leading-snug">
+                  <ElCheckbox v-model="formData.agreement">
+                    {{ $t('register.agreeText') }}
+                  </ElCheckbox>
+                  <RouterLink
+                    class="font-medium text-theme hover:underline underline-offset-2"
+                    to="/privacy-policy"
+                    >{{ $t('register.privacyPolicy') }}</RouterLink
+                  >
+                </div>
+              </ElFormItem>
+
+              <div style="margin-top: 15px">
+                <ElButton
+                  data-gate-action="edit"
+                  class="w-full custom-height"
+                  type="primary"
+                  @click="register"
+                  :loading="loading"
+                  :disabled="!captchaGate.ready.value"
+                  v-ripple
+                >
+                  {{ $t('register.submitBtnText') }}
+                </ElButton>
+              </div>
+
+              <div class="mt-5 text-[13px] text-g-500">
+                <span :class="{ 'mr-1': locale !== LanguageEnum.ZH }">{{
+                  $t('register.hasAccount')
+                }}</span>
                 <RouterLink
                   class="font-medium text-theme hover:underline underline-offset-2"
-                  to="/privacy-policy"
-                  >{{ $t('register.privacyPolicy') }}</RouterLink
+                  :to="{ name: 'Login' }"
+                  >{{ $t('register.toLogin') }}</RouterLink
                 >
               </div>
-            </ElFormItem>
-
-            <div style="margin-top: 15px">
-              <ElButton
-                data-gate-action="edit"
-                class="w-full custom-height"
-                type="primary"
-                @click="register"
-                :loading="loading"
-                :disabled="!captchaGate.ready.value"
-                v-ripple
-              >
-                {{ $t('register.submitBtnText') }}
-              </ElButton>
-            </div>
-
-            <div class="mt-5 text-[13px] text-g-500">
-              <span :class="{ 'mr-1': locale !== LanguageEnum.ZH }">{{
-                $t('register.hasAccount')
-              }}</span>
-              <RouterLink
-                class="font-medium text-theme hover:underline underline-offset-2"
-                :to="{ name: 'Login' }"
-                >{{ $t('register.toLogin') }}</RouterLink
-              >
-            </div>
-          </ElForm>
+            </ElForm>
+          </div>
         </div>
+
+        <p v-if="authLayout === 'center' && authCopyright" class="auth-center-copyright">
+          {{ authCopyright }}
+        </p>
       </div>
     </div>
     <CaptchaDialog
@@ -134,6 +144,8 @@
 
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
+  import AuthBrandLogo from '@/components/core/views/login/AuthBrandLogo.vue'
+  import { useAuthStage } from '@/hooks/core/useAuthStage'
   import { LanguageEnum } from '@/enums/appEnum'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { fetchRegister } from '@/api/auth'
@@ -161,6 +173,7 @@
   const PASSWORD_MIN_LENGTH = 6
 
   const { t, locale } = useI18n()
+  const { authLayout, authCopyright } = useAuthStage()
   const router = useRouter()
   const formRef = ref<FormInstance>()
 

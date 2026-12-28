@@ -1,6 +1,11 @@
-<!-- 登录、注册、忘记密码左侧零图片主题自适应视觉舞台（配置入口：src/config/modules/authStage.ts） -->
+<!-- 登录、注册、忘记密码零图片主题自适应背景舞台（center 全幅背景 / split 左侧纯净大留白） -->
 <template>
-  <aside class="login-left-view" :class="`is-pattern-${effectivePattern}`">
+  <aside
+    class="login-left-view"
+    :class="[`is-layout-${effectiveLayout}`, `is-pattern-${effectivePattern}`]"
+    :aria-label="effectiveLayout === 'split' ? $t('pages.auth.leftView.stageAlt') : undefined"
+    :aria-hidden="effectiveLayout === 'center' ? true : undefined"
+  >
     <!-- 可选自定义背景图（仅 pattern === 'custom' 且配置了图片时渲染，默认零图片） -->
     <template v-if="effectivePattern === 'custom'">
       <img
@@ -21,10 +26,10 @@
       />
     </template>
 
-    <!-- 默认纯 CSS3 建筑长虹玻璃光场 / 极简工程网格 / 纯粹柔光场（自动跟随亮暗与任意主题主色） -->
+    <!-- 默认纯 CSS3 精工坐标网格 / 建筑长虹玻璃光场 / 纯粹柔光（自动跟随亮暗与任意主题主色） -->
     <template v-else>
       <div
-        v-if="effectivePattern === 'fluted' || effectivePattern === 'grid'"
+        v-if="effectivePattern === 'grid' || effectivePattern === 'fluted'"
         class="stage-grid"
         aria-hidden="true"
       />
@@ -38,121 +43,43 @@
       </div>
     </template>
 
-    <!-- 方向性柔光遮罩：保证左侧文案高对比清晰、右侧建筑肌理自然透出 -->
+    <!-- 方向性柔光遮罩：center 轻柔晕影、split 左侧高对比可读 -->
     <div class="stage-scrim" aria-hidden="true" />
 
-    <!-- 顶部品牌栏 -->
-    <div class="stage-top">
-      <AuthBrandLogo class="icon" />
-      <span v-if="versionBadge" class="stage-ver">{{ versionBadge }}</span>
-    </div>
-
-    <!-- 中部左对齐编辑式主体 + 毛玻璃特性展示卡 -->
-    <div v-if="!hideContent" class="stage-main">
-      <h2 v-if="headline" class="stage-headline">{{ headline }}</h2>
-      <p v-if="subtitle" class="stage-desc">{{ subtitle }}</p>
-
-      <div
-        v-if="showShowcase"
-        class="showcase-card"
-        role="img"
-        :aria-label="$t('pages.auth.leftView.stageAlt')"
-      >
-        <div v-if="cardTitle || cardStatus" class="showcase-card__head">
-          <span v-if="cardTitle" class="showcase-card__title">{{ cardTitle }}</span>
-          <span v-if="cardStatus" class="showcase-card__status">
-            <span class="showcase-card__dot" aria-hidden="true" />
-            {{ cardStatus }}
-          </span>
-        </div>
-
-        <!-- 平滑贝塞尔活跃趋势示意曲线 + 纯 CSS 1:1 圆点标记（避免非等比缩放变椭圆） -->
-        <div v-if="showTrend" class="showcase-chart" aria-hidden="true">
-          <svg viewBox="0 0 420 96" preserveAspectRatio="none" class="showcase-chart__svg">
-            <defs>
-              <linearGradient id="stageCurveFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="var(--stage-curve-fill-top)" />
-                <stop offset="100%" stop-color="transparent" />
-              </linearGradient>
-            </defs>
-            <line
-              x1="0"
-              y1="24"
-              x2="420"
-              y2="24"
-              class="showcase-chart__grid"
-              vector-effect="non-scaling-stroke"
-            />
-            <line
-              x1="0"
-              y1="52"
-              x2="420"
-              y2="52"
-              class="showcase-chart__grid"
-              vector-effect="non-scaling-stroke"
-            />
-            <line
-              x1="0"
-              y1="80"
-              x2="420"
-              y2="80"
-              class="showcase-chart__grid"
-              vector-effect="non-scaling-stroke"
-            />
-            <path
-              d="M0,74 C44,72 68,62 112,58 C156,54 188,64 232,46 C276,28 310,36 354,22 C384,12 404,16 420,14 L420,96 L0,96 Z"
-              fill="url(#stageCurveFill)"
-            />
-            <path
-              d="M0,74 C44,72 68,62 112,58 C156,54 188,64 232,46 C276,28 310,36 354,22 C384,12 404,16 420,14"
-              class="showcase-chart__line"
-              fill="none"
-              vector-effect="non-scaling-stroke"
-            />
-          </svg>
-          <span class="showcase-chart__marker" />
-        </div>
-
-        <ul v-if="highlights.length" class="showcase-list">
-          <li v-for="(item, idx) in highlights" :key="idx" class="showcase-row">
-            <span class="showcase-row__label">
-              <ArtSvgIcon :icon="item.icon" class="showcase-row__icon" />
-              <span>{{ item.label }}</span>
-            </span>
-            <span class="showcase-row__val">{{ item.value }}</span>
-          </li>
-        </ul>
+    <!-- 分屏模式纯净内容：仅保留品牌、短标语与版权，不放假监控卡片或假曲线 -->
+    <template v-if="effectiveLayout === 'split'">
+      <div class="stage-top">
+        <AuthBrandLogo class="icon" />
       </div>
-    </div>
 
-    <!-- 底部技术栈 / 版权 / 备案信息 -->
-    <div v-if="footerItems.length" class="stage-foot">
-      <template v-for="(item, idx) in footerItems" :key="idx">
-        <span v-if="idx > 0" class="stage-foot__sep" aria-hidden="true" />
-        <span>{{ item }}</span>
-      </template>
-    </div>
+      <div v-if="!hideContent && (headline || subtitle)" class="stage-main">
+        <span class="stage-accent-bar" aria-hidden="true" />
+        <h2 v-if="headline" class="stage-headline">{{ headline }}</h2>
+        <p v-if="subtitle" class="stage-desc">{{ subtitle }}</p>
+      </div>
+
+      <div v-if="copyright" class="stage-foot">
+        <span>{{ copyright }}</span>
+      </div>
+    </template>
   </aside>
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  import AppConfig from '@/config'
-  import type { AuthStageConfig, AuthStagePattern } from '@/types/config'
+  import { useAuthStage } from '@/hooks/core/useAuthStage'
+  import type { AuthLayoutMode, AuthStagePattern } from '@/types/config'
   import AuthBrandLogo from './AuthBrandLogo.vue'
 
-  defineProps<{
+  const props = defineProps<{
+    layout?: AuthLayoutMode
     hideContent?: boolean
   }>()
 
-  const { t, te } = useI18n()
+  const { stageConfig, resolveStageText } = useAuthStage()
 
-  const stageConfig: AuthStageConfig = AppConfig.authStage ?? { pattern: 'fluted' }
-
-  const resolveText = (val?: string | false): string => {
-    if (!val) return ''
-    return te(val) ? t(val) : val
-  }
+  const effectiveLayout = computed<AuthLayoutMode>(
+    () => props.layout ?? stageConfig.layout ?? 'center'
+  )
 
   const customLightImage = computed(
     () => stageConfig.customImage?.light?.trim() || stageConfig.customImage?.dark?.trim() || ''
@@ -163,44 +90,20 @@
   const hasCustomImage = computed(() => Boolean(customLightImage.value || customDarkImage.value))
 
   const effectivePattern = computed<AuthStagePattern>(() =>
-    stageConfig.pattern === 'custom' && !hasCustomImage.value ? 'fluted' : stageConfig.pattern
+    stageConfig.pattern === 'custom' && !hasCustomImage.value ? 'grid' : stageConfig.pattern
   )
 
-  const versionBadge = computed(() =>
-    stageConfig.versionBadge === false ? '' : (stageConfig.versionBadge ?? '').trim()
-  )
-  const headline = computed(() => resolveText(stageConfig.headline))
-  const subtitle = computed(() => resolveText(stageConfig.subtitle))
-
-  const cardTitle = computed(() => resolveText(stageConfig.showcase?.title))
-  const cardStatus = computed(() => resolveText(stageConfig.showcase?.status))
-  const showTrend = computed(() => stageConfig.showcase?.showTrend !== false)
-  const highlights = computed(() =>
-    (stageConfig.showcase?.highlights ?? []).map((item) => ({
-      icon: item.icon,
-      label: resolveText(item.label),
-      value: resolveText(item.value)
-    }))
-  )
-  const showShowcase = computed(
-    () =>
-      stageConfig.showShowcaseCard !== false &&
-      Boolean(cardTitle.value || cardStatus.value || showTrend.value || highlights.value.length)
-  )
-
-  const footerItems = computed(() =>
-    (stageConfig.footerItems ?? []).map((item) => resolveText(item)).filter(Boolean)
-  )
+  const headline = computed(() => resolveStageText(stageConfig.headline))
+  const subtitle = computed(() => resolveStageText(stageConfig.subtitle))
+  const copyright = computed(() => resolveStageText(stageConfig.copyright))
 </script>
 
 <style lang="scss" scoped>
   .login-left-view {
-    --stage-curve-stroke: var(--el-color-primary, #2b5ae0);
     --stage-canvas: #f2f5fb;
-    --stage-curve-fill-top: rgb(43 90 224 / 18%);
     --stage-glow-a: rgb(43 90 224 / 16%);
     --stage-glow-b: rgb(43 90 224 / 9%);
-    --stage-grid-line: rgb(15 23 42 / 4.5%);
+    --stage-grid-line: rgb(15 23 42 / 4.2%);
     --stage-fin-base: rgb(255 255 255 / 44%);
     --stage-fin-edge: rgb(43 90 224 / 18%);
     --stage-fin-top-edge: rgb(255 255 255 / 92%);
@@ -208,12 +111,6 @@
     --stage-fin-groove-lo: rgb(15 23 42 / 5.5%);
     --stage-fin-sheen: rgb(43 90 224 / 7%);
     --stage-fin-shadow: rgb(15 23 42 / 10%);
-    --stage-card-bg: rgb(255 255 255 / 72%);
-    --stage-card-border: rgb(15 23 42 / 9%);
-    --stage-card-shadow:
-      0 24px 60px -24px rgb(15 23 42 / 14%), 0 2px 6px rgb(15 23 42 / 4%),
-      inset 0 1px 0 rgb(255 255 255 / 80%);
-    --stage-row-border: rgb(15 23 42 / 7%);
     --stage-ink-strong: #0f172a;
     --stage-ink-muted: #475569;
     --stage-ink-subtle: #64748b;
@@ -223,23 +120,53 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    overflow: hidden;
+    background-color: var(--stage-canvas);
+  }
+
+  /* 居中极简模式：全幅铺底，任何视口宽度均保留精工画布 */
+  .login-left-view.is-layout-center {
+    --stage-canvas: #f6f8fc;
+    --stage-glow-a: rgb(43 90 224 / 13%);
+    --stage-glow-b: rgb(43 90 224 / 6%);
+
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: 100%;
+    padding: 0;
+    pointer-events: none;
+    border-right: 0;
+  }
+
+  /* 左右分屏纯净模式：50vw 左侧建筑留白 */
+  .login-left-view.is-layout-split {
     width: 50vw;
     min-width: 520px;
     max-width: 780px;
     height: 100%;
     padding: 28px 56px 34px;
-    overflow: hidden;
-    background-color: var(--stage-canvas);
     border-right: 1px solid rgb(15 23 42 / 7%);
   }
 
   /* 现代浏览器实时混入任意主题主色，旧版浏览器保留上方校准回退值 */
   @supports (color: color-mix(in srgb, red, blue)) {
-    .login-left-view {
+    .login-left-view.is-layout-center {
+      --stage-canvas: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 2.5%, #f6f8fc);
+      --stage-glow-a: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 13%, transparent);
+      --stage-glow-b: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 6%, transparent);
+    }
+
+    .login-left-view.is-layout-split {
       --stage-canvas: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 3.5%, #f2f5fb);
-      --stage-curve-fill-top: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 18%, transparent);
       --stage-glow-a: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 16%, transparent);
       --stage-glow-b: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 9%, transparent);
+    }
+
+    .login-left-view {
       --stage-fin-edge: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 18%, #fff);
       --stage-fin-sheen: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 7%, transparent);
     }
@@ -259,6 +186,10 @@
     transition: opacity 0.35s ease;
   }
 
+  .is-layout-center .stage-photo {
+    object-position: center;
+  }
+
   .stage-photo--light {
     opacity: 1;
   }
@@ -276,12 +207,17 @@
     background-image:
       linear-gradient(to right, var(--stage-grid-line) 1px, transparent 1px),
       linear-gradient(to bottom, var(--stage-grid-line) 1px, transparent 1px);
-    background-size: 48px 48px;
+    background-size: 44px 44px;
     -webkit-mask-image: radial-gradient(ellipse 88% 82% at 68% 44%, #000 32%, transparent 94%);
     mask-image: radial-gradient(ellipse 88% 82% at 68% 44%, #000 32%, transparent 94%);
   }
 
-  /* Layer 2: 双源克制光学柔光场（主色自动折射进毛玻璃卡片与玻璃柱体） */
+  .is-layout-center .stage-grid {
+    -webkit-mask-image: radial-gradient(ellipse 76% 68% at 50% 44%, #000 28%, transparent 86%);
+    mask-image: radial-gradient(ellipse 76% 68% at 50% 44%, #000 28%, transparent 86%);
+  }
+
+  /* Layer 2: 双源克制光学柔光场 */
   .stage-glow {
     position: absolute;
     inset: 0;
@@ -292,13 +228,25 @@
       radial-gradient(ellipse 62% 48% at 18% 86%, var(--stage-glow-b) 0%, transparent 72%);
   }
 
-  /* Layer 3: 5 层阶梯式竖纹长虹玻璃建筑体（skewY 保持纹路严格垂直、顶部切出 -18° 天际线） */
+  .is-layout-center .stage-glow {
+    background:
+      radial-gradient(ellipse 64% 46% at 50% -8%, var(--stage-glow-a) 0%, transparent 70%),
+      radial-gradient(ellipse 56% 38% at 50% 106%, var(--stage-glow-b) 0%, transparent 72%);
+  }
+
+  /* Layer 3: 5 层阶梯式竖纹长虹玻璃建筑体（pattern === 'fluted'） */
   .stage-ribs {
     position: absolute;
     inset: 0;
     z-index: 1;
     overflow: hidden;
     pointer-events: none;
+  }
+
+  .is-layout-center .stage-ribs {
+    opacity: 0.45;
+    -webkit-mask-image: radial-gradient(ellipse 88% 82% at 50% 50%, #000 38%, transparent 96%);
+    mask-image: radial-gradient(ellipse 88% 82% at 50% 50%, #000 38%, transparent 96%);
   }
 
   .stage-fin {
@@ -379,6 +327,14 @@
       );
   }
 
+  .is-layout-center .stage-scrim {
+    background: radial-gradient(
+      ellipse 86% 80% at 50% 48%,
+      transparent 46%,
+      rgb(246 248 252 / 72%) 100%
+    );
+  }
+
   @supports (color: color-mix(in srgb, red, blue)) {
     .stage-scrim {
       background:
@@ -395,6 +351,14 @@
           transparent 76%,
           color-mix(in srgb, var(--stage-canvas) 62%, transparent) 100%
         );
+    }
+
+    .is-layout-center .stage-scrim {
+      background: radial-gradient(
+        ellipse 86% 80% at 50% 48%,
+        transparent 46%,
+        color-mix(in srgb, var(--stage-canvas) 72%, transparent) 100%
+      );
     }
   }
 
@@ -415,38 +379,40 @@
       );
   }
 
+  .is-layout-center.is-pattern-custom .stage-scrim {
+    background: rgb(246 248 252 / 56%);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
   .stage-top {
     position: relative;
     z-index: 10;
     display: flex;
-    gap: 12px;
     align-items: center;
-  }
-
-  .stage-ver {
-    padding: 3px 8px;
-    font-family: var(--art-font-mono, ui-monospace, 'SFMono-Regular', monospace);
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1.2;
-    color: var(--stage-ink-muted);
-    background-color: rgb(255 255 255 / 62%);
-    border: 1px solid rgb(15 23 42 / 9%);
-    border-radius: 999px;
   }
 
   .stage-main {
     position: relative;
     z-index: 10;
     width: 100%;
-    max-width: 480px;
+    max-width: 440px;
     margin: auto 0;
-    animation: stageFadeIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: stageFadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .stage-accent-bar {
+    display: block;
+    width: 32px;
+    height: 2px;
+    margin-bottom: 20px;
+    background-color: var(--el-color-primary, #2b5ae0);
+    border-radius: 999px;
   }
 
   .stage-headline {
     margin: 0;
-    font-size: clamp(28px, 2.5vw, 34px);
+    font-size: clamp(28px, 2.5vw, 36px);
     font-weight: 600;
     line-height: 1.26;
     color: var(--stage-ink-strong);
@@ -454,161 +420,19 @@
   }
 
   .stage-desc {
-    max-width: 420px;
-    margin: 14px 0 32px;
+    max-width: 400px;
+    margin: 16px 0 0;
     font-size: 15px;
-    line-height: 1.65;
+    line-height: 1.7;
     color: var(--stage-ink-muted);
-  }
-
-  /* 毛玻璃特性展示卡 */
-  .showcase-card {
-    box-sizing: border-box;
-    padding: 20px 22px 14px;
-    background-color: var(--stage-card-bg);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
-    border: 1px solid var(--stage-card-border);
-    border-radius: 14px;
-    box-shadow: var(--stage-card-shadow);
-  }
-
-  .showcase-card__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 14px;
-  }
-
-  .showcase-card__title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--stage-ink-strong);
-    letter-spacing: -0.01em;
-  }
-
-  .showcase-card__status {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-    font-size: 12px;
-    font-weight: 500;
-    color: #0e7a56;
-  }
-
-  .showcase-card__dot {
-    width: 6px;
-    height: 6px;
-    background-color: #10b981;
-    border-radius: 50%;
-    box-shadow: 0 0 0 3px rgb(16 185 129 / 18%);
-  }
-
-  .showcase-chart {
-    position: relative;
-    width: 100%;
-    height: 88px;
-    margin-bottom: 14px;
-    overflow: hidden;
-    border-radius: 8px;
-  }
-
-  .showcase-chart__svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .showcase-chart__grid {
-    stroke: var(--stage-row-border);
-    stroke-dasharray: 3 4;
-    stroke-width: 1;
-  }
-
-  .showcase-chart__line {
-    fill: none;
-    stroke: var(--stage-curve-stroke);
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 2;
-  }
-
-  /* 严格 1:1 圆形节点标记（不受 SVG preserveAspectRatio="none" 拉伸影响） */
-  .showcase-chart__marker {
-    position: absolute;
-    top: 22.92%;
-    left: 84.28%;
-    box-sizing: border-box;
-    width: 9px;
-    height: 9px;
-    background-color: var(--stage-curve-stroke);
-    border: 2px solid #fff;
-    border-radius: 50%;
-    box-shadow: 0 0 0 3px rgb(43 90 224 / 16%);
-    transform: translate(-50%, -50%);
-  }
-
-  @supports (color: color-mix(in srgb, red, blue)) {
-    .showcase-chart__marker {
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--stage-curve-stroke) 18%, transparent);
-    }
-  }
-
-  .showcase-list {
-    padding: 0;
-    margin: 0;
-    list-style: none;
-  }
-
-  .showcase-row {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 0;
-    font-size: 13px;
-    border-top: 1px solid var(--stage-row-border);
-  }
-
-  .showcase-row__label {
-    display: inline-flex;
-    flex-shrink: 0;
-    gap: 8px;
-    align-items: center;
-    color: var(--stage-ink-muted);
-  }
-
-  .showcase-row__icon {
-    font-size: 15px;
-    color: var(--stage-curve-stroke);
-  }
-
-  .showcase-row__val {
-    font-family: var(--art-font-mono, ui-monospace, 'SFMono-Regular', monospace);
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--stage-ink-strong);
-    text-align: right;
   }
 
   .stage-foot {
     position: relative;
     z-index: 10;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
     font-size: 12px;
     color: var(--stage-ink-subtle);
     letter-spacing: 0.01em;
-  }
-
-  .stage-foot__sep {
-    width: 3px;
-    height: 3px;
-    background-color: var(--stage-ink-subtle);
-    border-radius: 50%;
-    opacity: 0.55;
   }
 
   @keyframes stageFadeIn {
@@ -629,7 +453,7 @@
     }
   }
 
-  /* 暗色模式：无缝衔接右侧 #0e1118 面板 */
+  /* 暗色模式：校准深石板色，与居中卡片 #111622 / 分屏右栏 #0e1118 无缝衔接 */
   .dark .login-left-view {
     --stage-canvas: #0b0f19;
     --stage-glow-a: rgb(43 90 224 / 22%);
@@ -642,22 +466,34 @@
     --stage-fin-groove-lo: rgb(0 0 0 / 32%);
     --stage-fin-sheen: rgb(43 90 224 / 14%);
     --stage-fin-shadow: rgb(0 0 0 / 56%);
-    --stage-card-bg: rgb(18 23 36 / 70%);
-    --stage-card-border: rgb(255 255 255 / 9%);
-    --stage-card-shadow: 0 28px 64px -24px rgb(0 0 0 / 68%), inset 0 1px 0 rgb(255 255 255 / 8%);
-    --stage-row-border: rgb(255 255 255 / 7%);
     --stage-ink-strong: #f1f5f9;
     --stage-ink-muted: #94a3b8;
     --stage-ink-subtle: #64748b;
+  }
 
+  .dark .login-left-view.is-layout-center {
+    --stage-glow-a: rgb(43 90 224 / 19%);
+    --stage-glow-b: rgb(43 90 224 / 9%);
+  }
+
+  .dark .login-left-view.is-layout-split {
     border-right-color: rgb(255 255 255 / 7%);
   }
 
   @supports (color: color-mix(in srgb, red, blue)) {
-    .dark .login-left-view {
+    .dark .login-left-view.is-layout-center {
+      --stage-canvas: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 3.5%, #0b0f19);
+      --stage-glow-a: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 19%, transparent);
+      --stage-glow-b: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 9%, transparent);
+    }
+
+    .dark .login-left-view.is-layout-split {
       --stage-canvas: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 5%, #0b0f19);
       --stage-glow-a: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 22%, transparent);
       --stage-glow-b: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 13%, transparent);
+    }
+
+    .dark .login-left-view {
       --stage-fin-edge: color-mix(
         in srgb,
         var(--el-color-primary, #2b5ae0) 34%,
@@ -692,6 +528,14 @@
       );
   }
 
+  .dark .is-layout-center .stage-scrim {
+    background: radial-gradient(
+      ellipse 86% 80% at 50% 48%,
+      transparent 46%,
+      rgb(11 15 25 / 72%) 100%
+    );
+  }
+
   @supports (color: color-mix(in srgb, red, blue)) {
     .dark .stage-scrim {
       background:
@@ -708,6 +552,14 @@
           transparent 76%,
           color-mix(in srgb, var(--stage-canvas) 64%, transparent) 100%
         );
+    }
+
+    .dark .is-layout-center .stage-scrim {
+      background: radial-gradient(
+        ellipse 86% 80% at 50% 48%,
+        transparent 46%,
+        color-mix(in srgb, var(--stage-canvas) 72%, transparent) 100%
+      );
     }
   }
 
@@ -728,46 +580,16 @@
       );
   }
 
-  .dark .stage-ver {
-    color: #cbd5e1;
-    background-color: rgb(255 255 255 / 6%);
-    border-color: rgb(255 255 255 / 12%);
+  .dark .is-layout-center.is-pattern-custom .stage-scrim {
+    background: rgb(11 15 25 / 58%);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
   }
 
-  .dark .showcase-card__status {
-    color: #34d399;
-  }
-
-  .dark .showcase-chart__marker {
-    border-color: #0d1424;
-  }
-
-  /* 矮视口收紧留白 */
-  /* stylelint-disable-next-line media-feature-range-notation */
-  @media (max-height: 700px) {
-    .login-left-view {
-      padding: 24px 40px;
-    }
-
-    .stage-desc {
-      margin: 10px 0 20px;
-      font-size: 14px;
-    }
-
-    .showcase-card {
-      padding: 16px 18px 10px;
-    }
-
-    .showcase-chart {
-      height: 68px;
-      margin-bottom: 10px;
-    }
-  }
-
-  /* 窄屏与平板收起左栏 */
+  /* 窄屏与平板仅收起分屏左栏；居中全幅背景始终保留 */
   /* stylelint-disable-next-line media-feature-range-notation */
   @media (max-width: 1180px) {
-    .login-left-view {
+    .login-left-view.is-layout-split {
       display: none;
     }
   }

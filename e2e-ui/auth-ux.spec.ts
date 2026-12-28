@@ -77,13 +77,23 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
   await expect(page.locator('.auth-shell')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('.auth-seg')).toBeVisible()
 
-  // 零图片主题自适应视觉舞台：默认 fluted 模式下不得渲染任何位图背景图
+  // 默认居中极简卡片 + 零图片主题自适应精工网格背景 + 无假监控卡片
   await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(page.locator('.login-left-view.is-pattern-fluted')).toBeVisible()
+  await expect(page.locator('.auth-shell.auth-shell--center')).toBeVisible()
+  await expect(page.locator('.auth-card')).toBeVisible()
+  await expect(page.locator('.login-left-view.is-layout-center.is-pattern-grid')).toBeVisible()
   await expect(page.locator('.login-left-view img.stage-photo')).toHaveCount(0)
+  await expect(page.locator('.showcase-card')).toHaveCount(0)
 
   // 等待进场动画落定
   await page.waitForTimeout(700)
+
+  // 验证卡片水平严格居中
+  const cardCenterDelta = await page.evaluate(() => {
+    const r = document.querySelector('.auth-card')!.getBoundingClientRect()
+    return Math.abs(r.left + r.width / 2 - window.innerWidth / 2)
+  })
+  expect(cardCenterDelta).toBeLessThanOrEqual(2)
 
   // 安装 CLS 观察器，仅统计 tab 切换阶段的 layout-shift
   await page.evaluate(() => {
@@ -109,7 +119,11 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
       )
       const submitRect = submitBtn?.getBoundingClientRect()
       const subTitle = document.querySelector('.sub-title')?.textContent?.trim() || ''
-      const panelBg = getComputedStyle(document.querySelector('.auth-right-panel')!).backgroundColor
+      const surfaceEl = document.querySelector('.auth-shell--center .auth-card')
+        ? document.querySelector('.auth-card')!
+        : document.querySelector('.auth-right-panel')!
+      const isCenter = Boolean(document.querySelector('.auth-shell--center'))
+      const surfaceBg = getComputedStyle(surfaceEl).backgroundColor
       return {
         titleY: title?.y ?? 0,
         tabsY: tabs?.y ?? 0,
@@ -117,7 +131,8 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
         submitLeft: submitRect?.left ?? 0,
         formH: form?.height ?? 0,
         subTitle,
-        panelBg
+        isCenter,
+        surfaceBg
       }
     })
 
@@ -128,6 +143,7 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
   // 60fps 逐帧零抖动监测：切换期间除滑块外，所有元素 X/Y 位移必须 <= 0.5px
   await page.evaluate(() => {
     const sels = [
+      '.auth-card',
       '.title',
       '.sub-title',
       '.auth-seg',
@@ -194,10 +210,10 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
   // 副标题随模式切换动态更新
   expect(afterSms.subTitle).not.toBe(before.subTitle)
 
-  // 暗色模式右面板不能退化为纯黑 rgb(0, 0, 0)
+  // 暗色模式表面不能退化为纯黑 rgb(0, 0, 0)
   if (uiTheme === 'dark') {
-    expect(afterSms.panelBg).not.toBe('rgb(0, 0, 0)')
-    expect(afterSms.panelBg).toBe('rgb(14, 17, 24)')
+    expect(afterSms.surfaceBg).not.toBe('rgb(0, 0, 0)')
+    expect(afterSms.surfaceBg).toBe(afterSms.isCenter ? 'rgb(17, 22, 34)' : 'rgb(14, 17, 24)')
   }
 
   // 键盘漫游：ArrowLeft 回到账号登录并聚焦对应 tab

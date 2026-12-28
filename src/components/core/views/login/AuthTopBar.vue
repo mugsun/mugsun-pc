@@ -3,7 +3,7 @@
   <div
     class="absolute inset-x-0 top-5 z-10 box-border flex-cb px-5 !justify-end max-[1180px]:!justify-between"
   >
-    <div class="flex-cc !hidden max-[1180px]:!flex">
+    <div v-if="!hideBrand" class="flex-cc !hidden max-[1180px]:!flex">
       <AuthBrandLogo class="icon" />
     </div>
 
@@ -94,6 +94,14 @@
   import AppConfig from '@/config'
 
   defineOptions({ name: 'AuthTopBar' })
+
+  withDefaults(
+    defineProps<{
+      /** 居中卡片模式下隐藏窄屏左上角重复品牌标 */
+      hideBrand?: boolean
+    }>(),
+    { hideBrand: false }
+  )
 
   const settingStore = useSettingStore()
   const userStore = useUserStore()

@@ -1298,14 +1298,6 @@
         "modeTablistLabel": "Sign-in method"
       },
       "leftView": {
-        "pillarCrypto": "Compliance Crypto",
-        "pillarTenant": "Multi-Tenancy",
-        "pillarCaptcha": "Bot Defense",
-        "cardTitle": "Platform Baseline",
-        "cardStatus": "Operational",
-        "cardMetricA": "Tenant Isolation · 6 Dialects",
-        "cardMetricB": "5 Behavioral Captcha Modes",
-        "cardMetricC": "SM2 Transit · SM4 Storage",
         "stageAlt": "Enterprise platform architectural visual stage"
       },
       "oauthConsent": {

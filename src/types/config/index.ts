@@ -123,44 +123,29 @@ export interface FastEnterConfig {
   minWidth?: number
 }
 
-// 认证页左侧视觉舞台风格
-export type AuthStagePattern = 'fluted' | 'grid' | 'minimal' | 'custom'
+// 认证页整体布局：center（居中极简卡片）/ split（左右分屏大留白）
+export type AuthLayoutMode = 'center' | 'split'
 
-// 认证页特性展示条目
-export interface AuthStageHighlight {
-  icon: string
-  /** 支持 i18n key（自动识别）或直接填写业务文案 */
-  label: string
-  /** 支持 i18n key（自动识别）或直接填写规格文案 */
-  value: string
-}
+// 认证页背景肌理风格（零图片，自动跟随亮暗与主题主色）
+export type AuthStagePattern = 'grid' | 'fluted' | 'minimal' | 'custom'
 
-// 认证页左侧视觉舞台配置（零图片白标定制入口）
+// 认证页视觉舞台与布局配置（零图片白标定制入口）
 export interface AuthStageConfig {
-  /** 左侧背景风格：fluted（默认，零图片建筑长虹玻璃光场）/ grid / minimal / custom */
+  /** 整体布局：center（默认，居中极简卡片）/ split（左右分屏大留白） */
+  layout: AuthLayoutMode
+  /** 背景肌理：grid（默认，精工坐标网格+柔光）/ fluted（建筑长虹玻璃光场）/ minimal（纯粹柔光）/ custom（可选企业大图） */
   pattern: AuthStagePattern
-  /** 仅 pattern === 'custom' 时使用；未配置则自动回退到 fluted */
+  /** 仅 pattern === 'custom' 时使用；未配置则自动回退到 grid */
   customImage?: {
     light?: string
     dark?: string
   }
-  /** 顶部品牌旁版本徽标；设为 false 或空串隐藏 */
-  versionBadge?: string | false
-  /** 主标题（支持 i18n key 或直出文案） */
+  /** 仅 layout === 'split' 左侧展示的主标题（支持 i18n key 或直出业务文案） */
   headline?: string
-  /** 副标题（支持 i18n key 或直出文案） */
+  /** 仅 layout === 'split' 左侧展示的副标题（支持 i18n key 或直出业务文案） */
   subtitle?: string
-  /** 是否显示毛玻璃特性展示卡 */
-  showShowcaseCard?: boolean
-  /** 特性展示卡配置 */
-  showcase?: {
-    title?: string
-    status?: string
-    showTrend?: boolean
-    highlights: AuthStageHighlight[]
-  }
-  /** 底部技术栈 / 版权 / 备案条目（空数组则隐藏；支持 i18n key 或直出文案） */
-  footerItems?: string[]
+  /** 底部版权 / 备案信息（支持 i18n key 或直出文案；设为 false 或空串隐藏） */
+  copyright?: string | false
 }
 
 // 系统配置
