@@ -105,6 +105,8 @@ declare namespace Api {
       trackEnabled?: boolean
       /** AI 模块开关（默认开） */
       aiEnabled?: boolean
+      /** 微服务治理模块开关（仅 mugsun-cloud 下发 true） */
+      cloudEnabled?: boolean
       /** 当前会话租户编号 */
       tenantId?: string | null
       /** 当前会话租户名称 */

@@ -11,9 +11,25 @@ import { useUserStore } from '@/store/modules/user'
 import { useAppMode } from '@/hooks/core/useAppMode'
 import { fetchGetMenuList } from '@/api/system-manage'
 import { asyncRoutes } from '../routes/asyncRoutes'
-import { menuGroupTitles } from '../modules'
+import { cloudRoutes, menuGroupTitles } from '../modules'
 import { RoutesAlias } from '../routesAlias'
 import { formatMenuTitle } from '@/utils'
+import { isCloudRuntimeOn } from '@/modules/flags'
+import { matchPermission } from '@/utils/permission'
+
+const CLOUD_ADMIN_ROLES = ['R_SUPER', 'R_ADMIN', 'admin']
+
+function isCloudPath(path: string): boolean {
+  return path === '/cloud' || path.startsWith('/cloud/')
+}
+
+function hasCloudMenuAccess(info: { roles?: string[]; buttons?: string[] } | undefined): boolean {
+  if (!info) return false
+  const roles = info.roles ?? []
+  if (roles.some((r) => CLOUD_ADMIN_ROLES.includes(r))) return true
+  const buttons = info.buttons ?? []
+  return matchPermission(buttons, 'sys:cloud:view')
+}
 
 export class MenuProcessor {
   /**
@@ -83,6 +99,7 @@ export class MenuProcessor {
       }
     }
 
+    menuList = this.applyCloudVisibility(menuList, userStore.info)
     return this.filterEmptyMenus(menuList)
   }
 
@@ -134,7 +151,53 @@ export class MenuProcessor {
         menuList = filtered
       }
     }
+    menuList = this.applyCloudVisibility(menuList, userStore.info)
     return this.filterEmptyMenus(menuList)
+  }
+
+  /**
+   * 微服务治理驾驶舱菜单显隐与免 SQL 自动注入：
+   * - isCloudRuntimeOn(info) === false（单体版/构建期关闭）：前后端模式统一移除 /cloud；
+   * - 为 true 且具备管理员角色或 sys:cloud:view / * 权限、且菜单尚无 /cloud 时自动注入 cloudRoutes。
+   */
+  private applyCloudVisibility(
+    menuList: AppRouteRecord[],
+    info: Api.Auth.UserInfo | Partial<Api.Auth.UserInfo> | undefined
+  ): AppRouteRecord[] {
+    if (!isCloudRuntimeOn(info)) {
+      return this.filterOutCloudMenus(menuList)
+    }
+    if (cloudRoutes && hasCloudMenuAccess(info) && !this.containsCloudRoute(menuList)) {
+      return [
+        ...menuList,
+        { ...cloudRoutes, children: cloudRoutes.children?.map((c) => ({ ...c })) }
+      ]
+    }
+    return menuList
+  }
+
+  private filterOutCloudMenus(menuList: AppRouteRecord[], parentPath = ''): AppRouteRecord[] {
+    return menuList.reduce((acc: AppRouteRecord[], item) => {
+      const fullPath = this.buildFullPath(item.path || '', parentPath)
+      if (isCloudPath(fullPath)) return acc
+      if (item.children?.length) {
+        acc.push({ ...item, children: this.filterOutCloudMenus(item.children, fullPath) })
+      } else {
+        acc.push({ ...item })
+      }
+      return acc
+    }, [])
+  }
+
+  private containsCloudRoute(menuList: AppRouteRecord[], parentPath = ''): boolean {
+    for (const item of menuList) {
+      const fullPath = this.buildFullPath(item.path || '', parentPath)
+      if (isCloudPath(fullPath)) return true
+      if (item.children?.length && this.containsCloudRoute(item.children, fullPath)) {
+        return true
+      }
+    }
+    return false
   }
 
   /**

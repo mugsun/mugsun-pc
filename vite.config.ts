@@ -33,10 +33,13 @@ export default ({ mode }: { mode: string }) => {
   const hasCesium = fs.existsSync(path.resolve(root, cesiumSource))
   const enableGis = env.VITE_ENABLE_GIS !== 'false'
   const enableTrack = env.VITE_ENABLE_TRACK !== 'false'
+  const enableCloud = env.VITE_ENABLE_CLOUD !== 'false'
 
   console.log(`🚀 API_URL = ${VITE_API_URL}`)
   console.log(`🚀 VERSION = ${VITE_VERSION}`)
-  console.log(`🚀 MODULES = gis=${enableGis} track=${enableTrack} cesium=${hasCesium}`)
+  console.log(
+    `🚀 MODULES = gis=${enableGis} track=${enableTrack} cloud=${enableCloud} cesium=${hasCesium}`
+  )
 
   // 产品版本取 package.json（__APP_VERSION__ 来自 VITE_VERSION，仅用作存储键版本，勿混用）
   const pkgVersion: string = JSON.parse(
@@ -96,6 +99,12 @@ export default ({ mode }: { mode: string }) => {
           ? [
               { find: '@/api/track', replacement: resolvePath('modules/track/api.ts') },
               { find: '@/views/track', replacement: resolvePath('modules/track/views') }
+            ]
+          : []),
+        ...(fs.existsSync(resolvePath('modules/cloud'))
+          ? [
+              { find: '@/api/cloud', replacement: resolvePath('modules/cloud/api.ts') },
+              { find: '@/views/cloud', replacement: resolvePath('modules/cloud/views') }
             ]
           : []),
         { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },

@@ -23,6 +23,8 @@ export default defineConfig({
       '@/gis': resolvePath('modules/gis/lib'),
       '@/api/track': resolvePath('modules/track/api.ts'),
       '@/views/track': resolvePath('modules/track/views'),
+      '@/api/cloud': resolvePath('modules/cloud/api.ts'),
+      '@/views/cloud': resolvePath('modules/cloud/views'),
       '@': resolvePath('src'),
       '@views': resolvePath('src/views'),
       '@imgs': resolvePath('src/assets/images'),

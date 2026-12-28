@@ -1,7 +1,7 @@
 /**
  * 组件加载器
  *
- * 负责动态加载 Vue 组件。核心页在 src/views；GIS / 埋点 / AI 页在 modules 下对应 views。
+ * 负责动态加载 Vue 组件。核心页在 src/views；GIS / 埋点 / AI / 微服务治理页在 modules 下对应 views。
  *
  * @module router/core/ComponentLoader
  */
@@ -16,6 +16,7 @@ export class ComponentLoader {
     const gis = import.meta.glob('../../../modules/gis/views/**/*.vue')
     const track = import.meta.glob('../../../modules/track/views/**/*.vue')
     const ai = import.meta.glob('../../../modules/ai/views/**/*.vue')
+    const cloud = import.meta.glob('../../../modules/cloud/views/**/*.vue')
     this.modules = { ...core }
     for (const [k, loader] of Object.entries(gis)) {
       const rel = k.replace('../../../modules/gis/views', '../../views/gis')
@@ -27,6 +28,10 @@ export class ComponentLoader {
     }
     for (const [k, loader] of Object.entries(ai)) {
       const rel = k.replace('../../../modules/ai/views', '../../views/ai')
+      this.modules[rel] = loader
+    }
+    for (const [k, loader] of Object.entries(cloud)) {
+      const rel = k.replace('../../../modules/cloud/views', '../../views/cloud')
       this.modules[rel] = loader
     }
   }

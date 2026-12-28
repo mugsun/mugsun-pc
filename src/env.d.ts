@@ -39,6 +39,7 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_GIS?: string
   readonly VITE_ENABLE_TRACK?: string
   readonly VITE_ENABLE_AI?: string
+  readonly VITE_ENABLE_CLOUD?: string
   readonly VITE_TRACK_ENDPOINT?: string
   readonly VITE_TRACK_APP_KEY?: string
   /** 埋点是否跳过已处理错误：true / false（不区分大小写）；不设则用 SDK 默认值 */

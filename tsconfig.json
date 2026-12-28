@@ -19,6 +19,8 @@
       "@/views/gis/*": ["modules/gis/views/*"],
       "@/api/track": ["modules/track/api.ts"],
       "@/views/track/*": ["modules/track/views/*"],
+      "@/api/cloud": ["modules/cloud/api.ts"],
+      "@/views/cloud/*": ["modules/cloud/views/*"],
       "@/*": ["src/*"],
       "@views/*": ["src/views/*"],
       "@imgs/*": ["src/assets/images/*"],
