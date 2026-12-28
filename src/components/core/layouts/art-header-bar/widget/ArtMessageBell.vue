@@ -69,6 +69,7 @@
   import { useI18n } from 'vue-i18n'
   import { useMessageStore } from '@/store/modules/message'
   import { fetchMsgRecent, fetchReadMessage, fetchReadAllMessage } from '@/api/message'
+  import { wsConnected } from '@/utils/socket'
 
   defineOptions({ name: 'ArtMessageBell' })
 
@@ -118,14 +119,46 @@
     router.push('/system/message')
   }
 
-  // 轮询未读数，使收件人无需刷新即可感知新消息（60s）
+  // WS 已连接时拉长兜底轮询至 5 分钟，断线时回落 60s；页面不可见时跳过无效请求，切回前台补刷一次
+  const POLL_INTERVAL_WS_MS = 300000
+  const POLL_INTERVAL_FALLBACK_MS = 60000
   let timer: ReturnType<typeof setInterval> | null = null
-  onMounted(() => {
+  let stopWsWatch: (() => void) | null = null
+
+  const refreshIfVisible = () => {
+    if (document.visibilityState === 'hidden') return
     messageStore.refreshUnread()
-    timer = setInterval(() => messageStore.refreshUnread(), 60000)
+  }
+
+  const restartPolling = () => {
+    if (timer) {
+      clearInterval(timer)
+      timer = null
+    }
+    const intervalMs = wsConnected.value ? POLL_INTERVAL_WS_MS : POLL_INTERVAL_FALLBACK_MS
+    timer = setInterval(refreshIfVisible, intervalMs)
+  }
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      messageStore.refreshUnread()
+    }
+  }
+
+  onMounted(() => {
+    refreshIfVisible()
+    restartPolling()
+    stopWsWatch = watch(wsConnected, () => restartPolling())
+    document.addEventListener('visibilitychange', handleVisibilityChange)
   })
   onUnmounted(() => {
-    if (timer) clearInterval(timer)
+    if (timer) {
+      clearInterval(timer)
+      timer = null
+    }
+    stopWsWatch?.()
+    stopWsWatch = null
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
   })
 </script>
 

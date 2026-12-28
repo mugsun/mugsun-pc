@@ -31,7 +31,7 @@
           class="feedback-upload"
           :auto-upload="false"
           :limit="1"
-          accept="image/*"
+          accept=".png,.jpg,.jpeg,.webp,.gif"
           :on-change="handleFileChange"
           :on-remove="handleRemove"
           :on-exceed="handleExceed"
@@ -61,6 +61,7 @@
   import { useI18n } from 'vue-i18n'
   import { mittBus } from '@/utils/sys'
   import { uploadFeedbackFile, submitFeedback } from '@/api/feedback'
+  import { validateFileSignature } from '@/utils/file/validateFile'
 
   defineOptions({ name: 'ArtFeedbackDialog' })
 
@@ -90,8 +91,18 @@
   // 选择文件后立即上传，回填附件引用
   const handleFileChange = async (uploadFile: UploadFile) => {
     if (!uploadFile.raw) return
-    // 类型与大小校验：仅图片、≤5MB
-    if (!uploadFile.raw.type.startsWith('image/')) {
+    // 类型、魔数与大小校验：仅允许真实 PNG/JPEG/GIF/WEBP（显式拦截 SVG），≤5MB
+    const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+    const allowedExts = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
+    const ext = uploadFile.raw.name.split('.').pop()?.toLowerCase() || ''
+    if (!allowedMimes.has(uploadFile.raw.type) || !allowedExts.has(ext)) {
+      ElMessage.warning(t('components.feedbackDialog.imageOnlyWarning'))
+      uploadRef.value?.clearFiles()
+      handleRemove()
+      return
+    }
+    const sig = await validateFileSignature(uploadFile.raw, ['png', 'jpeg', 'gif', 'webp'])
+    if (!sig.valid) {
       ElMessage.warning(t('components.feedbackDialog.imageOnlyWarning'))
       uploadRef.value?.clearFiles()
       handleRemove()

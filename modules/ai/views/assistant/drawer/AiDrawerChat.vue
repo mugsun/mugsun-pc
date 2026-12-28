@@ -126,11 +126,14 @@
                 <pre>{{ item.raw.thinkContent }}</pre>
               </ElCollapseItem>
             </ElCollapse>
+            <!-- 经 renderMarkdown（转义 + hljs + DOMPurify.sanitize）净化 -->
+            <!-- eslint-disable vue/no-v-html -->
             <div
               v-if="item.raw.content"
               class="ai-dmsg-ai__md"
               v-html="renderMarkdown(item.raw.content, $t('aiDrawer.copy'))"
             />
+            <!-- eslint-enable vue/no-v-html -->
             <div
               v-if="item.raw.pending && !item.raw.content"
               class="ai-dmsg-typing"

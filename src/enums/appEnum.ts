@@ -75,6 +75,8 @@ export enum LanguageEnum {
 export enum ContainerWidthEnum {
   /** 全屏宽度 */
   FULL = '100%',
+  /** 超宽屏黄金内容宽度 */
+  WIDE = '1600px',
   /** 固定宽度 */
   BOXED = '1200px'
 }

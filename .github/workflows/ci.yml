@@ -75,6 +75,9 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
+      - name: Stylelint
+        run: pnpm exec stylelint "src/**/*.{css,scss,vue}"
+
       # 单测（vitest，jsdom）：tests/unit/**/*.test.ts
       - name: Unit tests (vitest)
         run: pnpm test

@@ -70,12 +70,14 @@
             <ElDescriptionsItem :label="$t('pages.system.userCenter.labelNickname')">{{
               info.nickName
             }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="$t('pages.system.userCenter.labelEmail')">{{
-              info.email || $t('pages.system.userCenter.unbound')
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="$t('pages.system.userCenter.labelPhone')">{{
-              info.phone || $t('pages.system.userCenter.unbound')
-            }}</ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('pages.system.userCenter.labelEmail')">
+              <ArtSensitiveText v-if="info.email" :value="info.email" type="email" />
+              <span v-else>{{ $t('pages.system.userCenter.unbound') }}</span>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('pages.system.userCenter.labelPhone')">
+              <ArtSensitiveText v-if="info.phone" :value="info.phone" type="phone" />
+              <span v-else>{{ $t('pages.system.userCenter.unbound') }}</span>
+            </ElDescriptionsItem>
             <ElDescriptionsItem :label="$t('pages.system.userCenter.labelRoles')">{{
               roleNames
             }}</ElDescriptionsItem>
@@ -205,6 +207,7 @@
 
 <script setup lang="ts">
   import { resolveAvatarUrl } from '@/utils/avatar'
+  import ArtSensitiveText from '@/components/core/others/art-sensitive-text/index.vue'
   import { watch, nextTick, ref, reactive, computed, onMounted } from 'vue'
   import type { FormInstance, FormRules, UploadFile } from 'element-plus'
   import { useUserStore } from '@/store/modules/user'

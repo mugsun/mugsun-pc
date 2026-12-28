@@ -20,12 +20,16 @@
       <!-- 原始内容 -->
       <span ref="textRef" class="inline-block">
         <slot>
+          <!-- sanitizedText 经 DOMPurify.sanitize 净化 -->
+          <!-- eslint-disable-next-line vue/no-v-html -->
           <span v-html="sanitizedText"></span>
         </slot>
       </span>
       <!-- 克隆内容用于无缝循环 -->
       <span v-if="shouldClone" class="inline-block" :style="cloneSpacing">
         <slot>
+          <!-- sanitizedText 经 DOMPurify.sanitize 净化 -->
+          <!-- eslint-disable-next-line vue/no-v-html -->
           <span v-html="sanitizedText"></span>
         </slot>
       </span>

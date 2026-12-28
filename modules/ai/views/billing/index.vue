@@ -70,7 +70,7 @@
   import { useI18n } from 'vue-i18n'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import type { ColumnOption } from '@/types/component'
-  import { computed, h, nextTick, onMounted, onUnmounted, ref } from 'vue'
+  import { computed, h, nextTick, onActivated, onMounted, onUnmounted, ref } from 'vue'
   import { ElTag } from 'element-plus'
   import { echarts } from '@/plugins/echarts'
   import { fetchAiBillingPage, fetchAiBillingTrend, fetchExportAiBilling } from '../../api'
@@ -192,6 +192,7 @@
     }
   }
   onMounted(refreshAll)
+  onActivated(() => chart?.resize())
   onUnmounted(() => {
     resizeObserver?.disconnect()
     resizeObserver = null

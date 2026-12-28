@@ -1,31 +1,19 @@
 /**
  * 时间/时长展示格式化工具
  * 表格时间列统一口径：后端 ISO 串（带 T 与微秒）/epoch 毫秒 → 'YYYY-MM-DD HH:mm:ss'
+ * 时区跟随 {@link getActiveTimeZone}（用户设置偏好，默认系统时区）
  *
  * @module utils/date
  */
 
 import { $t } from '@/locales'
-
-const pad = (n: number): string => String(n).padStart(2, '0')
+import { formatDateTimeParts, parseDateInput } from '@/utils/intl'
 
 /** 表格时间列统一格式化：ISO 串/epoch 毫秒 → 'YYYY-MM-DD HH:mm:ss'；空/非法 → '-' */
 export function formatTableTime(v?: string | number | null): string {
-  if (v === undefined || v === null || v === '') return '-'
-  let d: Date
-  if (typeof v === 'number' || /^\d{10,}$/.test(String(v))) {
-    d = new Date(Number(v))
-  } else {
-    // LocalDateTime 序列化为 ISO 串（微秒 6 位，部分浏览器解析不稳），截掉小数秒段再解析
-    // 'YYYY-MM-DD HH:mm:ss' 的空格换成 T（旧版 Safari 不认空格分隔）
-    d = new Date(
-      String(v)
-        .replace(/\.\d+/, '')
-        .replace(/^(\d{4}-\d{2}-\d{2}) (?=\d)/, '$1T')
-    )
-  }
-  if (Number.isNaN(d.getTime())) return '-'
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  const d = parseDateInput(v)
+  if (!d) return '-'
+  return formatDateTimeParts(d)
 }
 
 /** 表格日期列：同 formatTableTime 的解析口径，只取 'YYYY-MM-DD'；空/非法 → '-' */

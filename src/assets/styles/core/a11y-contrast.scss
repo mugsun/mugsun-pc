@@ -1,0 +1,91 @@
+// 无障碍高对比度与 Windows 强制颜色（Forced Colors）兼容样式
+// 确保阴影模式卡片、弹层、按钮、输入框与键盘焦点在系统高对比度下保持清晰边界与焦点指示
+
+@media (forced-colors: active) {
+  .page-content,
+  .el-card,
+  .el-card.art-table-card,
+  .art-table-card,
+  .art-card,
+  .art-card-sm,
+  .art-card-xs,
+  .art-resource-card,
+  [data-box-mode='shadow-mode'] .page-content,
+  [data-box-mode='shadow-mode'] .el-card.art-table-card,
+  [data-box-mode='shadow-mode'] .art-table-card,
+  [data-box-mode='shadow-mode'] .art-card,
+  [data-box-mode='shadow-mode'] .art-card-sm,
+  [data-box-mode='shadow-mode'] .art-card-xs,
+  [data-box-mode='shadow-mode'] .art-resource-card {
+    border: 1px solid CanvasText !important;
+    box-shadow: none !important;
+  }
+
+  .el-dialog,
+  .el-drawer,
+  .el-popover,
+  .el-popper,
+  .el-message-box,
+  .el-dropdown-menu,
+  .el-select-dropdown {
+    border: 1px solid CanvasText !important;
+    box-shadow: none !important;
+  }
+
+  button,
+  .el-button,
+  .worktab-action-btn {
+    border: 1px solid ButtonBorder !important;
+  }
+
+  .el-input__wrapper,
+  .el-textarea__inner,
+  .el-select__wrapper {
+    border: 1px solid ButtonBorder !important;
+    box-shadow: none !important;
+  }
+
+  .el-menu-item.is-active,
+  .worktab-item.is-active {
+    color: HighlightText !important;
+    background-color: Highlight !important;
+    border: 1px solid Highlight !important;
+  }
+
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --art-card-border: #94a3b8;
+    --default-border: #94a3b8;
+    --default-border-dashed: #64748b;
+    --el-border-color: #64748b;
+    --el-border-color-light: #94a3b8;
+    --art-gray-500: #3d4554;
+    --art-gray-600: #272e3b;
+    --el-text-color-secondary: #3d4554;
+    --el-text-color-placeholder: #4e5969;
+  }
+
+  .dark,
+  html.dark {
+    --art-card-border: rgb(255 255 255 / 26%);
+    --default-border: rgb(255 255 255 / 26%);
+    --default-border-dashed: rgb(255 255 255 / 34%);
+    --el-border-color: rgb(255 255 255 / 34%);
+    --el-border-color-light: rgb(255 255 255 / 26%);
+    --art-gray-500: #cbd5e1;
+    --art-gray-600: #e2e8f0;
+    --el-text-color-secondary: #cbd5e1;
+    --el-text-color-placeholder: #94a3b8;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: 2px;
+  }
+}

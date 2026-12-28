@@ -40,7 +40,9 @@ export function createCesiumViewer(container: HTMLElement, Cesium: CesiumMod): C
     selectionIndicator: false,
     creditContainer: document.createElement('div'),
     baseLayer: false,
-    terrain: undefined
+    terrain: undefined,
+    requestRenderMode: true,
+    maximumRenderTimeChange: Infinity
   })
   if (import.meta.env.DEV) {
     // 三维问题只能靠相机与切片状态定位，开发态挂个句柄给调试和 e2e 用

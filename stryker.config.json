@@ -11,6 +11,7 @@
     "break": 90
   },
   "ignorePatterns": [
+    ".agents",
     "dist",
     "e2e-ui",
     "e2e-csp",
@@ -25,5 +26,5 @@
   "vitest": {
     "related": true
   },
-  "mutate": ["src/utils/http/error.ts", "src/utils/http/lang.ts"]
+  "mutate": ["src/utils/http/error.ts", "src/utils/http/lang.ts", "src/utils/csv.ts"]
 }

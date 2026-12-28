@@ -233,6 +233,7 @@
   import TenantCaptchaDialog from './modules/tenant-captcha-dialog.vue'
   import { formatTableDate } from '@/utils/date'
   import { ElMessageBox, ElMessage } from 'element-plus'
+  import { confirmDangerAction } from '@/utils/ui/confirmDanger'
   import { showOneTimeCredentials } from '@/utils/security/oneTimePassword'
 
   defineOptions({ name: 'Tenant' })
@@ -428,25 +429,35 @@
     }
   }
 
-  const confirmRemove = (message: string, ids: (number | string)[]): void => {
-    ElMessageBox.confirm(message, t('pages.system.tenant.deleteTitle'), {
+  const confirmRemove = async (
+    message: string,
+    ids: (number | string)[],
+    expectedText: string
+  ): Promise<void> => {
+    const confirmed = await confirmDangerAction({
+      title: t('pages.system.tenant.deleteTitle'),
+      description: message,
+      expectedText,
       confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning'
+      cancelButtonText: t('common.cancel')
     })
-      .then(async () => {
-        await fetchRemoveTenant(ids)
-        ElMessage.success(t('pages.system.tenant.msgDeleted'))
-        clearSelection()
-        refreshData()
-      })
-      .catch(() => {
-        /* cancel or request error toast */
-      })
+    if (!confirmed) return
+    try {
+      await fetchRemoveTenant(ids)
+      ElMessage.success(t('pages.system.tenant.msgDeleted'))
+      clearSelection()
+      refreshData()
+    } catch {
+      /* request error toast handled by interceptor */
+    }
   }
 
   const deleteRow = (row: any): void => {
-    confirmRemove(t('pages.system.tenant.confirmDelete', { name: row.tenantName }), [row.id])
+    void confirmRemove(
+      t('pages.system.tenant.confirmDelete', { name: row.tenantName }),
+      [row.id],
+      String(row.tenantName || row.tenantCode || row.id)
+    )
   }
 
   const deleteSelected = (): void => {
@@ -454,9 +465,12 @@
       ElMessage.warning(t('pages.system.tenant.selectFirst'))
       return
     }
-    confirmRemove(
+    void confirmRemove(
       t('pages.system.tenant.confirmDeleteSelected', { count: selectedRows.value.length }),
-      selectedRows.value.map((row) => row.id)
+      selectedRows.value.map((row) => row.id),
+      selectedRows.value.length === 1
+        ? String(selectedRows.value[0].tenantName || selectedRows.value[0].id)
+        : `DELETE ${selectedRows.value.length}`
     )
   }
 

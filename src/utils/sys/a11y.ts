@@ -46,6 +46,137 @@ function hasAccessibleName(el: HTMLElement): boolean {
   return false
 }
 
+const FORM_ERROR_CONTROL_SELECTOR =
+  'input:not([type="hidden"]), textarea, select, [role="combobox"], [role="spinbutton"], [contenteditable="true"]'
+const AUTO_ERROR_ID_PREFIX = 'art-form-error-'
+
+let autoErrorIdSeq = 0
+const errorElementIds = new WeakMap<Element, string>()
+const managedInvalidControls = new WeakSet<HTMLElement>()
+const managedErrorIdByControl = new WeakMap<HTMLElement, string>()
+
+function getOrAssignErrorId(errorEl: Element, primaryControl: HTMLElement | null): string {
+  const existingId = errorEl.getAttribute('id')?.trim()
+  if (existingId) {
+    errorElementIds.set(errorEl, existingId)
+    return existingId
+  }
+
+  const cachedId = errorElementIds.get(errorEl)
+  if (cachedId) {
+    errorEl.setAttribute('id', cachedId)
+    return cachedId
+  }
+
+  let candidate = ''
+  const controlId = primaryControl?.getAttribute('id')?.trim()
+  if (controlId) {
+    const derived = `${controlId}-error`
+    const occupied = document.getElementById(derived)
+    if (!occupied || occupied === errorEl) {
+      candidate = derived
+    }
+  }
+  while (!candidate) {
+    const next = `${AUTO_ERROR_ID_PREFIX}${++autoErrorIdSeq}`
+    if (!document.getElementById(next)) {
+      candidate = next
+    }
+  }
+
+  errorEl.setAttribute('id', candidate)
+  errorElementIds.set(errorEl, candidate)
+  return candidate
+}
+
+function updateDescribedBy(el: HTMLElement, addId: string | null, removeId: string | null): void {
+  const raw = el.getAttribute('aria-describedby') || ''
+  const tokens = raw.split(/\s+/).filter(Boolean)
+  const next = removeId ? tokens.filter((t) => t !== removeId) : [...tokens]
+
+  if (addId && !next.includes(addId)) {
+    next.push(addId)
+  }
+
+  const nextValue = next.join(' ')
+  if (!nextValue) {
+    if (el.hasAttribute('aria-describedby')) {
+      el.removeAttribute('aria-describedby')
+    }
+  } else if (nextValue !== raw.trim()) {
+    el.setAttribute('aria-describedby', nextValue)
+  }
+}
+
+function syncSingleFormItemErrorAria(formItem: Element): void {
+  const controls = Array.from(
+    formItem.querySelectorAll<HTMLElement>(FORM_ERROR_CONTROL_SELECTOR)
+  ).filter((ctrl) => ctrl.closest('.el-form-item') === formItem)
+
+  if (!controls.length) return
+
+  const isError = formItem.classList.contains('is-error')
+  if (!isError) {
+    for (const control of controls) {
+      if (managedInvalidControls.has(control)) {
+        if (control.getAttribute('aria-invalid') === 'true') {
+          control.removeAttribute('aria-invalid')
+        }
+        managedInvalidControls.delete(control)
+      }
+      const prevErrorId = managedErrorIdByControl.get(control)
+      if (prevErrorId) {
+        updateDescribedBy(control, null, prevErrorId)
+        managedErrorIdByControl.delete(control)
+      }
+    }
+    return
+  }
+
+  const errorEl =
+    Array.from(formItem.querySelectorAll('.el-form-item__error')).find(
+      (el) => el.closest('.el-form-item') === formItem
+    ) || null
+
+  const errorId = errorEl ? getOrAssignErrorId(errorEl, controls[0]) : null
+
+  for (const control of controls) {
+    if (control.getAttribute('aria-invalid') !== 'true') {
+      control.setAttribute('aria-invalid', 'true')
+      managedInvalidControls.add(control)
+    }
+
+    const prevErrorId = managedErrorIdByControl.get(control) || null
+    if (errorId) {
+      updateDescribedBy(
+        control,
+        errorId,
+        prevErrorId && prevErrorId !== errorId ? prevErrorId : null
+      )
+      managedErrorIdByControl.set(control, errorId)
+    } else if (prevErrorId) {
+      updateDescribedBy(control, null, prevErrorId)
+      managedErrorIdByControl.delete(control)
+    }
+  }
+}
+
+function syncFormErrorAria(root: ParentNode): void {
+  const items = new Set<Element>()
+  if (root instanceof Element) {
+    if (root.classList.contains('el-form-item')) {
+      items.add(root)
+    } else {
+      const ancestor = root.closest('.el-form-item')
+      if (ancestor) items.add(ancestor)
+    }
+  }
+  root.querySelectorAll('.el-form-item').forEach((item) => items.add(item))
+  for (const item of items) {
+    syncSingleFormItemErrorAria(item)
+  }
+}
+
 export function applyElementPlusA11yDefaults(root: ParentNode = document): void {
   const labels = getDefaultLabels()
 
@@ -70,6 +201,18 @@ export function applyElementPlusA11yDefaults(root: ParentNode = document): void 
       selectRoot?.getAttribute('aria-label')?.trim() || input.getAttribute('placeholder')?.trim()
     input.setAttribute('aria-label', rootLabel || labels.selectOption)
   })
+
+  // 3) ElFormItem 校验错误关联 aria-invalid 与 aria-describedby
+  syncFormErrorAria(root)
+}
+
+function containsFormErrorNode(node: Node): boolean {
+  if (node.nodeType !== 1) return false
+  const el = node as Element
+  return (
+    el.classList.contains('el-form-item__error') ||
+    Boolean(el.querySelector('.el-form-item__error'))
+  )
 }
 
 let observerInstalled = false
@@ -107,13 +250,32 @@ export function installElementPlusA11yObserver(): void {
 
   const observer = new MutationObserver((mutations) => {
     for (const m of mutations) {
+      if (m.type === 'attributes') {
+        const target = m.target
+        if (target.nodeType === 1 && (target as Element).classList.contains('el-form-item')) {
+          schedule(target as Element)
+        }
+        continue
+      }
       for (const n of Array.from(m.addedNodes)) {
         if (n.nodeType === 1) {
           schedule(n as Element)
         }
       }
+      if (
+        m.removedNodes.length > 0 &&
+        m.target.nodeType === 1 &&
+        Array.from(m.removedNodes).some(containsFormErrorNode)
+      ) {
+        schedule(m.target as Element)
+      }
     }
   })
 
-  observer.observe(document.body, { childList: true, subtree: true })
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class']
+  })
 }

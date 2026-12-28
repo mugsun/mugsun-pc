@@ -1,0 +1,128 @@
+// 全局打印样式：解除壳层单屏裁切、隐藏非打印 Chrome、保留高对比省墨排版与完整表格表头
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  #app,
+  #app-content-shell,
+  #app-main,
+  #app-content,
+  .art-full-height,
+  .page-content,
+  .art-card,
+  .art-table-card,
+  .art-table-card .el-card__body,
+  .el-table,
+  .el-table__inner-wrapper,
+  .el-table__body-wrapper,
+  .el-scrollbar,
+  .el-scrollbar__wrap {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  html,
+  body {
+    color: #000 !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: economy;
+    print-color-adjust: economy;
+  }
+
+  #app-content-shell,
+  #app-main,
+  #app-content {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  // 隐藏非打印壳层、导航、横幅与交互操作区
+  #app-sidebar,
+  #app-header,
+  #app-content-header,
+  #app-global,
+  #nprogress,
+  .skip-to-main,
+  .worktab-bar,
+  .art-network-banner,
+  .art-search-bar,
+  .art-table-header,
+  .art-bulk-action-bar,
+  .el-pagination,
+  .el-table__fixed-right,
+  .el-table-fixed-column--right,
+  .el-table-column--selection,
+  .art-table-action,
+  .el-dialog__headerbtn,
+  .el-drawer__close-btn {
+    display: none !important;
+  }
+
+  // 省墨高对比基线：去除阴影、背景纹理与不可打印装饰
+  *,
+  *::before,
+  *::after {
+    text-shadow: none !important;
+    box-shadow: none !important;
+  }
+
+  .page-content,
+  .el-card,
+  .art-card,
+  .art-card-sm,
+  .art-card-xs,
+  .art-resource-card,
+  .art-table-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    color: #000 !important;
+    background: #fff !important;
+    border: 1px solid #cbd5e1 !important;
+  }
+
+  .el-table {
+    width: 100% !important;
+    color: #000 !important;
+    border-collapse: collapse !important;
+    background: #fff !important;
+  }
+
+  .el-table thead {
+    display: table-header-group;
+  }
+
+  .el-table tfoot {
+    display: table-footer-group;
+  }
+
+  .el-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .el-table th.el-table__cell,
+  .el-table td.el-table__cell {
+    color: #000 !important;
+    background: #fff !important;
+    border: 1px solid #d1d5db !important;
+  }
+
+  .el-tag {
+    color: #000 !important;
+    background: #fff !important;
+    border-color: #64748b !important;
+  }
+
+  a {
+    color: #000 !important;
+    text-decoration: underline;
+  }
+}

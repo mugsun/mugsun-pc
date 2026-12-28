@@ -1,5 +1,8 @@
+import i18n, { $t } from '@/locales'
 import request from '@/utils/http'
 import type { UserPage, UserPageQuery, UserForm, UserVO, UserQuery, UserImportResult } from './type'
+
+const tOr = (key: string, fallback: string): string => (i18n.global.te(key) ? $t(key) : fallback)
 
 /** 用户分页（强类型：返回 openapi 生成的 PageSysUser） */
 export function fetchUserPage(params: UserPageQuery) {
@@ -86,14 +89,18 @@ export function grantUser(userId: number | string, roleIds: Array<number | strin
 
 /** 导出用户（按查询条件，授权流式下载；手机号由后端按字段级权限裁决明文/脱敏） */
 export function exportUser(params?: UserQuery) {
-  return request.download({ url: '/api/system/user/export', params, filename: '用户数据.xlsx' })
+  return request.download({
+    url: '/api/system/user/export',
+    params,
+    filename: tOr('pages.system.user.exportFilename', '用户数据.xlsx')
+  })
 }
 
 /** 下载用户导入模板（表头 + 一行示例） */
 export function downloadUserImportTemplate() {
   return request.download({
     url: '/api/system/user/import-template',
-    filename: '用户导入模板.xlsx'
+    filename: tOr('pages.system.user.importTemplateFilename', '用户导入模板.xlsx')
   })
 }
 

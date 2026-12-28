@@ -6,10 +6,10 @@ $transition: (
   duration: 0.25s,
   // 滑动动画的移动距离
   distance: 15px,
-  // 默认缓动函数
-  easing: cubic-bezier(0.25, 0.1, 0.25, 1),
+  // 默认缓动函数（统一为丝滑减速曲线）
+  easing: cubic-bezier(0.16, 1, 0.3, 1),
   // 淡入淡出专用的缓动函数
-  fade-easing: cubic-bezier(0.4, 0, 0.6, 1)
+  fade-easing: cubic-bezier(0.16, 1, 0.3, 1)
 );
 
 // 抽取配置值函数，提高可复用性

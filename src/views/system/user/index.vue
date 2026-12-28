@@ -228,6 +228,7 @@
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtBulkActionBar from '@/components/core/tables/art-bulk-action-bar/index.vue'
+  import { confirmDangerAction } from '@/utils/ui/confirmDanger'
   import { useTable } from '@/hooks/core/useTable'
   import { useTableColumnPersist } from '@/hooks/core/useTableColumnPersist'
   import {
@@ -822,26 +823,30 @@
       .catch(() => {})
   }
 
-  const deleteSelected = (): void => {
+  const deleteSelected = async (): Promise<void> => {
     if (!selectedRows.value.length) {
       ElMessage.warning(t('pages.system.user.deleteEmpty'))
       return
     }
-    ElMessageBox.confirm(
-      t('pages.system.user.deleteBatchConfirm', { count: selectedRows.value.length }),
-      t('pages.system.user.deleteUser'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
-    )
-      .then(async () => {
-        await removeUser(selectedRows.value.map((row) => row.id))
-        selectedRows.value = []
-        refreshRemove()
-      })
-      .catch(() => {})
+    const expectedText =
+      selectedRows.value.length === 1
+        ? String(selectedRows.value[0].username || selectedRows.value[0].id)
+        : `DELETE ${selectedRows.value.length}`
+    const confirmed = await confirmDangerAction({
+      title: t('pages.system.user.deleteUser'),
+      description: t('pages.system.user.deleteBatchConfirm', { count: selectedRows.value.length }),
+      expectedText,
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel')
+    })
+    if (!confirmed) return
+    try {
+      await removeUser(selectedRows.value.map((row) => row.id))
+      selectedRows.value = []
+      refreshRemove()
+    } catch {
+      /* request error toast handled by interceptor */
+    }
   }
 
   const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {

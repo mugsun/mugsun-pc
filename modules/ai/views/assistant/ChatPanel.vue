@@ -108,6 +108,8 @@
                 <pre>{{ msg.thinkContent }}</pre>
               </ElCollapseItem>
             </ElCollapse>
+            <!-- 经 renderMarkdown（转义 + hljs + DOMPurify.sanitize）净化 -->
+            <!-- eslint-disable-next-line vue/no-v-html -->
             <div class="ai-msg__content" v-html="renderMd(msg.content)" />
             <ElAlert
               v-if="msg.error"

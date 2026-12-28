@@ -69,8 +69,25 @@ export default [
       parserOptions: { parser: tseslint.parser }
     },
     rules: {
-      // 其余 5 个已净化文件待补审计注释后升级为 'error'
-      'vue/no-v-html': 'warn'
+      // 所有 v-html 调用点均经 DOMPurify.sanitize 净化并附审计注释
+      'vue/no-v-html': 'error'
+    }
+  },
+  // 纯底层清洁工具文件禁止使用显式 any
+  {
+    files: [
+      'src/utils/csv.ts',
+      'src/utils/http/traceId.ts',
+      'src/utils/http/retry.ts',
+      'src/utils/http/fieldErrors.ts',
+      'src/utils/sys/tab-sync.ts',
+      'src/utils/sys/version-check.ts',
+      'src/utils/ui/confirmDanger.ts',
+      'src/utils/file/validateFile.ts',
+      'src/utils/intl.ts'
+    ],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error'
     }
   },
   // 架构守卫：

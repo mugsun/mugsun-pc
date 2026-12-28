@@ -1,7 +1,9 @@
 import request from '@/utils/http'
 import { TRACE_HEADER } from '@/utils/http/traceId'
-import { $t } from '@/locales'
+import i18n, { $t } from '@/locales'
 import { AppRouteRecord } from '@/types/router'
+
+const tOr = (key: string, fallback: string): string => (i18n.global.te(key) ? $t(key) : fallback)
 
 // 用户域 → @/api/user，角色域 → @/api/role，字典域 → @/api/dict（均 openapi 生成类型，无 any）
 // ===== 部门 =====
@@ -944,10 +946,16 @@ export function fetchRemoveRegion(id: number | string) {
   return request.post<void>({ url: `/api/system/region/remove/${id}` })
 }
 export function exportRegion(): Promise<void> {
-  return request.download({ url: '/api/system/region/export', filename: '行政区划.xlsx' })
+  return request.download({
+    url: '/api/system/region/export',
+    filename: tOr('pages.system.region.exportFilename', '行政区划.xlsx')
+  })
 }
 export function exportRegionTemplate(): Promise<void> {
-  return request.download({ url: '/api/system/region/template', filename: '行政区划模板.xlsx' })
+  return request.download({
+    url: '/api/system/region/template',
+    filename: tOr('pages.system.region.templateFilename', '行政区划模板.xlsx')
+  })
 }
 export function importRegion(file: File) {
   const form = new FormData()

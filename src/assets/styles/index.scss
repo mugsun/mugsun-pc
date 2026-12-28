@@ -27,3 +27,9 @@
 
 // 统一资源卡片页、工具栏与自适应网格体系
 @use './core/resource-card.scss';
+
+// 无障碍高对比度与强制颜色模式兼容
+@use './core/a11y-contrast.scss';
+
+// 全局打印样式（解除壳层裁切、隐藏非打印 Chrome、省墨高对比）
+@use './core/print.scss';

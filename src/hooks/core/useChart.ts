@@ -87,8 +87,21 @@ export function useChart(options: UseChartOptions = {}) {
   let pendingOptions: EChartsOption | null = null
   let resizeTimeoutId: number | null = null
   let resizeFrameId: number | null = null
+  const pendingTimeouts = new Set<ReturnType<typeof setTimeout>>()
   let isDestroyed = false
+  let isDeactivated = false
+  let resizeListenerBound = false
   let emptyStateDiv: HTMLElement | null = null
+
+  const scheduleTimeout = (fn: () => void, delay: number) => {
+    const id = setTimeout(() => {
+      pendingTimeouts.delete(id)
+      if (isDestroyed || isDeactivated) return
+      fn()
+    }, delay)
+    pendingTimeouts.add(id)
+    return id
+  }
 
   const clearTimers = () => {
     if (resizeTimeoutId) {
@@ -99,19 +112,25 @@ export function useChart(options: UseChartOptions = {}) {
       cancelAnimationFrame(resizeFrameId)
       resizeFrameId = null
     }
+    pendingTimeouts.forEach((id) => clearTimeout(id))
+    pendingTimeouts.clear()
   }
 
   const requestAnimationResize = () => {
+    if (isDestroyed || isDeactivated) return
     if (resizeFrameId) {
       cancelAnimationFrame(resizeFrameId)
     }
     resizeFrameId = requestAnimationFrame(() => {
-      handleResize()
+      if (!isDestroyed && !isDeactivated) {
+        handleResize()
+      }
       resizeFrameId = null
     })
   }
 
   const debouncedResize = () => {
+    if (isDestroyed || isDeactivated) return
     if (resizeTimeoutId) {
       clearTimeout(resizeTimeoutId)
     }
@@ -123,9 +142,10 @@ export function useChart(options: UseChartOptions = {}) {
 
   // 多阶段延迟触发 resize，兼容菜单展开/折叠动画过渡期间的容器尺寸变化
   const multiDelayResize = (delays: readonly number[]) => {
+    if (isDestroyed || isDeactivated) return
     nextTick(requestAnimationResize)
     delays.forEach((delay) => {
-      setTimeout(requestAnimationResize, delay)
+      scheduleTimeout(requestAnimationResize, delay)
     })
   }
 
@@ -136,8 +156,9 @@ export function useChart(options: UseChartOptions = {}) {
   const setupMenuWatchers = () => {
     menuOpenStopHandle = watch(menuOpen, () => multiDelayResize(RESIZE_DELAYS))
     menuTypeStopHandle = watch(menuType, () => {
+      if (isDestroyed || isDeactivated) return
       nextTick(requestAnimationResize)
-      setTimeout(() => multiDelayResize(MENU_RESIZE_DELAYS), 0)
+      scheduleTimeout(() => multiDelayResize(MENU_RESIZE_DELAYS), 0)
     })
   }
 
@@ -481,7 +502,7 @@ export function useChart(options: UseChartOptions = {}) {
 
       if (isContainerVisible(chartRef.value)) {
         if (initDelay > 0) {
-          setTimeout(() => performChartInit(mergedOptions), initDelay)
+          scheduleTimeout(() => performChartInit(mergedOptions), initDelay)
         } else {
           performChartInit(mergedOptions)
         }
@@ -544,12 +565,38 @@ export function useChart(options: UseChartOptions = {}) {
 
   const isChartInitialized = () => chart !== null
 
-  onMounted(() => {
+  const bindResizeListener = () => {
+    if (resizeListenerBound) return
     window.addEventListener('resize', debouncedResize)
+    resizeListenerBound = true
+  }
+
+  const unbindResizeListener = () => {
+    if (!resizeListenerBound) return
+    window.removeEventListener('resize', debouncedResize)
+    resizeListenerBound = false
+  }
+
+  onMounted(() => {
+    isDeactivated = false
+    bindResizeListener()
+  })
+
+  onActivated(() => {
+    isDeactivated = false
+    bindResizeListener()
+    requestAnimationResize()
+  })
+
+  onDeactivated(() => {
+    isDeactivated = true
+    unbindResizeListener()
+    clearTimers()
   })
 
   onBeforeUnmount(() => {
-    window.removeEventListener('resize', debouncedResize)
+    unbindResizeListener()
+    clearTimers()
   })
 
   onUnmounted(() => {

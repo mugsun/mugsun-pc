@@ -65,6 +65,7 @@
 
 <script setup lang="ts">
   import AppConfig from '@/config'
+  import { formatDateTime } from '@/utils/intl'
   import { ref } from 'vue'
 
   interface Comment {
@@ -107,8 +108,7 @@
   }
 
   const formatDate = (timestamp: string) => {
-    const date = new Date(timestamp)
-    return date.toLocaleString()
+    return formatDateTime(timestamp)
   }
 
   let lastColor: string | null = null

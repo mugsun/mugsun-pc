@@ -5,8 +5,90 @@
     --art-focus-ring: 0 0 0 3px rgb(43 90 224 / 14%);
   }
 
+  ::selection {
+    color: inherit;
+    background-color: rgb(43 90 224 / 18%);
+  }
+
   #nprogress .bar {
     background-color: var(--theme-color, #2b5ae0);
+  }
+
+  // 亮色模式高频核心组件降级（按钮、标签、搜索栏、页签、高亮态、资源卡片）
+  .el-button.el-button--primary:not(.is-link, .is-text, .is-plain, .is-disabled) {
+    box-shadow: 0 1px 2px rgb(43 90 224 / 24%);
+  }
+
+  .el-button.el-button--primary:not(.is-link, .is-text, .is-plain, .is-disabled):hover {
+    box-shadow: 0 3px 10px -2px rgb(43 90 224 / 34%);
+  }
+
+  .el-button.el-button--danger:not(.is-link, .is-text, .is-plain, .is-disabled):hover {
+    --el-button-hover-bg-color: #d13e4b;
+    --el-button-hover-border-color: #d13e4b;
+  }
+
+  .el-button.el-button--warning:not(.is-link, .is-text, .is-plain, .is-disabled):hover {
+    --el-button-hover-bg-color: #be6724;
+    --el-button-hover-border-color: #be6724;
+  }
+
+  .el-tag:not(.el-tag--dark, .el-tag--success, .el-tag--warning, .el-tag--danger, .el-tag--info) {
+    --el-tag-bg-color: #edf2ff;
+    --el-tag-border-color: rgb(43 90 224 / 22%);
+  }
+
+  .el-tag.el-tag--success:not(.el-tag--dark) {
+    --el-tag-bg-color: #e9f5f0;
+    --el-tag-border-color: rgb(14 122 86 / 24%);
+  }
+
+  .el-tag.el-tag--warning:not(.el-tag--dark) {
+    --el-tag-bg-color: #f9efe5;
+    --el-tag-border-color: rgb(180 83 9 / 26%);
+  }
+
+  .el-tag.el-tag--danger:not(.el-tag--dark) {
+    --el-tag-bg-color: #fbeced;
+    --el-tag-border-color: rgb(203 38 52 / 24%);
+  }
+
+  .art-search-bar .expand-toggle:hover,
+  .art-search-bar .is-active {
+    background-color: rgb(43 90 224 / 10%);
+  }
+
+  .worktab-bar .worktab-item {
+    border-color: var(--default-border);
+  }
+
+  .worktab-bar .worktab-item.is-active,
+  .worktab-bar .worktab-item:hover {
+    background-color: rgb(43 90 224 / 10%);
+    border-color: rgb(43 90 224 / 24%);
+  }
+
+  .art-table-header .art-table-header__right .is-active {
+    background-color: rgb(43 90 224 / 12%);
+    border-color: rgb(43 90 224 / 42%);
+  }
+
+  .art-bulk-action-bar {
+    background-color: #f0f4ff;
+    border-color: rgb(43 90 224 / 26%);
+  }
+
+  .art-resource-card:hover {
+    border-color: rgb(43 90 224 / 34%);
+  }
+
+  .art-resource-card__icon {
+    background: rgb(43 90 224 / 10%);
+    border-color: rgb(43 90 224 / 18%);
+  }
+
+  .layout-sidebar .el-menu-item.is-active {
+    background-color: rgb(43 90 224 / 10%);
   }
 
   .dark,
@@ -56,6 +138,31 @@
     .el-checkbox-button {
       --el-checkbox-button-checked-bg-color: #406ae3;
       --el-checkbox-button-checked-border-color: #406ae3;
+    }
+
+    .worktab-bar .worktab-item.is-active,
+    .worktab-bar .worktab-item:hover {
+      background-color: rgb(43 90 224 / 16%);
+      border-color: rgb(43 90 224 / 34%);
+    }
+
+    .art-table-header .art-table-header__right .is-active {
+      background-color: rgb(43 90 224 / 18%);
+      border-color: rgb(43 90 224 / 42%);
+    }
+
+    .art-bulk-action-bar {
+      background-color: #1c243b;
+      border-color: rgb(43 90 224 / 34%);
+    }
+
+    .art-resource-card:hover {
+      border-color: rgb(43 90 224 / 42%);
+    }
+
+    .art-resource-card__icon {
+      background: rgb(43 90 224 / 16%);
+      border-color: rgb(43 90 224 / 28%);
     }
 
     .layout-sidebar .el-menu-item.is-active {

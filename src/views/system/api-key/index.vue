@@ -78,10 +78,13 @@
           <ElTableColumn
             prop="secretKey"
             label="SecretKey"
-            min-width="112"
+            min-width="156"
             class-name="font-mono-code"
-            show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <ArtSensitiveText :value="row.secretKey" type="secret" />
+            </template>
+          </ElTableColumn>
           <ElTableColumn
             prop="scope"
             :label="$t('pages.system.apiKey.colScope')"
@@ -252,33 +255,23 @@
         <ElDescriptionsItem label="AccessKey">
           <div class="apikey-copy-row">
             <code class="apikey-code">{{ generated.accessKey }}</code>
-            <ElButton
-              data-gate-ignore="shell"
-              link
-              type="primary"
-              size="small"
+            <ArtCopyButton
+              v-if="generated.accessKey"
+              :text="String(generated.accessKey)"
+              :label="$t('common.copy')"
               class="apikey-copy-link"
-              @click="copyValue(generated.accessKey)"
-              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-                $t('common.copy')
-              }}</ElButton
-            >
+            />
           </div>
         </ElDescriptionsItem>
         <ElDescriptionsItem label="SecretKey">
           <div class="apikey-copy-row">
             <code class="apikey-code">{{ generated.secretKey }}</code>
-            <ElButton
-              data-gate-ignore="shell"
-              link
-              type="primary"
-              size="small"
+            <ArtCopyButton
+              v-if="generated.secretKey"
+              :text="String(generated.secretKey)"
+              :label="$t('common.copy')"
               class="apikey-copy-link"
-              @click="copyValue(generated.secretKey)"
-              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-                $t('common.copy')
-              }}</ElButton
-            >
+            />
           </div>
         </ElDescriptionsItem>
       </ElDescriptions>
@@ -425,11 +418,13 @@
 
 <script setup lang="ts">
   import { ref, reactive, computed, onDeactivated, onBeforeUnmount, onMounted } from 'vue'
-  import { useClipboard, useWindowSize } from '@vueuse/core'
+  import { useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
   import ArtDetailDrawer from '@/components/core/others/art-detail-drawer/index.vue'
+  import ArtSensitiveText from '@/components/core/others/art-sensitive-text/index.vue'
+  import ArtCopyButton from '@/components/core/others/art-copy-button/index.vue'
   import { confirmDangerAction } from '@/utils/ui/confirmDanger'
   import {
     fetchApiKeyPage,
@@ -448,19 +443,8 @@
   defineOptions({ name: 'ApiKey' })
 
   const { t } = useI18n()
-  const { copy } = useClipboard({ legacy: true })
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
-
-  const copyValue = async (val?: string): Promise<void> => {
-    if (!val) return
-    try {
-      await copy(val)
-      ElMessage.success(t('common.copied'))
-    } catch {
-      ElMessage.warning(t('common.copyFailed'))
-    }
-  }
 
   const tableData = ref<any[]>([])
   const loading = ref(false)

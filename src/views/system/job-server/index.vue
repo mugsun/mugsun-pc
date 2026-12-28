@@ -401,7 +401,7 @@
   function openUrl(row: any) {
     const url = String(row.serverUrl || '')
     if (url.startsWith('http://') || url.startsWith('https://'))
-      window.open(url, '_blank', 'noopener')
+      window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   async function removeIds(ids: string[]) {

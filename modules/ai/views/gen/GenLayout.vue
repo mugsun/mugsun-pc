@@ -120,6 +120,8 @@
               :description="$t('aiGen.outputPlaceholder')"
             />
           </div>
+          <!-- svgSafe 经 DOMPurify.sanitize（SVG profile + 禁用 script/foreignObject/事件属性）净化 -->
+          <!-- eslint-disable-next-line vue/no-v-html -->
           <div v-else-if="type === 'svg' && svgSafe" class="ai-gen-preview__svg" v-html="svgSafe" />
           <pre v-else class="ai-gen-preview__body">{{ output }}</pre>
         </div>

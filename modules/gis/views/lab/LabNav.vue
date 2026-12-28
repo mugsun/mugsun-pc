@@ -11,7 +11,7 @@
   <aside
     class="gis-hud gis-hud-panel gis-lab-nav"
     :class="{ 'is-mobile-collapsed': !panelOpen }"
-    aria-label="示例目录"
+    :aria-label="te('pages.gis.labNavLabel') ? t('pages.gis.labNavLabel') : '示例目录'"
   >
     <section v-for="group in groups" :key="group.id" class="gis-lab-group">
       <h3>{{ $t(`pages.gis.labGroup${cap(group.id)}`) }}</h3>
@@ -31,10 +31,12 @@
 
 <script setup lang="ts">
   import { computed, ref } from 'vue'
+  import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import type { GisDemoMeta } from '@/api/gis'
 
   const props = defineProps<{ items: GisDemoMeta[]; active: string }>()
+  const { t, te } = useI18n()
   const router = useRouter()
   const panelOpen = ref(false)
 

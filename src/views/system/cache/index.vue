@@ -47,7 +47,7 @@
               align="right"
               class-name="tabular-nums"
             >
-              <template #default="{ row }">{{ Number(row.count ?? 0).toLocaleString() }}</template>
+              <template #default="{ row }">{{ formatNumber(Number(row.count ?? 0)) }}</template>
             </ElTableColumn>
           </ElTable>
         </div>
@@ -182,6 +182,7 @@
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { fetchCacheGroups, fetchCacheKeys, fetchCacheValue, fetchRemoveCache } from '@/api/cache'
   import { confirmDangerAction } from '@/utils/ui/confirmDanger'
+  import { formatNumber } from '@/utils/intl'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'Cache' })

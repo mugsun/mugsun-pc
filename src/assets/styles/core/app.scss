@@ -25,10 +25,21 @@
   }
 }
 
-// 色弱模式
+// 色弱模式（采用对比度与饱和度微调及边框强化，避免 invert() 破坏图像/二维码/语义色）
 .color-weak {
-  -webkit-filter: invert(80%);
-  filter: invert(80%);
+  filter: contrast(1.08) saturate(0.82);
+
+  .el-tag,
+  .el-badge,
+  .el-button {
+    font-weight: 500;
+  }
+
+  .el-tag,
+  .el-alert {
+    border-style: solid;
+    border-width: 1px;
+  }
 }
 
 #noop {

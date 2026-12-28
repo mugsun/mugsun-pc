@@ -118,6 +118,10 @@ export const useSettingStore = defineStore(
     /** 节日日期 */
     const festivalDate = ref('')
 
+    // 国际化相关
+    /** 时区偏好（IANA 时区名，如 'UTC' / 'Asia/Shanghai'；空串表示跟随系统） */
+    const timeZone = ref('')
+
     /**
      * 获取菜单主题
      * 根据当前主题类型和暗色模式返回对应的主题配置
@@ -392,6 +396,14 @@ export const useSettingStore = defineStore(
       dualMenuShowText.value = show
     }
 
+    /**
+     * 设置展示时区偏好（空串表示跟随系统时区）
+     * @param tz IANA 时区名称
+     */
+    const setTimeZone = (tz: string) => {
+      timeZone.value = typeof tz === 'string' ? tz.trim() : ''
+    }
+
     return {
       menuType,
       menuOpenWidth,
@@ -421,6 +433,7 @@ export const useSettingStore = defineStore(
       holidayFireworksLoaded,
       showFestivalText,
       festivalDate,
+      timeZone,
       dualMenuShowText,
       containerWidth,
       getMenuTheme,
@@ -458,7 +471,8 @@ export const useSettingStore = defineStore(
       setholidayFireworksLoaded,
       setShowFestivalText,
       setFestivalDate,
-      setDualMenuShowText
+      setDualMenuShowText,
+      setTimeZone
     }
   },
   {

@@ -178,7 +178,8 @@
       "navGroup": "记录导航",
       "prev": "上一条 (↑)",
       "next": "下一条 (↓)"
-    }
+    },
+    "undo": "撤销"
   },
   "search": {
     "placeholder": "搜索页面",
@@ -224,7 +225,8 @@
     },
     "container": {
       "title": "容器宽度",
-      "list": ["铺满", "定宽"]
+      "list": ["铺满", "定宽"],
+      "wide": "宽屏 1600"
     },
     "basics": {
       "title": "基础配置",
@@ -1185,6 +1187,10 @@
       "downloading": "文件下载中…",
       "downloadFailed": "下载失败",
       "repeatSubmit": "请勿重复提交"
+    },
+    "colors": {
+      "invalidHex": "输入错误的hex颜色值",
+      "invalidRgb": "输入错误的RGB颜色值"
     }
   },
   "config": {
@@ -1335,6 +1341,22 @@
     },
     "dataListCard": {
       "viewMore": "查看更多"
+    },
+    "sensitiveText": {
+      "show": "显示敏感信息",
+      "hide": "隐藏敏感信息",
+      "copy": "复制完整内容",
+      "revealFailed": "获取明文失败"
+    },
+    "shortcutDialog": {
+      "title": "键盘快捷键",
+      "hint": "按 Esc 关闭弹窗；在输入框中按 ? 不会触发",
+      "groupNav": "全局导航",
+      "groupGeneral": "通用操作",
+      "descSearch": "打开全局命令面板与菜单搜索",
+      "descLock": "锁定当前屏幕",
+      "descHelp": "打开快捷键速查弹窗",
+      "descClose": "关闭当前弹窗、抽屉或命令面板"
     }
   },
   "directives": {
@@ -1706,7 +1728,9 @@
           "close": "关闭",
           "startImport": "开始导入",
           "importSuccess": "导入成功 {count} 条"
-        }
+        },
+        "exportFilename": "用户数据.xlsx",
+        "importTemplateFilename": "用户导入模板.xlsx"
       },
       "topMenu": {
         "add": "新增方案",
@@ -2174,7 +2198,9 @@
           "district": "区县",
           "town": "乡镇",
           "village": "村"
-        }
+        },
+        "exportFilename": "行政区划.xlsx",
+        "templateFilename": "行政区划模板.xlsx"
       },
       "notice": {
         "addBtn": "新增公告",
@@ -4345,7 +4371,8 @@
         "docs": "排障说明",
         "askAdmin": "如需切换底图，请联系管理员。",
         "reason": "原因代码：{code}"
-      }
+      },
+      "labNavLabel": "示例目录"
     },
     "track": {
       "shared": {

@@ -178,7 +178,8 @@
       "navGroup": "Record Navigation",
       "prev": "Previous (↑)",
       "next": "Next (↓)"
-    }
+    },
+    "undo": "Undo"
   },
   "search": {
     "placeholder": "Search page",
@@ -224,7 +225,8 @@
     },
     "container": {
       "title": "Container Width",
-      "list": ["Full", "Boxed"]
+      "list": ["Full", "Boxed"],
+      "wide": "1600px"
     },
     "basics": {
       "title": "Basic Config",
@@ -1185,6 +1187,10 @@
       "downloading": "Downloading file…",
       "downloadFailed": "Download failed",
       "repeatSubmit": "Duplicate submission blocked"
+    },
+    "colors": {
+      "invalidHex": "Invalid hex color value",
+      "invalidRgb": "Invalid RGB color values"
     }
   },
   "config": {
@@ -1335,6 +1341,22 @@
     },
     "dataListCard": {
       "viewMore": "View More"
+    },
+    "sensitiveText": {
+      "show": "Show sensitive value",
+      "hide": "Hide sensitive value",
+      "copy": "Copy full value",
+      "revealFailed": "Failed to reveal value"
+    },
+    "shortcutDialog": {
+      "title": "Keyboard shortcuts",
+      "hint": "Press Esc to close; pressing ? inside inputs will not trigger",
+      "groupNav": "Navigation",
+      "groupGeneral": "General",
+      "descSearch": "Open command palette and menu search",
+      "descLock": "Lock screen",
+      "descHelp": "Open keyboard shortcuts",
+      "descClose": "Close active dialog, drawer, or palette"
     }
   },
   "directives": {
@@ -1706,7 +1728,9 @@
           "close": "Close",
           "startImport": "Start Import",
           "importSuccess": "Successfully imported {count} records"
-        }
+        },
+        "exportFilename": "users.xlsx",
+        "importTemplateFilename": "user-import-template.xlsx"
       },
       "topMenu": {
         "add": "New scheme",
@@ -2174,7 +2198,9 @@
           "district": "District/County",
           "town": "Town",
           "village": "Village"
-        }
+        },
+        "exportFilename": "regions.xlsx",
+        "templateFilename": "region-import-template.xlsx"
       },
       "notice": {
         "addBtn": "Add Notice",
@@ -4345,7 +4371,8 @@
         "docs": "Troubleshooting",
         "askAdmin": "To switch basemaps, please contact an administrator.",
         "reason": "Reason code: {code}"
-      }
+      },
+      "labNavLabel": "Demo directory"
     },
     "track": {
       "shared": {

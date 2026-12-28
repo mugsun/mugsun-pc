@@ -107,6 +107,7 @@
 <script setup lang="ts">
   import { Picture, Paperclip, Close } from '@element-plus/icons-vue'
   import { mittBus } from '@/utils/sys'
+  import { formatDateTime } from '@/utils/intl'
   import meAvatar from '@/assets/images/avatar/avatar5.webp'
   import aiAvatar from '@/assets/images/avatar/avatar10.webp'
 
@@ -221,7 +222,7 @@
 
   // 工具函数
   const formatCurrentTime = (): string => {
-    return new Date().toLocaleTimeString([], {
+    return formatDateTime(new Date(), {
       hour: '2-digit',
       minute: '2-digit'
     })
