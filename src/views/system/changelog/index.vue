@@ -80,7 +80,7 @@
               width="176"
               class-name="tabular-nums"
             >
-              <template #default="{ row }">{{ formatTableTime(row.publishTime) }}</template>
+              <template #default="{ row }">{{ formatPublishTime(row.publishTime) }}</template>
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.changelog.colOperation')"
@@ -230,6 +230,8 @@
     const hit = TYPES.find((item) => item.value === value)
     return hit ? { label: t(hit.label), tag: hit.tag } : { label: value, tag: 'info' as const }
   }
+
+  const formatPublishTime = (v?: string | number | null): string => formatTableTime(v)
 
   const tableData = ref<any[]>([])
   const loading = ref(false)

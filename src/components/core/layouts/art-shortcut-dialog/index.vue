@@ -103,7 +103,8 @@
 
   const handleKeydown = (event: KeyboardEvent): void => {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
-    if (event.key !== '?') return
+    const isQuestionMark = event.key === '?' || (event.shiftKey && event.code === 'Slash')
+    if (!isQuestionMark) return
     if (isEditableTarget(event.target)) return
     event.preventDefault()
     visible.value = !visible.value

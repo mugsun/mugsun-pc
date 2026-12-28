@@ -60,6 +60,14 @@ export const globalComponentsConfig: GlobalComponentConfig[] = [
       () => import('@/components/core/layouts/art-feedback-dialog/index.vue')
     ),
     enabled: true
+  },
+  {
+    name: $t('topBar.user.lockScreen'),
+    key: 'screen-lock',
+    component: defineAsyncComponent(
+      () => import('@/components/core/layouts/art-screen-lock/index.vue')
+    ),
+    enabled: true
   }
 ]
 

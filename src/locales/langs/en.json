@@ -1610,9 +1610,7 @@
         "addUser": "Add User",
         "editUser": "Edit User",
         "export": "Export",
-        "import": {
-          "failDetailFileName": "user-import-failures.csv"
-        },
+        "import": "Import",
         "resetColumns": "Restore Default Columns",
         "columnsRestored": "Default columns restored",
         "grant": "Authorize",
@@ -1727,7 +1725,8 @@
           "reason": "Failure Reason",
           "close": "Close",
           "startImport": "Start Import",
-          "importSuccess": "Successfully imported {count} records"
+          "importSuccess": "Successfully imported {count} records",
+          "failDetailFileName": "user-import-failures.csv"
         },
         "exportFilename": "users.xlsx",
         "importTemplateFilename": "user-import-template.xlsx"

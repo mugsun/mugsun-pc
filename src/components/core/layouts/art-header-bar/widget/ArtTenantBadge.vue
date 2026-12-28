@@ -3,7 +3,7 @@
   <ElTooltip v-if="badgeText" :content="tooltipContent" placement="bottom" :show-after="250">
     <span class="art-tenant-badge" :class="`is-${variant}`" data-testid="header-tenant-badge">
       <ArtSvgIcon :icon="badgeIcon" class="shrink-0 text-[13px]" aria-hidden="true" />
-      <span class="truncate">{{ badgeText }}</span>
+      <span class="art-tenant-badge__label truncate">{{ compactText }}</span>
     </span>
   </ElTooltip>
 </template>
@@ -50,6 +50,17 @@
     )
   )
 
+  const compactText = computed(() => {
+    const id = String(userInfo.value.tenantId ?? '').trim()
+    if (variant.value === 'view-all') {
+      return label('pages.dashboard.console.tenantViewAll', '全部租户')
+    }
+    if (id && id !== '000000') {
+      return userInfo.value.tenantName || id
+    }
+    return id || badgeText.value
+  })
+
   const tooltipContent = computed(() => {
     const prefix = label('topBar.tenant.currentLabel', '当前租户')
     if (variant.value === 'view-all') {
@@ -67,13 +78,14 @@
     box-sizing: border-box;
     display: inline-flex;
     flex-shrink: 0;
-    gap: 5px;
+    gap: 4px;
     align-items: center;
-    max-width: 168px;
-    height: 26px;
-    padding: 0 9px;
-    font-size: 12px;
+    max-width: 112px;
+    height: 24px;
+    padding: 0 7px;
+    font-size: 11.5px;
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
     line-height: 1;
     user-select: none;
     border: 1px solid transparent;

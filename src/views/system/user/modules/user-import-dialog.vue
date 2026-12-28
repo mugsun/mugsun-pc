@@ -247,7 +247,7 @@
     ]
     const rows = result.value.failList.map((f) => [f.rowIndex, f.username, f.reason])
     const blob = new Blob([buildCsvContent(header, rows)], { type: 'text/csv;charset=utf-8' })
-    FileSaver.saveAs(blob, t('pages.system.user.import.failDetailFileName'))
+    FileSaver.saveAs(blob, t('pages.system.user.importDialog.failDetailFileName'))
   }
 </script>
 

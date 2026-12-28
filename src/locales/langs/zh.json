@@ -1610,9 +1610,7 @@
         "addUser": "新增用户",
         "editUser": "编辑用户",
         "export": "导出",
-        "import": {
-          "failDetailFileName": "用户导入失败明细.csv"
-        },
+        "import": "导入",
         "resetColumns": "恢复默认列",
         "columnsRestored": "已恢复默认列",
         "grant": "授权",
@@ -1727,7 +1725,8 @@
           "reason": "失败原因",
           "close": "关闭",
           "startImport": "开始导入",
-          "importSuccess": "导入成功 {count} 条"
+          "importSuccess": "导入成功 {count} 条",
+          "failDetailFileName": "用户导入失败明细.csv"
         },
         "exportFilename": "用户数据.xlsx",
         "importTemplateFilename": "用户导入模板.xlsx"

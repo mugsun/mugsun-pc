@@ -216,7 +216,7 @@ test.describe('Golden Smoke（真实前后端全链路冒烟）', () => {
 
     // 4. 触发真实退出登录，验证 /api/auth/logout 带 Authorization 且 WS 平滑关闭
     const avatarTrigger = page.locator('[data-testid="user-avatar"], img[alt="avatar"]').first()
-    await avatarTrigger.hover()
+    await avatarTrigger.click()
     await page.getByText('退出登录', { exact: false }).first().click()
     const confirmBtn = page.locator('.el-message-box__btns button.el-button--primary')
     await confirmBtn.waitFor({ state: 'visible', timeout: 5_000 })
