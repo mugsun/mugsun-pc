@@ -32,7 +32,9 @@
               </div>
               <p v-if="demoUsername || demoPassword" class="demo-account-creds">
                 访客账号：<code>{{ demoUsername }}</code>
-                <span v-if="demoPassword"> · 密码：<code>{{ demoPassword }}</code></span>
+                <span v-if="demoPassword">
+                  · 密码：<code>{{ demoPassword }}</code></span
+                >
               </p>
               <p class="demo-account-note">
                 所有增删改、上传、AI 与开放接口均已拦截（应用层 + 数据库只读双层保护）。
