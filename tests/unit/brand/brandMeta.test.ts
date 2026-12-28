@@ -37,19 +37,21 @@ describe('白标品牌元信息与零图片认证舞台', () => {
     expect(getBrandMonogram('智联云脑')).toBe('智')
   })
 
-  it('AppConfig.authStage 默认启用居中极简卡片与零图片 grid 肌理', () => {
+  it('AppConfig.authStage 默认启用大厂左右分屏大留白与零图片主题自适应插画', () => {
     expect(AppConfig.authStage).toBeDefined()
-    expect(AppConfig.authStage?.layout).toBe('center')
+    expect(AppConfig.authStage?.layout).toBe('split')
     expect(AppConfig.authStage?.pattern).toBe('grid')
+    expect(AppConfig.authStage?.heroStyle).toBe('artwork')
   })
 
-  it('LoginLeftView 不得静态导入背景位图或包含假监控卡片', () => {
-    const src = readFileSync(
-      path.join(root, 'src/components/core/views/login/LoginLeftView.vue'),
-      'utf8'
-    )
-    expect(src).not.toMatch(/auth-bg-|\.(?:webp|png|jpe?g)\b/i)
-    expect(src).not.toMatch(/showcase-card|showcase-chart/)
-    expect(src).toContain('useAuthStage')
+  it('LoginLeftView 与 AuthHeroArtwork 不得静态导入背景位图或包含假监控卡片', () => {
+    for (const rel of [
+      'src/components/core/views/login/LoginLeftView.vue',
+      'src/components/core/views/login/AuthHeroArtwork.vue'
+    ]) {
+      const src = readFileSync(path.join(root, rel), 'utf8')
+      expect(src, rel).not.toMatch(/auth-bg-|\.(?:webp|png|jpe?g)\b/i)
+      expect(src, rel).not.toMatch(/showcase-card|showcase-chart/)
+    }
   })
 })

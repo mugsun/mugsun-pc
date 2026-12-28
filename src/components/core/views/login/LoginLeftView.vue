@@ -1,4 +1,4 @@
-<!-- 登录、注册、忘记密码零图片主题自适应背景舞台（center 全幅背景 / split 左侧纯净大留白） -->
+<!-- 登录、注册、忘记密码零图片主题自适应视觉舞台（split 大厂分屏大留白 / center 全幅背景） -->
 <template>
   <aside
     class="login-left-view"
@@ -6,7 +6,7 @@
     :aria-label="effectiveLayout === 'split' ? $t('pages.auth.leftView.stageAlt') : undefined"
     :aria-hidden="effectiveLayout === 'center' ? true : undefined"
   >
-    <!-- 可选自定义背景图（仅 pattern === 'custom' 且配置了图片时渲染，默认零图片） -->
+    <!-- 可选企业全幅背景图（仅 pattern === 'custom' 且配置了图片时渲染，默认零图片） -->
     <template v-if="effectivePattern === 'custom'">
       <img
         v-if="customLightImage"
@@ -43,19 +43,51 @@
       </div>
     </template>
 
-    <!-- 方向性柔光遮罩：center 轻柔晕影、split 左侧高对比可读 -->
+    <!-- 方向性柔光遮罩 -->
     <div class="stage-scrim" aria-hidden="true" />
 
-    <!-- 分屏模式纯净内容：仅保留品牌、短标语与版权，不放假监控卡片或假曲线 -->
+    <!-- 分屏模式大留白舞台：品牌 + 主题自适应微立体主图 + 简短标语 + 版权 -->
     <template v-if="effectiveLayout === 'split'">
       <div class="stage-top">
         <AuthBrandLogo class="icon" />
       </div>
 
-      <div v-if="!hideContent && (headline || subtitle)" class="stage-main">
-        <span class="stage-accent-bar" aria-hidden="true" />
-        <h2 v-if="headline" class="stage-headline">{{ headline }}</h2>
-        <p v-if="subtitle" class="stage-desc">{{ subtitle }}</p>
+      <div
+        v-if="!hideContent"
+        class="stage-center"
+        :class="{ 'is-minimal': effectiveHeroStyle === 'minimal' }"
+      >
+        <div v-if="effectiveHeroStyle === 'artwork'" class="stage-hero">
+          <AuthHeroArtwork />
+        </div>
+        <div v-else-if="effectiveHeroStyle === 'custom'" class="stage-hero stage-hero--custom">
+          <img
+            v-if="customHeroLight"
+            class="stage-hero-img stage-hero-img--light"
+            :src="customHeroLight"
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+          />
+          <img
+            v-if="customHeroDark"
+            class="stage-hero-img stage-hero-img--dark"
+            :src="customHeroDark"
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+          />
+        </div>
+
+        <div v-if="headline || subtitle" class="stage-copy">
+          <span
+            v-if="effectiveHeroStyle === 'minimal'"
+            class="stage-accent-bar"
+            aria-hidden="true"
+          />
+          <h2 v-if="headline" class="stage-headline">{{ headline }}</h2>
+          <p v-if="subtitle" class="stage-desc">{{ subtitle }}</p>
+        </div>
       </div>
 
       <div v-if="copyright" class="stage-foot">
@@ -67,8 +99,9 @@
 
 <script setup lang="ts">
   import { useAuthStage } from '@/hooks/core/useAuthStage'
-  import type { AuthLayoutMode, AuthStagePattern } from '@/types/config'
+  import type { AuthHeroStyle, AuthLayoutMode, AuthStagePattern } from '@/types/config'
   import AuthBrandLogo from './AuthBrandLogo.vue'
+  import AuthHeroArtwork from './AuthHeroArtwork.vue'
 
   const props = defineProps<{
     layout?: AuthLayoutMode
@@ -78,7 +111,7 @@
   const { stageConfig, resolveStageText } = useAuthStage()
 
   const effectiveLayout = computed<AuthLayoutMode>(
-    () => props.layout ?? stageConfig.layout ?? 'center'
+    () => props.layout ?? stageConfig.layout ?? 'split'
   )
 
   const customLightImage = computed(
@@ -93,6 +126,19 @@
     stageConfig.pattern === 'custom' && !hasCustomImage.value ? 'grid' : stageConfig.pattern
   )
 
+  const customHeroLight = computed(
+    () => stageConfig.heroImage?.light?.trim() || stageConfig.heroImage?.dark?.trim() || ''
+  )
+  const customHeroDark = computed(
+    () => stageConfig.heroImage?.dark?.trim() || stageConfig.heroImage?.light?.trim() || ''
+  )
+  const hasCustomHeroImage = computed(() => Boolean(customHeroLight.value || customHeroDark.value))
+
+  const effectiveHeroStyle = computed<AuthHeroStyle>(() => {
+    const style = stageConfig.heroStyle ?? 'artwork'
+    return style === 'custom' && !hasCustomHeroImage.value ? 'artwork' : style
+  })
+
   const headline = computed(() => resolveStageText(stageConfig.headline))
   const subtitle = computed(() => resolveStageText(stageConfig.subtitle))
   const copyright = computed(() => resolveStageText(stageConfig.copyright))
@@ -100,10 +146,10 @@
 
 <style lang="scss" scoped>
   .login-left-view {
-    --stage-canvas: #f2f5fb;
-    --stage-glow-a: rgb(43 90 224 / 16%);
-    --stage-glow-b: rgb(43 90 224 / 9%);
-    --stage-grid-line: rgb(15 23 42 / 4.2%);
+    --stage-canvas: #f3f6fc;
+    --stage-glow-a: rgb(43 90 224 / 13%);
+    --stage-glow-b: rgb(43 90 224 / 7%);
+    --stage-grid-line: rgb(15 23 42 / 3.8%);
     --stage-fin-base: rgb(255 255 255 / 44%);
     --stage-fin-edge: rgb(43 90 224 / 18%);
     --stage-fin-top-edge: rgb(255 255 255 / 92%);
@@ -142,14 +188,14 @@
     border-right: 0;
   }
 
-  /* 左右分屏纯净模式：50vw 左侧建筑留白 */
+  /* 大厂左右分屏·大留白模式 */
   .login-left-view.is-layout-split {
-    width: 50vw;
+    width: 54vw;
     min-width: 520px;
-    max-width: 780px;
+    max-width: 820px;
     height: 100%;
-    padding: 28px 56px 34px;
-    border-right: 1px solid rgb(15 23 42 / 7%);
+    padding: 28px 48px;
+    border-right: 1px solid rgb(15 23 42 / 6%);
   }
 
   /* 现代浏览器实时混入任意主题主色，旧版浏览器保留上方校准回退值 */
@@ -161,9 +207,9 @@
     }
 
     .login-left-view.is-layout-split {
-      --stage-canvas: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 3.5%, #f2f5fb);
-      --stage-glow-a: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 16%, transparent);
-      --stage-glow-b: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 9%, transparent);
+      --stage-canvas: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 4%, #f3f6fc);
+      --stage-glow-a: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 13%, transparent);
+      --stage-glow-b: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 7%, transparent);
     }
 
     .login-left-view {
@@ -172,7 +218,7 @@
     }
   }
 
-  /* 可选自定义背景图（pattern === 'custom'） */
+  /* 可选企业全幅背景图（pattern === 'custom'） */
   .stage-photo {
     position: absolute;
     inset: 0;
@@ -207,25 +253,20 @@
     background-image:
       linear-gradient(to right, var(--stage-grid-line) 1px, transparent 1px),
       linear-gradient(to bottom, var(--stage-grid-line) 1px, transparent 1px);
-    background-size: 44px 44px;
-    -webkit-mask-image: radial-gradient(ellipse 88% 82% at 68% 44%, #000 32%, transparent 94%);
-    mask-image: radial-gradient(ellipse 88% 82% at 68% 44%, #000 32%, transparent 94%);
+    background-size: 48px 48px;
+    -webkit-mask-image: radial-gradient(ellipse 84% 78% at 50% 46%, #000 30%, transparent 92%);
+    mask-image: radial-gradient(ellipse 84% 78% at 50% 46%, #000 30%, transparent 92%);
   }
 
-  .is-layout-center .stage-grid {
-    -webkit-mask-image: radial-gradient(ellipse 76% 68% at 50% 44%, #000 28%, transparent 86%);
-    mask-image: radial-gradient(ellipse 76% 68% at 50% 44%, #000 28%, transparent 86%);
-  }
-
-  /* Layer 2: 双源克制光学柔光场 */
+  /* Layer 2: 柔和双源光学柔光场 */
   .stage-glow {
     position: absolute;
     inset: 0;
     z-index: 0;
     pointer-events: none;
     background:
-      radial-gradient(ellipse 72% 58% at 92% 14%, var(--stage-glow-a) 0%, transparent 68%),
-      radial-gradient(ellipse 62% 48% at 18% 86%, var(--stage-glow-b) 0%, transparent 72%);
+      radial-gradient(ellipse 68% 50% at 54% 6%, var(--stage-glow-a) 0%, transparent 72%),
+      radial-gradient(ellipse 58% 44% at 16% 92%, var(--stage-glow-b) 0%, transparent 72%);
   }
 
   .is-layout-center .stage-glow {
@@ -234,7 +275,7 @@
       radial-gradient(ellipse 56% 38% at 50% 106%, var(--stage-glow-b) 0%, transparent 72%);
   }
 
-  /* Layer 3: 5 层阶梯式竖纹长虹玻璃建筑体（pattern === 'fluted'） */
+  /* Layer 3: 可选 5 层阶梯式竖纹长虹玻璃建筑体（pattern === 'fluted'） */
   .stage-ribs {
     position: absolute;
     inset: 0;
@@ -305,59 +346,25 @@
     opacity: 1;
   }
 
-  /* Layer 4: 方向性柔光遮罩 */
+  /* Layer 4: 轻柔晕影遮罩 */
   .stage-scrim {
     position: absolute;
     inset: 0;
     z-index: 2;
     pointer-events: none;
-    background:
-      linear-gradient(
-        98deg,
-        var(--stage-canvas) 0%,
-        rgb(242 245 251 / 82%) 42%,
-        rgb(242 245 251 / 12%) 100%
-      ),
-      linear-gradient(
-        180deg,
-        rgb(242 245 251 / 48%) 0%,
-        transparent 22%,
-        transparent 76%,
-        rgb(242 245 251 / 62%) 100%
-      );
-  }
-
-  .is-layout-center .stage-scrim {
     background: radial-gradient(
-      ellipse 86% 80% at 50% 48%,
-      transparent 46%,
-      rgb(246 248 252 / 72%) 100%
+      ellipse 90% 84% at 50% 48%,
+      transparent 48%,
+      rgb(243 246 252 / 68%) 100%
     );
   }
 
   @supports (color: color-mix(in srgb, red, blue)) {
     .stage-scrim {
-      background:
-        linear-gradient(
-          98deg,
-          var(--stage-canvas) 0%,
-          color-mix(in srgb, var(--stage-canvas) 82%, transparent) 42%,
-          color-mix(in srgb, var(--stage-canvas) 10%, transparent) 100%
-        ),
-        linear-gradient(
-          180deg,
-          color-mix(in srgb, var(--stage-canvas) 48%, transparent) 0%,
-          transparent 22%,
-          transparent 76%,
-          color-mix(in srgb, var(--stage-canvas) 62%, transparent) 100%
-        );
-    }
-
-    .is-layout-center .stage-scrim {
       background: radial-gradient(
-        ellipse 86% 80% at 50% 48%,
-        transparent 46%,
-        color-mix(in srgb, var(--stage-canvas) 72%, transparent) 100%
+        ellipse 90% 84% at 50% 48%,
+        transparent 48%,
+        color-mix(in srgb, var(--stage-canvas) 68%, transparent) 100%
       );
     }
   }
@@ -366,9 +373,9 @@
     background:
       linear-gradient(
         96deg,
-        rgb(241 245 251 / 90%) 0%,
-        rgb(241 245 251 / 68%) 46%,
-        rgb(241 245 251 / 12%) 100%
+        rgb(241 245 251 / 88%) 0%,
+        rgb(241 245 251 / 64%) 48%,
+        rgb(241 245 251 / 14%) 100%
       ),
       linear-gradient(
         180deg,
@@ -392,13 +399,62 @@
     align-items: center;
   }
 
-  .stage-main {
+  /* 大留白居中舞台 */
+  .stage-center {
     position: relative;
     z-index: 10;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 36px;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 20px 0;
+    animation: stageFadeIn 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .stage-center.is-minimal {
+    align-items: flex-start;
+    max-width: 460px;
+    margin: 0 auto;
+  }
+
+  .stage-hero {
+    display: flex;
+    justify-content: center;
     width: 100%;
-    max-width: 440px;
-    margin: auto 0;
-    animation: stageFadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+    max-width: 460px;
+  }
+
+  .stage-hero--custom {
+    position: relative;
+    aspect-ratio: 460 / 320;
+  }
+
+  .stage-hero-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transition: opacity 0.35s ease;
+  }
+
+  .stage-hero-img--light {
+    opacity: 1;
+  }
+
+  .stage-hero-img--dark {
+    opacity: 0;
+  }
+
+  .stage-copy {
+    text-align: center;
+  }
+
+  .stage-center.is-minimal .stage-copy {
+    text-align: left;
   }
 
   .stage-accent-bar {
@@ -412,19 +468,28 @@
 
   .stage-headline {
     margin: 0;
-    font-size: clamp(28px, 2.5vw, 36px);
+    font-size: clamp(24px, 2.1vw, 28px);
     font-weight: 600;
-    line-height: 1.26;
+    line-height: 1.3;
     color: var(--stage-ink-strong);
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
+  }
+
+  .stage-center.is-minimal .stage-headline {
+    font-size: clamp(28px, 2.5vw, 36px);
   }
 
   .stage-desc {
-    max-width: 400px;
-    margin: 16px 0 0;
-    font-size: 15px;
-    line-height: 1.7;
+    max-width: 410px;
+    margin: 12px auto 0;
+    font-size: 14.5px;
+    line-height: 1.65;
     color: var(--stage-ink-muted);
+  }
+
+  .stage-center.is-minimal .stage-desc {
+    margin-left: 0;
+    font-size: 15px;
   }
 
   .stage-foot {
@@ -432,7 +497,9 @@
     z-index: 10;
     font-size: 12px;
     color: var(--stage-ink-subtle);
+    text-align: center;
     letter-spacing: 0.01em;
+    opacity: 0.72;
   }
 
   @keyframes stageFadeIn {
@@ -448,17 +515,17 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .stage-main {
+    .stage-center {
       animation: none !important;
     }
   }
 
-  /* 暗色模式：校准深石板色，与居中卡片 #111622 / 分屏右栏 #0e1118 无缝衔接 */
+  /* 暗色模式：校准深石板色，与右侧 #0e1118 面板无缝衔接 */
   .dark .login-left-view {
-    --stage-canvas: #0b0f19;
-    --stage-glow-a: rgb(43 90 224 / 22%);
-    --stage-glow-b: rgb(43 90 224 / 13%);
-    --stage-grid-line: rgb(255 255 255 / 4%);
+    --stage-canvas: #0a0e18;
+    --stage-glow-a: rgb(43 90 224 / 20%);
+    --stage-glow-b: rgb(43 90 224 / 11%);
+    --stage-grid-line: rgb(255 255 255 / 3.8%);
     --stage-fin-base: rgb(20 26 42 / 58%);
     --stage-fin-edge: rgb(96 142 255 / 26%);
     --stage-fin-top-edge: rgb(255 255 255 / 16%);
@@ -472,6 +539,7 @@
   }
 
   .dark .login-left-view.is-layout-center {
+    --stage-canvas: #0b0f19;
     --stage-glow-a: rgb(43 90 224 / 19%);
     --stage-glow-b: rgb(43 90 224 / 9%);
   }
@@ -488,9 +556,9 @@
     }
 
     .dark .login-left-view.is-layout-split {
-      --stage-canvas: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 5%, #0b0f19);
-      --stage-glow-a: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 22%, transparent);
-      --stage-glow-b: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 13%, transparent);
+      --stage-canvas: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 5%, #0a0e18);
+      --stage-glow-a: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 20%, transparent);
+      --stage-glow-b: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 11%, transparent);
     }
 
     .dark .login-left-view {
@@ -503,61 +571,29 @@
     }
   }
 
-  .dark .stage-photo--light {
+  .dark .stage-photo--light,
+  .dark .stage-hero-img--light {
     opacity: 0;
   }
 
-  .dark .stage-photo--dark {
+  .dark .stage-photo--dark,
+  .dark .stage-hero-img--dark {
     opacity: 1;
   }
 
   .dark .stage-scrim {
-    background:
-      linear-gradient(
-        98deg,
-        var(--stage-canvas) 0%,
-        rgb(11 15 25 / 80%) 42%,
-        rgb(11 15 25 / 12%) 100%
-      ),
-      linear-gradient(
-        180deg,
-        rgb(11 15 25 / 44%) 0%,
-        transparent 22%,
-        transparent 76%,
-        rgb(11 15 25 / 64%) 100%
-      );
-  }
-
-  .dark .is-layout-center .stage-scrim {
     background: radial-gradient(
-      ellipse 86% 80% at 50% 48%,
-      transparent 46%,
-      rgb(11 15 25 / 72%) 100%
+      ellipse 90% 84% at 50% 48%,
+      transparent 48%,
+      rgb(10 14 24 / 72%) 100%
     );
   }
 
   @supports (color: color-mix(in srgb, red, blue)) {
     .dark .stage-scrim {
-      background:
-        linear-gradient(
-          98deg,
-          var(--stage-canvas) 0%,
-          color-mix(in srgb, var(--stage-canvas) 80%, transparent) 42%,
-          color-mix(in srgb, var(--stage-canvas) 10%, transparent) 100%
-        ),
-        linear-gradient(
-          180deg,
-          color-mix(in srgb, var(--stage-canvas) 44%, transparent) 0%,
-          transparent 22%,
-          transparent 76%,
-          color-mix(in srgb, var(--stage-canvas) 64%, transparent) 100%
-        );
-    }
-
-    .dark .is-layout-center .stage-scrim {
       background: radial-gradient(
-        ellipse 86% 80% at 50% 48%,
-        transparent 46%,
+        ellipse 90% 84% at 50% 48%,
+        transparent 48%,
         color-mix(in srgb, var(--stage-canvas) 72%, transparent) 100%
       );
     }
@@ -586,7 +622,39 @@
     backdrop-filter: blur(6px);
   }
 
-  /* 窄屏与平板仅收起分屏左栏；居中全幅背景始终保留 */
+  /* 矮视口收紧尺寸，确保 1280×720 留白舒展且零裁切 */
+  /* stylelint-disable-next-line media-feature-range-notation */
+  @media (max-height: 760px) {
+    .login-left-view.is-layout-split {
+      padding: 24px 40px;
+    }
+
+    .stage-center {
+      gap: 24px;
+      padding: 12px 0;
+    }
+
+    .stage-hero {
+      max-width: 400px;
+    }
+  }
+
+  /* stylelint-disable-next-line media-feature-range-notation */
+  @media (max-height: 680px) {
+    .stage-center {
+      gap: 16px;
+    }
+
+    .stage-hero {
+      max-width: 340px;
+    }
+
+    .stage-headline {
+      font-size: 22px;
+    }
+  }
+
+  /* 窄屏与平板仅收起分屏左栏 */
   /* stylelint-disable-next-line media-feature-range-notation */
   @media (max-width: 1180px) {
     .login-left-view.is-layout-split {

@@ -8,8 +8,9 @@ import AppConfig from '@/config'
 import type { AuthLayoutMode, AuthStageConfig } from '@/types/config'
 
 const FALLBACK_STAGE: AuthStageConfig = {
-  layout: 'center',
-  pattern: 'grid'
+  layout: 'split',
+  pattern: 'grid',
+  heroStyle: 'artwork'
 }
 
 export function useAuthStage() {
@@ -21,7 +22,7 @@ export function useAuthStage() {
     return te(val) ? t(val) : val
   }
 
-  const authLayout: AuthLayoutMode = stageConfig.layout ?? 'center'
+  const authLayout: AuthLayoutMode = stageConfig.layout ?? 'split'
   const authCopyright = computed(() => resolveStageText(stageConfig.copyright))
 
   return {

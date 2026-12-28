@@ -77,23 +77,16 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
   await expect(page.locator('.auth-shell')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('.auth-seg')).toBeVisible()
 
-  // 默认居中极简卡片 + 零图片主题自适应精工网格背景 + 无假监控卡片
+  // 默认大厂左右分屏·大留白 + 零图片主题自适应微立体工作台插画 + 无假监控卡片
   await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(page.locator('.auth-shell.auth-shell--center')).toBeVisible()
-  await expect(page.locator('.auth-card')).toBeVisible()
-  await expect(page.locator('.login-left-view.is-layout-center.is-pattern-grid')).toBeVisible()
+  await expect(page.locator('.auth-shell.auth-shell--split')).toBeVisible()
+  await expect(page.locator('.login-left-view.is-layout-split.is-pattern-grid')).toBeVisible()
+  await expect(page.locator('.auth-hero-artwork')).toBeVisible()
   await expect(page.locator('.login-left-view img.stage-photo')).toHaveCount(0)
   await expect(page.locator('.showcase-card')).toHaveCount(0)
 
   // 等待进场动画落定
   await page.waitForTimeout(700)
-
-  // 验证卡片水平严格居中
-  const cardCenterDelta = await page.evaluate(() => {
-    const r = document.querySelector('.auth-card')!.getBoundingClientRect()
-    return Math.abs(r.left + r.width / 2 - window.innerWidth / 2)
-  })
-  expect(cardCenterDelta).toBeLessThanOrEqual(2)
 
   // 安装 CLS 观察器，仅统计 tab 切换阶段的 layout-shift
   await page.evaluate(() => {

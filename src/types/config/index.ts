@@ -123,18 +123,28 @@ export interface FastEnterConfig {
   minWidth?: number
 }
 
-// 认证页整体布局：center（居中极简卡片）/ split（左右分屏大留白）
+// 认证页整体布局：split（左右分屏大留白）/ center（居中极简卡片）
 export type AuthLayoutMode = 'center' | 'split'
 
 // 认证页背景肌理风格（零图片，自动跟随亮暗与主题主色）
 export type AuthStagePattern = 'grid' | 'fluted' | 'minimal' | 'custom'
 
+// 分屏模式左侧主视觉风格：artwork（微立体玻璃工作台插画）/ minimal（纯排版大留白）/ custom（自定义主图）
+export type AuthHeroStyle = 'artwork' | 'minimal' | 'custom'
+
 // 认证页视觉舞台与布局配置（零图片白标定制入口）
 export interface AuthStageConfig {
-  /** 整体布局：center（默认，居中极简卡片）/ split（左右分屏大留白） */
+  /** 整体布局：split（默认，大厂左右分屏·大留白）/ center（居中极简卡片） */
   layout: AuthLayoutMode
-  /** 背景肌理：grid（默认，精工坐标网格+柔光）/ fluted（建筑长虹玻璃光场）/ minimal（纯粹柔光）/ custom（可选企业大图） */
+  /** 背景肌理：grid（默认，精工坐标网格+柔光）/ fluted（建筑长虹玻璃光场）/ minimal（纯粹柔光）/ custom（可选企业全幅背景图） */
   pattern: AuthStagePattern
+  /** 仅 split 模式生效的左侧主视觉风格：artwork（默认）/ minimal / custom */
+  heroStyle?: AuthHeroStyle
+  /** 仅 heroStyle === 'custom' 时生效，支持 URL 或静态 import；未填则自动回退 artwork */
+  heroImage?: {
+    light?: string
+    dark?: string
+  }
   /** 仅 pattern === 'custom' 时使用；未配置则自动回退到 grid */
   customImage?: {
     light?: string
