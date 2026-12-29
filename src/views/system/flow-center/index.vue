@@ -1092,7 +1092,7 @@
   }
 
   .fc-detail :deep(.el-descriptions__content) {
-    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   .fc-next-node {

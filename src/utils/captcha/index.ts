@@ -156,10 +156,7 @@ export class TrackRecorder {
 
 /** 各题型答案 */
 export type CaptchaAnswer =
-  | { x: number }
-  | { angle: number }
-  | { points: { x: number; y: number }[] }
-  | { order: number[] }
+  { x: number } | { angle: number } | { points: { x: number; y: number }[] } | { order: number[] }
 
 export interface VerifyPayload {
   captchaId: string
@@ -239,8 +236,7 @@ export function classifyCaptchaError(err: unknown): CaptchaErrorInfo {
   ) {
     code = payload.code
     payload = (payload.data && typeof payload.data === 'object' ? payload.data : undefined) as
-      | Record<string, unknown>
-      | undefined
+      Record<string, unknown> | undefined
   }
   const base = { code, msg }
   switch (code) {

@@ -26,7 +26,7 @@ export async function paintLayerOnMap(
     return
   }
   const detail = row.dataJson ? row : await fetchGisLayerDetail(row.id)
-  let parsed: unknown = {}
+  let parsed: unknown
   try {
     parsed = detail.dataJson ? JSON.parse(detail.dataJson) : {}
   } catch {

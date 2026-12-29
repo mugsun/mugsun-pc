@@ -55,9 +55,7 @@
             <span class="art-resource-card__meta-item tabular-nums">
               <ArtSvgIcon icon="ri:file-list-3-line" />
               <span
-                >{{
-                  $t('aiKbList.meta', { docs: row.docCount ?? 0, segs: row.segmentCount ?? 0 })
-                }}
+                >{{ $t('aiKbList.meta', { docs: row.docCount ?? 0, segs: row.segmentCount ?? 0 }) }}
                 {{ modeLabel(row.retrievalMode) }}</span
               >
             </span>

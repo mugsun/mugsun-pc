@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-  import { onMounted, ref } from 'vue'
+  import { onMounted, onUnmounted, ref } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
@@ -47,7 +47,27 @@
   const subTitle = ref('')
   const ignored = ref(false)
 
-  const leave = () => router.push(userStore.isLogin ? '/system/user-center' : '/auth/login')
+  let redirectTimer: ReturnType<typeof setTimeout> | null = null
+  const clearRedirectTimer = () => {
+    if (redirectTimer !== null) {
+      clearTimeout(redirectTimer)
+      redirectTimer = null
+    }
+  }
+  const scheduleRedirect = (fn: () => void, delayMs: number) => {
+    clearRedirectTimer()
+    redirectTimer = setTimeout(() => {
+      redirectTimer = null
+      fn()
+    }, delayMs)
+  }
+
+  const leave = () => {
+    clearRedirectTimer()
+    router.push(userStore.isLogin ? '/system/user-center' : '/auth/login')
+  }
+
+  onUnmounted(clearRedirectTimer)
 
   onMounted(async () => {
     const source = route.query.source as string
@@ -57,7 +77,7 @@
       icon.value = 'error'
       title.value = t('pages.auth.socialCallback.missingParams')
       subTitle.value = t('pages.auth.socialCallback.redirecting')
-      setTimeout(leave, 1500)
+      scheduleRedirect(leave, 1500)
       return
     }
     const purpose = takeSocialFlow(source, state)
@@ -84,14 +104,14 @@
         if (!confirmed) {
           title.value = t('pages.auth.socialCallback.bindCancelled')
           subTitle.value = t('pages.auth.socialCallback.redirecting')
-          setTimeout(leave, 1500)
+          scheduleRedirect(leave, 1500)
           return
         }
         await fetchSocialBind({ source, code, state })
         icon.value = 'success'
         title.value = t('pages.auth.socialCallback.bindSuccess')
         ElMessage.success(t('pages.auth.socialCallback.bindSuccessMessage'))
-        setTimeout(() => router.push('/system/user-center'), 800)
+        scheduleRedirect(() => router.push('/system/user-center'), 800)
       } else {
         const resp = await fetchSocialLogin({ source, code, state })
         // 双因子开启时社交登录同样先停在二次验证码，输对才发会话
@@ -117,13 +137,13 @@
         icon.value = 'success'
         title.value = t('login.success.title')
         ElMessage.success(t('pages.auth.socialCallback.loginSuccessMessage'))
-        setTimeout(() => router.push('/'), 600)
+        scheduleRedirect(() => router.push('/'), 600)
       }
     } catch (e: any) {
       icon.value = 'error'
       title.value = t('pages.auth.socialCallback.failed')
       subTitle.value = e?.message || t('pages.auth.socialCallback.retry')
-      setTimeout(leave, 1500)
+      scheduleRedirect(leave, 1500)
     }
   })
 </script>
@@ -156,14 +176,14 @@
     width: min(460px, 100%);
     padding: 16px 24px;
     background-color: rgb(255 255 255 / 88%);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
     border: 1px solid rgb(15 23 42 / 8%);
     border-radius: 16px;
     box-shadow:
       0 2px 6px rgb(15 23 42 / 4%),
       0 18px 44px -18px rgb(15 23 42 / 12%),
       inset 0 1px 0 rgb(255 255 255 / 90%);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
   }
 
   .dark .social-callback {

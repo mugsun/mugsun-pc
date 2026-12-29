@@ -152,8 +152,7 @@
                     <pre
                       class="art-code-pre oauth-out has-copy"
                       :class="{ 'art-code-pre--error': apiStatus >= 400 }"
-                      >{{ apiResult }}</pre
-                    >
+                      >{{ apiResult }}</pre>
                     <ElButton
                       data-gate-action="query"
                       link

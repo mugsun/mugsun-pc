@@ -90,11 +90,11 @@
 
   background: var(--default-box-color);
   border: 1px solid #{$border-color} !important;
-  border-radius: if(
-    $radius-diff == 0,
-    var(--custom-radius),
-    calc(var(--custom-radius) + #{$radius-diff})
-  ) !important;
+  @if $radius-diff == 0 {
+    border-radius: var(--custom-radius) !important;
+  } @else {
+    border-radius: calc(var(--custom-radius) + #{$radius-diff}) !important;
+  }
   box-shadow: #{$shadow} !important;
 }
 

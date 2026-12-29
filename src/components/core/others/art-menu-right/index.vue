@@ -144,37 +144,29 @@
   let showTimer: number | null = null
   let eventListenersAdded = false
 
-  const menuStyle = computed(
-    (): CSSProperties => ({
-      position: 'fixed' as const,
-      left: `${position.value.x}px`,
-      top: `${position.value.y}px`,
-      zIndex: 2000,
-      width: `${props.menuWidth}px`
-    })
-  )
+  const menuStyle = computed((): CSSProperties => ({
+    position: 'fixed' as const,
+    left: `${position.value.x}px`,
+    top: `${position.value.y}px`,
+    zIndex: 2000,
+    width: `${props.menuWidth}px`
+  }))
 
-  const menuListStyle = computed(
-    (): CSSProperties => ({
-      padding: `${props.menuPadding}px`
-    })
-  )
+  const menuListStyle = computed((): CSSProperties => ({
+    padding: `${props.menuPadding}px`
+  }))
 
-  const menuItemStyle = computed(
-    (): CSSProperties => ({
-      height: `${props.itemHeight}px`,
-      padding: `0 ${props.itemPaddingX}px`,
-      borderRadius: '6px'
-    })
-  )
+  const menuItemStyle = computed((): CSSProperties => ({
+    height: `${props.itemHeight}px`,
+    padding: `0 ${props.itemPaddingX}px`,
+    borderRadius: '6px'
+  }))
 
-  const submenuListStyle = computed(
-    (): CSSProperties => ({
-      minWidth: `${props.submenuWidth}px`,
-      padding: `${props.menuPadding}px 0`,
-      borderRadius: `${props.borderRadius}px`
-    })
-  )
+  const submenuListStyle = computed((): CSSProperties => ({
+    minWidth: `${props.submenuWidth}px`,
+    padding: `${props.menuPadding}px 0`,
+    borderRadius: `${props.borderRadius}px`
+  }))
 
   const calculateMenuHeight = (): number => {
     let totalHeight = props.menuPadding * 2

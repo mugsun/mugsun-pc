@@ -302,7 +302,7 @@
   }
 
   .ul-desc :deep(.el-descriptions__content) {
-    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   .ul-code {

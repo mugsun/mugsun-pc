@@ -137,13 +137,13 @@
   }
 
   .thumb-half--light {
-    clip-path: polygon(0 0, 100% 0, 0 100%);
     background-color: #f4f6fa;
+    clip-path: polygon(0 0, 100% 0, 0 100%);
   }
 
   .thumb-half--dark {
-    clip-path: polygon(100% 0, 100% 100%, 0 100%);
     background-color: #111622;
+    clip-path: polygon(100% 0, 100% 100%, 0 100%);
   }
 
   .mini-col {
@@ -173,8 +173,8 @@
 
   .mini-rail {
     display: flex;
-    flex-direction: column;
     flex-shrink: 0;
+    flex-direction: column;
     gap: 4px;
     width: 22px;
     padding: 7px 4px;

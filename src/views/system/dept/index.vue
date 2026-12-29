@@ -56,29 +56,29 @@
           :stripe="isZebra"
           :size="tableSize"
           :header-cell-style="headerCellStyle"
-          :empty-text="emptyText"
+          :empty-text="loading ? '' : emptyText"
           @selection-change="onSelectionChange"
         >
-          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+          <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
             prop="deptName"
             :label="$t('pages.system.dept.fields.deptName')"
-            min-width="200"
+            min-width="156"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="fullName"
             :label="$t('pages.system.dept.fields.fullName')"
-            min-width="160"
+            min-width="124"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.dept.fields.category')" width="100">
+          <ElTableColumn :label="$t('pages.system.dept.fields.category')" width="80">
             <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.dept.fields.leader')"
-            min-width="110"
+            min-width="84"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.leaderName || '—' }}</template>
@@ -86,20 +86,20 @@
           <ElTableColumn
             prop="sort"
             :label="$t('pages.system.dept.fields.sort')"
-            width="76"
+            width="64"
             align="right"
           />
           <ElTableColumn
             prop="createTime"
             :label="$t('pages.system.dept.fields.createTime')"
-            width="176"
+            width="168"
             class-name="tabular-nums"
           >
             <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.dept.fields.operation')"
-            width="248"
+            width="216"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -217,7 +217,7 @@
   const treeData = ref<any[]>([])
   const deptOptions = ref<Array<{ label: string; value: string }>>([])
   const leaderOptions = ref<Array<{ label: string; value: string }>>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
   const currentData = ref<Record<string, any>>({})

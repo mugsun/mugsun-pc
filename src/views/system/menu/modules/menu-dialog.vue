@@ -5,6 +5,7 @@
     :title="type === 'add' ? $t('pages.system.menu.addMenu') : $t('pages.system.menu.editMenu')"
     width="min(680px, 94vw)"
     align-center
+    destroy-on-close
     :close-on-click-modal="false"
   >
     <ElForm

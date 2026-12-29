@@ -244,7 +244,7 @@
     else if (item.key === 'delete') void deleteRow(row)
   }
   const tableData = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const keyword = ref('')
   const filtering = ref(false)
   const selectedRows = ref<any[]>([])

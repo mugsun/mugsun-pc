@@ -48,49 +48,49 @@
         >
           <ElTableColumn
             type="index"
-            width="64"
+            width="56"
             :fixed="narrow ? false : 'left'"
             :label="$t('table.column.index')"
           />
           <ElTableColumn
             prop="scopeName"
             :label="$t('pages.system.dataScope.name')"
-            min-width="150"
+            min-width="130"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="resourceCode"
             :label="$t('pages.system.dataScope.code')"
-            min-width="148"
+            min-width="124"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="tableName"
             :label="$t('pages.system.dataScope.table')"
-            min-width="140"
+            min-width="108"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="deptColumn"
             :label="$t('pages.system.dataScope.deptColumn')"
-            min-width="120"
+            min-width="92"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="userColumn"
             :label="$t('pages.system.dataScope.userColumn')"
-            min-width="120"
+            min-width="88"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.dataScope.scopeType')" width="140">
+          <ElTableColumn :label="$t('pages.system.dataScope.scopeType')" width="124">
             <template #default="{ row }">{{ scopeLabel(row.scopeType) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.dataScope.status')" width="92" align="center">
+          <ElTableColumn :label="$t('pages.system.dataScope.status')" width="76" align="center">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small">
                 {{
@@ -103,7 +103,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('table.column.operation')"
-            width="168"
+            width="144"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -130,7 +130,7 @@
             </template>
           </ElTableColumn>
           <template #empty>
-            <span>{{ $t('pages.system.dataScope.empty') }}</span>
+            <span v-if="!loading">{{ $t('pages.system.dataScope.empty') }}</span>
           </template>
         </ElTable>
       </div>
@@ -209,7 +209,7 @@
                 {
                   required: true,
                   whitespace: true,
-                  message: t('pages.system.dataScope.tableRequired'),
+                  message: t('pages.system.dataScope.tableNameRequired'),
                   trigger: 'blur'
                 }
               ]"
@@ -239,7 +239,7 @@
                 {
                   required: true,
                   whitespace: true,
-                  message: t('pages.system.dataScope.tableRequired'),
+                  message: t('pages.system.dataScope.deptColumnRequired'),
                   trigger: 'blur'
                 }
               ]"
@@ -258,7 +258,7 @@
                 {
                   required: true,
                   whitespace: true,
-                  message: t('pages.system.dataScope.tableRequired'),
+                  message: t('pages.system.dataScope.userColumnRequired'),
                   trigger: 'blur'
                 }
               ]"
@@ -324,7 +324,7 @@
   const headerCellStyle = computed(() => ({
     background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
   }))
-  const loading = ref(false)
+  const loading = ref(true)
   const saving = ref(false)
   const rows = ref<any[]>([])
   const pageNum = ref(1)
@@ -446,7 +446,12 @@
     try {
       await ElMessageBox.confirm(
         t('pages.system.dataScope.deleteConfirm', { name: row.scopeName }),
-        { type: 'warning' }
+        t('pages.system.dataScope.deleteTitle'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning'
+        }
       )
     } catch {
       return

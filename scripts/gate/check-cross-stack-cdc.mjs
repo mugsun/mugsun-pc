@@ -36,10 +36,16 @@ function walkFiles(dir, exts) {
   return out
 }
 
-function collectPcPermissions(pcRoot) {
+function collectPcPermissions(pcRoot, { includeCloud = true } = {}) {
   const found = new Map() // perm -> [{file, line}]
   const dirs = [path.join(pcRoot, 'src'), path.join(pcRoot, 'modules')]
-  const files = dirs.flatMap((d) => walkFiles(d, ['.vue', '.ts']))
+  const files = dirs
+    .flatMap((d) => walkFiles(d, ['.vue', '.ts']))
+    .filter((f) => {
+      if (includeCloud) return true
+      const rel = path.relative(pcRoot, f).replace(/\\/g, '/')
+      return !rel.startsWith('modules/cloud/')
+    })
 
   const patterns = [
     /v-(?:perm|auth)\s*=\s*"'([a-zA-Z0-9:_-]+)'"/g,
@@ -178,14 +184,19 @@ const getArg = (flag, fallback) => {
 
 const pcRoot = path.resolve(getArg('--pc', process.cwd()))
 const bootRoot = path.resolve(getArg('--boot', path.resolve(pcRoot, '../mugsun-boot')))
+const cloudRootArg = getArg('--cloud', path.resolve(pcRoot, '../mugsun-cloud'))
+const hasCloudRepo = Boolean(cloudRootArg) && fs.existsSync(cloudRootArg)
 const outPath = getArg('--out', '')
 const skipOpenApi = args.includes('--skip-openapi')
 const apiBase = skipOpenApi
   ? ''
   : getArg('--api-base', process.env.PROBE_BASE || 'http://localhost:8080')
 
-const pcPerms = collectPcPermissions(pcRoot)
+const pcPerms = collectPcPermissions(pcRoot, { includeCloud: hasCloudRepo })
 const bootPerms = collectBootPermissions(bootRoot)
+if (hasCloudRepo) {
+  for (const p of collectBootPermissions(cloudRootArg)) bootPerms.add(p)
+}
 const permResult = evaluatePermissionSubset(pcPerms, bootPerms)
 const iconResult = checkOfflineIcons(pcRoot, bootRoot)
 const openApiResult = await checkLiveOpenApi(apiBase)

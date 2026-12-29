@@ -11,9 +11,23 @@
  * @module utils/ui/iconify-loader
  */
 import { addCollection, _api, type IconifyJSON } from '@iconify/vue'
-import offlineIcons from '@/assets/icons/offline-icons.json'
-
-for (const set of offlineIcons as unknown as IconifyJSON[]) addCollection(set)
+import { registerOfflineIconSets, type OfflineIconSet } from '@/utils/icon'
 
 // 禁止在线兜底：未收录的图标不发任何网络请求
 _api.setFetch(() => Promise.reject(new Error('iconify online API disabled (offline icons only)')))
+
+let loadPromise: Promise<void> | null = null
+
+/**
+ * 首屏挂载前并行异步加载离线图标子集，避免阻塞首屏静态 JS 体积，同时保证首帧图标零闪烁、零外联。
+ */
+export function initOfflineIcons(): Promise<void> {
+  if (!loadPromise) {
+    loadPromise = import('@/assets/icons/offline-icons.json').then(({ default: offlineIcons }) => {
+      const sets = offlineIcons as unknown as IconifyJSON[]
+      for (const set of sets) addCollection(set)
+      registerOfflineIconSets(sets as unknown as OfflineIconSet[])
+    })
+  }
+  return loadPromise
+}

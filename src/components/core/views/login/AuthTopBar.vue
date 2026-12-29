@@ -89,7 +89,10 @@
   import { useUserStore } from '@/store/modules/user'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import { themeAnimation } from '@/utils/ui/animation'
-  import { languageOptions } from '@/locales'
+  import { useRouter } from 'vue-router'
+  import { languageOptions, setAppLocale } from '@/locales'
+  import { loadElementLocale } from '@/locales/element'
+  import { setPageTitle } from '@/utils/router'
   import { LanguageEnum } from '@/enums/appEnum'
   import AppConfig from '@/config'
 
@@ -107,16 +110,18 @@
   const userStore = useUserStore()
   const { isDark, systemThemeColor } = storeToRefs(settingStore)
   const { shouldShowThemeToggle, shouldShowLanguage } = useHeaderBar()
+  const router = useRouter()
   const { locale } = useI18n()
 
   const mainColors = AppConfig.systemMainColor
   const color = systemThemeColor // css v-bind 使用
   const paletteOpen = ref(false)
 
-  const changeLanguage = (lang: LanguageEnum) => {
+  const changeLanguage = async (lang: LanguageEnum): Promise<void> => {
     if (locale.value === lang) return
-    locale.value = lang
+    await Promise.all([setAppLocale(lang), loadElementLocale(lang)])
     userStore.setLanguage(lang)
+    setPageTitle(router.currentRoute.value)
   }
 
   const changeThemeColor = (color: string) => {
@@ -130,25 +135,25 @@
   .color-dots {
     pointer-events: none;
     background-color: var(--el-bg-color-overlay, #fff);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
     border: 1px solid var(--default-border);
     box-shadow: var(
       --art-shadow-popover,
       0 4px 16px -2px rgb(15 23 42 / 10%),
       0 2px 6px -1px rgb(15 23 42 / 6%)
     );
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    transform: translateX(10px);
     transition:
       opacity 0.22s ease,
       transform 0.22s ease;
-    transform: translateX(10px);
   }
 
   .color-dot {
     box-shadow: 0 2px 4px rgb(0 0 0 / 15%);
+    transform: translateX(18px) scale(0.8);
     transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     transition-delay: calc(var(--index) * 0.04s);
-    transform: translateX(18px) scale(0.8);
   }
 
   .color-dot:hover {

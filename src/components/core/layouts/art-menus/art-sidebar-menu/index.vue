@@ -454,12 +454,12 @@
           width: 100%;
           padding: 0 2px;
           overflow: hidden;
-          font-size: 11px;
-          line-height: 1.25;
           text-overflow: ellipsis;
-          overflow-wrap: break-word;
           -webkit-line-clamp: 2;
           line-clamp: 2;
+          font-size: 11px;
+          line-height: 1.25;
+          overflow-wrap: break-word;
           -webkit-box-orient: vertical;
         }
       }

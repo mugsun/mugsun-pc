@@ -262,7 +262,9 @@
   import { useMenuStore } from '@/store/modules/menu'
   import { useTopMenuStore } from '@/store/modules/topMenu'
   import { filterMenusByScheme } from '@/utils/topMenuFilter'
-  import { languageOptions } from '@/locales'
+  import { languageOptions, setAppLocale } from '@/locales'
+  import { loadElementLocale } from '@/locales/element'
+  import { setPageTitle } from '@/utils/router'
   import { mittBus } from '@/utils/sys'
   import { themeAnimation } from '@/utils/ui/animation'
   import { useCommon } from '@/hooks/core/useCommon'
@@ -423,10 +425,11 @@
    * 切换系统语言
    * @param {LanguageEnum} lang - 目标语言类型
    */
-  const changeLanguage = (lang: LanguageEnum): void => {
+  const changeLanguage = async (lang: LanguageEnum): Promise<void> => {
     if (locale.value === lang) return
-    locale.value = lang
+    await Promise.all([setAppLocale(lang), loadElementLocale(lang)])
     userStore.setLanguage(lang)
+    setPageTitle(router.currentRoute.value)
     reload(50)
   }
 
@@ -498,8 +501,8 @@
     }
 
     &:focus-visible {
-      border-color: var(--el-color-primary);
       outline: none;
+      border-color: var(--el-color-primary);
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 14%, transparent);
     }
   }

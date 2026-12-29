@@ -488,8 +488,8 @@
     }
 
     &:focus-visible {
-      border-color: var(--el-color-primary);
       outline: none;
+      border-color: var(--el-color-primary);
       box-shadow: var(
         --art-focus-ring,
         0 0 0 3px color-mix(in srgb, var(--el-color-primary) 14%, transparent)

@@ -1,6 +1,5 @@
 // 国密传输：登录/改密/注册前用后端 SM2 公钥加密密码，抓包非明文。
 // 国密开启时加密失败必须 fail-closed，禁止降级明文。
-import { sm2 } from 'sm-crypto'
 import { fetchSm2PublicKey } from '@/api/auth'
 
 /** 与页面 i18n `pages.auth.login.gmEncryptFailed` 配对，catch 时按此 message 识别 */
@@ -28,6 +27,7 @@ export async function encryptPassword(pwd: string): Promise<string> {
     throw new Error(GM_ENCRYPT_FAILED)
   }
   try {
+    const { sm2 } = await import('sm-crypto')
     return sm2.doEncrypt(pwd, cfg.publicKey, 1)
   } catch {
     throw new Error(GM_ENCRYPT_FAILED)

@@ -212,7 +212,7 @@
 
   const tableData = ref<any[]>([])
   const tableKey = ref(0)
-  const loading = ref(false)
+  const loading = ref(true)
   const importing = ref(false)
   const exporting = ref(false)
   const templating = ref(false)
@@ -233,10 +233,24 @@
   })
 
   const rules = computed<FormRules>(() => ({
-    name: [{ required: true, message: t('pages.system.region.placeholder.name'), trigger: 'blur' }],
+    name: [
+      {
+        required: true,
+        message: t('pages.system.region.placeholder.name'),
+        trigger: ['blur', 'change']
+      }
+    ],
     code: [
-      { required: true, message: t('pages.system.region.codeRequired'), trigger: 'blur' },
-      { pattern: /^[0-9]{2,12}$/, message: t('pages.system.region.codeRule'), trigger: 'blur' }
+      {
+        required: true,
+        message: t('pages.system.region.codeRequired'),
+        trigger: ['blur', 'change']
+      },
+      {
+        pattern: /^[0-9]{2,12}$/,
+        message: t('pages.system.region.codeRule'),
+        trigger: ['blur', 'change']
+      }
     ]
   }))
 

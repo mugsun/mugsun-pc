@@ -169,7 +169,7 @@ describe('工作台 Option A 工具函数与语义守卫', () => {
     ).toBe('上次登录 · 12-27 15:41 · 本机')
     expect(normalizeIpLabel('::1', '本机')).toBe('本机')
     expect(normalizeIpLabel('127.0.0.1', 'Localhost')).toBe('Localhost')
-    expect(normalizeIpLabel('192.168.56.104', '本机')).toBe('192.168.56.104')
+    expect(normalizeIpLabel('198.51.100.10', '本机')).toBe('198.51.100.10')
 
     expect(shouldShowRoleBadge('超级管理员', '超级管理员')).toBe(false)
     expect(shouldShowRoleBadge('张三', '超级管理员')).toBe(true)

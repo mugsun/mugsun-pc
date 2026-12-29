@@ -157,19 +157,19 @@
       apiParams: { pageNum: 1, pageSize: 20 },
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'selection', width: 44, fixed: 'left' },
-        { type: 'index', width: 64, fixed: 'left', label: t('pages.system.notice.colIndex') },
+        { type: 'selection', width: 40, fixed: 'left' },
+        { type: 'index', width: 52, fixed: 'left', label: t('pages.system.notice.colIndex') },
         {
           prop: 'title',
           label: t('pages.system.notice.colTitle'),
-          minWidth: 168,
+          minWidth: 128,
           fixed: 'left',
           showOverflowTooltip: true
         },
         {
           prop: 'category',
           label: t('pages.system.notice.colCategory'),
-          width: 96,
+          width: 74,
           showOverflowTooltip: false,
           // 字典运行时驱动标签渲染
           formatter: (row: any) =>
@@ -178,7 +178,7 @@
         {
           prop: 'isTop',
           label: t('pages.system.notice.colTop'),
-          width: 88,
+          width: 66,
           showOverflowTooltip: false,
           formatter: (row: any) =>
             row.isTop === 1
@@ -188,7 +188,7 @@
         {
           prop: 'allVisible',
           label: t('pages.system.notice.colScope'),
-          width: 92,
+          width: 80,
           showOverflowTooltip: false,
           formatter: (row: any) =>
             row.allVisible === 0
@@ -198,28 +198,28 @@
         {
           prop: 'viewUv',
           label: t('pages.system.notice.colViewUv'),
-          width: 84,
+          width: 82,
           align: 'right',
           className: 'tabular-nums'
         },
         {
           prop: 'viewPv',
           label: t('pages.system.notice.colViewPv'),
-          width: 84,
+          width: 82,
           align: 'right',
           className: 'tabular-nums'
         },
         {
           prop: 'releaseTime',
           label: t('pages.system.notice.colReleaseTime'),
-          width: 176,
+          width: 148,
           className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.releaseTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.notice.colOperation'),
-          width: 244,
+          width: 202,
           fixed: 'right',
           // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
           formatter: (row: any) =>

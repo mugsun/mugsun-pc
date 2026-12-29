@@ -1194,10 +1194,10 @@ const track = createTracker({
         flex: 0 1 auto;
         min-width: 0;
         overflow: hidden;
+        text-overflow: ellipsis;
         font-family: var(--art-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
         font-size: 12.5px;
         font-variant-numeric: tabular-nums;
-        text-overflow: ellipsis;
         white-space: nowrap;
       }
 
@@ -1243,9 +1243,9 @@ const track = createTracker({
         .track-visual-draft-selector {
           max-width: 260px;
           overflow: hidden;
+          text-overflow: ellipsis;
           font-family: monospace;
           font-size: 12px;
-          text-overflow: ellipsis;
           white-space: nowrap;
         }
 
@@ -1253,8 +1253,8 @@ const track = createTracker({
         .track-visual-draft-route {
           max-width: 160px;
           overflow: hidden;
-          color: var(--el-text-color-secondary);
           text-overflow: ellipsis;
+          color: var(--el-text-color-secondary);
           white-space: nowrap;
         }
 
@@ -1274,11 +1274,11 @@ const track = createTracker({
       display: inline-block;
       max-width: 100%;
       overflow: hidden;
+      text-overflow: ellipsis;
       font-family: monospace;
       font-size: 12px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
       vertical-align: middle;
+      white-space: nowrap;
     }
 
     .track-created-appkey {

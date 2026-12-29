@@ -301,7 +301,7 @@
                       link
                       type="danger"
                       size="small"
-                      @click="removeBranch(bi)"
+                      @click="removeBranch(Number(bi))"
                       >{{ $t('aiAppDesign.removeBranch') }}</ElButton
                     >
                   </div>
@@ -312,7 +312,7 @@
                     size="small"
                     style="width: 100%; margin-top: 6px"
                     :placeholder="$t('aiAppDesign.branchBody')"
-                    @update:model-value="(v) => onBranchBodyChange(bi, v)"
+                    @update:model-value="(v) => onBranchBodyChange(Number(bi), v)"
                   >
                     <ElOption
                       v-for="opt in bodyOptions"
@@ -393,7 +393,7 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
-  import { computed, onMounted, reactive, ref } from 'vue'
+  import { computed, onMounted, reactive, ref, type Ref } from 'vue'
   import { useRoute } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import {
@@ -488,9 +488,9 @@
   const route = useRoute()
   const appId = computed(() => route.params.id as string)
   const app = ref<any>(null)
-  const nodes = ref<Node[]>([])
-  const edges = ref<Edge[]>([])
-  const selected = ref<Node | null>(null)
+  const nodes = ref([]) as Ref<Node[]>
+  const edges = ref([]) as Ref<Edge[]>
+  const selected = ref(null) as Ref<Node | null>
   const saving = ref(false)
   const running = ref(false)
   const runResult = ref('')
@@ -567,7 +567,10 @@
 
   const bodyOptions = computed(() =>
     bodyCandidateNodes(
-      nodes.value.map((n) => ({ id: n.id, data: n.data as any })),
+      (nodes.value as Array<{ id: string; data?: any }>).map((n) => ({
+        id: n.id,
+        data: n.data as any
+      })),
       selected.value?.id
     ).map((n) => ({
       id: n.id,

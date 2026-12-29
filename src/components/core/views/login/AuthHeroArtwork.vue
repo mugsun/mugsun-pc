@@ -241,11 +241,11 @@
     flex-direction: column;
     overflow: hidden;
     background-color: var(--hero-surface);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
     border: 1px solid var(--hero-border);
     border-radius: 16px;
     box-shadow: var(--hero-shadow);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
   }
 
   .hero-chrome {
@@ -290,8 +290,8 @@
 
   .hero-rail {
     display: flex;
-    flex-direction: column;
     flex-shrink: 0;
+    flex-direction: column;
     gap: 9px;
     width: 20%;
     padding: 12px 10px;
@@ -422,9 +422,9 @@
   .hero-donut__value {
     fill: none;
     stroke: var(--hero-accent);
-    stroke-dasharray: 46 66;
-    stroke-linecap: round;
     stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 46 66;
   }
 
   .hero-wave {
@@ -445,16 +445,16 @@
 
   .hero-wave__rule {
     stroke: var(--hero-ink-muted);
-    stroke-dasharray: 2 4;
     stroke-width: 1;
+    stroke-dasharray: 2 4;
   }
 
   .hero-wave__line {
     fill: none;
     stroke: var(--hero-accent);
+    stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 2;
   }
 
   /* 严格 1:1 圆形节点锚点（不受 preserveAspectRatio="none" 拉伸影响） */
@@ -579,11 +579,11 @@
     display: flex;
     align-items: center;
     background-color: var(--hero-surface-float);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
     border: 1px solid var(--hero-border);
     border-radius: 14px;
     box-shadow: var(--hero-float-shadow);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
   }
 
   .hero-float--shield {
@@ -615,16 +615,16 @@
   .hero-shield-body {
     fill: var(--hero-accent-soft);
     stroke: var(--hero-accent);
-    stroke-linejoin: round;
     stroke-width: 1.7;
+    stroke-linejoin: round;
   }
 
   .hero-shield-check {
     fill: none;
     stroke: var(--hero-accent);
+    stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 1.8;
   }
 
   .hero-float__lines {
@@ -651,8 +651,8 @@
   .hero-node-link {
     fill: none;
     stroke: var(--hero-accent-mid);
-    stroke-linecap: round;
     stroke-width: 1.4;
+    stroke-linecap: round;
   }
 
   .hero-node-link--soft {

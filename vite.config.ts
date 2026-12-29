@@ -48,8 +48,12 @@ export default ({ mode }: { mode: string }) => {
 
   return defineConfig({
     define: {
-      // vue-i18n 消息走 JIT（AST 求值），不再用 new Function 编译，CSP 无需 'unsafe-eval'
+      // vue-i18n 消息走 JIT（AST 求值），不再用 new Function 编译，CSP 无需 'unsafe-eval'；
+      // 同步关闭已废弃的 Legacy API 与生产期 devtools 钩子以显著瘦身首屏包体积
       __INTLIFY_JIT_COMPILATION__: true,
+      __VUE_I18N_LEGACY_API__: false,
+      __VUE_I18N_FULL_INSTALL__: true,
+      __INTLIFY_PROD_DEVTOOLS__: false,
       __APP_VERSION__: JSON.stringify(VITE_VERSION),
       __PKG_VERSION__: JSON.stringify(pkgVersion),
       CESIUM_BASE_URL: JSON.stringify(
@@ -151,7 +155,7 @@ export default ({ mode }: { mode: string }) => {
             if (id.includes('/@iconify/')) return 'vendor-iconify'
             if (
               id.includes('/vue/') ||
-              id.includes('/@vue/') ||
+              (id.includes('/@vue/') && !id.includes('/@vue/devtools-')) ||
               id.includes('/vue-router/') ||
               id.includes('/pinia/') ||
               id.includes('/@vueuse/')
@@ -203,6 +207,7 @@ export default ({ mode }: { mode: string }) => {
         deleteOriginFile: false
       }),
       emitVersionJsonPlugin(pkgVersion),
+      fixElementPlusBarrelTreeshakePlugin(),
       // UI 自检（pnpm test:ui-check）关掉 devtools：它注入的脚本偶发报错，会污染控制台断言
       process.env.UI_CHECK ? null : vueDevTools(),
       ...(hasCesium
@@ -238,8 +243,7 @@ export default ({ mode }: { mode: string }) => {
         'file-saver',
         'vue-img-cutter',
         'element-plus/es',
-        'element-plus/es/components/*/style/css',
-        'element-plus/es/components/*/style/index',
+        ...collectElementPlusStyleDeps(root),
         // 运行时才被发现的依赖会触发 Vite 二次预构建并整页重载，重载前后两份 deps 混用会让
         // vue-draggable-plus / vuedraggable 拿到另一份 Vue：回放页列设置报
         // 「Sortable: `el` must be an HTMLElement」，表单设计器组件面板错位、拖不进（仅开发环境）
@@ -297,6 +301,64 @@ export default ({ mode }: { mode: string }) => {
 
 function resolvePath(paths: string) {
   return path.resolve(__dirname, paths)
+}
+
+/**
+ * 显式枚举 Element Plus 全部组件样式入口供 Vite 7 dev optimizeDeps 启动期一次性预构建，
+ * 避免 Element Plus 2.14.x 下通配符 glob 未展开导致首次访问页面触发 504 Outdated Optimize Dep 重载。
+ */
+function collectElementPlusStyleDeps(rootDir: string): string[] {
+  const base = path.resolve(rootDir, 'node_modules/element-plus/es/components')
+  if (!fs.existsSync(base)) return []
+  const deps: string[] = []
+  for (const name of fs.readdirSync(base)) {
+    const dir = path.join(base, name, 'style')
+    if (fs.existsSync(path.join(dir, 'css.mjs'))) {
+      deps.push(`element-plus/es/components/${name}/style/css`)
+    }
+    if (fs.existsSync(path.join(dir, 'index.mjs'))) {
+      deps.push(`element-plus/es/components/${name}/style/index`)
+    }
+  }
+  return deps
+}
+
+/**
+ * Element Plus 2.14.x 改用 tsdown 构建后，es/defaults.mjs 的 makeInstaller(...)、
+ * es/index.mjs 顶层属性读取及组件入口 withInstall(...) 丢失 /*#__PURE__* / 标记，
+ * 导致任意具名导入 `import { ElMessage } from 'element-plus'` 会把未用组件（如 ColorPicker/tinycolor 等）
+ * 拖进入口 chunk。此处按 Element Plus 官方 package.json sideEffects 声明恢复非 style .mjs 模块的纯标记，
+ * 完整保留 `import ElementPlus from 'element-plus'`（form-create 懒加载）与全部样式副作用。
+ */
+function fixElementPlusBarrelTreeshakePlugin(): Plugin {
+  return {
+    name: 'fix-element-plus-barrel-treeshake',
+    apply: 'build',
+    transform(code, id) {
+      const normalized = id.replace(/\\/g, '/')
+      if (!normalized.includes('/element-plus/es/') || !normalized.endsWith('.mjs')) {
+        return null
+      }
+      if (normalized.includes('/style/')) {
+        return null
+      }
+      let next = code
+      if (normalized.endsWith('/element-plus/es/defaults.mjs')) {
+        next = next.replace('makeInstaller(', '/*#__PURE__*/ makeInstaller(')
+      } else if (normalized.endsWith('/element-plus/es/index.mjs')) {
+        next = next
+          .replace(
+            'const install = defaults_default.install;',
+            'const install = /*#__PURE__*/ (() => defaults_default.install)();'
+          )
+          .replace(
+            'const version = defaults_default.version;',
+            'const version = /*#__PURE__*/ (() => defaults_default.version)();'
+          )
+      }
+      return { code: next, map: null, moduleSideEffects: false }
+    }
+  }
 }
 
 /** 仅在 build 阶段产出 dist/version.json（版本、构建时间与产物指纹） */

@@ -73,7 +73,7 @@
             :fixed="fixedRight"
           >
             <template #default="{ row }">
-              <ElButton data-gate-action="edit" link type="primary" @click="start(row)"
+              <ElButton data-gate-action="edit" link type="primary" @click="start(row as any)"
                 ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
                   $t('pages.system.flowDef.start')
                 }}</ElButton

@@ -230,10 +230,10 @@
 }
 
 .auth-form-panel {
+  visibility: hidden;
   grid-area: 1 / 1;
   min-width: 0;
   pointer-events: none;
-  visibility: hidden;
   opacity: 0;
   transition:
     opacity 0.14s ease,
@@ -241,8 +241,8 @@
 }
 
 .auth-form-panel.is-active {
-  pointer-events: auto;
   visibility: visible;
+  pointer-events: auto;
   opacity: 1;
   transition:
     opacity 0.16s ease,
@@ -269,11 +269,11 @@
 
 .auth-meta-pane {
   display: flex;
+  visibility: hidden;
   grid-area: 1 / 1;
   align-items: center;
   justify-content: space-between;
   pointer-events: none;
-  visibility: hidden;
   opacity: 0;
   transition:
     opacity 0.14s ease,
@@ -281,8 +281,8 @@
 }
 
 .auth-meta-pane.is-active {
-  pointer-events: auto;
   visibility: visible;
+  pointer-events: auto;
   opacity: 1;
   transition:
     opacity 0.16s ease,

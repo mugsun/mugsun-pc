@@ -482,7 +482,7 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
   const clearCache = (strategy: CacheInvalidationStrategy, context?: string): void => {
     if (!cache) return
 
-    let clearedCount = 0
+    let clearedCount: number
 
     switch (strategy) {
       case CacheInvalidationStrategy.CLEAR_ALL:

@@ -123,8 +123,7 @@
                 <pre
                   class="art-code-pre crypto-code-pre cipher"
                   :class="{ 'has-copy': !!responseCipher }"
-                  >{{ responseCipher || '—' }}</pre
-                >
+                  >{{ responseCipher || '—' }}</pre>
                 <ElButton
                   v-if="responseCipher"
                   data-gate-action="query"
@@ -144,8 +143,7 @@
                 <pre
                   class="art-code-pre crypto-code-pre plain"
                   :class="{ 'has-copy': !!decrypted }"
-                  >{{ decrypted || '—' }}</pre
-                >
+                  >{{ decrypted || '—' }}</pre>
                 <ElButton
                   v-if="decrypted"
                   data-gate-action="query"
@@ -260,7 +258,8 @@
     }>({
       url: '/api/system/crypto/echo',
       data: { encryptData },
-      skipEnvelope: true
+      skipEnvelope: true,
+      showErrorMessage: false
     })
     if (json?.success === false || (typeof json?.code === 'number' && json.code !== 200)) {
       throw new HttpError(json?.msg || t('pages.system.crypto.cryptoFailed'), json?.code ?? 500)

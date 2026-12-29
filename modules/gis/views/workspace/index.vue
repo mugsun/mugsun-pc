@@ -1240,10 +1240,10 @@
   const shouldTile = (meta?: GisLayerRow): boolean =>
     Boolean(
       spatial.value.mvt &&
-        tileFriendlyProvider.value &&
-        meta &&
-        meta.kind === 'vector' &&
-        (meta.featureCount ?? 0) >= TILE_THRESHOLD
+      tileFriendlyProvider.value &&
+      meta &&
+      meta.kind === 'vector' &&
+      (meta.featureCount ?? 0) >= TILE_THRESHOLD
     )
 
   /** 当前全部叠加引用：二维图层 + 三维切片。重排 overlays 时必须带全，否则会丢层 */
@@ -1295,7 +1295,7 @@
         continue
       }
       const row = await fetchGisLayerDetail(item.layerId)
-      let parsed: unknown = {}
+      let parsed: unknown
       try {
         parsed = row.dataJson ? JSON.parse(row.dataJson) : {}
       } catch {
@@ -1423,7 +1423,7 @@
 
   const addTilesetLayer = async (row: GisLayerRow): Promise<void> => {
     const detail = await fetchGisLayerDetail(row.id as GisId)
-    let parsed: unknown = {}
+    let parsed: unknown
     try {
       parsed = detail.dataJson ? JSON.parse(detail.dataJson) : {}
     } catch {
@@ -2139,11 +2139,11 @@
     align-items: center;
     padding: 6px 8px;
     background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
     border: 1px solid var(--el-border-color-extra-light);
     border-radius: 10px;
     box-shadow: var(--el-box-shadow-light);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
   /* 顶部三组工具条排进同一行，中间的搜索条夹在左右两组之间自己伸缩。
@@ -2358,8 +2358,8 @@
 
   .gis-feats {
     display: flex;
-    flex-direction: column;
     flex-shrink: 0;
+    flex-direction: column;
     width: 280px;
     min-height: 0;
     padding: 8px;
@@ -2371,8 +2371,8 @@
 
   .gis-inspect {
     display: flex;
-    flex-direction: column;
     flex-shrink: 0;
+    flex-direction: column;
     width: 220px;
     min-height: 0;
     padding: 8px;
@@ -2478,8 +2478,8 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    font-size: 12px;
     text-overflow: ellipsis;
+    font-size: 12px;
     white-space: nowrap;
   }
 
@@ -2567,9 +2567,9 @@
     flex-shrink: 0;
     max-width: 72px;
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 12px;
     color: var(--el-text-color-regular);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -2577,8 +2577,8 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    color: var(--el-text-color-regular);
     text-overflow: ellipsis;
+    color: var(--el-text-color-regular);
     white-space: nowrap;
   }
 
@@ -2748,11 +2748,11 @@
   html.dark .gis-workspace .gis-map-shell .ol-zoom {
     padding: 2px;
     background: rgb(20 23 32 / 88%);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
     border: 1px solid rgb(255 255 255 / 12%);
     border-radius: 8px;
     box-shadow: var(--el-box-shadow-light);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
   html.dark .gis-workspace .gis-map-shell .ol-zoom button {
@@ -2764,16 +2764,16 @@
   html.dark .gis-workspace .gis-map-shell .ol-zoom button:hover,
   html.dark .gis-workspace .gis-map-shell .ol-zoom button:focus-visible {
     color: #f1f5f9;
-    background: #283044;
     outline: 1px solid rgb(255 255 255 / 22%);
+    background: #283044;
   }
 
   html.dark .gis-workspace .gis-map-shell .ol-scale-line {
     background: rgb(20 23 32 / 88%);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
     border: 1px solid rgb(255 255 255 / 12%);
     border-radius: 6px;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
   html.dark .gis-workspace .gis-map-shell .ol-scale-line-inner {
@@ -2784,10 +2784,10 @@
   html.dark .gis-workspace .gis-map-shell .ol-attribution,
   html.dark .gis-workspace .gis-map-shell .ol-attribution:not(.ol-collapsed) {
     background: rgb(20 23 32 / 88%);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
     border-top: 1px solid rgb(255 255 255 / 12%);
     border-left: 1px solid rgb(255 255 255 / 12%);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
   html.dark .gis-workspace .gis-map-shell .ol-attribution ul {

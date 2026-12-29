@@ -449,7 +449,7 @@
     const seq = ++pagesSeq
     const type = pageRankType.value
     pagesLoading.value = true
-    let rows: any[] = []
+    let rows: any[]
     try {
       rows =
         (await fetchTrackPages({
@@ -657,9 +657,9 @@
     .track-stat-label {
       margin-top: 2px;
       overflow: hidden;
+      text-overflow: ellipsis;
       font-size: 12px;
       color: var(--el-text-color-secondary);
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
 

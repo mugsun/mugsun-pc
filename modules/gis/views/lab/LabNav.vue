@@ -98,11 +98,11 @@
     height: 34px;
     padding: 0 10px;
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 13px;
     font-weight: 400;
     color: var(--el-text-color-regular);
     text-align: left;
-    text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
     background: transparent;

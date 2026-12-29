@@ -142,4 +142,47 @@ describe('角色菜单授权弹窗', () => {
     await save()
     expect(savedIds()).toEqual([])
   })
+
+  it('菜单树加载期间展示 loading 态、并发请求且禁止闪现「暂无数据」或提前提交', async () => {
+    let resolveTree!: (v: unknown) => void
+    let resolveIds!: (v: unknown) => void
+    fetchMenuTree.mockReturnValue(new Promise((r) => (resolveTree = r)))
+    fetchRoleMenuIds.mockReturnValue(new Promise((r) => (resolveIds = r)))
+
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    visible.value = false
+    const i18n = createI18n({ legacy: false, locale: 'zh', messages: { zh, en } })
+    app = createApp({
+      render: () =>
+        h(RolePermissionDialog, {
+          visible: visible.value,
+          'onUpdate:visible': (v: boolean) => (visible.value = v),
+          roleData: { id: 'r1', roleName: '测试角色' }
+        })
+    })
+    app.use(ElementPlus).use(i18n)
+    app.mount(host)
+    visible.value = true
+    await flush()
+
+    // 两个接口并发触发，不串行等待
+    expect(fetchMenuTree).toHaveBeenCalledTimes(1)
+    expect(fetchRoleMenuIds).toHaveBeenCalledWith('r1')
+    // 加载期间树容器处于 loading 状态且不闪现「暂无数据」
+    const treeBody = document.body.querySelector('.perm-tree-body') as HTMLElement | null
+    expect(treeBody?.classList.contains('el-loading-parent--relative')).toBe(true)
+    expect(treeBody?.textContent || '').not.toContain('暂无数据')
+    // 加载期间保存按钮禁用，防止空树误提交清空权限
+    const saveBtn = [...document.body.querySelectorAll('.el-dialog__footer button')].at(
+      -1
+    ) as HTMLButtonElement
+    expect(saveBtn.disabled).toBe(true)
+
+    resolveTree(JSON.parse(JSON.stringify(TREE)))
+    resolveIds(['1', '11'])
+    await flush()
+    expect(saveBtn.disabled).toBe(false)
+    expect(checkedLabels()).toEqual(['用户管理', '系统管理'].sort())
+  })
 })

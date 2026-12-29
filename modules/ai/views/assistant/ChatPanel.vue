@@ -859,7 +859,7 @@
   .ai-msg__content {
     font-size: 14px;
     line-height: 1.6;
-    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   .ai-msg__refs {
@@ -890,7 +890,7 @@
     margin-top: 2px;
     line-height: 1.45;
     color: var(--el-text-color-regular);
-    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   .ai-msg__foot {

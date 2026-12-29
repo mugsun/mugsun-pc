@@ -22,7 +22,6 @@
   import { onBeforeUnmount, onMounted, shallowRef, computed } from 'vue'
   import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
   import { useI18n } from 'vue-i18n'
-  import { $t } from '@/locales'
   import EmojiText from '@/utils/ui/emojo'
   import { IDomEditor, IToolbarConfig, IEditorConfig } from '@wangeditor/editor'
   import { ElMessage } from 'element-plus'
@@ -63,7 +62,6 @@
   const props = withDefaults(defineProps<Props>(), {
     height: '500px',
     mode: 'default',
-    placeholder: $t('components.wangEditor.placeholder'),
     excludeKeys: () => ['fontFamily']
   })
 
@@ -131,7 +129,7 @@
 
   // 编辑器配置
   const editorConfig: Partial<IEditorConfig> = {
-    placeholder: props.placeholder,
+    placeholder: props.placeholder ?? t('components.wangEditor.placeholder'),
     MENU_CONF: {
       uploadImage: {
         allowedFileTypes: EDITOR_IMAGE_ACCEPT,

@@ -183,7 +183,7 @@
       {
         required: true,
         message: t('pages.system.notice.formTitlePlaceholder'),
-        trigger: 'blur'
+        trigger: ['blur', 'change']
       }
     ],
     category: [
@@ -263,6 +263,15 @@
     () => formData.allVisible,
     (val) => {
       if (val === 0) void loadTransferSource()
+    }
+  )
+
+  watch(
+    () => formData.content,
+    (val) => {
+      if (!isRichTextBlank(val)) {
+        formRef.value?.clearValidate('content')
+      }
     }
   )
 

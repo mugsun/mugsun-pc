@@ -516,14 +516,14 @@
     width: 100%;
     padding: 34px 30px 26px;
     background-color: rgb(255 255 255 / 84%);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
     border: 1px solid rgb(15 23 42 / 8%);
     border-radius: 18px;
     box-shadow:
       0 2px 6px rgb(15 23 42 / 4%),
       0 20px 48px -18px rgb(15 23 42 / 14%),
       inset 0 1px 0 rgb(255 255 255 / 92%);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
   }
 
   .unlock-avatar-ring {

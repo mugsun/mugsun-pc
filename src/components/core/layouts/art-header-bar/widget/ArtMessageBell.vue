@@ -248,9 +248,9 @@
 
       .bell-item-title {
         overflow: hidden;
+        text-overflow: ellipsis;
         font-size: 13px;
         color: var(--art-gray-800);
-        text-overflow: ellipsis;
         white-space: nowrap;
       }
 

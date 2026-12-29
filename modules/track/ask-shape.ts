@@ -45,13 +45,7 @@ export type TrackAskIntent =
 
 /** boot 真枚举；metric/text 仅兼容旧 mock */
 export type TrackAskResultType =
-  | 'metrics'
-  | 'series'
-  | 'table'
-  | 'raw'
-  | 'unsupported'
-  | 'metric'
-  | 'text'
+  'metrics' | 'series' | 'table' | 'raw' | 'unsupported' | 'metric' | 'text'
 
 export interface TrackAskReplayItem {
   sessionId: string

@@ -71,8 +71,7 @@
               <pre
                 class="art-code-pre art-code-pre--error error-log-stack"
                 :class="{ 'has-copy': !!current.stacktrace }"
-                >{{ current.stacktrace || '—' }}</pre
-              >
+                >{{ current.stacktrace || '—' }}</pre>
               <ElButton
                 v-if="current.stacktrace"
                 data-gate-action="query"

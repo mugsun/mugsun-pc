@@ -21,7 +21,7 @@
       </div>
 
       <div class="hero-aside">
-        <span v-if="showHeroDate" class="hero-date tabular-nums">{{ todayDateText }}</span>
+        <span class="hero-date tabular-nums">{{ todayDateText }}</span>
         <div v-if="enabledModules.length" class="module-pills">
           <span v-for="mod in enabledModules" :key="mod.key" class="module-pill">
             <ArtSvgIcon :icon="mod.icon" class="module-pill__icon" />
@@ -59,13 +59,18 @@
             </div>
 
             <div class="stat-footer">
-              <div class="stat-footer-row">
-                <span class="stat-sub" :class="s.subClass">{{ s.subText }}</span>
-                <span v-if="s.rateText" class="stat-rate tabular-nums">{{ s.rateText }}</span>
-              </div>
-              <div v-if="s.progress !== undefined" class="stat-progress" aria-hidden="true">
-                <span class="stat-progress__bar" :style="{ width: `${s.progress}%` }"></span>
-              </div>
+              <template v-if="overviewLoading">
+                <div class="stat-footer-placeholder" aria-hidden="true"></div>
+              </template>
+              <template v-else>
+                <div class="stat-footer-row">
+                  <span class="stat-sub" :class="s.subClass">{{ s.subText }}</span>
+                  <span v-if="s.rateText" class="stat-rate tabular-nums">{{ s.rateText }}</span>
+                </div>
+                <div v-if="s.progress !== undefined" class="stat-progress" aria-hidden="true">
+                  <span class="stat-progress__bar" :style="{ width: `${s.progress}%` }"></span>
+                </div>
+              </template>
             </div>
           </div>
         </div>
@@ -78,7 +83,7 @@
         >
           <div class="card-head">
             <span class="card-title">{{ $t('pages.dashboard.console.activityTrendTitle') }}</span>
-            <div v-if="!activityEmpty" class="trend-summary tabular-nums">
+            <div v-if="!overviewLoading && !activityEmpty" class="trend-summary tabular-nums">
               <span class="trend-metric">
                 <span class="metric-dot metric-dot--oper" aria-hidden="true"></span>
                 <span class="trend-metric__label">{{
@@ -97,12 +102,17 @@
           </div>
 
           <ArtEmptyState
-            v-if="activityEmpty"
+            v-if="!overviewLoading && activityEmpty"
             scene="empty-chart"
             size="compact"
             :description="$t('pages.dashboard.console.activityEmpty')"
           />
-          <div v-show="!activityEmpty" ref="trendRef" class="trend-chart-box"></div>
+          <div
+            v-show="!overviewLoading && !activityEmpty"
+            ref="trendRef"
+            class="trend-chart-box"
+          ></div>
+          <div v-if="overviewLoading" class="trend-chart-box" aria-hidden="true"></div>
         </section>
 
         <!-- Row 3: 分布双卡（等高 2 列：用户状态中空环+明细 | 租户/部门横向排名条） -->
@@ -118,12 +128,12 @@
             </div>
 
             <ArtEmptyState
-              v-if="pieEmpty"
+              v-if="!overviewLoading && pieEmpty"
               scene="empty-chart"
               size="compact"
               :description="$t('pages.dashboard.console.noData')"
             />
-            <div v-show="!pieEmpty" class="donut-split">
+            <div v-show="!overviewLoading && !pieEmpty" class="donut-split">
               <div class="donut-stage">
                 <div ref="pieRef" class="donut-chart-box"></div>
                 <div class="donut-center" aria-hidden="true">
@@ -176,7 +186,7 @@
             <div class="card-head">
               <span class="card-title">{{ distCardTitle }}</span>
               <div
-                v-if="canToggleDist"
+                v-if="!overviewLoading && canToggleDist"
                 class="seg-switch"
                 role="tablist"
                 data-test="dist-mode-switch"
@@ -205,12 +215,12 @@
             </div>
 
             <ArtEmptyState
-              v-if="distEmpty"
+              v-if="!overviewLoading && distEmpty"
               scene="empty-chart"
               size="compact"
               :description="$t('pages.dashboard.console.noData')"
             />
-            <ul v-else class="ranked-list" data-test="ranked-dist-list">
+            <ul v-else-if="!overviewLoading" class="ranked-list" data-test="ranked-dist-list">
               <li v-for="bar in activeRankedBars" :key="bar.key" class="ranked-row">
                 <div class="ranked-row__head">
                   <span class="ranked-row__name-wrap">
@@ -284,7 +294,7 @@
 
           <template v-if="queueTab === 'todo'">
             <ArtEmptyState
-              v-if="!todoList.length"
+              v-if="!todoLoading && !todoList.length"
               scene="empty-todo"
               size="compact"
               :description="$t('pages.dashboard.console.noTodo')"
@@ -301,7 +311,7 @@
                 </ElButton>
               </template>
             </ArtEmptyState>
-            <ul v-else class="queue-list" data-test="todo-list">
+            <ul v-else-if="!todoLoading" class="queue-list" data-test="todo-list">
               <li v-for="item in todoList" :key="item.taskId" @click="go('/system/flow-todo')">
                 <div class="queue-item__main">
                   <span class="queue-dot queue-dot--todo" aria-hidden="true"></span>
@@ -317,12 +327,16 @@
 
           <template v-else>
             <ArtEmptyState
-              v-if="!recentOpsList.length"
+              v-if="!overviewLoading && !recentOpsList.length"
               scene="empty-data"
               size="compact"
               :description="$t('pages.dashboard.console.noRecentOps')"
             />
-            <ul v-else class="queue-list ops-list" data-test="recent-ops-list">
+            <ul
+              v-else-if="!overviewLoading"
+              class="queue-list ops-list"
+              data-test="recent-ops-list"
+            >
               <li v-for="(op, idx) in recentOpsList" :key="`${op.createTime}-${idx}`">
                 <div class="queue-item__main">
                   <span
@@ -356,7 +370,11 @@
       <!-- 右侧实用轨道（360px，快捷入口直达首屏！） -->
       <aside class="console-rail">
         <!-- Top: 快捷入口 Launchpad（首屏可见！） -->
-        <section class="art-card shortcuts-card" data-test="console-shortcuts-card">
+        <section
+          class="art-card shortcuts-card"
+          v-loading="shortcutsLoading"
+          data-test="console-shortcuts-card"
+        >
           <div class="card-head">
             <span class="card-title">{{ $t('pages.dashboard.console.shortcuts') }}</span>
             <ElButton
@@ -370,12 +388,12 @@
             </ElButton>
           </div>
           <ArtEmptyState
-            v-if="!shortcuts.length"
+            v-if="!shortcutsLoading && !shortcuts.length"
             scene="empty-data"
             size="compact"
             :description="$t('pages.dashboard.console.shortcutsEmpty')"
           />
-          <div v-else class="quick-grid">
+          <div v-else-if="!shortcutsLoading" class="quick-grid">
             <button
               v-for="q in shortcuts"
               :key="q.path"
@@ -419,7 +437,7 @@
             </ElButton>
           </div>
           <ArtEmptyState
-            v-if="!noticeList.length"
+            v-if="!noticeLoading && !noticeList.length"
             scene="empty-notice"
             size="compact"
             :description="$t('pages.dashboard.console.noNotice')"
@@ -436,7 +454,7 @@
               </ElButton>
             </template>
           </ArtEmptyState>
-          <ul v-else class="notice-list" data-test="notice-list">
+          <ul v-else-if="!noticeLoading" class="notice-list" data-test="notice-list">
             <li v-for="n in noticeList" :key="n.id" @click="go('/system/my-notice')">
               <div class="notice-title-row">
                 <ElTag
@@ -687,8 +705,8 @@
       t('pages.dashboard.console.localhost')
     )
   )
-  const heroSubline = computed(() => lastLoginLine.value || todayDateText.value)
-  const showHeroDate = computed(() => Boolean(lastLoginLine.value))
+  // 日期始终固定在右侧 .hero-aside，左侧副标题仅承载上次登录信息（加载中保留等高占位避免首帧横跳 CLS）
+  const heroSubline = computed(() => lastLoginLine.value || '\u00A0')
 
   const tenantBadgeText = computed(() => {
     const roles = Array.isArray(userInfo.value.roles) ? userInfo.value.roles : []
@@ -1025,11 +1043,17 @@
   })
 
   const distEmpty = computed(() => activeRankedBars.value.length === 0)
-  const distCardTitle = computed(() =>
-    distMode.value === 'tenant' && hasTenantField.value
+  const distCardTitle = computed(() => {
+    if (overviewLoading.value) {
+      const roles = Array.isArray(userInfo.value.roles) ? userInfo.value.roles : []
+      return roles.includes('R_SUPER')
+        ? t('pages.dashboard.console.tenantDistTitle')
+        : t('pages.dashboard.console.deptUserChart')
+    }
+    return distMode.value === 'tenant' && hasTenantField.value
       ? t('pages.dashboard.console.tenantDistTitle')
       : t('pages.dashboard.console.deptUserChart')
-  )
+  })
 
   // ===== 工作事务标签卡（待办 / 最近操作）=====
   const queueTab = ref<'todo' | 'ops'>('todo')
@@ -1138,6 +1162,7 @@
         distMode.value = 'tenant'
       }
 
+      overviewLoading.value = false
       await nextTick()
       if (!activityEmpty.value) renderTrend()
       if (!pieEmpty.value) renderPie()
@@ -1178,6 +1203,7 @@
 
   // ===== 快捷入口 =====
   const shortcuts = ref<Array<{ name: string; path: string }>>([])
+  const shortcutsLoading = ref(true)
   const savedShortcutPaths = ref<string[]>(DEFAULT_PATHS)
   const editorVisible = ref(false)
   const selectedPaths = ref<string[]>([])
@@ -1196,6 +1222,7 @@
   })
 
   const loadShortcuts = async () => {
+    shortcutsLoading.value = true
     let paths = DEFAULT_PATHS
     try {
       const json = await fetchWorkbenchShortcuts()
@@ -1204,8 +1231,10 @@
       }
     } catch {
       paths = DEFAULT_PATHS
+    } finally {
+      applyShortcuts(paths)
+      shortcutsLoading.value = false
     }
-    applyShortcuts(paths)
   }
 
   const openShortcutEditor = () => {
@@ -1435,13 +1464,18 @@
     }
 
     .hero-meta {
+      min-height: 17px;
       margin: 0;
       overflow: hidden;
+      text-overflow: ellipsis;
       font-size: 12px;
       line-height: 1.4;
       color: var(--art-gray-500);
-      text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .stat-footer-placeholder {
+      height: 16px;
     }
 
     .hero-aside {
@@ -1599,11 +1633,11 @@
 
       .stat-sub {
         overflow: hidden;
+        text-overflow: ellipsis;
         font-size: 12px;
         font-variant-numeric: tabular-nums;
         line-height: 1.3;
         color: var(--art-gray-500);
-        text-overflow: ellipsis;
         white-space: nowrap;
 
         &--alert {
@@ -1941,9 +1975,9 @@
 
       &__name {
         overflow: hidden;
+        text-overflow: ellipsis;
         font-weight: 500;
         color: var(--art-gray-800);
-        text-overflow: ellipsis;
         white-space: nowrap;
       }
 
@@ -2068,10 +2102,10 @@
 
     .queue-item__title {
       overflow: hidden;
+      text-overflow: ellipsis;
       font-size: 13px;
       font-weight: 500;
       color: var(--art-gray-800);
-      text-overflow: ellipsis;
       white-space: nowrap;
       transition: color 0.15s ease;
     }
@@ -2234,9 +2268,9 @@
 
     .quick-name {
       overflow: hidden;
+      text-overflow: ellipsis;
       font-size: 12.5px;
       font-weight: 500;
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
 
@@ -2313,12 +2347,12 @@
     .notice-title-text {
       display: -webkit-box;
       overflow: hidden;
+      -webkit-line-clamp: 2;
       font-size: 13px;
       font-weight: 500;
       line-height: 1.45;
       color: var(--art-gray-800);
       transition: color 0.15s ease;
-      -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
     }
 

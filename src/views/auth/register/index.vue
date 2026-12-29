@@ -207,7 +207,7 @@
     }
 
     if (formData.confirmPassword) {
-      formRef.value?.validateField('confirmPassword')
+      void formRef.value?.validateField('confirmPassword').catch(() => {})
     }
 
     callback()

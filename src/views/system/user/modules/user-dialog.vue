@@ -88,7 +88,8 @@
             <ElTreeSelect
               v-model="formData.deptId"
               :data="deptTree"
-              :props="{ value: 'id', label: 'deptName', children: 'children' }"
+              node-key="id"
+              :props="{ label: 'deptName', children: 'children' }"
               check-strictly
               filterable
               clearable

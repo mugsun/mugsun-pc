@@ -1074,9 +1074,9 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 12px;
     color: var(--el-text-color-secondary);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 

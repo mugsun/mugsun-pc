@@ -93,9 +93,9 @@
       min-width: min(420px, calc(100vw - 32px));
       padding: 10px 18px;
       background-color: color-mix(in srgb, var(--default-box-color) 92%, transparent);
-      backdrop-filter: blur(12px);
       border-radius: 999px;
       box-shadow: var(--art-shadow-lg, 0 12px 32px rgb(15 23 42 / 14%));
+      backdrop-filter: blur(12px);
       transform: translateX(-50%);
     }
 

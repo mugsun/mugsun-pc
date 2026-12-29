@@ -191,11 +191,11 @@
     flex-direction: column;
     overflow: hidden;
     background-color: var(--exc-surface);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
     border: 1px solid var(--exc-border);
     border-radius: 16px;
     box-shadow: var(--exc-shadow);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
   }
 
   .exc-chrome {
@@ -268,8 +268,8 @@
   .exc-route-line {
     fill: none;
     stroke: var(--exc-accent);
-    stroke-linecap: round;
     stroke-width: 2;
+    stroke-linecap: round;
   }
 
   .exc-route-line--dashed {
@@ -313,8 +313,8 @@
   .exc-break-mark {
     fill: none;
     stroke: var(--exc-accent);
-    stroke-linecap: round;
     stroke-width: 1.8;
+    stroke-linecap: round;
   }
 
   .exc-break-dot {
@@ -323,16 +323,16 @@
 
   .exc-pulse-rule {
     stroke: var(--exc-ink-muted);
-    stroke-dasharray: 3 4;
     stroke-width: 1;
+    stroke-dasharray: 3 4;
   }
 
   .exc-pulse-line {
     fill: none;
     stroke: var(--exc-accent);
+    stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 2;
   }
 
   .exc-pulse-line--flat {
@@ -404,11 +404,11 @@
     width: 132px;
     padding: 11px 12px;
     background-color: var(--exc-surface-float);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
     border: 1px solid var(--exc-border);
     border-radius: 14px;
     box-shadow: var(--exc-float-shadow);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
     animation: excFloat 6s ease-in-out infinite;
   }
 
@@ -432,15 +432,15 @@
   .exc-icon-fill {
     fill: var(--exc-accent-soft);
     stroke: var(--exc-accent);
-    stroke-linejoin: round;
     stroke-width: 1.7;
+    stroke-linejoin: round;
   }
 
   .exc-icon-stroke {
     fill: none;
     stroke: var(--exc-accent);
-    stroke-linecap: round;
     stroke-width: 1.7;
+    stroke-linecap: round;
   }
 
   .exc-icon-stroke--bold {

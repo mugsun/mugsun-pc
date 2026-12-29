@@ -111,9 +111,9 @@
       font-size: 13px;
       font-weight: 500;
       line-height: 1;
+      vertical-align: middle;
       color: var(--art-gray-600);
       white-space: nowrap;
-      vertical-align: middle;
       cursor: pointer;
       background: transparent;
       border: none;

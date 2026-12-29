@@ -168,10 +168,10 @@
       flex: 1;
       min-width: 0;
       overflow: hidden;
+      text-overflow: ellipsis;
       font-size: 13.5px;
       font-weight: 500;
       color: var(--art-gray-900);
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
 
@@ -215,7 +215,7 @@
     font-size: 14px;
     line-height: 1.75;
     color: var(--art-gray-700);
-    word-break: break-word;
+    overflow-wrap: break-word;
 
     :deep(h1),
     :deep(h2),

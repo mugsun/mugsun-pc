@@ -41,9 +41,11 @@
 </template>
 
 <script setup lang="ts">
-  import { $t } from '@/locales'
+  import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'ArtDragVerify' })
+
+  const { t } = useI18n()
 
   const emit = defineEmits(['handlerMove', 'update:value', 'passCallback'])
 
@@ -84,7 +86,6 @@
     value: false,
     width: '100%',
     height: 40,
-    text: $t('components.dragVerify.text'),
     successText: 'success',
     background: '#eee',
     progressBarBg: '#1385FF',
@@ -197,7 +198,7 @@
   }))
 
   const message = computed(() => {
-    return props.value ? props.successText : props.text
+    return props.value ? props.successText : (props.text ?? t('components.dragVerify.text'))
   })
 
   const dragStart = (e: any) => {

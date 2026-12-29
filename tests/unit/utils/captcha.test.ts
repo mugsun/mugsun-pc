@@ -34,9 +34,8 @@ describe('坐标缩放', () => {
     expect(clampOffset(33.333, 100)).toBe(33.3)
   })
   it('键盘步长（原图像素 → 显示像素；按键次数）', async () => {
-    const { displayKeyboardStep, keyboardPressCount, DEFAULT_KEYBOARD_STEP_PX } = await import(
-      '@/utils/captcha'
-    )
+    const { displayKeyboardStep, keyboardPressCount, DEFAULT_KEYBOARD_STEP_PX } =
+      await import('@/utils/captcha')
     expect(keyboardPressCount('ArrowLeft', false)).toBe(-1)
     expect(keyboardPressCount('ArrowRight', true)).toBe(10)
     expect(keyboardPressCount('a', false)).toBeNull()

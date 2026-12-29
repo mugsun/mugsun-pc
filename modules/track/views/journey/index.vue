@@ -741,8 +741,8 @@
         flex: 1;
         min-width: 0;
         overflow: hidden;
-        font-size: 13px;
         text-overflow: ellipsis;
+        font-size: 13px;
         white-space: nowrap;
       }
 

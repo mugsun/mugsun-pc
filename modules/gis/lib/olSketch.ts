@@ -267,7 +267,7 @@ export function attachOlSketch(map: Map): OlSketchHandle {
       }
     }
   }
-  map.getViewport().addEventListener('keydown', onKey)
+  map.getViewport()?.addEventListener('keydown', onKey)
 
   const handle: OlSketchHandle = {
     setTool,
@@ -427,7 +427,7 @@ export function attachOlSketch(map: Map): OlSketchHandle {
       map.removeOverlay(tip)
       map.removeLayer(layer)
       map.removeLayer(heat)
-      map.getViewport().removeEventListener('keydown', onKey)
+      map.getViewport()?.removeEventListener('keydown', onKey)
     },
     onChange: (cb) => {
       changeCb = cb

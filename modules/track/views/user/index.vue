@@ -389,7 +389,7 @@
   function propsOf(e: any): Record<string, any> {
     const hit = propsCache.get(e)
     if (hit) return hit
-    let p: Record<string, any> = {}
+    let p: Record<string, any>
     try {
       p = e.props ? JSON.parse(e.props) : {}
     } catch {
@@ -852,9 +852,9 @@
             .track-event-page {
               max-width: 220px;
               overflow: hidden;
+              text-overflow: ellipsis;
               font-size: 12px;
               color: var(--el-text-color-placeholder);
-              text-overflow: ellipsis;
               white-space: nowrap;
             }
 

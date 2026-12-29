@@ -8,9 +8,9 @@ import request from '@/utils/http'
 export function fetchLogin(params: Api.Auth.LoginParams) {
   return request.post<Api.Auth.LoginResponse>({
     url: '/api/auth/login',
-    params
-    // showSuccessMessage: true // 显示成功消息
-    // showErrorMessage: false // 不显示错误消息
+    params,
+    // 登录页自带常驻 ElAlert 展示后端错误文案，禁用全局 toast 避免双弹窗重叠
+    showErrorMessage: false
   })
 }
 
@@ -64,7 +64,11 @@ export function fetchSmsCode(phone: string, captchaToken?: string) {
 
 /** 短信登录：校验短信验证码换 token（行为验证码在发短信那一步，sms-code 场景）；带 tenantId 时按租户+手机号定位账号 */
 export function fetchSmsLogin(data: { phone: string; code: string; tenantId?: string }) {
-  return request.post<Api.Auth.LoginResponse>({ url: '/api/auth/sms-login', data })
+  return request.post<Api.Auth.LoginResponse>({
+    url: '/api/auth/sms-login',
+    data,
+    showErrorMessage: false
+  })
 }
 
 /** 社交登录：获取第三方授权跳转地址（state 落 Redis 防 CSRF，只能用来登录） */

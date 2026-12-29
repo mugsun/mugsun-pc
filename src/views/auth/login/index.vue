@@ -463,6 +463,18 @@
   /** 登录失败的常驻错误文案（后端 message 原样）：toast 秒退看不清，常驻在表单里直到下次提交 */
   const loginError = ref('')
 
+  // 用户修改任一输入项时清除过期的登录报错提示（忽略登录失败时代码主动清空密码框）
+  watch(
+    () => [formData.username, formData.password, formData.tenantId],
+    ([u, p, tid], [prevU, prevP, prevTid]) => {
+      if (!loginError.value) return
+      const passwordEdited = p !== '' && p !== prevP
+      if (u !== prevU || tid !== prevTid || passwordEdited) {
+        loginError.value = ''
+      }
+    }
+  )
+
   // ===== 短信登录 =====
   const loginType = ref<'account' | 'sms'>('account')
   const loginSubtitle = computed(() =>
@@ -473,6 +485,8 @@
     if (loginType.value === type) return
     loginType.value = type
     loginError.value = ''
+    formRef.value?.clearValidate()
+    smsFormRef.value?.clearValidate()
   }
 
   const handleTabKeydown = (e: KeyboardEvent) => {
@@ -733,13 +747,17 @@
   // 登录成功提示
   const showLoginSuccessNotice = () => {
     setTimeout(() => {
+      const welcomeMsg =
+        locale.value === LanguageEnum.ZH
+          ? `${t('login.success.message')}，${systemName}`
+          : `${t('login.success.message')}, ${systemName}`
       ElNotification({
         title: t('login.success.title'),
         type: 'success',
         duration: 2500,
         offset: 56,
         zIndex: 10000,
-        message: `${t('login.success.message')}, ${systemName}!`
+        message: welcomeMsg
       })
     }, 1000)
   }
@@ -781,14 +799,14 @@
   }
 
   .demo-account-box {
-    margin-bottom: 14px;
     padding: 10px 12px;
-    border: 1px solid var(--el-color-primary-light-7);
-    border-radius: 8px;
-    background: var(--el-color-primary-light-9);
+    margin-bottom: 14px;
     font-size: 12px;
     line-height: 1.5;
     color: var(--el-text-color-regular);
+    background: var(--el-color-primary-light-9);
+    border: 1px solid var(--el-color-primary-light-7);
+    border-radius: 8px;
   }
 
   .demo-account-head {
@@ -822,11 +840,11 @@
 
   .demo-account-creds code {
     padding: 1px 5px;
-    border-radius: 4px;
-    background: var(--el-bg-color);
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 12px;
     color: var(--el-text-color-primary);
+    background: var(--el-bg-color);
+    border-radius: 4px;
   }
 
   .demo-account-note {

@@ -118,7 +118,7 @@ function pieceShape(ctx: CanvasRenderingContext2D, x: number, y: number) {
 }
 
 function pickType(inputMode: InputMode): BehaviorCaptchaType {
-  let forced: string | null = null
+  let forced: string | null
   try {
     forced =
       new URLSearchParams(location.search).get('captchaType') ||
@@ -216,7 +216,7 @@ const WORD_LIST = [
 const DECOY_CHARS = '春夏秋冬云星雨林海川石竹松梅兰菊'.split('')
 /** 指定词（仅 mock）：sessionStorage `captchaMockWord`，如「一帆风顺」 */
 function pickWord(): string[] {
-  let forced: string | null = null
+  let forced: string | null
   try {
     forced = sessionStorage.getItem('captchaMockWord')
   } catch {
@@ -405,7 +405,7 @@ function genJigsaw() {
  */
 export async function mockConfig(scene: string): Promise<CaptchaConfig> {
   await delay(60)
-  let mode: string | null = null
+  let mode: string | null
   try {
     mode = sessionStorage.getItem('captchaMockConfig')
   } catch {
@@ -428,7 +428,7 @@ export async function mockChallenge(inputMode: InputMode = 'pointer'): Promise<C
   await delay()
   checkLock()
   const mode: InputMode = inputMode === 'keyboard' ? 'keyboard' : 'pointer'
-  let noKeyboard = false
+  let noKeyboard: boolean
   try {
     noKeyboard = sessionStorage.getItem('captchaMockNoKeyboard') === '1'
   } catch {

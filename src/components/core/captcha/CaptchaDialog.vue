@@ -710,9 +710,9 @@
     color: var(--el-text-color-primary);
     text-align: center;
     background: rgb(255 255 255 / 86%);
+    border-radius: inherit;
     -webkit-backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
-    border-radius: inherit;
   }
 
   html.dark .captcha-box .cp-mask {
@@ -1089,8 +1089,8 @@
     box-shadow:
       0 2px 6px rgb(0 0 0 / 35%),
       0 0 0 1px rgb(0 0 0 / 12%);
-    transition: transform 0.12s ease;
     transform: translate(-50%, -50%);
+    transition: transform 0.12s ease;
   }
 
   .captcha-box .cp-marker:hover:not(:disabled) {
@@ -1321,8 +1321,8 @@
 
   .captcha-box .cp-tile.is-over {
     z-index: 1;
-    filter: brightness(1.08);
     box-shadow: inset 0 0 0 3px var(--art-primary-text, var(--el-color-primary));
+    filter: brightness(1.08);
   }
 
   .captcha-box .cp-handle:focus-visible,
@@ -1341,9 +1341,9 @@
     padding: 0;
     margin: -1px;
     overflow: hidden;
-    clip: rect(0 0 0 0);
     white-space: nowrap;
     border: 0;
+    clip-path: inset(50%);
   }
 
   .captcha-box.is-shaking .cp-stage,

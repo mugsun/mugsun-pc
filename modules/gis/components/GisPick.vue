@@ -225,9 +225,9 @@
   .gis-pick-addr {
     min-width: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 12px;
     color: var(--el-text-color-regular);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 </style>

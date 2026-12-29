@@ -101,8 +101,7 @@
               <pre
                 class="art-code-pre api-log-code-pre"
                 :class="{ 'has-copy': !!current.params }"
-                >{{ formatJsonBlock(current.params) }}</pre
-              >
+                >{{ formatJsonBlock(current.params) }}</pre>
               <ElButton
                 v-if="current.params"
                 data-gate-action="query"
@@ -367,7 +366,7 @@
   }
 
   .al-desc :deep(.el-descriptions__content) {
-    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   .api-log-filter {

@@ -410,7 +410,7 @@
   .ai-gen-preview__body {
     margin: 0;
     font-size: 13px;
-    word-break: break-word;
+    overflow-wrap: break-word;
     white-space: pre-wrap;
   }
 

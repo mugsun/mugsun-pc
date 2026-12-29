@@ -57,8 +57,7 @@ const DEFAULT_VISIBILITY_THROTTLE_MS = 60 * 1000
 function translate(key: string, fallback: string): string {
   try {
     const globalI18n = i18n?.global as
-      | { te?: (k: string) => boolean; t?: (k: string) => string }
-      | undefined
+      { te?: (k: string) => boolean; t?: (k: string) => string } | undefined
     if (globalI18n?.te?.(key) && globalI18n.t) {
       return globalI18n.t(key)
     }

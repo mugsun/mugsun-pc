@@ -42,7 +42,7 @@
 
     <ElMenuItem
       v-else
-      :index="isExternalLink(entry.item) ? undefined : entry.item.path || entry.item.meta.title"
+      :index="isExternalLink(entry.item) ? '' : entry.item.path || entry.item.meta.title"
       :level-item="level + 1"
       @click="goPage(entry.item)"
     >

@@ -46,11 +46,11 @@
   align-items: center;
   padding: 6px 8px;
   background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 10px;
   box-shadow: var(--el-box-shadow-light);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .gis-hud-tl {
@@ -147,8 +147,8 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
   text-overflow: ellipsis;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -184,10 +184,10 @@
   display: none;
   margin-left: 0;
   background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   border-color: var(--el-border-color-light);
   box-shadow: var(--el-box-shadow-light);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .gis-hud-pager {
@@ -257,11 +257,11 @@ html.dark .gis-map-shell .gis-map--3d {
 html.dark .gis-map-shell .ol-zoom {
   padding: 2px;
   background: rgb(20 23 32 / 88%);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 8px;
   box-shadow: var(--el-box-shadow-light);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 html.dark .gis-map-shell .ol-zoom button {
@@ -273,16 +273,16 @@ html.dark .gis-map-shell .ol-zoom button {
 html.dark .gis-map-shell .ol-zoom button:hover,
 html.dark .gis-map-shell .ol-zoom button:focus-visible {
   color: #f1f5f9;
-  background: #283044;
   outline: 1px solid rgb(255 255 255 / 22%);
+  background: #283044;
 }
 
 html.dark .gis-map-shell .ol-scale-line {
   background: rgb(20 23 32 / 88%);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 6px;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 html.dark .gis-map-shell .ol-scale-line-inner {
@@ -293,10 +293,10 @@ html.dark .gis-map-shell .ol-scale-line-inner {
 html.dark .gis-map-shell .ol-attribution,
 html.dark .gis-map-shell .ol-attribution:not(.ol-collapsed) {
   background: rgb(20 23 32 / 88%);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   border-top: 1px solid rgb(255 255 255 / 12%);
   border-left: 1px solid rgb(255 255 255 / 12%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 html.dark .gis-map-shell .ol-attribution ul {

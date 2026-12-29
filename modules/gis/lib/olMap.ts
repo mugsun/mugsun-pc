@@ -43,7 +43,7 @@ export function createOlMap(
       zoom: options.zoomControl ?? true
     }).extend([new ScaleLine({ units: 'metric' })])
   })
-  map.getViewport().setAttribute('tabindex', '0')
+  map.getViewport()?.setAttribute('tabindex', '0')
   if (import.meta.env.DEV) {
     // 二维图层的加载问题只能靠 source 状态定位，开发态挂个句柄给调试用
     ;(globalThis as unknown as { __olMap?: Map }).__olMap = map

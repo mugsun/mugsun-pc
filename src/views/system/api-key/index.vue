@@ -793,7 +793,7 @@
   }
 
   .apikey-desc :deep(.el-descriptions__content) {
-    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   .apikey-code-block {

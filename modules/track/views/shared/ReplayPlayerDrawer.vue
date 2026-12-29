@@ -374,8 +374,8 @@
         background: var(--el-color-info);
         border: none;
         border-radius: 50%;
-        transition: transform 0.15s;
         transform: translate(-50%, -50%);
+        transition: transform 0.15s;
 
         &:hover {
           transform: translate(-50%, -50%) scale(1.6);

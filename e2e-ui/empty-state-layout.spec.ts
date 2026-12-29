@@ -182,7 +182,7 @@ async function inspectVisibleEmptyStates(
         const host = findEnclosingHost(node)
         if (!host || !isVisible(host)) continue
 
-        let contentRect: DOMRect | null = null
+        let contentRect: DOMRect | null
         if (node.classList.contains('el-table__empty-block')) {
           const emptyText = node.querySelector<HTMLElement>('.el-table__empty-text')
           if (emptyText) {

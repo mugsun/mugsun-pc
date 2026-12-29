@@ -42,6 +42,7 @@ import { useSettingStore } from './setting'
 import { useWorktabStore } from './worktab'
 import { AppRouteRecord } from '@/types/router'
 import { setPageTitle } from '@/utils/router'
+import { setAppLocale } from '@/locales'
 import { resetRouterState } from '@/router/guards/beforeEach'
 import { useMenuStore } from './menu'
 import { useTopMenuStore } from './topMenu'
@@ -127,8 +128,10 @@ export const useUserStore = defineStore(
      * @param lang 语言枚举值
      */
     const setLanguage = (lang: LanguageEnum) => {
-      setPageTitle(router.currentRoute.value)
       language.value = lang
+      void setAppLocale(lang).then(() => {
+        setPageTitle(router.currentRoute.value)
+      })
     }
 
     /**

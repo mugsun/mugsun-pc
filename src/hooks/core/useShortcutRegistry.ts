@@ -23,8 +23,7 @@ export interface ShortcutEntry {
 
 function tr(key: string, fallback: string): string {
   const globalI18n = i18n?.global as
-    | { te?: (k: string) => boolean; t?: (k: string) => string }
-    | undefined
+    { te?: (k: string) => boolean; t?: (k: string) => string } | undefined
   if (globalI18n?.te?.(key) && globalI18n.t) {
     return globalI18n.t(key)
   }

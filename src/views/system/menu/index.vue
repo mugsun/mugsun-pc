@@ -64,7 +64,7 @@
           @selection-change="onSelectionChange"
         >
           <template #empty>
-            <span>{{ emptyText }}</span>
+            <span v-if="!loading">{{ emptyText }}</span>
           </template>
           <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
@@ -259,7 +259,7 @@
   const treeData = ref<any[]>([])
   /** 全量未过滤菜单树：供新增/编辑弹窗的上级菜单选择，避免搜索后编辑把 parentId 展示成原始 19 位雪花 ID */
   const fullTreeData = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const selectedRows = ref<any[]>([])
   const filtering = ref(false)
   const emptyText = computed(() =>

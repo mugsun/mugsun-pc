@@ -222,7 +222,7 @@ export function handleError(error: AxiosError<ErrorResponse>): never {
 function shouldShowTraceChip(error: HttpError): boolean {
   return Boolean(
     error.traceId &&
-      (error.code >= ApiStatus.internalServerError || error.isNetworkError || error.noAnswerYet)
+    (error.code >= ApiStatus.internalServerError || error.isNetworkError || error.noAnswerYet)
   )
 }
 

@@ -3,14 +3,7 @@ export type GisProviderCode = 'tianditu' | 'amap' | 'baidu' | 'google' | 'xyz'
 export type GisStyleCode = 'vec' | 'img' | 'img_label' | 'vec_label'
 export type GisViewMode = '2d' | '3d'
 export type GisFeatureKind =
-  | 'point'
-  | 'line'
-  | 'polygon'
-  | 'circle'
-  | 'rect'
-  | 'text'
-  | 'measureLength'
-  | 'measureArea'
+  'point' | 'line' | 'polygon' | 'circle' | 'rect' | 'text' | 'measureLength' | 'measureArea'
 export type GisDrawTool = 'pan' | 'select' | GisFeatureKind
 
 export const SKETCH_LAYER_TYPE = 'sketch'

@@ -82,7 +82,7 @@
           </div>
         </div>
         <div class="cache-table-wrap">
-          <ElTable v-loading="keyLoading" :data="keys" height="100%">
+          <ElTable v-loading="keyLoading" :data="keyRows" height="100%">
             <template #empty>
               <ArtEmptyState
                 scene="empty-data"
@@ -99,7 +99,7 @@
               class-name="font-mono-code"
               show-overflow-tooltip
             >
-              <template #default="{ row }">{{ row }}</template>
+              <template #default="{ row }">{{ row.key }}</template>
             </ElTableColumn>
             <ElTableColumn :label="$t('pages.system.cache.colOperation')" width="164" fixed="right">
               <template #default="{ row }">
@@ -108,7 +108,7 @@
                   link
                   type="primary"
                   size="small"
-                  @click="viewKey(row)"
+                  @click="viewKey(row.key)"
                   ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
                     $t('pages.system.cache.viewBtn')
                   }}</ElButton
@@ -119,7 +119,7 @@
                   link
                   type="danger"
                   size="small"
-                  @click="removeKey(row)"
+                  @click="removeKey(row.key)"
                   ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                     $t('pages.system.cache.clearBtn')
                   }}</ElButton
@@ -195,6 +195,7 @@
   const groupLoading = ref(false)
   const selectedGroup = ref<any>(null)
   const keys = ref<string[]>([])
+  const keyRows = computed(() => keys.value.map((key) => ({ key })))
   const keyLoading = ref(false)
   const viewVisible = ref(false)
   const detail = reactive<any>({ key: '', type: '', ttl: '', value: '' })
@@ -396,10 +397,10 @@
 
     .panel-title {
       overflow: hidden;
+      text-overflow: ellipsis;
       font-size: 14px;
       font-weight: 600;
       color: var(--art-gray-900);
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
 

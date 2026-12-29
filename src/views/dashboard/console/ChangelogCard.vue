@@ -335,11 +335,11 @@
     display: -webkit-box;
     margin-top: 3px;
     overflow: hidden;
+    -webkit-line-clamp: 2;
     font-size: 13px;
     line-height: 1.48;
     color: var(--art-gray-800);
     overflow-wrap: anywhere;
-    -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
 
@@ -378,8 +378,8 @@
     padding: 0;
     margin: -1px;
     overflow: hidden;
-    clip: rect(0 0 0 0);
     white-space: nowrap;
     border: 0;
+    clip-path: inset(50%);
   }
 </style>

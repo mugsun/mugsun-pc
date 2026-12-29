@@ -246,8 +246,7 @@
     const input = oldPwdInputRef.value
     // preventScroll：避免聚焦把横幅顶出视口
     const native = (input?.input || input?.$el?.querySelector?.('input')) as
-      | HTMLInputElement
-      | undefined
+      HTMLInputElement | undefined
     if (native?.focus) native.focus({ preventScroll: true })
     else if (input?.focus) input.focus()
   }
@@ -380,12 +379,17 @@
       }
     ],
     confirmPassword: [
-      { required: true, message: t('pages.system.userCenter.passwordMismatch'), trigger: 'blur' },
       {
-        validator: (_r: any, v: string, cb: any) =>
-          v === pwdForm.newPassword
-            ? cb()
-            : cb(new Error(t('pages.system.userCenter.passwordMismatch'))),
+        required: true,
+        message: t('pages.system.userCenter.confirmPasswordRequired'),
+        trigger: 'blur'
+      },
+      {
+        validator: (_r: any, v: string, cb: any) => {
+          if (!v) return cb()
+          if (v === pwdForm.newPassword) return cb()
+          cb(new Error(t('pages.system.userCenter.passwordMismatch')))
+        },
         trigger: 'blur'
       }
     ]
@@ -528,11 +532,11 @@
 
   .uc-profile-name {
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 15px;
     font-weight: 600;
     line-height: 1.35;
     color: var(--art-gray-900);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 

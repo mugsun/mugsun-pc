@@ -33,9 +33,7 @@ export const configureNProgress = () => {
 export const setPageTitle = (to: RouteLocationNormalized): void => {
   const { title } = to.meta
   if (title) {
-    setTimeout(() => {
-      document.title = `${formatMenuTitle(String(title))} - ${AppConfig.systemInfo.name}`
-    }, 150)
+    document.title = `${formatMenuTitle(String(title))} - ${AppConfig.systemInfo.name}`
   }
 }
 

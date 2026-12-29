@@ -41,7 +41,7 @@ function gfMul128(x: Uint8Array, y: Uint8Array): Uint8Array {
 }
 
 function ghash(h: Uint8Array, ciphertext: Uint8Array): Uint8Array {
-  let y = new Uint8Array(16)
+  let y: Uint8Array = new Uint8Array(16)
   const block = new Uint8Array(16)
   for (let offset = 0; offset < ciphertext.length; offset += 16) {
     block.fill(0)

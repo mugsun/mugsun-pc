@@ -7,7 +7,7 @@ export function snapshotOlMap(map: OlMap): Promise<string> {
       try {
         // 审计 96：鹰眼控件（.ol-overviewmap）内嵌一张小地图 canvas，合成时会叠到左上角
         // ——只画视口主画布，控件画布不进导出图。
-        const canvases = Array.from(map.getViewport().querySelectorAll('canvas')).filter(
+        const canvases = Array.from(map.getViewport()?.querySelectorAll('canvas') ?? []).filter(
           (item) => !item.closest('.ol-overviewmap')
         )
         if (!canvases.length) {

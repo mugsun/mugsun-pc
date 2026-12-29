@@ -34,7 +34,12 @@
  *
  * @module router/guards/beforeEach
  */
-import type { Router, RouteLocationNormalized, NavigationGuardNext } from 'vue-router'
+import type {
+  Router,
+  RouteLocationNormalized,
+  RouteLocationRaw,
+  NavigationGuardReturn
+} from 'vue-router'
 import { nextTick } from 'vue'
 import NProgress from 'nprogress'
 import { useSettingStore } from '@/store/modules/setting'
@@ -119,15 +124,14 @@ export function setupBeforeEachGuard(router: Router): void {
   router.beforeEach(
     async (
       to: RouteLocationNormalized,
-      from: RouteLocationNormalized,
-      next: NavigationGuardNext
-    ) => {
+      from: RouteLocationNormalized
+    ): Promise<NavigationGuardReturn> => {
       try {
-        await handleRouteGuard(to, from, next, router)
+        return await handleRouteGuard(to, from, router)
       } catch (error) {
         console.error('[RouteGuard] 路由守卫处理失败:', error)
         closeLoading()
-        next({ name: 'Exception500' })
+        return { name: 'Exception500' }
       }
     }
   )
@@ -151,9 +155,8 @@ function closeLoading(): void {
 async function handleRouteGuard(
   to: RouteLocationNormalized,
   from: RouteLocationNormalized,
-  next: NavigationGuardNext,
   router: Router
-): Promise<void> {
+): Promise<NavigationGuardReturn> {
   const settingStore = useSettingStore()
   const userStore = useUserStore()
 
@@ -163,23 +166,25 @@ async function handleRouteGuard(
     NProgress.start()
   }
 
-  if (!handleLoginStatus(to, userStore, next)) {
-    return
+  const loginRedirect = handleLoginStatus(to, userStore)
+  if (loginRedirect) {
+    return loginRedirect
   }
 
   // 强制改密：动态路由已注册时拦截到个人中心（初始化路径见 handleDynamicRoutes）
-  if (routeRegistry?.isRegistered() && handleForceChangePassword(to, userStore, next)) {
-    return
+  if (routeRegistry?.isRegistered()) {
+    const forceChangeRedirect = handleForceChangePassword(to, userStore)
+    if (forceChangeRedirect) {
+      return forceChangeRedirect
+    }
   }
 
   // 路由初始化已失败时直接放行到错误页面，避免死循环重试
   if (routeInitFailed) {
     if (to.matched.length > 0) {
-      next()
-    } else {
-      next({ name: 'Exception500', replace: true })
+      return
     }
-    return
+    return { name: 'Exception500', replace: true }
   }
 
   // 处理动态路由注册（含登出延迟清理与重登竞态：registered 但菜单已空则强制重初始化）
@@ -194,25 +199,23 @@ async function handleRouteGuard(
   if (!routeRegistry?.isRegistered() && userStore.isLogin) {
     // 快速连续导航防并发初始化
     if (routeInitInProgress) {
-      next(false)
-      return
+      return false
     }
-    await handleDynamicRoutes(to, next, router)
-    return
+    return await handleDynamicRoutes(to, router)
   }
 
-  if (handleRootPathRedirect(to, next)) {
-    return
+  const rootRedirect = handleRootPathRedirect(to)
+  if (rootRedirect) {
+    return rootRedirect
   }
 
   if (to.matched.length > 0) {
     setWorktab(to)
     setPageTitle(to)
-    next()
     return
   }
 
-  next({ name: 'Exception404' })
+  return { name: 'Exception404' }
 }
 
 /**
@@ -224,44 +227,40 @@ function needsForceChangePassword(userStore: ReturnType<typeof useUserStore>): b
 
 /**
  * 强制改密拦截：已登录且须改密时，只放行白名单（个人中心 / auth / 错误页）
- * @returns true 表示已 next，调用方应 return；false 表示未拦截可继续
+ * @returns 命中拦截时返回目标路由，否则返回 null
  */
 function handleForceChangePassword(
   to: RouteLocationNormalized,
-  userStore: ReturnType<typeof useUserStore>,
-  next: NavigationGuardNext
-): boolean {
+  userStore: ReturnType<typeof useUserStore>
+): RouteLocationRaw | null {
   if (!userStore.isLogin || !needsForceChangePassword(userStore)) {
-    return false
+    return null
   }
   if (isForceChangeAllowedPath(to.path)) {
-    return false
+    return null
   }
-  next({ path: FORCE_CHANGE_PASSWORD_PATH, replace: true })
-  return true
+  return { path: FORCE_CHANGE_PASSWORD_PATH, replace: true }
 }
 
 /**
  * 处理登录状态
- * @returns true 表示可以继续，false 表示已处理跳转
+ * @returns 未登录需跳转时返回目标路由，允许继续返回 null
  */
 function handleLoginStatus(
   to: RouteLocationNormalized,
-  userStore: ReturnType<typeof useUserStore>,
-  next: NavigationGuardNext
-): boolean {
+  userStore: ReturnType<typeof useUserStore>
+): RouteLocationRaw | null {
   // 已登录或访问登录页或静态路由，直接放行
   if (userStore.isLogin || to.path === RoutesAlias.Login || isStaticRoute(to.path)) {
-    return true
+    return null
   }
 
   // 未登录且访问需要权限的页面，跳转到登录页并携带 redirect 参数
   userStore.logOut()
-  next({
+  return {
     name: 'Login',
     query: { redirect: to.fullPath }
-  })
-  return false
+  }
 }
 
 /**
@@ -299,9 +298,8 @@ function isStaticRoute(path: string): boolean {
  */
 async function handleDynamicRoutes(
   to: RouteLocationNormalized,
-  next: NavigationGuardNext,
   router: Router
-): Promise<void> {
+): Promise<NavigationGuardReturn> {
   routeInitInProgress = true
   pendingLoading = true
   loadingService.showLoading()
@@ -333,27 +331,24 @@ async function handleDynamicRoutes(
       routeInitInProgress = false
       const userStoreForOtp = useUserStore()
       if (needsForceChangePassword(userStoreForOtp) && !isForceChangeAllowedPath(to.path)) {
-        next({ path: FORCE_CHANGE_PASSWORD_PATH, replace: true })
-        return
+        return { path: FORCE_CHANGE_PASSWORD_PATH, replace: true }
       }
-      next({
+      return {
         path: to.path,
         query: to.query,
         hash: to.hash,
         replace: true
-      })
-      return
+      }
     }
 
     // 强制改密优先：一次性口令首次登录只放行个人中心
     const userStore = useUserStore()
     if (needsForceChangePassword(userStore)) {
       routeInitInProgress = false
-      next({
+      return {
         path: FORCE_CHANGE_PASSWORD_PATH,
         replace: true
-      })
-      return
+      }
     }
 
     const { homePath } = useCommon()
@@ -368,17 +363,16 @@ async function handleDynamicRoutes(
     if (!hasPermission) {
       closeLoading()
       console.warn(`[RouteGuard] 用户无权限访问路径: ${to.path}，已跳转到首页`)
-      next({
+      return {
         path: validatedPath,
         replace: true
-      })
-    } else {
-      next({
-        path: to.path,
-        query: to.query,
-        hash: to.hash,
-        replace: true
-      })
+      }
+    }
+    return {
+      path: to.path,
+      query: to.query,
+      hash: to.hash,
+      replace: true
     }
   } catch (error) {
     console.error('[RouteGuard] 动态路由注册失败:', error)
@@ -387,8 +381,7 @@ async function handleDynamicRoutes(
     // 401 错误：axios 拦截器已处理退出登录，取消当前导航
     if (isUnauthorizedError(error)) {
       routeInitInProgress = false
-      next(false)
-      return
+      return false
     }
 
     routeInitFailed = true
@@ -398,7 +391,7 @@ async function handleDynamicRoutes(
       console.error(`[RouteGuard] 错误码: ${error.code}, 消息: ${error.message}`)
     }
 
-    next({ name: 'Exception500', replace: true })
+    return { name: 'Exception500', replace: true }
   }
 }
 
@@ -464,20 +457,19 @@ export function resetRouterState(delay: number): void {
 
 /**
  * 处理根路径重定向到首页
- * @returns true 表示已处理跳转，false 表示无需跳转
+ * @returns 需重定向时返回目标路由，否则返回 null
  */
-function handleRootPathRedirect(to: RouteLocationNormalized, next: NavigationGuardNext): boolean {
+function handleRootPathRedirect(to: RouteLocationNormalized): RouteLocationRaw | null {
   if (to.path !== '/') {
-    return false
+    return null
   }
 
   const { homePath } = useCommon()
   if (homePath.value && homePath.value !== '/') {
-    next({ path: homePath.value, replace: true })
-    return true
+    return { path: homePath.value, replace: true }
   }
 
-  return false
+  return null
 }
 
 /**

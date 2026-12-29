@@ -1613,9 +1613,19 @@ html.dark .el-table {
   display: flex;
 }
 
+// 加载遮罩激活期间隐藏底层 ElTable / ElTree 的伪空态，杜绝首帧"暂无数据"透过半透明遮罩闪现
+// v-loading 首帧先写 loading-number="1" 再于 nextTick 移除 display:none，且 ElTable 响应式重绘会覆盖 class
+// 抹掉 .el-loading-parent--relative，唯独 [loading-number] 贯穿挂载到卸载全程稳定存在
+[loading-number]:not(:has(> .el-loading-mask.el-loading-fade-leave-active)) {
+  .el-table__empty-block,
+  .el-tree__empty-block {
+    visibility: hidden;
+  }
+}
+
 // 普通 ElTable 的空状态向 ArtIllustration 视觉语言对齐：双色精致矢量文档插画 + 13px 克制说明
-// 已自带空状态组件的（ArtTable、ArtEmptyState、ElEmpty）不触发
-.el-table__empty-text:not(:has(.art-empty-state, .el-empty)) {
+// 已自带空状态组件或骨架屏的（ArtTable、ArtEmptyState、ElEmpty、.art-table-skeleton）及纯空容器不触发
+.el-table__empty-text:not(:has(.art-empty-state, .el-empty, .art-table-skeleton)):not(:empty) {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1636,7 +1646,10 @@ html.dark .el-table {
   }
 }
 
-.dark .el-table__empty-text:not(:has(.art-empty-state, .el-empty))::before {
+.dark
+  .el-table__empty-text:not(:has(.art-empty-state, .el-empty, .art-table-skeleton)):not(
+    :empty
+  )::before {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 92' fill='none'%3E%3Cellipse cx='60' cy='82' rx='36' ry='5' fill='%23000000' fill-opacity='.35'/%3E%3Crect x='24' y='14' width='72' height='58' rx='9' fill='%231B1F2B' stroke='%23334155' stroke-width='1.5'/%3E%3Cpath d='M24 27h72' stroke='%232A3042' stroke-width='1.5'/%3E%3Ccircle cx='33' cy='20.5' r='2' fill='%23475569'/%3E%3Ccircle cx='40' cy='20.5' r='2' fill='%23475569'/%3E%3Ccircle cx='47' cy='20.5' r='2' fill='%23475569'/%3E%3Crect x='34' y='36' width='22' height='5' rx='2.5' fill='%2360A5FA' fill-opacity='.32'/%3E%3Crect x='34' y='47' width='52' height='4.5' rx='2.25' fill='%232A3042'/%3E%3Crect x='34' y='57' width='38' height='4.5' rx='2.25' fill='%232A3042'/%3E%3Ccircle cx='88' cy='58' r='11' fill='%23141720' stroke='%2360A5FA' stroke-width='1.6'/%3E%3Cpath d='M84 58h8M88 54v8' stroke='%2360A5FA' stroke-width='1.6' stroke-linecap='round' opacity='.75'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }

@@ -58,41 +58,41 @@
             <ElTable v-loading="ruleLoading" :data="ruleRows" height="100%">
               <ElTableColumn
                 type="index"
-                width="64"
+                width="56"
                 :fixed="narrow ? false : 'left'"
                 :label="$t('pages.system.rateLimit.colIndex')"
               />
               <ElTableColumn
                 prop="ruleName"
                 :label="$t('pages.system.rateLimit.colName')"
-                min-width="136"
+                min-width="120"
                 :fixed="narrow ? false : 'left'"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="ruleCode"
                 :label="$t('pages.system.rateLimit.colCode')"
-                min-width="140"
+                min-width="116"
                 class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="pathPattern"
                 :label="$t('pages.system.rateLimit.colPath')"
-                min-width="180"
+                min-width="150"
                 class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="httpMethod"
                 :label="$t('pages.system.rateLimit.colMethod')"
-                width="92"
+                width="76"
               >
                 <template #default="{ row }">
                   <ElTag size="small" effect="plain" class="nowrap-tag">{{ row.httpMethod }}</ElTag>
                 </template>
               </ElTableColumn>
-              <ElTableColumn :label="$t('pages.system.rateLimit.colDimension')" width="108">
+              <ElTableColumn :label="$t('pages.system.rateLimit.colDimension')" width="88">
                 <template #default="{ row }">
                   <ElTag size="small" type="info" class="nowrap-tag">{{
                     dimensionLabel(row.limitType)
@@ -101,7 +101,7 @@
               </ElTableColumn>
               <ElTableColumn
                 :label="$t('pages.system.rateLimit.colQuota')"
-                width="124"
+                width="112"
                 class-name="tabular-nums"
               >
                 <template #default="{ row }">
@@ -113,7 +113,7 @@
                   }}
                 </template>
               </ElTableColumn>
-              <ElTableColumn :label="$t('pages.system.rateLimit.colStatus')" width="96">
+              <ElTableColumn :label="$t('pages.system.rateLimit.colStatus')" width="76">
                 <template #default="{ row }">
                   <ElTag :type="row.status === 1 ? 'success' : 'info'" class="nowrap-tag">
                     {{
@@ -126,7 +126,7 @@
               </ElTableColumn>
               <ElTableColumn
                 :label="$t('pages.system.rateLimit.colOperation')"
-                width="136"
+                width="120"
                 :fixed="narrow ? false : 'right'"
               >
                 <template #default="{ row }">
@@ -221,55 +221,55 @@
             <ElTable v-loading="logLoading" :data="logRows" height="100%">
               <ElTableColumn
                 type="index"
-                width="64"
+                width="56"
                 :fixed="narrow ? false : 'left'"
                 :label="$t('pages.system.rateLimit.colIndex')"
               />
               <ElTableColumn
                 prop="ruleName"
                 :label="$t('pages.system.rateLimit.colName')"
-                min-width="136"
+                min-width="112"
                 :fixed="narrow ? false : 'left'"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="ruleCode"
                 :label="$t('pages.system.rateLimit.colCode')"
-                min-width="140"
+                min-width="112"
                 class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="requestPath"
                 :label="$t('pages.system.rateLimit.colRequestPath')"
-                min-width="180"
+                min-width="148"
                 class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="httpMethod"
                 :label="$t('pages.system.rateLimit.colMethod')"
-                width="92"
+                width="72"
                 class-name="font-mono-code"
               />
               <ElTableColumn
                 prop="limitKey"
                 :label="$t('pages.system.rateLimit.colLimitKey')"
-                min-width="140"
+                min-width="112"
                 class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="clientIp"
                 :label="$t('pages.system.rateLimit.colClientIp')"
-                width="140"
+                width="116"
                 class-name="font-mono-code"
                 show-overflow-tooltip
               />
               <ElTableColumn
                 prop="createTime"
                 :label="$t('pages.system.rateLimit.colTime')"
-                width="176"
+                width="152"
                 class-name="tabular-nums"
               >
                 <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
@@ -426,7 +426,7 @@
   const narrow = computed(() => viewportWidth.value <= 768)
 
   const activeTab = ref<'rules' | 'logs'>('rules')
-  const ruleLoading = ref(false)
+  const ruleLoading = ref(true)
   const logLoading = ref(false)
   const saving = ref(false)
   const dialogVisible = ref(false)

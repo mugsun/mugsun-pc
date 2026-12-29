@@ -228,16 +228,7 @@
   defineOptions({ name: 'ArtKpiIcon' })
 
   export type KpiIconName =
-    | 'users'
-    | 'dept'
-    | 'role'
-    | 'todo'
-    | 'pv'
-    | 'uv'
-    | 'session'
-    | 'event'
-    | 'duration'
-    | 'bounce'
+    'users' | 'dept' | 'role' | 'todo' | 'pv' | 'uv' | 'session' | 'event' | 'duration' | 'bounce'
 
   interface Props {
     name: KpiIconName

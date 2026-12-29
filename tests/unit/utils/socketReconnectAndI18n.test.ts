@@ -19,8 +19,7 @@ const socketModule = await import('@/utils/socket')
 describe('WebSocket 重连随机抖动与通知国际化', () => {
   it('导出 computeReconnectDelay 且包含随机抖动（防滚动重启惊群）并受最大延迟封顶', () => {
     const compute = (socketModule as any).computeReconnectDelay as
-      | ((attempt: number, rand?: number) => number)
-      | undefined
+      ((attempt: number, rand?: number) => number) | undefined
     expect(typeof compute).toBe('function')
 
     const low = compute!(2, 0)

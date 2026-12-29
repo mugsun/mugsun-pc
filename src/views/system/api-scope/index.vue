@@ -39,39 +39,39 @@
         >
           <ElTableColumn
             type="index"
-            width="64"
+            width="56"
             :fixed="narrow ? false : 'left'"
             :label="$t('table.column.index')"
           />
           <ElTableColumn
             prop="scopeName"
             :label="$t('pages.system.apiScope.name')"
-            min-width="150"
+            min-width="132"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="resourceCode"
             :label="$t('pages.system.apiScope.code')"
-            min-width="148"
+            min-width="128"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="scopePath"
             :label="$t('pages.system.apiScope.path')"
-            min-width="200"
+            min-width="160"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.apiScope.scopeType')" width="110">
+          <ElTableColumn :label="$t('pages.system.apiScope.scopeType')" width="92">
             <template #default="{ row }">{{
               row.scopeType === 2
                 ? $t('pages.system.apiScope.typeBiz')
                 : $t('pages.system.apiScope.typeSystem')
             }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.apiScope.status')" width="92" align="center">
+          <ElTableColumn :label="$t('pages.system.apiScope.status')" width="76" align="center">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small">
                 {{
@@ -84,7 +84,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.apiScope.granted')"
-            width="92"
+            width="76"
             align="right"
             class-name="tabular-nums"
           >
@@ -92,7 +92,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('table.column.operation')"
-            width="248"
+            width="220"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -129,7 +129,7 @@
             </template>
           </ElTableColumn>
           <template #empty>
-            <span>{{ $t('pages.system.apiScope.empty') }}</span>
+            <span v-if="!loading">{{ $t('pages.system.apiScope.empty') }}</span>
           </template>
         </ElTable>
       </div>
@@ -290,7 +290,7 @@
   const headerCellStyle = computed(() => ({
     background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
   }))
-  const loading = ref(false)
+  const loading = ref(true)
   const saving = ref(false)
   const granting = ref(false)
   const rows = ref<any[]>([])
@@ -423,7 +423,10 @@
     try {
       await ElMessageBox.confirm(
         t('pages.system.apiScope.deleteConfirm', { name: row.scopeName }),
+        t('pages.system.apiScope.deleteTitle'),
         {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
           type: 'warning'
         }
       )

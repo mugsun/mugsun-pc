@@ -1030,7 +1030,7 @@
     padding: 8px 12px;
     font-size: 14px;
     line-height: 22px;
-    word-break: break-word;
+    overflow-wrap: break-word;
     white-space: pre-wrap;
     background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
     border-radius: 12px;
@@ -1044,7 +1044,7 @@
     width: 100%;
     font-size: 14px;
     line-height: 22px;
-    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   .ai-dmsg-ai__think {
@@ -1060,7 +1060,7 @@
     font-size: 12px;
     line-height: 1.55;
     color: var(--el-text-color-secondary);
-    word-break: break-word;
+    overflow-wrap: break-word;
     white-space: pre-wrap;
     background: var(--art-surface-subtle, var(--el-fill-color-light));
     border: 1px solid var(--default-border, var(--el-border-color-lighter));

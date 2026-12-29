@@ -38,11 +38,12 @@
         </div>
         <span class="art-tree-panel__count">{{ selectedCountText }}</span>
       </div>
-      <div class="art-tree-panel__body perm-tree-body">
+      <div v-loading="loading" class="art-tree-panel__body perm-tree-body">
         <ElTree
           ref="treeRef"
           class="perm-tree"
           :data="menuTree"
+          :empty-text="loading ? '' : undefined"
           node-key="id"
           show-checkbox
           check-strictly
@@ -61,6 +62,7 @@
         <ElButton
           data-gate-action="edit"
           type="primary"
+          :disabled="loading"
           :loading="submitting"
           @click="handleSubmit"
           >{{ $t('pages.system.role.save') }}</ElButton
@@ -110,7 +112,9 @@
   const filterText = ref('')
   const allExpanded = ref(true)
   const checkedCount = ref(0)
+  const loading = ref(false)
   const submitting = ref(false)
+  let loadSeq = 0
 
   const selectedCountText = computed(() =>
     locale.value === 'en' ? `${checkedCount.value} selected` : `已选 ${checkedCount.value} 项`
@@ -136,15 +140,24 @@
     () => props.visible,
     async (visible) => {
       if (visible && props.roleData?.id) {
+        const seq = ++loadSeq
         filterText.value = ''
         allExpanded.value = true
         checkedCount.value = 0
-        menuTree.value = (await fetchMenuTree()) || []
-        const checkedIds = (await fetchRoleMenuIds(props.roleData.id)) || []
-        nextTick(() => {
+        loading.value = true
+        try {
+          const [tree, checkedIds] = await Promise.all([
+            fetchMenuTree().then((res) => res || []),
+            fetchRoleMenuIds(props.roleData.id).then((res) => res || [])
+          ])
+          if (seq !== loadSeq || !props.visible) return
+          menuTree.value = tree
+          await nextTick()
           treeRef.value?.setCheckedKeys(checkedIds, false)
           syncCheckedCount()
-        })
+        } finally {
+          if (seq === loadSeq) loading.value = false
+        }
       }
     }
   )
@@ -240,9 +253,9 @@
     margin-left: 0;
   }
 
-  /* 全量菜单树 default-expand-all 展开后远超视口：限高内滚并留足底边距，防底行被裁半 */
+  /* 定高内滚杜绝菜单树加载前后弹窗高度跳变（CLS=0），并留足底边距防底行被裁半 */
   .perm-tree-body {
-    max-height: min(440px, 52vh);
+    height: min(440px, 52vh);
     padding-bottom: 14px;
   }
 </style>

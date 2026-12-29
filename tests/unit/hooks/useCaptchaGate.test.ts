@@ -10,9 +10,8 @@ vi.mock('@/api/captcha', () => ({
 }))
 
 const { HttpError } = await import('@/utils/http/error')
-const { useCaptchaGate, isCaptchaCancelled, isCaptchaNotReady } = await import(
-  '@/hooks/core/useCaptchaGate'
-)
+const { useCaptchaGate, isCaptchaCancelled, isCaptchaNotReady } =
+  await import('@/hooks/core/useCaptchaGate')
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
 const HEX32 = /^[0-9a-f]{32}$/

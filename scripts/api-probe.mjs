@@ -752,7 +752,7 @@ if (cmd === 'login') {
   const jsonIdx = args.indexOf('--json')
   const jsonOut = jsonIdx >= 0 ? args[jsonIdx + 1] : ''
   const admin = await login('admin', '123456')
-  let front = ''
+  let front
   let tempUserId = null
   try {
     try {

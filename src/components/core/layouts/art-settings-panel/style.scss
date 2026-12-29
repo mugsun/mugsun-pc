@@ -4,12 +4,12 @@
 
   .el-drawer {
     background: rgb(255 255 255 / 92%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
     border-left: 1px solid var(--default-border);
     box-shadow:
       -8px 0 32px -4px rgb(15 23 42 / 14%),
       -2px 0 8px -2px rgb(15 23 42 / 6%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
 
     .setting-box-wrap {
       display: flex;

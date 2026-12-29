@@ -186,7 +186,7 @@
     font-size: 14px;
     line-height: 1.6;
     color: var(--art-gray-600, #64748b);
-    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   .art-error-boundary__meta {
@@ -208,8 +208,8 @@
 
   .art-error-boundary__path {
     overflow: hidden;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     text-overflow: ellipsis;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     white-space: nowrap;
   }
 

@@ -196,14 +196,14 @@
     z-index: 2;
     width: min(440px, 100%);
     background-color: rgb(255 255 255 / 88%);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
     border: 1px solid rgb(15 23 42 / 8%);
     border-radius: 16px;
     box-shadow:
       0 2px 6px rgb(15 23 42 / 4%),
       0 18px 44px -18px rgb(15 23 42 / 12%),
       inset 0 1px 0 rgb(255 255 255 / 90%);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
   }
 
   .dark .oauth-consent {

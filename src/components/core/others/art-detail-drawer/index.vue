@@ -272,11 +272,11 @@
   .detail-header__title {
     margin: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 16px;
     font-weight: 600;
     line-height: 1.4;
     color: var(--art-gray-900);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -292,9 +292,9 @@
   .detail-header__subtitle {
     margin: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 12px;
     color: var(--art-gray-500);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 

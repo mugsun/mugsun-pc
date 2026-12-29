@@ -61,35 +61,35 @@
           <template #empty>
             <span>{{ emptyText }}</span>
           </template>
-          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+          <ElTableColumn type="selection" width="42" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
             prop="dictValue"
             :label="$t('pages.system.dict.fields.dictValue')"
-            min-width="200"
+            min-width="148"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="code"
             :label="$t('pages.system.dict.fields.code')"
-            min-width="148"
+            min-width="118"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="dictKey"
             :label="$t('pages.system.dict.fields.dictKey')"
-            min-width="140"
+            min-width="98"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="sort"
             :label="$t('pages.system.dict.fields.sort')"
-            width="76"
+            width="56"
             align="right"
           />
-          <ElTableColumn :label="$t('pages.system.dict.fields.sealed')" width="96" align="center">
+          <ElTableColumn :label="$t('pages.system.dict.fields.sealed')" width="76" align="center">
             <template #default="{ row }">
               <ElTag v-if="row.isSealed === 1" type="info" size="small">{{
                 $t('pages.system.dict.sealedYes')
@@ -97,7 +97,7 @@
               <span v-else>{{ $t('pages.system.dict.sealedNo') }}</span>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.dict.fields.tag')" width="124">
+          <ElTableColumn :label="$t('pages.system.dict.fields.tag')" width="96">
             <template #default="{ row }">
               <span
                 v-if="row.color"
@@ -113,14 +113,14 @@
           <ElTableColumn
             prop="remark"
             :label="$t('pages.system.dict.fields.remark')"
-            min-width="140"
+            min-width="104"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.remark || '—' }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.dict.fields.operation')"
-            width="248"
+            width="216"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -290,7 +290,7 @@
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import { useDictStore } from '@/store/modules/dict'
   import { useTableStore } from '@/store/modules/table'
-  import type { ElTable } from 'element-plus'
+  import type { TableInstance } from 'element-plus'
 
   interface Props {
     treeApi: (params?: Record<string, any>) => Promise<any[]>
@@ -337,8 +337,8 @@
   const searchParams = ref<Record<string, any>>({})
 
   const treeData = ref<any[]>([])
-  const loading = ref(false)
-  const tableRef = ref<InstanceType<typeof ElTable>>()
+  const loading = ref(true)
+  const tableRef = ref<TableInstance>()
   const emptyText = computed(() => {
     const filtering = !!(searchParams.value.code || searchParams.value.dictValue)
     return filtering ? t('pages.system.dict.emptySearch') : t('pages.system.dict.emptyList')
@@ -404,6 +404,8 @@
         const full = (await props.treeApi()) || []
         topOptions.value = mapTopOptions(full)
       }
+    } catch {
+      /* http 拦截器已弹错 */
     } finally {
       loading.value = false
     }

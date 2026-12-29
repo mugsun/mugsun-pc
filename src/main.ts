@@ -7,7 +7,7 @@ import { bindElementLocale, loadElementLocale } from './locales/element'
 import '@styles/core/tailwind.css'
 import '@styles/index.scss'
 import '@utils/sys/console.ts'
-import '@utils/ui/iconify-loader'
+import { initOfflineIcons } from '@utils/ui/iconify-loader'
 import { setupGlobDirectives } from './directives'
 import { setupErrorHandle } from './utils/sys/error-handle'
 import {
@@ -31,9 +31,17 @@ const aiPluginMods = import.meta.glob<{ setupAi: (app: ReturnType<typeof createA
 async function bootstrap() {
   const app = createApp(App)
   initStore(app)
-  initRouter(app)
   setupGlobDirectives(app)
   setupErrorHandle(app)
+
+  // 首屏路由触发前并行加载目标语言包、Element Plus locale 与离线图标集，避免标题回落 key 与图标闪烁
+  const initialLang = getDefaultLanguage()
+  await Promise.all([initLocale(initialLang), loadElementLocale(initialLang), initOfflineIcons()])
+
+  // Element Plus 自带文案（MessageBox 等组件树外的也算）跟随界面语言
+  bindElementLocale(app)
+
+  initRouter(app)
 
   const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
   if (enableTrack && !isDemoMode) {
@@ -48,13 +56,6 @@ async function bootstrap() {
       setupTrack(app, trackSetupOptionsFromEnv(import.meta.env))
     }
   }
-
-  // 首屏挂载前并行加载目标语言包与 Element Plus locale，避免闪烁或未翻译 key
-  const initialLang = getDefaultLanguage()
-  await Promise.all([initLocale(initialLang), loadElementLocale(initialLang)])
-
-  // Element Plus 自带文案（MessageBox 等组件树外的也算）跟随界面语言
-  bindElementLocale(app)
 
   if (enableAi) {
     const loaders = Object.values(aiPluginMods)

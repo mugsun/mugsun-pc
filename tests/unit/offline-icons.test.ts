@@ -2,7 +2,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import offlineIcons from '@/assets/icons/offline-icons.json'
-import { resolveMenuIcon, shouldUseActiveIconBadge } from '@/utils/icon'
+import {
+  registerOfflineIconSets,
+  resolveMenuIcon,
+  shouldUseActiveIconBadge,
+  type OfflineIconSet
+} from '@/utils/icon'
+
+registerOfflineIconSets(offlineIcons as unknown as OfflineIconSet[])
 
 /**
  * CSP 下运行时不能请求 api.iconify.design：源码里用到的每个图标都必须在离线子集里，

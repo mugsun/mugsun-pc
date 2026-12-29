@@ -118,8 +118,7 @@
 
   function tr(key: string, fallback: string): string {
     const globalI18n = i18n?.global as
-      | { te?: (k: string) => boolean; t?: (k: string) => string }
-      | undefined
+      { te?: (k: string) => boolean; t?: (k: string) => string } | undefined
     if (globalI18n?.te?.(key) && globalI18n.t) {
       return globalI18n.t(key)
     }
@@ -220,9 +219,9 @@
   .art-sensitive-text__value {
     min-width: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
     font-family: var(--art-font-mono);
     font-variant-numeric: tabular-nums;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 

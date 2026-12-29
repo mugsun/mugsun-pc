@@ -53,9 +53,9 @@
     font-size: 12px;
     font-weight: 500;
     line-height: 1;
+    vertical-align: middle;
     color: var(--dict-tag-color);
     white-space: nowrap;
-    vertical-align: middle;
     background-color: color-mix(in srgb, var(--dict-tag-color) 10%, transparent);
     border: 1px solid color-mix(in srgb, var(--dict-tag-color) 24%, transparent);
     border-radius: 5px;

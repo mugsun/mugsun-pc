@@ -1,5 +1,3 @@
-import offlineIcons from '@/assets/icons/offline-icons.json'
-
 interface OfflineIconEntry {
   body?: string
 }
@@ -8,7 +6,7 @@ interface OfflineIconAlias {
   parent?: string
 }
 
-interface OfflineIconSet {
+export interface OfflineIconSet {
   prefix: string
   icons?: Record<string, OfflineIconEntry>
   aliases?: Record<string, OfflineIconAlias>
@@ -17,18 +15,21 @@ interface OfflineIconSet {
 const riIcons = new Set<string>()
 const riBodies = new Map<string, string>()
 
-for (const set of offlineIcons as unknown as OfflineIconSet[]) {
-  if (set.prefix !== 'ri') continue
-  const icons = set.icons || {}
-  const aliases = set.aliases || {}
-  for (const [key, entry] of Object.entries(icons)) {
-    riIcons.add(key)
-    if (entry?.body) riBodies.set(key, entry.body)
-  }
-  for (const [key, alias] of Object.entries(aliases)) {
-    riIcons.add(key)
-    const parentBody = alias?.parent ? icons[alias.parent]?.body : undefined
-    if (parentBody) riBodies.set(key, parentBody)
+/** 注册离线图标集合到双态导航解析索引（在首屏挂载前由 iconify-loader 异步调用） */
+export function registerOfflineIconSets(sets: readonly OfflineIconSet[]): void {
+  for (const set of sets) {
+    if (set.prefix !== 'ri') continue
+    const icons = set.icons || {}
+    const aliases = set.aliases || {}
+    for (const [key, entry] of Object.entries(icons)) {
+      riIcons.add(key)
+      if (entry?.body) riBodies.set(key, entry.body)
+    }
+    for (const [key, alias] of Object.entries(aliases)) {
+      riIcons.add(key)
+      const parentBody = alias?.parent ? icons[alias.parent]?.body : undefined
+      if (parentBody) riBodies.set(key, parentBody)
+    }
   }
 }
 

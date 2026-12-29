@@ -78,7 +78,7 @@
           v-else
           :error="!!errorMessage"
           :scene="!errorMessage && hasActiveFilters ? 'empty-search' : undefined"
-          :description="errorMessage || emptyText"
+          :description="errorMessage || resolvedEmptyText"
         >
           <template v-if="$slots['empty-actions']" #actions>
             <slot name="empty-actions" />
@@ -122,7 +122,7 @@
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { ref, computed, nextTick, watchEffect, getCurrentInstance, useAttrs } from 'vue'
-  import type { ElTable, TableProps } from 'element-plus'
+  import type { TableInstance, TableProps } from 'element-plus'
   import { ElButton } from 'element-plus'
   import { storeToRefs } from 'pinia'
   import { useI18n } from 'vue-i18n'
@@ -139,7 +139,7 @@
   const label = (key: string, fallback: string) => (te(key) ? t(key) : fallback)
 
   const { width } = useWindowSize()
-  const elTableRef = ref<InstanceType<typeof ElTable> | null>(null)
+  const elTableRef = ref<TableInstance | null>(null)
   const paginationRef = ref<HTMLElement>()
   const tableHeaderRef = ref<HTMLElement>()
   const tableStore = useTableStore()
@@ -203,10 +203,12 @@
     border: undefined,
     size: undefined,
     emptyHeight: '100%',
-    emptyText: $t('components.artTable.emptyText'),
     hasActiveFilters: false,
     showTableHeader: true
   })
+  const resolvedEmptyText = computed(
+    () => props.emptyText || label('components.artTable.emptyText', '暂无数据')
+  )
   const instance = getCurrentInstance()
   const attrs = useAttrs()
 

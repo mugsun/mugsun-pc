@@ -133,8 +133,8 @@ export const defaultResponseAdapter = <T>(response: unknown): ApiResponse<T> => 
   }
 
   const res = response as Record<string, unknown>
-  let records: T[] = []
-  let total = 0
+  let records: T[]
+  let total: number
   let pagination: Pick<ApiResponse<unknown>, 'current' | 'size'> | undefined
 
   // 处理标准格式或直接列表

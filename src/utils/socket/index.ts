@@ -27,7 +27,7 @@
  * @module utils/socket
  */
 import { readonly, ref, watch } from 'vue'
-import { useWebSocket } from '@vueuse/core'
+import { useIntervalFn, useWebSocket } from '@vueuse/core'
 import { ElNotification } from 'element-plus'
 import { router } from '@/router'
 import { useUserStore } from '@/store/modules/user'
@@ -350,7 +350,7 @@ const createSocket = (): MessageSocket => {
     heartbeat: {
       message: 'ping',
       responseMessage: 'pong',
-      interval: HEARTBEAT_INTERVAL,
+      scheduler: (cb) => useIntervalFn(cb, HEARTBEAT_INTERVAL, { immediate: false }),
       pongTimeout: HEARTBEAT_PONG_TIMEOUT
     },
     onConnected: () => {

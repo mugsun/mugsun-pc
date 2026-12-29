@@ -25,14 +25,7 @@
   const { t } = useI18n()
 
   type GateAction =
-    | 'query'
-    | 'create'
-    | 'edit'
-    | 'delete'
-    | 'toggle'
-    | 'export'
-    | 'import'
-    | 'special'
+    'query' | 'create' | 'edit' | 'delete' | 'toggle' | 'export' | 'import' | 'special'
 
   interface Props {
     /** 按钮类型 */
@@ -135,8 +128,8 @@
     font-size: 13px;
     font-weight: 500;
     line-height: 1;
-    white-space: nowrap;
     vertical-align: middle;
+    white-space: nowrap;
     cursor: pointer;
     background: transparent;
     border: none;

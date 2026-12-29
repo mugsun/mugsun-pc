@@ -8,7 +8,6 @@
  *
  * 锁屏只是遮挡界面，不是安全边界：解锁是纯前端比对，刷新页面就会解锁。
  */
-import { sm3 } from 'sm-crypto'
 
 export const LOCK_SALT_BYTES = 16
 
@@ -39,6 +38,7 @@ async function digest(salt: Uint8Array, password: string): Promise<Uint8Array> {
     if (subtle && typeof subtle.digest === 'function') {
       return new Uint8Array(await subtle.digest('SHA-256', buf))
     }
+    const { sm3 } = await import('sm-crypto')
     const hex = (sm3 as unknown as Sm3HashFn)(Array.from(buf))
     return hexToBytes(hex)
   } finally {
