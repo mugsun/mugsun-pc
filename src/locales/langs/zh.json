@@ -719,7 +719,7 @@
       "usernameRequired": "请输入账号",
       "passwordRequired": "请输入密码",
       "confirmPasswordRequired": "请再次输入密码",
-      "passwordMismatch": "两次输入密码不一致!",
+      "passwordMismatch": "两次输入密码不一致",
       "usernameLength": "长度在 3 到 20 个字符",
       "passwordLength": "密码长度不能小于6位",
       "agreementRequired": "请同意隐私协议"
@@ -1372,6 +1372,10 @@
     }
   },
   "pages": {
+    "outside": {
+      "emptyLink": "暂未配置有效的外部嵌入页面地址",
+      "backHome": "返回首页"
+    },
     "auth": {
       "tenantPlaceholder": "租户编号（留空为平台租户）",
       "phoneInvalid": "手机号格式不正确",
@@ -1431,7 +1435,7 @@
       },
       "socialCallback": {
         "processing": "正在处理第三方登录…",
-        "missingParams": "社交来源与授权码不能为空。请填上来源和授权码后再登录或绑定",
+        "missingParams": "缺少第三方授权参数，请返回重新发起授权登录或绑定",
         "redirecting": "即将自动跳转…",
         "bindSuccess": "绑定成功",
         "bindSuccessMessage": "第三方账号绑定成功",
@@ -1786,7 +1790,11 @@
         "nameRequired": "请输入规则名称",
         "codeRequired": "请输入规则编码",
         "tableRequired": "请输入受控表、部门列和本人列",
+        "tableNameRequired": "请输入受控表",
+        "deptColumnRequired": "请输入部门列",
+        "userColumnRequired": "请输入本人列",
         "delete": "删除",
+        "deleteTitle": "删除规则",
         "deleteConfirm": "确定删除规则「{name}」吗？删除后这张表恢复为角色上的数据范围。",
         "empty": "暂无数据权限规则，新增并启用后，比角色更严的范围会作用到对应表的查询。",
         "hint": "选「全部」时仍按角色的数据范围过滤。选更严的范围后，角色上更宽的范围不再放开这张表。自定义部门或自定义 SQL 请在角色上配置。",
@@ -1819,6 +1827,7 @@
         "codeRequired": "请输入权限编码",
         "pathRequired": "请输入权限路径",
         "delete": "删除",
+        "deleteTitle": "删除接口权限",
         "deleteConfirm": "确定删除接口权限「{name}」吗？删除后该路径恢复为原来的访问方式。",
         "empty": "暂无接口权限，新增并启用后，未授权的角色调用该路径会被拒绝。",
         "hint": "路径至少两段。登录、验证码和注册接口不能加入。启用后，除平台管理员外，只有勾选的角色可以调用。",
@@ -2424,7 +2433,7 @@
         "searchPlaceholder": "按名称查找",
         "codePlaceholder": "如 ORDER",
         "namePlaceholder": "请输入业务名称",
-        "formatPlaceholder": "如 DK[yyyy][mm][dd]NO[nnnnn]",
+        "formatPlaceholder": "如 HT[yyyy][mm][nnnn]",
         "initLabel": "初始值",
         "stepLabel": "步长上限",
         "remarkLabel": "备注",
@@ -3123,6 +3132,7 @@
         "avatarUploadFailed": "头像上传失败：未返回可访问地址",
         "avatarUpdated": "头像已更新",
         "oldPasswordRequired": "请输入原密码",
+        "confirmPasswordRequired": "请再次输入新密码",
         "passwordRule": "密码至少 8 位，且含大小写/数字/特殊字符中至少 3 类",
         "passwordMismatch": "两次密码不一致",
         "passwordSaved": "密码已修改，请重新登录",
@@ -4958,6 +4968,7 @@
         "colUptime": "运行时长",
         "colActions": "操作",
         "loggersBtn": "日志级别",
+        "loggersUnsupportedAdmin": "监控中心服务使用独立控制台认证，不在此抽屉远程调整日志级别",
         "rollbackLabel": "泳道回滚累计",
         "componentsLabel": "健康组件",
         "emptyInstances": "没有符合当前筛选条件的实例",
@@ -4976,7 +4987,23 @@
         "loggerInherited": "已将 {name} 重置为继承默认级别",
         "loggerApplyFailed": "调整日志级别失败",
         "loggerLoadFailed": "读取日志器列表失败",
-        "loggerEmpty": "当前前缀下未匹配到日志器"
+        "loggerEmpty": "当前前缀下未匹配到日志器",
+        "kpiTopologyHint": "核心域 {core} · 可选域 {optional}",
+        "tierCore": "核心域",
+        "tierOptional": "可选域",
+        "outboxTitle": "Transactional Outbox 跨领域事件",
+        "outboxHealthyDesc": "当前 0 条死信事件，跨领域异步事件投递健康",
+        "outboxReplayAll": "重放全部死信",
+        "outboxReplayOne": "重放",
+        "outboxReplaySuccess": "已提交重放 {count} 条死信事件",
+        "outboxReplayFailed": "重放死信事件失败",
+        "outboxLoadFailed": "读取 Outbox 状态摘要失败",
+        "outboxColId": "事件 ID",
+        "outboxColTopic": "主题 (Topic)",
+        "outboxColAggregate": "聚合标识",
+        "outboxColTenant": "租户",
+        "outboxColRetry": "重试次数",
+        "outboxColError": "最近异常"
       },
       "traffic": {
         "title": "灰度泳道与动态路由",

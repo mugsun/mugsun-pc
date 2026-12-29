@@ -719,7 +719,7 @@
       "usernameRequired": "Please enter your account",
       "passwordRequired": "Please enter your password",
       "confirmPasswordRequired": "Please enter your password again",
-      "passwordMismatch": "The two passwords are inconsistent!",
+      "passwordMismatch": "The two passwords do not match",
       "usernameLength": "The length is 3 to 20 characters",
       "passwordLength": "The password length cannot be less than 6 digits",
       "agreementRequired": "Please agree to the privacy policy"
@@ -1372,6 +1372,10 @@
     }
   },
   "pages": {
+    "outside": {
+      "emptyLink": "No valid external embed URL is configured for this page",
+      "backHome": "Back to Home"
+    },
     "auth": {
       "tenantPlaceholder": "Tenant ID (leave blank for the platform tenant)",
       "phoneInvalid": "Invalid phone number format",
@@ -1431,7 +1435,7 @@
       },
       "socialCallback": {
         "processing": "Processing third-party login…",
-        "missingParams": "The third-party source and authorization code are required. Fill in both, then sign in or bind again.",
+        "missingParams": "Missing third-party authorization parameters. Please return and start sign-in or binding again.",
         "redirecting": "Redirecting shortly…",
         "bindSuccess": "Bound successfully",
         "bindSuccessMessage": "Third-party account bound successfully",
@@ -1786,7 +1790,11 @@
         "nameRequired": "Enter a rule name",
         "codeRequired": "Enter a rule code",
         "tableRequired": "Enter the table, dept column and user column",
+        "tableNameRequired": "Enter the table name",
+        "deptColumnRequired": "Enter the dept column",
+        "userColumnRequired": "Enter the user column",
         "delete": "Delete",
+        "deleteTitle": "Delete rule",
         "deleteConfirm": "Delete rule \"{name}\"? The table returns to the role's data scope.",
         "empty": "No data-scope rules yet. After you enable one, a stricter ceiling applies to that table.",
         "hint": "All keeps the role scope. A stricter ceiling stops a wider role scope from opening the table. Configure custom departments or SQL on the role.",
@@ -1819,6 +1827,7 @@
         "codeRequired": "Enter a code",
         "pathRequired": "Enter a path",
         "delete": "Delete",
+        "deleteTitle": "Delete API rule",
         "deleteConfirm": "Delete API rule \"{name}\"? The path returns to its previous access.",
         "empty": "No API rules yet. After you enable one, roles without a grant are rejected.",
         "hint": "Use at least two path segments. Login, captcha and registration cannot be added. Besides the platform admin, only granted roles can call it.",
@@ -2424,7 +2433,7 @@
         "searchPlaceholder": "Search by name",
         "codePlaceholder": "e.g. ORDER",
         "namePlaceholder": "Enter a business name",
-        "formatPlaceholder": "e.g. DK[yyyy][mm][dd]NO[nnnnn]",
+        "formatPlaceholder": "e.g. HT[yyyy][mm][nnnn]",
         "initLabel": "Start at",
         "stepLabel": "Step limit",
         "remarkLabel": "Note",
@@ -3123,6 +3132,7 @@
         "avatarUploadFailed": "Avatar upload failed: no accessible URL returned",
         "avatarUpdated": "Avatar updated",
         "oldPasswordRequired": "Please enter old password",
+        "confirmPasswordRequired": "Please re-enter new password",
         "passwordRule": "At least 8 characters with 3 of: uppercase, lowercase, digit, symbol",
         "passwordMismatch": "The two passwords do not match",
         "passwordSaved": "Password changed, please log in again",
@@ -4958,6 +4968,7 @@
         "colUptime": "Uptime",
         "colActions": "Actions",
         "loggersBtn": "Log Levels",
+        "loggersUnsupportedAdmin": "Admin console uses standalone Basic Auth and does not support remote logger updates here.",
         "rollbackLabel": "Lane Rollbacks",
         "componentsLabel": "Health Components",
         "emptyInstances": "No instances match the current filters.",
@@ -4976,7 +4987,23 @@
         "loggerInherited": "Reset {name} to inherit default level",
         "loggerApplyFailed": "Failed to update logger level",
         "loggerLoadFailed": "Failed to load loggers",
-        "loggerEmpty": "No loggers matched this prefix."
+        "loggerEmpty": "No loggers matched this prefix.",
+        "kpiTopologyHint": "Core {core} · Optional {optional}",
+        "tierCore": "Core",
+        "tierOptional": "Optional",
+        "outboxTitle": "Transactional Outbox Events",
+        "outboxHealthyDesc": "0 dead-letter events — cross-domain event delivery is healthy.",
+        "outboxReplayAll": "Replay All Dead",
+        "outboxReplayOne": "Replay",
+        "outboxReplaySuccess": "Queued {count} dead-letter event(s) for replay",
+        "outboxReplayFailed": "Failed to replay dead-letter events",
+        "outboxLoadFailed": "Failed to load Outbox summary",
+        "outboxColId": "Event ID",
+        "outboxColTopic": "Topic",
+        "outboxColAggregate": "Aggregate",
+        "outboxColTenant": "Tenant",
+        "outboxColRetry": "Retries",
+        "outboxColError": "Last Error"
       },
       "traffic": {
         "title": "Canary Lanes & Dynamic Routes",

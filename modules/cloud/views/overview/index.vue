@@ -72,7 +72,14 @@
             </span>
           </div>
           <div class="cloud-kpi-card__value">{{ overview.serviceCount }}</div>
-          <div class="cloud-kpi-card__hint">{{ $t('pages.cloud.overview.kpiServicesHint') }}</div>
+          <div class="cloud-kpi-card__hint">
+            {{
+              $t('pages.cloud.overview.kpiTopologyHint', {
+                core: topologyCounts.core,
+                optional: topologyCounts.optional
+              })
+            }}
+          </div>
         </div>
 
         <div class="cloud-kpi-card">
@@ -288,41 +295,57 @@
           <ElTableColumn
             prop="serviceId"
             :label="$t('pages.cloud.overview.colService')"
-            min-width="160"
-            fixed="left"
+            min-width="198"
           >
             <template #default="{ row }">
-              <span class="cloud-mono font-semibold">{{ row.serviceId }}</span>
+              <div class="cloud-svc-cell">
+                <span class="cloud-mono font-semibold">{{ row.serviceId }}</span>
+                <ElTag
+                  size="small"
+                  :type="isCoreService(row.serviceId) ? 'primary' : 'info'"
+                  effect="plain"
+                >
+                  {{
+                    isCoreService(row.serviceId)
+                      ? $t('pages.cloud.overview.tierCore')
+                      : $t('pages.cloud.overview.tierOptional')
+                  }}
+                </ElTag>
+              </div>
             </template>
           </ElTableColumn>
           <ElTableColumn
             prop="instanceId"
             :label="$t('pages.cloud.overview.colInstance')"
-            min-width="170"
+            min-width="118"
             show-overflow-tooltip
           >
             <template #default="{ row }">
               <span class="cloud-mono">{{ row.instanceId }}</span>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.cloud.overview.colEndpoint')" min-width="150">
+          <ElTableColumn :label="$t('pages.cloud.overview.colEndpoint')" min-width="144">
             <template #default="{ row }">
-              <span class="cloud-mono">{{ row.host }}:{{ row.port }}</span>
+              <span class="cloud-mono cloud-nowrap">{{ row.host }}:{{ row.port }}</span>
             </template>
           </ElTableColumn>
-          <ElTableColumn prop="lane" :label="$t('pages.cloud.overview.colLane')" width="110">
+          <ElTableColumn prop="lane" :label="$t('pages.cloud.overview.colLane')" width="68">
             <template #default="{ row }">
               <ElTag size="small" :type="row.lane === 'base' ? 'info' : 'warning'" effect="light">
                 {{ row.lane }}
               </ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.cloud.overview.colHealth')" width="136">
+          <ElTableColumn :label="$t('pages.cloud.overview.colHealth')" width="84">
             <template #default="{ row }">
-              <ElTooltip v-if="row.error || hasComponents(row)" placement="top" :show-after="150">
+              <ElTooltip
+                v-if="row.error || hasComponents(row as InstanceRow)"
+                placement="top"
+                :show-after="150"
+              >
                 <template #content>
                   <div v-if="row.error">{{ row.error }}</div>
-                  <div v-if="hasComponents(row)" class="cloud-comp-tooltip">
+                  <div v-if="hasComponents(row as InstanceRow)" class="cloud-comp-tooltip">
                     <div class="font-semibold mb-1">{{
                       $t('pages.cloud.overview.componentsLabel')
                     }}</div>
@@ -340,58 +363,223 @@
               </ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.cloud.overview.colCpu')" width="90" align="right">
+          <ElTableColumn :label="$t('pages.cloud.overview.colCpu')" width="68" align="right">
             <template #default="{ row }">
               <span class="cloud-num">{{
                 formatRatioPercent(row.metrics?.['process.cpu.usage'])
               }}</span>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.cloud.overview.colHeap')" min-width="155" align="right">
+          <ElTableColumn :label="$t('pages.cloud.overview.colHeap')" min-width="148" align="right">
             <template #default="{ row }">
-              <span class="cloud-num">
+              <span class="cloud-num cloud-nowrap">
                 {{ formatBytes(row.metrics?.['jvm.memory.used']) }} /
                 {{ formatBytes(row.metrics?.['jvm.memory.max']) }}
               </span>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.cloud.overview.colThreads')" width="84" align="right">
+          <ElTableColumn :label="$t('pages.cloud.overview.colThreads')" width="60" align="right">
             <template #default="{ row }">
               <span class="cloud-num">{{
                 formatMetricInt(row.metrics?.['jvm.threads.live'])
               }}</span>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.cloud.overview.colPool')" width="104" align="right">
+          <ElTableColumn :label="$t('pages.cloud.overview.colPool')" width="70" align="right">
             <template #default="{ row }">
-              <span class="cloud-num">
+              <span class="cloud-num cloud-nowrap">
                 {{ formatMetricInt(row.metrics?.['hikaricp.connections.active']) }} /
                 {{ formatMetricInt(row.metrics?.['hikaricp.connections.max']) }}
               </span>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.cloud.overview.colUptime')" width="100" align="right">
+          <ElTableColumn :label="$t('pages.cloud.overview.colUptime')" width="78" align="right">
             <template #default="{ row }">
-              <span class="cloud-num">{{ formatUptime(row.metrics?.['process.uptime']) }}</span>
+              <span class="cloud-num cloud-nowrap">{{
+                formatUptime(row.metrics?.['process.uptime'])
+              }}</span>
             </template>
           </ElTableColumn>
           <ElTableColumn
             prop="operation"
             :label="$t('pages.cloud.overview.colActions')"
-            width="120"
+            width="96"
+            align="center"
+          >
+            <template #default="{ row }">
+              <ElTooltip
+                :disabled="canManageLoggers(row as InstanceRow)"
+                placement="top"
+                :show-after="150"
+                :content="$t('pages.cloud.overview.loggersUnsupportedAdmin')"
+              >
+                <span>
+                  <ElButton
+                    link
+                    type="primary"
+                    data-gate-action="query"
+                    :disabled="!canManageLoggers(row as InstanceRow) || !row.reachable"
+                    @click="openLoggerDrawer(row as InstanceRow)"
+                  >
+                    <ArtSvgIcon icon="ri:terminal-box-line" class="mr-1" />
+                    {{ $t('pages.cloud.overview.loggersBtn') }}
+                  </ElButton>
+                </span>
+              </ElTooltip>
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </ElCard>
+
+      <!-- Transactional Outbox Summary & Dead-Letter Replay -->
+      <ElCard class="cloud-panel-card" shadow="never">
+        <template #header>
+          <div class="cloud-card-header">
+            <span class="cloud-card-header__title">
+              <ArtSvgIcon icon="ri:mail-send-line" />
+              {{ $t('pages.cloud.overview.outboxTitle') }}
+              <ElTag
+                size="small"
+                :type="outboxDeadCount > 0 ? 'danger' : 'success'"
+                :effect="outboxDeadCount > 0 ? 'dark' : 'light'"
+              >
+                DEAD: {{ outboxDeadCount }}
+              </ElTag>
+            </span>
+            <div class="cloud-outbox-actions">
+              <ElTag size="small" type="warning" effect="plain">
+                PENDING: {{ outboxCounts.PENDING }}
+              </ElTag>
+              <ElTag size="small" type="info" effect="plain">
+                PROCESSING: {{ outboxCounts.PROCESSING }}
+              </ElTag>
+              <ElTag size="small" type="success" effect="plain">
+                SENT: {{ outboxCounts.SENT }}
+              </ElTag>
+              <ElButton
+                v-if="outboxDeadCount > 0"
+                v-perm="'sys:cloud:logger'"
+                size="small"
+                type="danger"
+                plain
+                data-gate-action="edit"
+                :loading="replayingAllOutbox"
+                @click="handleReplayOutbox()"
+              >
+                <ArtSvgIcon icon="ri:restart-line" class="mr-1" />
+                {{ $t('pages.cloud.overview.outboxReplayAll') }}
+              </ElButton>
+              <ElButton
+                size="small"
+                data-gate-action="query"
+                :loading="outboxLoading"
+                @click="loadOutboxSummary"
+              >
+                <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />
+                {{ $t('pages.cloud.common.refresh') }}
+              </ElButton>
+            </div>
+          </div>
+        </template>
+
+        <ElAlert
+          v-if="outboxError"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="outboxError"
+        />
+
+        <div v-else-if="outboxDeadEvents.length === 0" class="cloud-outbox-healthy">
+          <ArtSvgIcon icon="ri:checkbox-circle-fill" class="cloud-outbox-healthy__icon" />
+          <span>{{ $t('pages.cloud.overview.outboxHealthyDesc') }}</span>
+        </div>
+
+        <ElTable
+          v-else
+          :data="outboxDeadEvents"
+          row-key="id"
+          stripe
+          size="small"
+          class="cloud-table"
+        >
+          <ElTableColumn
+            prop="id"
+            :label="$t('pages.cloud.overview.outboxColId')"
+            min-width="150"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <span class="cloud-mono">{{ row.id }}</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            prop="topic"
+            :label="$t('pages.cloud.overview.outboxColTopic')"
+            min-width="170"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <span class="cloud-mono font-semibold">{{ row.topic }}</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            :label="$t('pages.cloud.overview.outboxColAggregate')"
+            min-width="160"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <span class="cloud-mono">
+                {{ row.aggregateType || '—' }}:{{ row.aggregateId || '—' }}
+              </span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            prop="tenantId"
+            :label="$t('pages.cloud.overview.outboxColTenant')"
+            width="100"
+          >
+            <template #default="{ row }">
+              <span class="cloud-mono">{{ row.tenantId || '—' }}</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            prop="retryCount"
+            :label="$t('pages.cloud.overview.outboxColRetry')"
+            width="84"
+            align="right"
+          >
+            <template #default="{ row }">
+              <span class="cloud-num">{{ row.retryCount }}</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            prop="lastError"
+            :label="$t('pages.cloud.overview.outboxColError')"
+            min-width="200"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <span class="cloud-mono text-xs">{{ row.lastError || '—' }}</span>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn
+            :label="$t('pages.cloud.overview.colActions')"
+            width="100"
             fixed="right"
             align="center"
           >
             <template #default="{ row }">
               <ElButton
+                v-perm="'sys:cloud:logger'"
                 link
                 type="primary"
-                data-gate-action="query"
-                :disabled="!row.reachable"
-                @click="openLoggerDrawer(row)"
+                data-gate-action="edit"
+                :loading="replayingEventId === (row as CloudOutboxDeadEvent).id"
+                @click="handleReplayOutbox([(row as CloudOutboxDeadEvent).id])"
               >
-                <ArtSvgIcon icon="ri:terminal-box-line" class="mr-1" />
-                {{ $t('pages.cloud.overview.loggersBtn') }}
+                <ArtSvgIcon icon="ri:restart-line" class="mr-1" />
+                {{ $t('pages.cloud.overview.outboxReplayOne') }}
               </ElButton>
             </template>
           </ElTableColumn>
@@ -450,74 +638,90 @@
 
         <ElSkeleton v-if="loggersLoading && loggers.length === 0" :rows="6" animated />
 
-        <ElTable
-          v-else
-          :data="loggers"
-          row-key="name"
-          stripe
-          max-height="560"
-          :empty-text="$t('pages.cloud.overview.loggerEmpty')"
-        >
-          <ElTableColumn
-            prop="name"
-            :label="$t('pages.cloud.overview.colLoggerName')"
-            min-width="240"
-            show-overflow-tooltip
+        <template v-else>
+          <ElTable
+            :data="pagedLoggers"
+            row-key="name"
+            stripe
+            max-height="500"
+            :empty-text="$t('pages.cloud.overview.loggerEmpty')"
           >
-            <template #default="{ row }">
-              <span class="cloud-mono">{{ row.name }}</span>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.cloud.overview.colEffectiveLevel')"
-            width="102"
-            align="center"
-          >
-            <template #default="{ row }">
-              <ElTag size="small" :type="levelTagType(row.effectiveLevel)" effect="light">
-                {{ row.effectiveLevel || '—' }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.cloud.overview.colConfiguredLevel')"
-            width="102"
-            align="center"
-          >
-            <template #default="{ row }">
-              <span class="cloud-mono text-xs">{{ row.configuredLevel || '—' }}</span>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="operation"
-            :label="$t('pages.cloud.overview.colTargetLevel')"
-            width="210"
-            align="center"
-          >
-            <template #default="{ row }">
-              <div class="cloud-level-editor">
-                <ElSelect v-model="draftLevels[row.name]" size="small" class="cloud-level-select">
-                  <ElOption v-for="lvl in selectableLevels" :key="lvl" :label="lvl" :value="lvl" />
-                  <ElOption
-                    :label="$t('pages.cloud.overview.inheritDefault')"
-                    :value="INHERIT_SENTINEL"
-                  />
-                </ElSelect>
-                <ElButton
-                  v-perm="'sys:cloud:logger'"
-                  link
-                  type="primary"
-                  data-gate-action="edit"
-                  :loading="applyingLogger === row.name"
-                  @click="applyLoggerLevel(row)"
-                >
-                  <ArtSvgIcon icon="ri:check-line" class="mr-1" />
-                  {{ $t('pages.cloud.overview.apply') }}
-                </ElButton>
-              </div>
-            </template>
-          </ElTableColumn>
-        </ElTable>
+            <ElTableColumn
+              prop="name"
+              :label="$t('pages.cloud.overview.colLoggerName')"
+              min-width="240"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <span class="cloud-mono">{{ row.name }}</span>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn
+              :label="$t('pages.cloud.overview.colEffectiveLevel')"
+              width="102"
+              align="center"
+            >
+              <template #default="{ row }">
+                <ElTag size="small" :type="levelTagType(row.effectiveLevel)" effect="light">
+                  {{ row.effectiveLevel || '—' }}
+                </ElTag>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn
+              :label="$t('pages.cloud.overview.colConfiguredLevel')"
+              width="102"
+              align="center"
+            >
+              <template #default="{ row }">
+                <span class="cloud-mono text-xs">{{ row.configuredLevel || '—' }}</span>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn
+              prop="operation"
+              :label="$t('pages.cloud.overview.colTargetLevel')"
+              width="210"
+              align="center"
+            >
+              <template #default="{ row }">
+                <div class="cloud-level-editor">
+                  <ElSelect v-model="draftLevels[row.name]" size="small" class="cloud-level-select">
+                    <ElOption
+                      v-for="lvl in selectableLevels"
+                      :key="lvl"
+                      :label="lvl"
+                      :value="lvl"
+                    />
+                    <ElOption
+                      :label="$t('pages.cloud.overview.inheritDefault')"
+                      :value="INHERIT_SENTINEL"
+                    />
+                  </ElSelect>
+                  <ElButton
+                    v-perm="'sys:cloud:logger'"
+                    link
+                    type="primary"
+                    data-gate-action="edit"
+                    :loading="applyingLogger === row.name"
+                    @click="applyLoggerLevel(row as CloudLoggerItem)"
+                  >
+                    <ArtSvgIcon icon="ri:check-line" class="mr-1" />
+                    {{ $t('pages.cloud.overview.apply') }}
+                  </ElButton>
+                </div>
+              </template>
+            </ElTableColumn>
+          </ElTable>
+          <div v-if="loggers.length > loggerPageSize" class="cloud-drawer-pager">
+            <ElPagination
+              v-model:current-page="loggerPage"
+              :page-size="loggerPageSize"
+              :total="loggers.length"
+              layout="total, prev, pager, next"
+              small
+              background
+            />
+          </div>
+        </template>
       </div>
     </ElDrawer>
   </div>
@@ -538,10 +742,14 @@
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
     fetchCloudInstanceLoggers,
+    fetchCloudOutboxSummary,
     fetchCloudOverview,
+    replayCloudOutboxEvents,
     updateCloudInstanceLogger,
     type CloudLoggerItem,
     type CloudLoggersResponse,
+    type CloudOutboxDeadEvent,
+    type CloudOutboxSummary,
     type CloudOverview,
     type CloudServiceInstance
   } from '@/api/cloud'
@@ -560,6 +768,16 @@
 
   const DEFAULT_LEVELS = ['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'OFF']
   const INHERIT_SENTINEL = '__INHERIT__'
+  const CORE_SERVICE_ORDER = [
+    'mugsun-gateway',
+    'mugsun-auth',
+    'mugsun-system',
+    'mugsun-flow',
+    'mugsun-resource',
+    'mugsun-log'
+  ]
+  const CORE_SERVICE_IDS = new Set(CORE_SERVICE_ORDER)
+  const SELF_MONITOR_SERVICES = new Set(['mugsun-admin'])
 
   interface InstanceRow extends CloudServiceInstance {
     rowKey: string
@@ -571,6 +789,11 @@
   const loading = ref(false)
   const loadError = ref('')
   const overview = ref<CloudOverview | null>(null)
+  const outboxLoading = ref(false)
+  const outboxError = ref('')
+  const outboxSummary = ref<CloudOutboxSummary | null>(null)
+  const replayingAllOutbox = ref(false)
+  const replayingEventId = ref('')
 
   const filterService = ref('')
   const filterStatus = ref('')
@@ -590,8 +813,15 @@
   const loggerError = ref('')
   const loggerMeta = ref<CloudLoggersResponse | null>(null)
   const loggers = ref<CloudLoggerItem[]>([])
+  const loggerPage = ref(1)
+  const loggerPageSize = 25
   const draftLevels = reactive<Record<string, string>>({})
   const applyingLogger = ref('')
+
+  const pagedLoggers = computed<CloudLoggerItem[]>(() => {
+    const start = (loggerPage.value - 1) * loggerPageSize
+    return loggers.value.slice(start, start + loggerPageSize)
+  })
 
   const allInstances = computed<InstanceRow[]>(() => {
     if (!overview.value?.services) return []
@@ -604,8 +834,51 @@
         })
       }
     }
-    return rows
+    return rows.sort((a, b) => {
+      const aCore = CORE_SERVICE_ORDER.indexOf(a.serviceId)
+      const bCore = CORE_SERVICE_ORDER.indexOf(b.serviceId)
+      if (aCore !== -1 && bCore !== -1) {
+        return aCore !== bCore ? aCore - bCore : a.instanceId.localeCompare(b.instanceId)
+      }
+      if (aCore !== -1) return -1
+      if (bCore !== -1) return 1
+      const svcCmp = a.serviceId.localeCompare(b.serviceId)
+      return svcCmp !== 0 ? svcCmp : a.instanceId.localeCompare(b.instanceId)
+    })
   })
+
+  function isCoreService(serviceId: string): boolean {
+    return CORE_SERVICE_IDS.has(serviceId)
+  }
+
+  function canManageLoggers(row: InstanceRow): boolean {
+    return !SELF_MONITOR_SERVICES.has(row.serviceId)
+  }
+
+  const topologyCounts = computed(() => {
+    let core = 0
+    let optional = 0
+    for (const svc of overview.value?.services || []) {
+      if (isCoreService(svc.serviceId)) core++
+      else optional++
+    }
+    return { core, optional }
+  })
+
+  const outboxCounts = computed(() => {
+    const raw = outboxSummary.value?.counts || {}
+    return {
+      PENDING: Number(raw.PENDING || 0),
+      PROCESSING: Number(raw.PROCESSING || 0),
+      SENT: Number(raw.SENT || 0),
+      DEAD: Number(raw.DEAD || 0)
+    }
+  })
+
+  const outboxDeadCount = computed(() => outboxCounts.value.DEAD)
+  const outboxDeadEvents = computed<CloudOutboxDeadEvent[]>(
+    () => outboxSummary.value?.deadEvents || []
+  )
 
   const filteredInstances = computed<InstanceRow[]>(() => {
     const kw = filterKeyword.value.trim().toLowerCase()
@@ -863,11 +1136,49 @@
     healthChart?.resize()
   }
 
+  async function loadOutboxSummary(): Promise<void> {
+    outboxLoading.value = true
+    outboxError.value = ''
+    try {
+      outboxSummary.value = await fetchCloudOutboxSummary()
+    } catch (err: unknown) {
+      outboxError.value =
+        err instanceof Error ? err.message : t('pages.cloud.overview.outboxLoadFailed')
+    } finally {
+      outboxLoading.value = false
+    }
+  }
+
+  async function handleReplayOutbox(ids?: string[]): Promise<void> {
+    const singleId = ids && ids.length === 1 ? ids[0] : ''
+    if (singleId) {
+      replayingEventId.value = singleId
+    } else {
+      replayingAllOutbox.value = true
+    }
+    try {
+      const res = await replayCloudOutboxEvents(ids)
+      ElMessage.success(t('pages.cloud.overview.outboxReplaySuccess', { count: res.replayed }))
+      await loadOutboxSummary()
+    } catch (err: unknown) {
+      ElMessage.error(
+        err instanceof Error ? err.message : t('pages.cloud.overview.outboxReplayFailed')
+      )
+    } finally {
+      replayingEventId.value = ''
+      replayingAllOutbox.value = false
+    }
+  }
+
   async function loadOverview(): Promise<void> {
     loading.value = true
     loadError.value = ''
     try {
-      overview.value = await fetchCloudOverview()
+      const [overviewRes] = await Promise.all([
+        fetchCloudOverview(),
+        loadOutboxSummary().catch(() => undefined)
+      ])
+      overview.value = overviewRes
       await syncCharts()
     } catch (err: unknown) {
       loadError.value = err instanceof Error ? err.message : t('pages.cloud.common.loadFailedDesc')
@@ -877,6 +1188,7 @@
   }
 
   async function openLoggerDrawer(row: InstanceRow): Promise<void> {
+    if (!canManageLoggers(row)) return
     activeInstance.value = row
     loggerPrefix.value = ''
     loggerError.value = ''
@@ -898,6 +1210,7 @@
       )
       loggerMeta.value = res
       loggers.value = res.loggers || []
+      loggerPage.value = 1
       for (const item of loggers.value) {
         draftLevels[item.name] = item.configuredLevel || item.effectiveLevel || 'INFO'
       }
@@ -1238,6 +1551,12 @@
     color: var(--art-gray-700);
   }
 
+  .cloud-drawer-pager {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 8px;
+  }
+
   .cloud-level-editor {
     display: inline-flex;
     gap: 6px;
@@ -1246,5 +1565,40 @@
 
   .cloud-level-select {
     width: 112px;
+  }
+
+  .cloud-svc-cell {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .cloud-nowrap {
+    white-space: nowrap;
+  }
+
+  .cloud-outbox-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .cloud-outbox-healthy {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 12px;
+    font-size: 13px;
+    color: var(--el-color-success);
+    background: color-mix(in srgb, var(--el-color-success) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--el-color-success) 24%, transparent);
+    border-radius: var(--art-radius-md, 8px);
+  }
+
+  .cloud-outbox-healthy__icon {
+    font-size: 18px;
   }
 </style>

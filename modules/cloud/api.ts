@@ -175,6 +175,30 @@ export interface CloudObservabilityLink {
   embeddable: boolean
 }
 
+/** Transactional Outbox 死信事件样本 */
+export interface CloudOutboxDeadEvent {
+  id: string
+  topic: string
+  tag: string | null
+  aggregateType: string | null
+  aggregateId: string | null
+  tenantId: string | null
+  retryCount: number
+  lastError: string | null
+  createdAt: string | number | null
+}
+
+/** GET /system/cloud/outbox/summary 响应 */
+export interface CloudOutboxSummary {
+  counts: Record<string, number>
+  deadEvents: CloudOutboxDeadEvent[]
+}
+
+/** POST /system/cloud/outbox/replay 响应 */
+export interface CloudOutboxReplayResult {
+  replayed: number
+}
+
 const CLOUD_BASE = '/api/system/cloud'
 
 /** 1. 集群总览（聚合服务健康、泳道分布与安全/审计摘要） */
@@ -261,6 +285,23 @@ export function fetchCloudRoutes(): Promise<CloudRoutesOverview> {
 export function fetchCloudObservabilityLinks(): Promise<CloudObservabilityLink[]> {
   return request.get<CloudObservabilityLink[]>({
     url: `${CLOUD_BASE}/observability/links`,
+    showErrorMessage: false
+  })
+}
+
+/** 10. Transactional Outbox 状态汇总与死信样本 */
+export function fetchCloudOutboxSummary(): Promise<CloudOutboxSummary> {
+  return request.get<CloudOutboxSummary>({
+    url: `${CLOUD_BASE}/outbox/summary`,
+    showErrorMessage: false
+  })
+}
+
+/** 11. 重放死信 Outbox 事件（ids 为空时批量重放最多 100 条 DEAD 事件） */
+export function replayCloudOutboxEvents(ids?: string[]): Promise<CloudOutboxReplayResult> {
+  return request.post<CloudOutboxReplayResult>({
+    url: `${CLOUD_BASE}/outbox/replay`,
+    data: { ids: ids && ids.length > 0 ? ids : [] },
     showErrorMessage: false
   })
 }

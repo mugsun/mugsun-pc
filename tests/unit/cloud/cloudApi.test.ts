@@ -13,11 +13,13 @@ import {
   fetchCloudInstanceLoggers,
   fetchCloudLanes,
   fetchCloudObservabilityLinks,
+  fetchCloudOutboxSummary,
   fetchCloudOverview,
   fetchCloudRoutes,
   fetchCloudSecurity,
   fetchCloudServiceInstances,
   fetchCloudServices,
+  replayCloudOutboxEvents,
   updateCloudInstanceLogger
 } from '@/api/cloud'
 
@@ -104,6 +106,26 @@ describe('modules/cloud/api.ts 路径与参数编码', () => {
     await fetchCloudObservabilityLinks()
     expect(requestMock.get).toHaveBeenLastCalledWith({
       url: '/api/system/cloud/observability/links',
+      showErrorMessage: false
+    })
+
+    await fetchCloudOutboxSummary()
+    expect(requestMock.get).toHaveBeenLastCalledWith({
+      url: '/api/system/cloud/outbox/summary',
+      showErrorMessage: false
+    })
+
+    await replayCloudOutboxEvents()
+    expect(requestMock.post).toHaveBeenLastCalledWith({
+      url: '/api/system/cloud/outbox/replay',
+      data: { ids: [] },
+      showErrorMessage: false
+    })
+
+    await replayCloudOutboxEvents(['evt-1', 'evt-2'])
+    expect(requestMock.post).toHaveBeenLastCalledWith({
+      url: '/api/system/cloud/outbox/replay',
+      data: { ids: ['evt-1', 'evt-2'] },
       showErrorMessage: false
     })
   })
