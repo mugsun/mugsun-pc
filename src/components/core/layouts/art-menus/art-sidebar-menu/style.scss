@@ -100,7 +100,11 @@
     height: 100vh;
 
     @media only screen and (width <= 640px) {
-      height: 100dvh;
+      height: 100vh;
+
+      @supports (height: 100dvh) {
+        height: 100dvh;
+      }
     }
 
     .el-menu {

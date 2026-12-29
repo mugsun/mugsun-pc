@@ -124,6 +124,7 @@
 
 /* ==================== Tailwind Theme Configuration ==================== */
 @theme {
+  --font-sans: var(--art-font-sans);
   --color-box: var(--default-box-color);
   --color-theme: var(--theme-color);
   --color-hover-color: var(--art-hover-color);

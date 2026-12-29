@@ -40,6 +40,8 @@ services:
       # CSP 额外放行的瓦片域 / 埋点上报域，空格分隔，如 'https://tile.example.com'
       MUGSUN_CSP_TILE_HOSTS: ${MUGSUN_CSP_TILE_HOSTS:-}
       MUGSUN_CSP_TRACK_HOSTS: ${MUGSUN_CSP_TRACK_HOSTS:-}
+      # 私有化内网使用 http:// 或单段主机名瓦片/埋点域时可显式设为 true（公网默认 false）
+      MUGSUN_CSP_ALLOW_INTRANET_HTTP: ${MUGSUN_CSP_ALLOW_INTRANET_HTTP:-false}
     ports:
       # 容器内 nginx 以非 root 监听 8080，宿主机默认映射 8088
       - '${MUGSUN_PC_PORT:-8088}:8080'
@@ -103,7 +105,7 @@ services:
   postgres:
     build:
       context: ../../mugsun-boot/docker/postgres
-    image: mugsun-postgis-pgvector:16-3.4
+    image: ${MUGSUN_PG_IMAGE:-mugsun-postgis-pgvector:16-3.4}
     platform: linux/amd64
     environment:
       POSTGRES_USER: postgres
@@ -122,7 +124,7 @@ services:
       - mugsun
 
   redis:
-    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    image: ${MUGSUN_REDIS_IMAGE:-redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499}
     environment:
       REDISCLI_AUTH: ${MUGSUN_REDIS_PASSWORD:?请设置 MUGSUN_REDIS_PASSWORD（见文件头）}
     # 启动时生成仅 redis 用户可读的 redis.conf，口令不出现在进程参数里

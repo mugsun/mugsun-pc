@@ -1,0 +1,6 @@
+# 中国大陆 npmmirror 镜像加速模板（按需复制为 .npmrc，勿提交至仓库以免影响海外 CI）
+# cp .npmrc.cn.example .npmrc
+registry=https://registry.npmmirror.com
+
+# 如需运行 Playwright E2E，可在命令行设置浏览器下载镜像：
+# PLAYWRIGHT_DOWNLOAD_HOST=https://npmmirror.com/mirrors/playwright pnpm exec playwright install chromium
