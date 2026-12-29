@@ -49,8 +49,13 @@ for (const app of apps) {
     await page.waitForLoadState('networkidle')
     const host = page.locator(`#${app.id}`)
     await expect(host, `挂载节点 #${app.id} 不存在`).toBeAttached({ timeout: 15_000 })
-    const trigger = host.locator('button:visible, [role="button"]:visible').first()
-    await expect(trigger, `#${app.id} 内没有可点击的入口`).toBeVisible()
+    // 独立挂载的 app 可能通过 Teleport 把触发按钮投射到顶栏插槽（如 AiDrawerHost → #art-header-ai-slot）
+    const trigger = page
+      .locator(
+        `#${app.id} button:visible, #${app.id} [role="button"]:visible, #art-header-ai-slot button:visible`
+      )
+      .first()
+    await expect(trigger, `#${app.id} 内（含顶栏 Teleport 插槽）没有可点击的入口`).toBeVisible()
     await trigger.click()
     // 等抽屉/弹窗出现并且过渡结束；没出现也继续，先断言控制台错误（通常就是根因）
     await page

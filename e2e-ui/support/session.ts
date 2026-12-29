@@ -67,6 +67,8 @@ export async function mockAll(page: Page) {
         return r.fulfill(
           ok({ enabled: true, providers: [{ code: 'mock', configured: true, enabled: true }] })
         )
+      // 返回纯数组的 /list 接口（ElTable 直接消费数组，避免被分页包装对象触发 data is not iterable）
+      if (/\/system\/(gen|job|report)\/list\b/.test(u)) return r.fulfill(ok([ROW]))
       if (/\/(page|list)\b/.test(u))
         return r.fulfill(
           ok({ records: [ROW], list: [ROW], rows: [ROW], total: 1, current: 1, size: 10 })

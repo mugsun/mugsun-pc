@@ -98,23 +98,23 @@
     bottom: 12px;
     z-index: 9999;
     display: flex;
-    align-items: center;
     gap: 10px;
+    align-items: center;
     max-width: min(560px, calc(100vw - 32px));
     padding: 6px 12px;
-    border: 1px solid var(--el-color-primary-light-5);
-    border-radius: 999px;
-    background: var(--el-bg-color-overlay);
-    box-shadow: var(--el-box-shadow-light);
     font-size: 12px;
     line-height: 1.4;
     color: var(--el-text-color-regular);
+    background: var(--el-bg-color-overlay);
+    border: 1px solid var(--el-color-primary-light-5);
+    border-radius: 999px;
+    box-shadow: var(--el-box-shadow-light);
   }
 
   .ms-demo-banner__text {
-    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .ms-demo-banner__link {
@@ -131,12 +131,12 @@
   .ms-demo-banner__close {
     flex-shrink: 0;
     padding: 0 4px;
-    border: none;
-    background: transparent;
     font-size: 15px;
     line-height: 1;
     color: var(--el-text-color-secondary);
     cursor: pointer;
+    background: transparent;
+    border: none;
   }
 
   .ms-demo-banner__close:hover {

@@ -781,14 +781,14 @@
   }
 
   .demo-account-box {
-    margin-bottom: 14px;
     padding: 10px 12px;
-    border: 1px solid var(--el-color-primary-light-7);
-    border-radius: 8px;
-    background: var(--el-color-primary-light-9);
+    margin-bottom: 14px;
     font-size: 12px;
     line-height: 1.5;
     color: var(--el-text-color-regular);
+    background: var(--el-color-primary-light-9);
+    border: 1px solid var(--el-color-primary-light-7);
+    border-radius: 8px;
   }
 
   .demo-account-head {
@@ -822,11 +822,11 @@
 
   .demo-account-creds code {
     padding: 1px 5px;
-    border-radius: 4px;
-    background: var(--el-bg-color);
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 12px;
     color: var(--el-text-color-primary);
+    background: var(--el-bg-color);
+    border-radius: 4px;
   }
 
   .demo-account-note {
