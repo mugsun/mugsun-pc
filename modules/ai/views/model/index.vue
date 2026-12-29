@@ -177,7 +177,12 @@
               :rules="requiredRule($t('aiForm.provider'), true)"
             >
               <ElSelect v-model="form.provider" style="width: 100%" @change="onProvider">
-                <ElOption v-for="p in providers" :key="p.value" :label="p.label" :value="p.value" />
+                <ElOption
+                  v-for="p in providers"
+                  :key="p.value"
+                  :label="providerLabel(p, locale)"
+                  :value="p.value"
+                />
               </ElSelect>
             </ElFormItem>
           </ElCol>
@@ -199,7 +204,7 @@
             <ElFormItem
               label="API Key"
               prop="apiKey"
-              :rules="form.id ? [] : requiredRule('API Key')"
+              :rules="form.id || isKeylessProvider(form.provider) ? [] : requiredRule('API Key')"
             >
               <ElInput
                 v-model="form.apiKey"
@@ -298,24 +303,20 @@
     fetchSaveAiModel,
     fetchTestAiModel
   } from '../../api'
+  import {
+    AI_MODEL_PROVIDERS,
+    defaultProviderForLocale,
+    isKeylessProvider,
+    providerLabel,
+    resolveProviderBaseUrl
+  } from './modelProviders'
 
   defineOptions({ name: 'AiModel' })
   const { t, locale } = useI18n()
   const formLabelWidth = computed(() => (locale.value === 'en' ? '140px' : '90px'))
   const formRef = ref<FormInstance>()
 
-  const providers = [
-    { label: 'OpenAI', value: 'openai', url: 'https://api.openai.com/v1' },
-    { label: 'DeepSeek', value: 'deepseek', url: 'https://api.deepseek.com/v1' },
-    { label: 'Anthropic', value: 'anthropic', url: 'https://api.anthropic.com/v1' },
-    { label: 'SiliconFlow', value: 'siliconflow', url: 'https://api.siliconflow.cn/v1' },
-    { label: 'Volcengine', value: 'volcengine', url: '' },
-    { label: 'Ollama', value: 'ollama', url: 'http://localhost:11434/v1' },
-    { label: 'Qianfan', value: 'qianfan', url: '' },
-    { label: 'Zhipu', value: 'zhipu', url: '' },
-    { label: 'Qwen', value: 'qwen', url: '' },
-    { label: 'Custom', value: 'custom', url: '' }
-  ]
+  const providers = AI_MODEL_PROVIDERS
 
   const modelType = ref('chat')
   const keyword = ref('')
@@ -373,14 +374,15 @@
 
   function openEdit(row?: any) {
     Object.keys(form).forEach((k) => delete form[k])
+    const def = defaultProviderForLocale(locale.value)
     Object.assign(
       form,
       row
         ? { ...row, apiKey: '', secretKey: '' }
         : {
             modelType: modelType.value,
-            provider: 'openai',
-            baseUrl: 'https://api.openai.com/v1',
+            provider: def.value,
+            baseUrl: def.url,
             visionFlag: 0,
             priceInput: 0,
             priceOutput: 0
@@ -391,8 +393,11 @@
   }
 
   function onProvider(v: string) {
-    const p = providers.find((x) => x.value === v)
-    if (p?.url) form.baseUrl = p.url
+    const url = resolveProviderBaseUrl(v)
+    if (url !== undefined) form.baseUrl = url
+    if (isKeylessProvider(v)) {
+      nextTick(() => formRef.value?.clearValidate('apiKey'))
+    }
   }
 
   async function save() {

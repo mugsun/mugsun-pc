@@ -1,2 +1,6 @@
+* text=auto
 *.html linguist-detectable=false
 *.vue linguist-detectable=true
+*.sh text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf

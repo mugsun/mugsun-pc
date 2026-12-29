@@ -12,13 +12,18 @@
 # 基础镜像固定 digest（升级时同步更新 tag 与 digest）；静态产物与架构无关，构建阶段固定跑在 $BUILDPLATFORM
 FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS build
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
-RUN corepack enable && corepack prepare pnpm@11.28.2 --activate
+# 可选国内镜像加速（默认空，不改变海外 CI 行为；国内可传 https://registry.npmmirror.com）
+ARG COREPACK_NPM_REGISTRY=
+ARG NPM_REGISTRY=
+RUN if [ -n "$COREPACK_NPM_REGISTRY" ]; then export COREPACK_NPM_REGISTRY; fi && \
+    corepack enable && corepack prepare pnpm@11.28.2 --activate
 WORKDIR /src
 
 # 1) 依赖（先只拷清单，充分利用层缓存；@mugsun/track-web 从 npm 拉取）
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --ignore-scripts
+    if [ -n "$NPM_REGISTRY" ]; then npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --ignore-scripts; \
+    else pnpm install --frozen-lockfile --ignore-scripts; fi
 
 # 2) 源码构建。VITE_API_URL 默认 /（同源，经本镜像 nginx 的 /api 反代到后端），
 #    后端地址在运行时由 MUGSUN_API_UPSTREAM 决定，无需为不同环境重新构建。
@@ -50,6 +55,7 @@ ENV MUGSUN_API_UPSTREAM=http://mugsun-boot:8080 \
     MUGSUN_GATEWAY_CIDRS= \
     MUGSUN_CSP_TILE_HOSTS= \
     MUGSUN_CSP_TRACK_HOSTS= \
+    MUGSUN_CSP_ALLOW_INTRANET_HTTP=false \
     MUGSUN_CSP_MODE=report-only \
     MUGSUN_CSP_REPORT_URI= \
     NGINX_ENVSUBST_FILTER=^MUGSUN_

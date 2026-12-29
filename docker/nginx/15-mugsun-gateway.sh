@@ -4,6 +4,7 @@
 #     - realip：只对来自这些网段的请求，用 X-Forwarded-For 还原真实客户端到 $remote_addr
 #     - $mugsun_from_gateway：来自网关时才透传 X-Forwarded-Proto
 #   MUGSUN_CSP_TILE_HOSTS / MUGSUN_CSP_TRACK_HOSTS：只允许 [A-Za-z0-9.*:/-] 与空格（防止 ; " 注入 CSP 头）。
+#   MUGSUN_CSP_ALLOW_INTRANET_HTTP：false（默认，仅允许 https:// / wss:// 且须为多段域名）| true（仅限私有化内网，额外允许 http:// / ws:// 及单段内网主机名）。
 #   MUGSUN_CSP_MODE：report-only（默认，只报告不拦截）| enforce（下发 Content-Security-Policy，
 #     并附加一份更严的 Content-Security-Policy-Report-Only 用于观察下一轮收紧）。
 #   MUGSUN_CSP_REPORT_URI：违规报告收集地址；为空时不输出 report-uri / report-to。
@@ -44,15 +45,27 @@ check_cidr() {
   esac
 }
 
+allow_intranet_http=${MUGSUN_CSP_ALLOW_INTRANET_HTTP:-false}
+case "$allow_intranet_http" in
+  true|false) ;;
+  *) die "MUGSUN_CSP_ALLOW_INTRANET_HTTP 只能是 true 或 false：$allow_intranet_http" ;;
+esac
+
 for v in MUGSUN_CSP_TILE_HOSTS MUGSUN_CSP_TRACK_HOSTS; do
   eval "val=\${$v:-}"
   case "$val" in *[!A-Za-z0-9.*:/\ -]*) die "$v 含非法字符（只允许 A-Z a-z 0-9 . * : / - 和空格）：$val" ;; esac
-  # 语义校验：每项必须是 https:// 或 wss:// 加具体主机（允许 *. 子域通配、端口、路径）；
-  # 单独的 *、只有协议（https: / http:）、协议加 *（https://*）、http:// 一律拒绝
+  # 语义校验：默认每项必须是 https:// 或 wss:// 加具体多段域名（允许 *. 子域通配、端口、路径）；
+  # 仅当显式开启 MUGSUN_CSP_ALLOW_INTRANET_HTTP=true 时，允许私有化内网 http:// / ws:// 及单段主机名；
+  # 单独的 *、只有协议（https: / http:）、协议加 *（https://*）一律拒绝
   set -f
   for h in $val; do
-    echo "$h" | grep -Eq '^(https|wss)://(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]{1,5})?(/[A-Za-z0-9./-]*)?$' \
-      || die "$v 只允许 https:// 或 wss:// 加具体域名（可用 *. 子域通配），不允许 *、https:、http: 等通配或明文地址：$h"
+    if [ "$allow_intranet_http" = true ]; then
+      echo "$h" | grep -Eq '^(https?|wss?)://(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?(/[A-Za-z0-9./-]*)?$' \
+        || die "$v 含非法地址（即使启用内网模式也不允许 *、http: 等通配）：$h"
+    else
+      echo "$h" | grep -Eq '^(https|wss)://(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]{1,5})?(/[A-Za-z0-9./-]*)?$' \
+        || die "$v 只允许 https:// 或 wss:// 加具体域名（可用 *. 子域通配），不允许 *、https:、http: 等通配或明文地址（内网明文可显式设 MUGSUN_CSP_ALLOW_INTRANET_HTTP=true）：$h"
+    fi
   done
   set +f
 done

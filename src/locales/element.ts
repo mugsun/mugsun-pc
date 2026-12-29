@@ -1,7 +1,47 @@
 import { shallowReactive, watch, type App } from 'vue'
-import { provideGlobalConfig } from 'element-plus'
+import { dayjs, provideGlobalConfig } from 'element-plus'
 import type { Language } from 'element-plus/es/locale'
 import { useUserStore } from '@/store/modules/user'
+
+/**
+ * 向 Element Plus 复用的 dayjs 注册 zh-cn 语言包（与 dayjs/locale/zh-cn 一致，关键为 weekStart: 1）：
+ * ElDatePicker / ElCalendar 读取 dayjs locale 的 weekStart，未注册时会回退到 en（周日起始）。
+ */
+const DAYJS_ZH_CN = {
+  name: 'zh-cn',
+  weekdays: '星期日_星期一_星期二_星期三_星期四_星期五_星期六'.split('_'),
+  weekdaysShort: '周日_周一_周二_周三_周四_周五_周六'.split('_'),
+  weekdaysMin: '日_一_二_三_四_五_六'.split('_'),
+  months: '一月_二月_三月_四月_五月_六月_七月_八月_九月_十月_十一月_十二月'.split('_'),
+  monthsShort: '1月_2月_3月_4月_5月_6月_7月_8月_9月_10月_11月_12月'.split('_'),
+  ordinal: (n: number, period?: string) => (period === 'W' ? `${n}周` : `${n}日`),
+  weekStart: 1,
+  yearStart: 4,
+  formats: {
+    LT: 'HH:mm',
+    LTS: 'HH:mm:ss',
+    L: 'YYYY/MM/DD',
+    LL: 'YYYY年M月D日',
+    LLL: 'YYYY年M月D日Ah点mm分',
+    LLLL: 'YYYY年M月D日ddddAh点mm分'
+  },
+  relativeTime: {
+    future: '%s内',
+    past: '%s前',
+    s: '几秒',
+    m: '1 分钟',
+    mm: '%d 分钟',
+    h: '1 小时',
+    hh: '%d 小时',
+    d: '1 天',
+    dd: '%d 天',
+    M: '1 个月',
+    MM: '%d 个月',
+    y: '1 年',
+    yy: '%d 年'
+  }
+}
+dayjs.locale(DAYJS_ZH_CN, undefined, true)
 
 /** Element Plus 弹层的 z-index 起算值：App.vue 的 ConfigProvider 和组件树外的全局配置必须是同一个数 */
 export const ELEMENT_Z_INDEX = 3000
@@ -56,6 +96,15 @@ export function elementLocale(lang: string): Language | undefined {
   return localeCache[key] ?? localeCache.zh
 }
 
+/** 同步 dayjs 全局语言（中文下周一为一周起始）与 <html lang> 属性 */
+export function syncRuntimeLocale(lang: string): void {
+  const isEn = lang === 'en'
+  dayjs.locale(isEn ? 'en' : 'zh-cn')
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = isEn ? 'en' : 'zh-CN'
+  }
+}
+
 /**
  * 给一个 Vue app 写入 Element Plus 的 app 级全局配置（locale + 弹层 z-index），并跟随用户语言切换。
  * MessageBox / Message / Notification 渲染在组件树外，不读 App.vue 的 ConfigProvider，所以要走 provideGlobalConfig。
@@ -75,6 +124,7 @@ export function bindElementLocale(app: App): void {
   }
   const ensureAndApply = (lang: string) => {
     const key = normalizeElementLang(lang)
+    syncRuntimeLocale(key)
     applyConfig(key)
     if (!localeCache[key]) {
       void loadElementLocale(key).then(() => {

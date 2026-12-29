@@ -86,7 +86,11 @@
 @media only screen and (width <= 1180px) {
   .app-layout {
     #app-content-shell {
-      height: 100dvh;
+      height: 100vh;
+
+      @supports (height: 100dvh) {
+        height: 100dvh;
+      }
     }
   }
 }
