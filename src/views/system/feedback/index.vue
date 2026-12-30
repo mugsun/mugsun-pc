@@ -108,7 +108,7 @@
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.feedback.colOperation')"
-              width="160"
+              width="200"
               :fixed="narrow ? false : 'right'"
             >
               <template #default="{ row }">
