@@ -75,6 +75,8 @@ describe('trackSpatial · 回放 / 用户可点', () => {
 
   it('distinctId 或有限 userId 可跳用户', () => {
     expect(pointHasUser({ distinctId: 'd1' })).toBe(true)
+    expect(pointHasUser({ userId: '9007199254740993123' })).toBe(true)
+    expect(pointHasUser({ userId: '  ' })).toBe(false)
     expect(pointHasUser({ userId: 42 })).toBe(true)
     expect(pointHasUser({ userId: 0 })).toBe(true)
     expect(pointHasUser({ userId: null })).toBe(false)

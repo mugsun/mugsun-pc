@@ -1,21 +1,18 @@
 /**
  * 埋点「空间行为」契约形状（对齐 boot GET /api/system/track/spatial）。
  * mode：agg（cells+weight 热力）| points（点图层）
- * cells/points 类型与 @/gis/trackSpatial 对齐，供页壳与 GisSpatialMap 共用。
+ * cells/points 类型与 @/modules/trackSpatial 对齐，供页壳与 GisSpatialMap 共用。
  *
  * 列表类 query（eventNames / funnelSteps）必须 join(',') 成单个 String 下发，
  * 与漏斗页 steps 一致；勿传 string[]（axios 会变成 eventNames[]=）。
  */
 
-import type { TrackSpatialCell, TrackSpatialPoint } from '@/gis/trackSpatial'
-import { filterValidCells, filterValidPoints } from '@/gis/trackSpatial'
+import type { TrackSpatialCell, TrackSpatialPoint } from '@/modules/trackSpatial'
+import { filterValidCells, filterValidPoints } from '@/modules/trackSpatial'
 
 export type { TrackSpatialCell, TrackSpatialPoint }
 
-/**
- * boot points[].userId 是 string（缺则省略）。
- * gis TrackSpatialPoint 仍可能标 number|null；页壳统一成 string | null | undefined，跳转勿 Number()。
- */
+/** UI 出参已规范为字符串，兼容旧数字输入时也不转回数字。 */
 export type TrackSpatialPointShell = Omit<TrackSpatialPoint, 'userId'> & {
   userId?: string | null
 }
@@ -138,11 +135,8 @@ export function normalizeSpatialResult(
 ): TrackSpatialResult {
   const mode = normalizeSpatialMode(raw?.mode)
   const cells = filterValidCells(raw?.cells ?? [])
-  // gis 类型可能是 number；boot 实为 string —— 页侧统一成原字符串，避免 Number 丢精度
-  const points: TrackSpatialPointShell[] = filterValidPoints(
-    (raw?.points ?? []) as TrackSpatialPoint[]
-  ).map((p) => {
-    const uid = normalizeSpatialUserId((p as { userId?: string | number | null }).userId)
+  const points: TrackSpatialPointShell[] = filterValidPoints(raw?.points).map((p) => {
+    const uid = normalizeSpatialUserId(p.userId)
     const base: TrackSpatialPointShell = {
       lon: p.lon,
       lat: p.lat,
@@ -182,13 +176,7 @@ export type SpatialJump =
  * 否则有 userId/distinctId → 用户；无 id 不跳。
  */
 export function resolveSpatialPointJump(
-  point:
-    | Pick<TrackSpatialPointShell, 'sessionId' | 'userId' | 'distinctId'>
-    | (Pick<TrackSpatialPoint, 'sessionId' | 'distinctId'> & {
-        userId?: string | number | null
-      })
-    | null
-    | undefined,
+  point: Pick<TrackSpatialPoint, 'sessionId' | 'userId' | 'distinctId'> | null | undefined,
   canReplay: boolean
 ): SpatialJump {
   if (!point) return { kind: 'none', reason: 'no-id' }
@@ -198,7 +186,7 @@ export function resolveSpatialPointJump(
     return { kind: 'replay', sessionId }
   }
   // 原字符串 id，勿 Number()（雪花会丢精度）
-  const userId = normalizeSpatialUserId(point.userId as string | number | null | undefined)
+  const userId = normalizeSpatialUserId(point.userId)
   const distinctId = String(point.distinctId || '').trim() || undefined
   if (userId || distinctId) {
     return { kind: 'user', userId, distinctId }

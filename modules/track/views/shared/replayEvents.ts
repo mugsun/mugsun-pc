@@ -18,6 +18,41 @@ export interface ReplayEventLike {
   timestamp?: unknown
 }
 
+export interface ReplayBlockRef {
+  seq: number
+  segmentId?: string | null
+  key?: string
+}
+
+export interface ReplaySegmentGroup {
+  /** 录制分段标识；旧格式无分段时为空串 '' */
+  segmentId: string
+  /** 该分段内按升序去重后的 seq 列表 */
+  seqs: number[]
+}
+
+/**
+ * 按 segmentId 分组并保留服务端返回的分段顺序（后端已按段首事件时间升序排列）。
+ * 不同分段拥有独立的 rrweb DOM 节点编号体系，必须按分段隔离拼块与播放，避免跨段 DOM 错位。
+ */
+export function groupReplayBlocksBySegment(blocks: ReplayBlockRef[]): ReplaySegmentGroup[] {
+  const groups = new Map<string, Set<number>>()
+  for (const block of blocks) {
+    if (typeof block?.seq !== 'number' || !Number.isFinite(block.seq) || block.seq < 0) continue
+    const segmentId = typeof block.segmentId === 'string' ? block.segmentId.trim() : ''
+    let set = groups.get(segmentId)
+    if (!set) {
+      set = new Set<number>()
+      groups.set(segmentId, set)
+    }
+    set.add(Math.trunc(block.seq))
+  }
+  return Array.from(groups.entries()).map(([segmentId, seqs]) => ({
+    segmentId,
+    seqs: Array.from(seqs).sort((a, b) => a - b)
+  }))
+}
+
 export interface AssembledReplay<T> {
   /** 可直接交给 rrweb-player 的事件 */
   events: T[]

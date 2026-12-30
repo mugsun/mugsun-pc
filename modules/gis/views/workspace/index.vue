@@ -593,7 +593,8 @@
     type GisProviderStatus,
     type GisScene
   } from '@/api/gis'
-  import { enableTrack } from '@/modules/flags'
+  import { isTrackRuntimeOn } from '@/modules/flags'
+  import { useUserStore } from '@/store/modules/user'
   import { geoPointsToSketch } from '@/gis/trackHeat'
   import { rememberGisProvider, rememberedOrFirst } from '@/gis/preferProvider'
   import {
@@ -726,7 +727,18 @@
   const canUndo = ref(false)
   const canRedo = ref(false)
   const heatmapOn = ref(false)
-  const trackModuleOn = enableTrack
+  const userStore = useUserStore()
+  const loadTrackApi = Object.values(
+    import.meta.glob<{
+      fetchTrackAppPage(params: { pageNum: number; pageSize: number }): Promise<{
+        records?: { appKey?: string }[]
+      }>
+      fetchTrackGeo(params: { appKey: string; days: number }): Promise<{
+        points?: { lon: number; lat: number }[]
+      }>
+    }>('/modules/track/api.ts')
+  ).at(0)
+  const trackModuleOn = computed(() => !!loadTrackApi && isTrackRuntimeOn(userStore.info))
   const trackHeatOn = ref(false)
   const TRACK_HEAT_ID = 'track-heat'
   const clusterOn = ref(false)
@@ -1574,7 +1586,7 @@
   }
 
   const toggleTrackHeat = async (): Promise<void> => {
-    if (!enableTrack) {
+    if (!loadTrackApi || !trackModuleOn.value) {
       return
     }
     if (trackHeatOn.value) {
@@ -1584,10 +1596,10 @@
       return
     }
     try {
-      const { fetchTrackAppPage, fetchTrackGeo } = await import('@/api/track')
+      const { fetchTrackAppPage, fetchTrackGeo } = await loadTrackApi()
       const preferred = localStorage.getItem('track:appKey') || ''
       const page = await fetchTrackAppPage({ pageNum: 1, pageSize: 20 })
-      const records = (page?.records || []) as { appKey?: string }[]
+      const records = page?.records || []
       if (!records.length) {
         ElMessage.info(t('pages.gis.trackHeatEmpty'))
         return

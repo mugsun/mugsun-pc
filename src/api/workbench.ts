@@ -3,13 +3,13 @@ import request from '@/utils/http'
 export interface WorkbenchChartItem {
   name: string
   key?: string | null
-  value: number
+  value?: number | null
 }
 
 export interface WorkbenchActivityDay {
   date: string
-  loginCount: number
-  operCount: number
+  loginCount?: number | null
+  operCount?: number | null
 }
 
 export interface WorkbenchLastLogin {
@@ -29,13 +29,15 @@ export interface WorkbenchRecentOp {
 }
 
 export interface WorkbenchOverview {
-  userCount?: number
-  deptCount?: number
-  roleCount?: number
-  todoCount?: number
-  noticeUnread?: number
-  todayLoginCount?: number
-  todayOperCount?: number
+  userCount?: number | null
+  deptCount?: number | null
+  roleCount?: number | null
+  todoCount?: number | null
+  noticeUnread?: number | null
+  todayLoginCount?: number | null
+  todayOperCount?: number | null
+  /** 日志服务是否可用（Cloud 跨服务熔断降级时为 false，前端显式展示降级态而非 0/无数据） */
+  logAvailable?: boolean | null
   currentTenantId?: string | null
   currentTenantName?: string | null
   tenantViewAll?: boolean

@@ -32,6 +32,8 @@
     "src/utils/csv.ts",
     "src/utils/http/traceId.ts",
     "src/utils/http/fieldErrors.ts",
-    "src/utils/file/validateFile.ts"
+    "src/utils/file/validateFile.ts",
+    "src/utils/sessionEpoch.ts",
+    "src/views/dashboard/console/workbenchUtils.ts"
   ]
 }

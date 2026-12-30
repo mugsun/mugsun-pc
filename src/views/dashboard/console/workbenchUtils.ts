@@ -1,4 +1,4 @@
-import type { WorkbenchChartItem, WorkbenchLastLogin } from '@/api/workbench'
+import type { WorkbenchChartItem, WorkbenchLastLogin, WorkbenchOverview } from '@/api/workbench'
 
 export type UserStatusKind = 'enabled' | 'disabled' | 'other'
 
@@ -11,10 +11,10 @@ export interface NormalizedStatusItem {
 }
 
 export interface NormalizedUserStatus {
-  total: number
-  enabled: number
-  disabled: number
-  activeRate: number
+  total: number | null
+  enabled: number | null
+  disabled: number | null
+  activeRate: number | null
   /** 图表实际渲染切片（仅保留 value > 0 的项） */
   slices: NormalizedStatusItem[]
   /** 右侧明细行（有数据时固定保底「启用 / 停用」两项，确保单切片场景也对称饱满） */
@@ -85,17 +85,20 @@ export function normalizeUserStatus(
   raw: WorkbenchChartItem[] | undefined | null
 ): NormalizedUserStatus {
   const rows = Array.isArray(raw) ? raw : []
-  let enabled = 0
-  let disabled = 0
+  let enabled: number | null = 0
+  let disabled: number | null = 0
+  let unknownOther = false
   const others: Array<{ key: string; rawName: string; value: number }> = []
 
   for (const item of rows) {
-    const val = Math.max(0, Number(item?.value) || 0)
+    const val = workbenchCount(item?.value)
     const kind = classifyUserStatus(item)
     if (kind === 'enabled') {
-      enabled += val
+      enabled = enabled == null || val == null ? null : enabled + val
     } else if (kind === 'disabled') {
-      disabled += val
+      disabled = disabled == null || val == null ? null : disabled + val
+    } else if (val == null) {
+      unknownOther = true
     } else if (val > 0) {
       others.push({
         key: String(item?.key ?? item?.name ?? 'other'),
@@ -103,6 +106,11 @@ export function normalizeUserStatus(
         value: val
       })
     }
+  }
+
+  // 聚合接口可省略零值分组，但显式未知的分项不能用于计算总数或占比。
+  if (enabled == null || disabled == null || unknownOther) {
+    return { total: null, enabled, disabled, activeRate: null, slices: [], breakdown: [] }
   }
 
   const otherTotal = others.reduce((acc, o) => acc + o.value, 0)
@@ -161,11 +169,17 @@ export function buildRankedBars(
   limit = 6
 ): RankedBarItem[] {
   const rows = (Array.isArray(raw) ? raw : [])
-    .map((item) => ({
-      name: String(item?.name ?? '').trim(),
-      key: String(item?.key ?? item?.name ?? '').trim(),
-      value: Math.max(0, Number(item?.value) || 0)
-    }))
+    .flatMap((item) => {
+      const value = workbenchCount(item?.value)
+      if (value == null) return []
+      return [
+        {
+          name: String(item?.name ?? '').trim(),
+          key: String(item?.key ?? item?.name ?? '').trim(),
+          value
+        }
+      ]
+    })
     .filter((r) => r.name.length > 0 || r.value > 0)
 
   if (!rows.length) return []
@@ -186,8 +200,8 @@ export function buildRankedBars(
 }
 
 /** 计算平均每部门人数（保留 1 位小数，避免除以 0） */
-export function calcAvgUsersPerDept(userCount: number, deptCount: number): string {
-  if (!deptCount || deptCount <= 0) return ''
+export function calcAvgUsersPerDept(userCount: number | null, deptCount: number | null): string {
+  if (userCount == null || !deptCount || deptCount <= 0) return ''
   return (Math.max(0, userCount) / deptCount).toFixed(1)
 }
 
@@ -272,6 +286,73 @@ export function shouldShowRoleBadge(displayName: string, roleLabel: string): boo
   return name !== role
 }
 
+// 缺省、空串和非法值都不能当作统计值 0。
+export function workbenchCount(value: unknown): number | null {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return null
+  const count = Number(value)
+  return Number.isFinite(count) && count >= 0 ? count : null
+}
+
+function formatCalendarDate(now: Date, timeZone?: string): string {
+  try {
+    return new Intl.DateTimeFormat('sv-SE', {
+      ...(timeZone ? { timeZone } : {}),
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(now)
+  } catch {
+    const year = now.getFullYear()
+    const month = String(now.getMonth() + 1).padStart(2, '0')
+    const day = String(now.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+}
+
+/** 优先采用后端显式统计；日志服务降级（logAvailable=false）时不伪造 0；趋势回填按日期匹配，不假定最后一项即今日。 */
+export function workbenchSummary(
+  data: WorkbenchOverview = {},
+  now = new Date(),
+  timeZone?: string
+) {
+  const logAvailable = data.logAvailable !== false
+  const activity = data.charts?.activity7d
+  const today = formatCalendarDate(now, timeZone)
+  const todayRow = Array.isArray(activity) ? activity.find((day) => day?.date === today) : undefined
+  return {
+    userCount: workbenchCount(data.userCount),
+    deptCount: workbenchCount(data.deptCount),
+    roleCount: workbenchCount(data.roleCount),
+    todoCount: workbenchCount(data.todoCount),
+    noticeUnread: workbenchCount(data.noticeUnread),
+    todayLoginCount: logAvailable
+      ? (workbenchCount(data.todayLoginCount) ?? workbenchCount(todayRow?.loginCount))
+      : null,
+    todayOperCount: logAvailable
+      ? (workbenchCount(data.todayOperCount) ?? workbenchCount(todayRow?.operCount))
+      : null,
+    logAvailable,
+    currentTenantId: data.currentTenantId,
+    currentTenantName: data.currentTenantName,
+    tenantViewAll: data.tenantViewAll,
+    myLastLogin: data.myLastLogin
+  }
+}
+
+/** 概览优先；不同租户之间不拼接名称和编号，显式 false 不能被身份里的 true 覆盖。 */
+export function resolveTenantView(info: Partial<Api.Auth.UserInfo>, data: WorkbenchOverview) {
+  const id = String(data.currentTenantId ?? '').trim()
+  const name = String(data.currentTenantName ?? '').trim()
+  const sameTenant = id
+    ? id === String(info.tenantId ?? '').trim()
+    : !name || name === info.tenantName
+  return {
+    tenantId: id || (sameTenant ? info.tenantId : null),
+    tenantName: name || (sameTenant ? info.tenantName : null),
+    tenantViewAll: data.tenantViewAll ?? (sameTenant && info.tenantViewAll)
+  }
+}
+
 /** 格式化当前租户上下文徽章 */
 export function formatTenantBadge(
   input: {
@@ -279,7 +360,7 @@ export function formatTenantBadge(
     tenantName?: string | null
     tenantViewAll?: boolean
   },
-  labels: { platformTenant: string; allTenants: string }
+  labels: { platformTenant: string; allTenants: string; unknownTenant?: string }
 ): string {
   if (input.tenantViewAll) {
     return labels.allTenants
@@ -290,7 +371,7 @@ export function formatTenantBadge(
   if (resolvedName && id) {
     return `${resolvedName} · ${id}`
   }
-  return resolvedName || id
+  return resolvedName || id || labels.unknownTenant || '—'
 }
 
 /** 格式化 Hero Strip 上次登录元信息 */

@@ -36,30 +36,18 @@
     maxCellWeight,
     normalizeHeatWeight,
     pointDimmed,
-    type TrackSpatialCell,
-    type TrackSpatialPoint,
-    type TrackSpatialViewport
+    type TrackSpatialPoint
   } from '@/gis/trackSpatial'
   import { DEFAULT_SCENE, type GisProviderCode } from '@/gis/types'
+  import type { SpatialMapProps, SpatialMapEvents } from '@/modules/trackSpatial'
 
-  const props = withDefaults(
-    defineProps<{
-      mode: 'agg' | 'points'
-      cells?: TrackSpatialCell[]
-      points?: TrackSpatialPoint[]
-      truncated?: boolean
-    }>(),
-    {
-      cells: () => [],
-      points: () => [],
-      truncated: false
-    }
-  )
+  const props = withDefaults(defineProps<SpatialMapProps>(), {
+    cells: () => [],
+    points: () => [],
+    truncated: false
+  })
 
-  const emit = defineEmits<{
-    'update:viewport': [TrackSpatialViewport]
-    'select-point': [TrackSpatialPoint]
-  }>()
+  const emit = defineEmits<SpatialMapEvents>()
 
   const host = ref<HTMLElement>()
   let map: Map | undefined

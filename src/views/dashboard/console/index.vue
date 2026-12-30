@@ -53,7 +53,8 @@
             <div class="stat-bottom">
               <div class="stat-count tabular-nums">
                 <ElSkeleton v-if="overviewLoading" :rows="1" animated class="stat-skeleton" />
-                <ArtCountTo v-else :target="Number(s.count || 0)" :duration="520" />
+                <ArtCountTo v-else-if="s.count != null" :target="s.count" :duration="520" />
+                <span v-else>—</span>
               </div>
               <ArtSvgIcon v-if="s.path" icon="ri:arrow-right-s-line" class="stat-arrow" />
             </div>
@@ -83,20 +84,27 @@
         >
           <div class="card-head">
             <span class="card-title">{{ $t('pages.dashboard.console.activityTrendTitle') }}</span>
-            <div v-if="!overviewLoading && !activityEmpty" class="trend-summary tabular-nums">
+            <div
+              v-if="
+                !overviewLoading &&
+                !logUnavailable &&
+                (todayOperCount != null || todayLoginCount != null || !activityEmpty)
+              "
+              class="trend-summary tabular-nums"
+            >
               <span class="trend-metric">
                 <span class="metric-dot metric-dot--oper" aria-hidden="true"></span>
                 <span class="trend-metric__label">{{
                   $t('pages.dashboard.console.todayOperLabel')
                 }}</span>
-                <strong class="trend-metric__val">{{ todayOperCount }}</strong>
+                <strong class="trend-metric__val">{{ todayOperCount ?? '—' }}</strong>
               </span>
               <span class="trend-metric">
                 <span class="metric-dot metric-dot--login" aria-hidden="true"></span>
                 <span class="trend-metric__label">{{
                   $t('pages.dashboard.console.todayLoginLabel')
                 }}</span>
-                <strong class="trend-metric__val">{{ todayLoginCount }}</strong>
+                <strong class="trend-metric__val">{{ todayLoginCount ?? '—' }}</strong>
               </span>
             </div>
           </div>
@@ -105,7 +113,12 @@
             v-if="!overviewLoading && activityEmpty"
             scene="empty-chart"
             size="compact"
-            :description="$t('pages.dashboard.console.activityEmpty')"
+            data-test="activity-empty-state"
+            :description="
+              logUnavailable
+                ? $t('pages.dashboard.console.logServiceUnavailable')
+                : $t('pages.dashboard.console.activityEmpty')
+            "
           />
           <div
             v-show="!overviewLoading && !activityEmpty"
@@ -276,7 +289,9 @@
                 @click="selectQueueTab('ops')"
               >
                 <span>{{ $t('pages.dashboard.console.recentOps') }}</span>
-                <span class="seg-count tabular-nums">{{ recentOpsList.length }}</span>
+                <span class="seg-count tabular-nums">{{
+                  logUnavailable ? '—' : recentOpsList.length
+                }}</span>
               </button>
             </div>
 
@@ -327,10 +342,15 @@
 
           <template v-else>
             <ArtEmptyState
-              v-if="!overviewLoading && !recentOpsList.length"
+              v-if="!overviewLoading && (logUnavailable || !recentOpsList.length)"
               scene="empty-data"
               size="compact"
-              :description="$t('pages.dashboard.console.noRecentOps')"
+              data-test="recent-ops-empty-state"
+              :description="
+                logUnavailable
+                  ? $t('pages.dashboard.console.logServiceUnavailable')
+                  : $t('pages.dashboard.console.noRecentOps')
+              "
             />
             <ul
               v-else-if="!overviewLoading"
@@ -422,7 +442,7 @@
           <div class="card-head">
             <span class="card-title">
               {{ $t('pages.dashboard.console.notice') }}
-              <span v-if="overview.noticeUnread" class="unread-pill tabular-nums">
+              <span v-if="(overview.noticeUnread ?? 0) > 0" class="unread-pill tabular-nums">
                 {{ overview.noticeUnread }}
               </span>
             </span>
@@ -518,12 +538,11 @@
     saveWorkbenchShortcuts,
     type WorkbenchActivityDay,
     type WorkbenchChartItem,
-    type WorkbenchLastLogin,
     type WorkbenchRecentOp
   } from '@/api/workbench'
   import { useSettingStore } from '@/store/modules/setting'
   import { useUserStore } from '@/store/modules/user'
-  import { isAiRuntimeOn, isGisRuntimeOn, isTrackRuntimeOn } from '@/modules/flags'
+  import { availableModules } from '@/router/modules/availability'
   import { useI18n } from 'vue-i18n'
   import ChangelogCard from './ChangelogCard.vue'
   import {
@@ -539,6 +558,9 @@
     isOperLogSuccess,
     normalizeUserStatus,
     resolveRoleBadge,
+    resolveTenantView,
+    workbenchCount,
+    workbenchSummary,
     shouldShowRoleBadge
   } from './workbenchUtils'
 
@@ -571,21 +593,22 @@
   )
   const enabledModules = computed(() => {
     const mods: Array<{ key: string; label: string; icon: string }> = []
-    if (isAiRuntimeOn(userInfo.value)) {
+    const available = availableModules(userInfo.value)
+    if (available.ai) {
       mods.push({
         key: 'ai',
         label: t('pages.dashboard.console.moduleAi'),
         icon: 'ri:robot-2-line'
       })
     }
-    if (isGisRuntimeOn(userInfo.value)) {
+    if (available.gis) {
       mods.push({
         key: 'gis',
         label: t('pages.dashboard.console.moduleGis'),
         icon: 'ri:earth-line'
       })
     }
-    if (isTrackRuntimeOn(userInfo.value)) {
+    if (available.track) {
       mods.push({
         key: 'track',
         label: t('pages.dashboard.console.moduleTrack'),
@@ -663,31 +686,7 @@
   const fmtRelative = (raw?: string) => formatRelativeTime(raw, t)
 
   // ===== 概览与 Tier-2 聚合数据 =====
-  const overview = reactive<{
-    userCount: number
-    deptCount: number
-    roleCount: number
-    todoCount: number
-    noticeUnread: number
-    todayLoginCount: number | null
-    todayOperCount: number | null
-    currentTenantId: string | null
-    currentTenantName: string | null
-    tenantViewAll: boolean
-    myLastLogin: WorkbenchLastLogin | null
-  }>({
-    userCount: 0,
-    deptCount: 0,
-    roleCount: 0,
-    todoCount: 0,
-    noticeUnread: 0,
-    todayLoginCount: null,
-    todayOperCount: null,
-    currentTenantId: null,
-    currentTenantName: null,
-    tenantViewAll: false,
-    myLastLogin: null
-  })
+  const overview = reactive(workbenchSummary())
 
   const userStatusRaw = ref<WorkbenchChartItem[]>([])
   const tenantRaw = ref<WorkbenchChartItem[]>([])
@@ -709,19 +708,11 @@
   const heroSubline = computed(() => lastLoginLine.value || '\u00A0')
 
   const tenantBadgeText = computed(() => {
-    const roles = Array.isArray(userInfo.value.roles) ? userInfo.value.roles : []
-    const isSuper = roles.includes('R_SUPER')
-    const tenantId =
-      overview.currentTenantId || userInfo.value.tenantId || (isSuper ? '000000' : null)
-    const tenantName = overview.currentTenantName || userInfo.value.tenantName || null
-    const tenantViewAll = Boolean(overview.tenantViewAll || userInfo.value.tenantViewAll)
-    return formatTenantBadge(
-      { tenantId, tenantName, tenantViewAll },
-      {
-        platformTenant: t('pages.dashboard.console.platformTenant'),
-        allTenants: t('pages.dashboard.console.tenantViewAll')
-      }
-    )
+    return formatTenantBadge(resolveTenantView(userInfo.value, overview), {
+      platformTenant: t('pages.dashboard.console.platformTenant'),
+      allTenants: t('pages.dashboard.console.tenantViewAll'),
+      unknownTenant: t('pages.dashboard.console.tenantUnknown')
+    })
   })
 
   // ===== 用户状态语义规范化（KPI 启用率条 + 中空环形图 + 右侧明细共源）=====
@@ -746,22 +737,15 @@
   )
 
   // ===== 4 个语义上下文 KPI 瓦片 =====
-  const todayOperCount = computed(() => {
-    if (overview.todayOperCount != null) return Number(overview.todayOperCount)
-    const last = activityData.value[activityData.value.length - 1]
-    return Number(last?.operCount || 0)
-  })
-  const todayLoginCount = computed(() => {
-    if (overview.todayLoginCount != null) return Number(overview.todayLoginCount)
-    const last = activityData.value[activityData.value.length - 1]
-    return Number(last?.loginCount || 0)
-  })
+  const logUnavailable = computed(() => overview.logAvailable === false)
+  const todayOperCount = computed(() => overview.todayOperCount)
+  const todayLoginCount = computed(() => overview.todayLoginCount)
 
   const statTiles = computed<
     Array<{
       key: string
       label: string
-      count: number
+      count: number | null
       path: string
       color: string
       icon: KpiIconName
@@ -772,9 +756,11 @@
       alert?: boolean
     }>
   >(() => {
-    const todoNum = Number(overview.todoCount || 0)
+    const todoNum = overview.todoCount
+    const hasTodo = todoNum != null && todoNum > 0
     const avgDept = calcAvgUsersPerDept(overview.userCount, overview.deptCount)
-    const hasStatus = userStatusNorm.value.total > 0
+    const { activeRate, total } = userStatusNorm.value
+    const hasStatus = total != null && total > 0 && activeRate != null
     return [
       {
         key: 'user',
@@ -788,12 +774,9 @@
               enabled: userStatusNorm.value.enabled,
               disabled: userStatusNorm.value.disabled
             })
-          : t('pages.dashboard.console.kpiUserSummary', {
-              enabled: overview.userCount,
-              disabled: 0
-            }),
-        rateText: hasStatus ? `${userStatusNorm.value.activeRate}%` : undefined,
-        progress: hasStatus ? userStatusNorm.value.activeRate : overview.userCount > 0 ? 100 : 0
+          : '',
+        rateText: hasStatus ? `${activeRate}%` : undefined,
+        progress: hasStatus ? activeRate : undefined
       },
       {
         key: 'dept',
@@ -814,7 +797,7 @@
         color: isDark.value ? '#5B8AF9' : '#2B5AE0',
         icon: 'role',
         subText:
-          todayOperCount.value > 0
+          todayOperCount.value != null
             ? t('pages.dashboard.console.kpiTodayOper', { count: todayOperCount.value })
             : t('pages.dashboard.console.kpiRolePerm')
       },
@@ -823,19 +806,20 @@
         label: t('pages.dashboard.console.myTodo'),
         count: todoNum,
         path: '/system/flow-todo',
-        color:
-          todoNum === 0
-            ? 'var(--art-gray-500)'
-            : todoNum >= 10
-              ? 'var(--el-color-danger)'
-              : 'var(--el-color-warning)',
+        color: !hasTodo
+          ? 'var(--art-gray-500)'
+          : todoNum >= 10
+            ? 'var(--el-color-danger)'
+            : 'var(--el-color-warning)',
         icon: 'todo',
         subText:
-          todoNum > 0
-            ? t('pages.dashboard.console.kpiTodoPending')
-            : t('pages.dashboard.console.kpiTodoCalm'),
-        subClass: todoNum > 0 ? 'stat-sub--alert' : 'stat-sub--calm',
-        alert: todoNum > 0
+          todoNum == null
+            ? ''
+            : hasTodo
+              ? t('pages.dashboard.console.kpiTodoPending')
+              : t('pages.dashboard.console.kpiTodoCalm'),
+        subClass: hasTodo ? 'stat-sub--alert' : 'stat-sub--calm',
+        alert: hasTodo
       }
     ]
   })
@@ -850,6 +834,7 @@
 
   const activityEmpty = computed(
     () =>
+      logUnavailable.value ||
       activityData.value.length === 0 ||
       !activityData.value.some(
         (d) => Number(d?.loginCount || 0) > 0 || Number(d?.operCount || 0) > 0
@@ -885,8 +870,8 @@
     const splitLine = isDark.value ? 'rgba(255, 255, 255, 0.06)' : '#EDF0F5'
     const primary = isDark.value ? '#5B8AF9' : '#2B5AE0'
     const emerald = isDark.value ? '#34D399' : '#0E9F6E'
-    const operValues = activityData.value.map((d) => Number(d.operCount || 0))
-    const loginValues = activityData.value.map((d) => Number(d.loginCount || 0))
+    const operValues = activityData.value.map((d) => workbenchCount(d.operCount))
+    const loginValues = activityData.value.map((d) => workbenchCount(d.loginCount))
     const activePoints = activityData.value.filter(
       (d) => Number(d.operCount || 0) > 0 || Number(d.loginCount || 0) > 0
     ).length
@@ -1044,12 +1029,6 @@
 
   const distEmpty = computed(() => activeRankedBars.value.length === 0)
   const distCardTitle = computed(() => {
-    if (overviewLoading.value) {
-      const roles = Array.isArray(userInfo.value.roles) ? userInfo.value.roles : []
-      return roles.includes('R_SUPER')
-        ? t('pages.dashboard.console.tenantDistTitle')
-        : t('pages.dashboard.console.deptUserChart')
-    }
     return distMode.value === 'tenant' && hasTenantField.value
       ? t('pages.dashboard.console.tenantDistTitle')
       : t('pages.dashboard.console.deptUserChart')
@@ -1072,7 +1051,7 @@
   // 若无待办且存在个人最近操作，自动切到「最近操作」避免首页底部空置
   watch([todoLoading, overviewLoading], ([tLoading, oLoading]) => {
     if (tLoading || oLoading || userTouchedQueueTab.value) return
-    if (todoList.value.length === 0 && recentOpsList.value.length > 0) {
+    if (todoList.value.length === 0 && !logUnavailable.value && recentOpsList.value.length > 0) {
       queueTab.value = 'ops'
     }
   })
@@ -1130,17 +1109,7 @@
     overviewLoading.value = true
     try {
       const d = (await fetchWorkbenchOverview()) || {}
-      overview.userCount = Number(d.userCount ?? 0)
-      overview.deptCount = Number(d.deptCount ?? 0)
-      overview.roleCount = Number(d.roleCount ?? 0)
-      overview.todoCount = Number(d.todoCount ?? 0)
-      overview.noticeUnread = Number(d.noticeUnread ?? 0)
-      overview.todayLoginCount = d.todayLoginCount != null ? Number(d.todayLoginCount) : null
-      overview.todayOperCount = d.todayOperCount != null ? Number(d.todayOperCount) : null
-      overview.currentTenantId = d.currentTenantId ?? null
-      overview.currentTenantName = d.currentTenantName ?? null
-      overview.tenantViewAll = Boolean(d.tenantViewAll)
-      overview.myLastLogin = d.myLastLogin ?? null
+      Object.assign(overview, workbenchSummary(d))
 
       const charts = d.charts || {}
       userStatusRaw.value = Array.isArray(charts.userStatus) ? charts.userStatus : []

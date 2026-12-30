@@ -35,6 +35,22 @@ describe('transportKey', () => {
     vi.stubEnv('VITE_CRYPTO_API_KEY', '')
   })
 
+  it('旧初始化清理不能释放新会话的在途锁或覆盖静默设置', async () => {
+    const first = Promise.withResolvers<unknown>()
+    const second = Promise.withResolvers<unknown>()
+    fetchCryptoBootstrap.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const old = ensureTransportKey(true)
+    clearTransportKey()
+    const current = ensureTransportKey(true, { silent: true })
+    first.reject(new Error('cancelled'))
+    await old
+    const joined = ensureTransportKey(true)
+    second.reject(new Error('offline'))
+    expect(await Promise.all([current, joined])).toEqual([false, false])
+    expect(fetchCryptoBootstrap).toHaveBeenCalledTimes(2)
+    expect(elMessageError).not.toHaveBeenCalled()
+  })
+
   it('未登录不请求 bootstrap，且内存无密钥', async () => {
     const ok = await ensureTransportKey(false)
     expect(ok).toBe(false)

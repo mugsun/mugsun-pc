@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
@@ -40,7 +40,13 @@ export default defineConfig({
     setupFiles: ['tests/setup.ts'],
     include: ['tests/unit/**/*.test.ts'],
     // e2e 由 Playwright 独立运行，避免 vitest 误收
-    exclude: ['e2e/**', 'node_modules/**'],
+    exclude: [
+      'e2e/**',
+      'node_modules/**',
+      ...['gis', 'track']
+        .filter((name) => !existsSync(resolvePath(`modules/${name}`)))
+        .map((name) => `tests/unit/${name}/**`)
+    ],
     clearMocks: true,
     restoreMocks: true,
     // 时间格式化用例涉及本地时区显示，固定 TZ 保证跨机器结果一致

@@ -1,6 +1,6 @@
 <!-- 会话回放播放器抽屉（回放列表页/错误详情共用）：
-     按 detail 块清单逐 seq 拉取块内容（R 信封外裸 JSON，skipEnvelope），按 seq 排序拼接后
-     rrweb-player 渲染（时间轴/倍速/暂停内建）；个别缺失/过期块容错跳过。
+     按 detail 块清单按 segmentId 分组、组内逐 seq 拉取块内容（R 信封外裸 JSON，skipEnvelope），
+     按分段独立拼接后交由 rrweb-player 渲染（避免多标签/刷新跨段 DOM 节点号碰撞）；多段时提供分段切换。
      播放器下方提供会话事件打点条（事件流按 ts 定位圆点，点击 goto seek）。
      rrweb-player 动态导入独立 chunk，不进入页面首包。 -->
 <template>
@@ -24,6 +24,16 @@
         <span>{{ $t('pages.track.shared.duration') }} {{ fmtTrackDuration(meta.durationMs) }}</span>
         <span>{{ $t('pages.track.shared.eventsCount', { count: loadedEvents }) }}</span>
         <span>{{ fmtTrackSize(meta.sizeBytes) }}</span>
+      </div>
+      <div v-if="segments.length > 1" class="replay-segment-bar" data-test="replay-segment-bar">
+        <ElRadioGroup v-model="activeSegmentIndex" size="small" @change="onSegmentChange">
+          <ElRadioButton v-for="(seg, idx) in segments" :key="seg.segmentId || idx" :value="idx">
+            {{ $t('pages.track.shared.segmentLabel', { index: idx + 1 }) }}
+          </ElRadioButton>
+        </ElRadioGroup>
+        <span class="replay-segment-hint">
+          {{ $t('pages.track.shared.segmentsHint', { count: segments.length }) }}
+        </span>
       </div>
       <ElAlert
         v-if="skippedBlocks > 0 && !errorMsg"
@@ -82,10 +92,24 @@
     fmtTrackSize,
     fmtTrackTime
   } from '@/views/track/shared/useTrackApp'
-  import { ElAlert, ElDrawer, ElResult, ElTag, ElTooltip } from 'element-plus'
+  import {
+    ElAlert,
+    ElDrawer,
+    ElRadioButton,
+    ElRadioGroup,
+    ElResult,
+    ElTag,
+    ElTooltip
+  } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import 'rrweb-player/dist/style.css'
-  import { assembleReplayBlocks, fillSeqGaps, type ReplayEventLike } from './replayEvents'
+  import {
+    assembleReplayBlocks,
+    fillSeqGaps,
+    groupReplayBlocksBySegment,
+    type ReplayBlockRef,
+    type ReplayEventLike
+  } from './replayEvents'
 
   interface Props {
     visible: boolean
@@ -106,6 +130,16 @@
     set: (value) => emit('update:visible', value)
   })
 
+  interface LoadedReplaySegment {
+    segmentId: string
+    events: ReplayEventLike[]
+    skippedBlocks: number
+    incompleteTail: boolean
+    errorMsg: string
+    firstTs: number | null
+    lastTs: number | null
+  }
+
   const loading = ref(false)
   const playerReady = ref(false)
   const errorMsg = ref('')
@@ -114,6 +148,8 @@
   const meta = ref<Record<string, any> | null>(null)
   const skippedBlocks = ref(0)
   const loadedEvents = ref(0)
+  const segments = ref<LoadedReplaySegment[]>([])
+  const activeSegmentIndex = ref(0)
   const playerRef = ref<HTMLElement>()
   /** rrweb-player 实例（Svelte 组件，$destroy 卸载；goto 为实例方法，见 dist/rrweb-player.d.ts） */
   let player: {
@@ -131,12 +167,23 @@
   const firstEventTs = ref<number | null>(null)
   const lastEventTs = ref<number | null>(null)
 
-  /** 打点区间锚点：后端投影缺省时退回回放 startTime 与 startTime+durationMs */
-  const trackFirstTs = computed<number | null>(
-    () => firstEventTs.value ?? meta.value?.startTime ?? null
+  const activeSegment = computed<LoadedReplaySegment | null>(
+    () => segments.value[activeSegmentIndex.value] ?? null
   )
+
+  /** 打点区间锚点：多段时优先取当前分段起止时间，单段沿用后端投影或回放 startTime/durationMs */
+  const trackFirstTs = computed<number | null>(() => {
+    if (segments.value.length > 1 && activeSegment.value?.firstTs != null) {
+      return activeSegment.value.firstTs
+    }
+    return firstEventTs.value ?? activeSegment.value?.firstTs ?? meta.value?.startTime ?? null
+  })
   const trackLastTs = computed<number | null>(() => {
+    if (segments.value.length > 1 && activeSegment.value?.lastTs != null) {
+      return activeSegment.value.lastTs
+    }
     if (lastEventTs.value != null) return lastEventTs.value
+    if (activeSegment.value?.lastTs != null) return activeSegment.value.lastTs
     const start = meta.value?.startTime
     const duration = meta.value?.durationMs
     return start != null && duration != null ? start + duration : null
@@ -190,12 +237,61 @@
   const gotoEvent = (dot: EventDot): void => {
     const first = trackFirstTs.value
     if (!player?.goto || first == null) return
-    const durationMs = meta.value?.durationMs ?? (trackLastTs.value ?? first) - first
+    const segSpan =
+      segments.value.length > 1 && trackLastTs.value != null ? trackLastTs.value - first : null
+    const durationMs = segSpan ?? meta.value?.durationMs ?? (trackLastTs.value ?? first) - first
     const offsetMs = Math.min(Math.max(dot.ts - first, 0), Math.max(durationMs, 0))
     player.goto(offsetMs, true)
   }
 
-  /** 打开：拉 detail 块清单 → 逐 seq 拉块（缺失跳过）→ 拼接挂载播放器 */
+  const destroyPlayer = (): void => {
+    try {
+      player?.pause?.()
+      player?.$destroy?.()
+    } catch {
+      /* 播放器卸除失败无妨 */
+    }
+    player = null
+    playerReady.value = false
+    if (playerRef.value) playerRef.value.replaceChildren()
+  }
+
+  const mountSegment = async (index: number, gen: number): Promise<void> => {
+    const seg = segments.value[index]
+    destroyPlayer()
+    if (!seg) return
+    activeSegmentIndex.value = index
+    skippedBlocks.value = seg.skippedBlocks
+    incompleteTail.value = seg.incompleteTail
+    loadedEvents.value = seg.events.length
+    errorMsg.value = seg.errorMsg
+    if (seg.errorMsg || seg.events.length === 0) return
+
+    const { default: Player } = await import('rrweb-player')
+    if (gen !== loadGen || !playerRef.value) return
+    // 播放器尺寸随抽屉内容宽自适应（纵向按 16:10 收口，超高会话滚动播放区由播放器内部处理）
+    const width = playerRef.value.clientWidth || 880
+    player = new Player({
+      target: playerRef.value,
+      props: {
+        events: seg.events as any[],
+        width,
+        height: Math.round(width * 0.62),
+        autoPlay: true,
+        skipInactive: true,
+        speedOption: [1, 2, 4, 8]
+      }
+    })
+    playerReady.value = true
+  }
+
+  const onSegmentChange = (val: string | number | boolean | undefined): void => {
+    const idx = Number(val)
+    if (!Number.isInteger(idx) || idx < 0 || idx >= segments.value.length) return
+    void mountSegment(idx, loadGen)
+  }
+
+  /** 打开：拉 detail 块清单 → 按 segmentId 分组并逐 seq 拉块 → 分段独立拼接挂载播放器 */
   const onOpened = async (): Promise<void> => {
     const gen = ++loadGen
     const sessionId = props.sessionId
@@ -203,6 +299,8 @@
     loading.value = true
     errorMsg.value = ''
     incompleteTail.value = false
+    segments.value = []
+    activeSegmentIndex.value = 0
     try {
       const detail: any = await fetchTrackReplayDetail({ sessionId })
       if (gen !== loadGen) return
@@ -215,79 +313,91 @@
         appKey: detail?.replay?.appKey,
         sessionId
       }).catch(() => [])
-      const blocks: Array<{ seq: number }> = [...(detail?.blocks ?? [])].sort(
-        (a, b) => a.seq - b.seq
-      )
-      if (blocks.length === 0) {
+      const groups = groupReplayBlocksBySegment((detail?.blocks ?? []) as ReplayBlockRef[])
+      if (groups.length === 0) {
         errorMsg.value = t('pages.track.shared.noBlocks')
         return
       }
 
-      // 逐块拉取（服务端已解压明文数组；缺失/过期块跳过不阻断整体播放）
-      const events: unknown[] = []
-      // 按 seq 记录每块内容（null = 缺失），用于缺块后从下一个全量快照接着播
-      const perBlock: Array<ReplayEventLike[] | null> = []
-      let skipped = 0
-      let blockMsg = ''
-      for (const seq of fillSeqGaps(blocks.map((b) => b.seq))) {
-        if (seq === null) {
-          // 块清单里没有这个 seq：从未上传或已清理
-          perBlock.push(null)
-          skipped++
-          continue
-        }
-        const block = { seq }
-        try {
-          const chunk: any = await fetchTrackReplayData({ sessionId, seq: block.seq })
-          // skipEnvelope 下后端错误信封也会原样返回，须按数组形态甄别
-          if (Array.isArray(chunk)) {
-            events.push(...chunk)
-            perBlock.push(chunk as ReplayEventLike[])
-          } else {
+      const loaded: LoadedReplaySegment[] = []
+      for (const group of groups) {
+        const perBlock: Array<ReplayEventLike[] | null> = []
+        let rawCount = 0
+        let skipped = 0
+        let blockMsg = ''
+        for (const seq of fillSeqGaps(group.seqs)) {
+          if (seq === null) {
             perBlock.push(null)
             skipped++
-            if (!blockMsg && typeof chunk?.msg === 'string') blockMsg = chunk.msg
+            continue
           }
-        } catch (err: unknown) {
-          perBlock.push(null)
-          skipped++
-          const msg = (err as { data?: { msg?: unknown } })?.data?.msg
-          if (!blockMsg && typeof msg === 'string') blockMsg = msg
+          try {
+            const chunk: any = await fetchTrackReplayData({
+              sessionId,
+              seq,
+              ...(group.segmentId ? { segmentId: group.segmentId } : {})
+            })
+            // skipEnvelope 下后端错误信封也会原样返回，须按数组形态甄别
+            if (Array.isArray(chunk)) {
+              rawCount += chunk.length
+              perBlock.push(chunk as ReplayEventLike[])
+            } else {
+              perBlock.push(null)
+              skipped++
+              if (!blockMsg && typeof chunk?.msg === 'string') blockMsg = chunk.msg
+            }
+          } catch (err: unknown) {
+            perBlock.push(null)
+            skipped++
+            const msg = (err as { data?: { msg?: unknown } })?.data?.msg
+            if (!blockMsg && typeof msg === 'string') blockMsg = msg
+          }
+          if (gen !== loadGen) return
         }
-        if (gen !== loadGen) return
+        if (rawCount === 0) {
+          loaded.push({
+            segmentId: group.segmentId,
+            events: [],
+            skippedBlocks: skipped,
+            incompleteTail: false,
+            errorMsg: blockMsg || t('pages.track.shared.allBlocksMissing'),
+            firstTs: null,
+            lastTs: null
+          })
+          continue
+        }
+        const assembled = assembleReplayBlocks(perBlock)
+        if (assembled.noSnapshot) {
+          loaded.push({
+            segmentId: group.segmentId,
+            events: [],
+            skippedBlocks: skipped,
+            incompleteTail: false,
+            errorMsg: t('pages.track.shared.noSnapshot'),
+            firstTs: null,
+            lastTs: null
+          })
+          continue
+        }
+        const timestamps = assembled.events
+          .map((e) => e.timestamp)
+          .filter((ts): ts is number => typeof ts === 'number')
+        loaded.push({
+          segmentId: group.segmentId,
+          events: assembled.events,
+          skippedBlocks: skipped,
+          incompleteTail: assembled.incompleteTail,
+          errorMsg: '',
+          firstTs: timestamps.length ? timestamps[0] : null,
+          lastTs: timestamps.length ? timestamps[timestamps.length - 1] : null
+        })
       }
-      skippedBlocks.value = skipped
-      if (events.length === 0) {
-        errorMsg.value = blockMsg || t('pages.track.shared.allBlocksMissing')
-        return
-      }
-      // seq 空洞容错：缺块后从下一个全量快照接着播；按时间排序，从第一个全量快照开始
-      const assembled = assembleReplayBlocks(perBlock)
-      if (assembled.noSnapshot) {
-        errorMsg.value = t('pages.track.shared.noSnapshot')
-        return
-      }
-      incompleteTail.value = assembled.incompleteTail
-      events.length = 0
-      events.push(...assembled.events)
-      loadedEvents.value = events.length
 
-      const { default: Player } = await import('rrweb-player')
-      if (gen !== loadGen || !playerRef.value) return
-      // 播放器尺寸随抽屉内容宽自适应（纵向按 16:10 收口，超高会话滚动播放区由播放器内部处理）
-      const width = playerRef.value.clientWidth || 880
-      player = new Player({
-        target: playerRef.value,
-        props: {
-          events: events as any[],
-          width,
-          height: Math.round(width * 0.62),
-          autoPlay: true,
-          skipInactive: true,
-          speedOption: [1, 2, 4, 8]
-        }
-      })
-      playerReady.value = true
+      segments.value = loaded
+      const firstPlayable = loaded.findIndex((seg) => !seg.errorMsg && seg.events.length > 0)
+      await mountSegment(firstPlayable >= 0 ? firstPlayable : 0, gen)
+      if (gen !== loadGen) return
+
       // 汇合打点事件流（与块加载并行发起；过期代际结果丢弃）
       const sessionEvents = await eventsPromise
       if (gen !== loadGen) return
@@ -303,20 +413,15 @@
   /** 关闭：销毁播放器（iframe/计时器释放）+ 复位状态，下次打开重新拉取 */
   const onClosed = (): void => {
     loadGen++
-    try {
-      player?.pause?.()
-      player?.$destroy?.()
-    } catch {
-      /* 播放器卸除失败无妨 */
-    }
-    player = null
-    playerReady.value = false
+    destroyPlayer()
     loading.value = false
     errorMsg.value = ''
     meta.value = null
     skippedBlocks.value = 0
     incompleteTail.value = false
     loadedEvents.value = 0
+    segments.value = []
+    activeSegmentIndex.value = 0
     replayEvents.value = []
     firstEventTs.value = null
     lastEventTs.value = null
@@ -337,6 +442,19 @@
       margin-bottom: 12px;
       font-size: 13px;
       color: var(--el-text-color-secondary);
+    }
+
+    .replay-segment-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      align-items: center;
+      margin-bottom: 12px;
+
+      .replay-segment-hint {
+        font-size: 12px;
+        color: var(--el-text-color-secondary);
+      }
     }
 
     .replay-skip-tip {

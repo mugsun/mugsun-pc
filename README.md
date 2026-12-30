@@ -191,8 +191,8 @@ VITE_ENABLE_AI = true
 | 命令 | 说明 |
 | --- | --- |
 | `pnpm dev` | 启动 Vite 开发服务器（`:3006`，自动打开浏览器） |
-| `pnpm build` | 执行 `vue-tsc --noEmit` 类型检查并构建生产产物到 `dist/` |
-| `pnpm typecheck` / `pnpm lint` | TypeScript 类型检查与 ESLint 架构/风格规则检查 |
+| `pnpm build` | 预生成自动导入声明、执行 `vue-tsc --noEmit` 类型检查后再构建生产产物到 `dist/` |
+| `pnpm typecheck` / `pnpm lint` | 自动预生成声明后执行 TypeScript 类型检查与 ESLint 架构/风格规则检查 |
 | `pnpm test` | 运行全部 883 条 Vitest 单元测试与属性测试 |
 | `pnpm test:mutation` | 对核心 HTTP 模块运行 StrykerJS 变异测试 |
 | `pnpm test:ui-check` | 运行无后端四态 Playwright 界面自检 |

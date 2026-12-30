@@ -233,7 +233,16 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onDeactivated, onMounted, provide, reactive, ref, watch } from 'vue'
+  import {
+    computed,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    provide,
+    reactive,
+    ref,
+    watch
+  } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
@@ -365,6 +374,14 @@
   })
   provide('flowReg', reg)
   provide('flowAiApps', flowAiAppsStore)
+  watch(
+    designerVisible,
+    (visible) => {
+      if (!visible) flowAiAppsStore.clear()
+    },
+    { flush: 'sync' }
+  )
+  onBeforeUnmount(flowAiAppsStore.clear)
 
   // composable 选项/加载态同步进 reg，供 GraphChain 候选人下拉渲染
   watch(userOptions, (list) => (reg.users = [...list]), { immediate: true })

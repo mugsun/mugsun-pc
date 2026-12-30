@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
 import { AxiosError } from 'axios'
 
@@ -16,18 +16,22 @@ interface FakeStore {
 
 const hoisted = vi.hoisted(() => ({
   current: null as unknown as FakeStore,
+  closeLoading: vi.fn(),
   refreshCalls: 0,
   failRefresh: false,
   dispatch: null as unknown as AxiosAdapter
 }))
 
-vi.mock('@/locales', () => ({ $t: (k: string) => k }))
+vi.mock('@/locales', () => ({
+  default: { global: { te: () => false, locale: 'zh' } },
+  $t: (k: string) => k
+}))
 vi.mock('@/store/modules/user', () => ({
   useUserStore: () => hoisted.current
 }))
 vi.stubGlobal('ElMessage', { error: vi.fn(), success: vi.fn() })
 vi.mock('element-plus', () => ({
-  ElLoading: { service: () => ({ close: vi.fn() }) }
+  ElLoading: { service: () => ({ close: hoisted.closeLoading }) }
 }))
 // 实例级默认 adapter 劫持：刷新请求（模块内自发、无 per-request adapter）落到 dispatch 按 url 分发
 vi.mock('axios', async (importOriginal) => {
@@ -42,6 +46,9 @@ vi.mock('axios', async (importOriginal) => {
 })
 
 import api from '@/utils/http'
+import { exportUser } from '@/api/user'
+import { flowAiAppsStore } from '@/views/system/flow-graph/flow-ai-apps'
+import { advanceSessionEpoch } from '@/utils/sessionEpoch'
 import { setApiErrorReporter } from '@/utils/http/api-error-report'
 
 function makeStore(): FakeStore {
@@ -127,6 +134,7 @@ function bizEnvelope401ThenOk(seen: Seen[]): AxiosAdapter {
 }
 
 beforeEach(() => {
+  advanceSessionEpoch()
   hoisted.current = makeStore()
   hoisted.refreshCalls = 0
   hoisted.failRefresh = false
@@ -262,5 +270,235 @@ describe('刷新失败与防循环', () => {
     })
     expect(hits).toBe(2)
     expect(hoisted.refreshCalls).toBe(1)
+  })
+})
+
+describe('换号期间的 401', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    advanceSessionEpoch()
+    vi.useRealTimers()
+  })
+
+  function switchAccount() {
+    advanceSessionEpoch()
+    hoisted.current = makeStore()
+    hoisted.current.accessToken = 'second'
+    hoisted.current.refreshToken = 'second-refresh'
+  }
+
+  it.each(['success', 'http401', 'business401'])(
+    '旧刷新晚到 %s 不写回、不重放、不登出',
+    async (result) => {
+      const started = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const old = hoisted.current
+      hoisted.dispatch = async (config) => {
+        started.resolve()
+        await release.promise
+        if (result === 'http401') throw http401(config)
+        return envelope(config, { token: 'late' }, result === 'success' ? 200 : 401)
+      }
+      const seen: Seen[] = []
+      const pending = api.get({ url: '/slow', adapter: bizEnvelope401ThenOk(seen) })
+      await started.promise
+      switchAccount()
+      release.resolve()
+      await expect(pending).rejects.toMatchObject({ code: 401 })
+      await vi.advanceTimersByTimeAsync(600)
+      expect(seen).toHaveLength(1)
+      expect(old.setToken).not.toHaveBeenCalled()
+      expect(hoisted.current.setToken).not.toHaveBeenCalled()
+      expect(hoisted.current.logOut).not.toHaveBeenCalled()
+    }
+  )
+
+  it('旧业务请求换号后才返回 401，不借新凭据刷新', async () => {
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const pending = api.get({
+      url: '/slow',
+      adapter: async (config) => {
+        started.resolve()
+        await release.promise
+        throw http401(config)
+      }
+    })
+    await started.promise
+    switchAccount()
+    release.resolve()
+    await expect(pending).rejects.toMatchObject({ code: 401 })
+    await vi.advanceTimersByTimeAsync(600)
+    expect(hoisted.refreshCalls).toBe(0)
+    expect(hoisted.current.logOut).not.toHaveBeenCalled()
+  })
+
+  it('相同 URL 跨账号不合并，旧刷新结束不清除新账号的单飞任务', async () => {
+    const first = Promise.withResolvers<void>()
+    const second = Promise.withResolvers<void>()
+    const starts = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    let calls = 0
+    hoisted.dispatch = async (config) => {
+      const i = calls++
+      starts[i]?.resolve()
+      await (i === 0 ? first : second).promise
+      return envelope(config, { token: i === 0 ? 'late' : 'fresh' })
+    }
+    const url = '/same'
+    const old = api.get({ url, adapter: bizHttp401ThenOk([]) })
+    await starts[0].promise
+    switchAccount()
+    const current = api.get({ url, adapter: bizHttp401ThenOk([]) })
+    await starts[1].promise
+    first.resolve()
+    await expect(old).rejects.toMatchObject({ code: 401 })
+    const other = api.get({ url: '/another', adapter: bizEnvelope401ThenOk([]) })
+    await vi.advanceTimersByTimeAsync(0)
+    second.resolve()
+    await expect(Promise.all([current, other])).resolves.toEqual([{ url }, { url: '/another' }])
+    expect(calls).toBe(2)
+    expect(hoisted.current.accessToken).toBe('fresh')
+    expect(hoisted.current.refreshToken).toBe('second-refresh')
+  })
+
+  it('刷新写回后、重放前换号，拒绝重放', async () => {
+    const seen: Seen[] = []
+    hoisted.current.setToken.mockImplementationOnce(switchAccount)
+    await expect(api.get({ url: '/race', adapter: bizHttp401ThenOk(seen) })).rejects.toMatchObject({
+      code: 401
+    })
+    await vi.advanceTimersByTimeAsync(600)
+    expect(seen).toHaveLength(1)
+    expect(hoisted.current.logOut).not.toHaveBeenCalled()
+  })
+})
+
+describe('会话切换时 HTTP 最终交付', () => {
+  it.each(['envelope', 'raw', 'failure'])('过期 %s 返回取消，不交付、不弹消息', async (mode) => {
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const pending = api.get({
+      url: '/late',
+      skipEnvelope: mode === 'raw',
+      showSuccessMessage: true,
+      adapter: async (config) => {
+        started.resolve()
+        await release.promise
+        return envelope(config, 'stale', mode === 'failure' ? 500 : 200)
+      }
+    })
+    await started.promise
+    advanceSessionEpoch()
+    release.resolve()
+    await expect(pending).rejects.toMatchObject({ canceled: true })
+    expect(ElMessage.success).not.toHaveBeenCalled()
+    expect(ElMessage.error).not.toHaveBeenCalled()
+  })
+
+  it('真实用户导出晚到不执行下载或关闭新遮罩，新导出仍可下载', async () => {
+    const starts = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const releases = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    let calls = 0
+    hoisted.dispatch = async (config) => {
+      const i = calls++
+      starts[i].resolve()
+      await releases[i].promise
+      return { ...envelope(config, null), data: new Blob(['demo']), headers: {} }
+    }
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const create = vi.fn(() => 'blob:test')
+    const original = URL.createObjectURL
+    const revoke = URL.revokeObjectURL
+    URL.createObjectURL = create
+    URL.revokeObjectURL = vi.fn()
+    try {
+      const first = exportUser()
+      await starts[0].promise
+      advanceSessionEpoch()
+      expect(hoisted.closeLoading).toHaveBeenCalledOnce()
+      const second = exportUser()
+      await starts[1].promise
+      releases[0].resolve()
+      await first
+      expect(create).not.toHaveBeenCalled()
+      expect(click).not.toHaveBeenCalled()
+      expect(hoisted.closeLoading).toHaveBeenCalledOnce()
+      releases[1].resolve()
+      await second
+      expect(click).toHaveBeenCalledOnce()
+      expect(hoisted.closeLoading).toHaveBeenCalledTimes(2)
+    } finally {
+      URL.createObjectURL = original
+      URL.revokeObjectURL = revoke
+    }
+  })
+
+  it('下载的错误信封异步解析期间换号，旧错误不再弹窗', async () => {
+    const reading = Promise.withResolvers<void>()
+    const body = Promise.withResolvers<string>()
+    hoisted.dispatch = async (config) => ({
+      ...envelope(config, null),
+      data: {
+        type: 'application/json',
+        text: () => {
+          reading.resolve()
+          return body.promise
+        }
+      }
+    })
+    const task = exportUser()
+    await reading.promise
+    advanceSessionEpoch()
+    body.resolve('{"msg":"late"}')
+    await task
+    expect(ElMessage.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('流程候选经过真实 HTTP 去重层', () => {
+  it.each(['success', 'failure'])('关窗立即重开，前轮 %s 不影响后轮', async (mode) => {
+    const requests: InternalAxiosRequestConfig[] = []
+    const old = Promise.withResolvers<void>()
+    const fresh = Promise.withResolvers<void>()
+    hoisted.dispatch = async (config) => {
+      const initial = requests.length < 2
+      requests.push(config)
+      await (initial ? old : fresh).promise
+      if (initial && mode === 'failure') throw new Error('closed')
+      return envelope(config, {
+        records: [{ id: initial ? 1 : 2, appType: config.params.appType, status: 1 }]
+      })
+    }
+    const first = flowAiAppsStore.reload()
+    await vi.waitFor(() => expect(requests).toHaveLength(2))
+    flowAiAppsStore.clear()
+    const second = flowAiAppsStore.reload()
+    await vi.waitFor(() => expect(requests).toHaveLength(4))
+    expect(requests.map((r) => r.signal?.aborted)).toEqual([true, true, false, false])
+    expect(requests.map((r) => r.params.appType)).toEqual([
+      'workflow',
+      'chatflow',
+      'workflow',
+      'chatflow'
+    ])
+    old.resolve()
+    await first
+    expect(flowAiAppsStore.list).toEqual([])
+    expect(flowAiAppsStore.loading).toBe(true)
+    fresh.resolve()
+    await second
+    expect(flowAiAppsStore.list.map((row) => row.id)).toEqual([2])
+    expect(flowAiAppsStore.loading).toBe(false)
+  })
+
+  it('普通 GET 仍然复用在途请求', async () => {
+    const dispatch = vi.fn(async (config: InternalAxiosRequestConfig) => envelope(config, 1))
+    hoisted.dispatch = dispatch
+    const get = () => api.get({ url: '/ordinary' })
+    expect(await Promise.all([get(), get()])).toEqual([1, 1])
+    expect(dispatch).toHaveBeenCalledOnce()
   })
 })

@@ -307,7 +307,7 @@
     fetchTrackPages,
     fetchTrackTrend
   } from '@/api/track'
-  import GisHeatMap from '@/components/gis/GisHeatMap.vue'
+  import { GisHeatMap } from '../shared/optionalMaps'
   import { GEO_HEAT_EMPTY_KEY, geoHeatState, showGeoCount } from '@/views/track/shared/geoHeatState'
   import { useUserStore } from '@/store/modules/user'
   import { useI18n } from 'vue-i18n'
@@ -371,7 +371,9 @@
   const geoPoints = ref<{ lon: number; lat: number }[]>([])
   const geoCount = ref(0)
   // 构建期开关 && 后端 /auth/info 的 gisEnabled && 有精确坐标，才显示热力图
-  const heatState = computed(() => geoHeatState(userStore.info, geoPoints.value.length))
+  const heatState = computed(() =>
+    geoHeatState(userStore.info, geoPoints.value.length, !!GisHeatMap)
+  )
   const regionLabels = computed(() => regions.value.map((r) => r.region))
   const regionValues = computed(() => regions.value.map((r) => Number(r.eventCount) || 0))
 

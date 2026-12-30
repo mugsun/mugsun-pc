@@ -22,6 +22,7 @@ import axios, {
   InternalAxiosRequestConfig
 } from 'axios'
 import { ElLoading } from 'element-plus'
+import { onSessionChange, sessionEpoch } from '@/utils/sessionEpoch'
 import { useUserStore } from '@/store/modules/user'
 import { ApiStatus } from './status'
 import {
@@ -55,7 +56,15 @@ export const TOKEN_SCHEME = ''
 
 /** 401防抖状态 */
 let isUnauthorizedErrorShown = false
-let unauthorizedTimer: NodeJS.Timeout | null = null
+let unauthorizedTimer: ReturnType<typeof setTimeout> | null = null
+let logoutTimer: ReturnType<typeof setTimeout> | null = null
+
+onSessionChange(() => {
+  if (logoutTimer !== null) clearTimeout(logoutTimer)
+  logoutTimer = null
+  resetUnauthorizedError()
+  closeDownloadLoading()
+})
 
 /** 扩展 AxiosRequestConfig */
 interface ExtendedAxiosRequestConfig extends AxiosRequestConfig {
@@ -67,8 +76,12 @@ interface ExtendedAxiosRequestConfig extends AxiosRequestConfig {
   skipAuthRefresh?: boolean
   /** 跳过在途登记与路由切换中断（登出撤销等跨路由必须送达的请求用，防止 cancelPendingRequests 中止） */
   skipCancel?: boolean
+  /** 本次 GET 独立取数，仍纳入路由中断。 */
+  dedupe?: boolean
   /** 内部标记：本请求已因 401 刷新重试过一次（防循环重试） */
   _retried?: boolean
+  /** 在调用入口捕获，重试与重放沿用原版本 */
+  _sessionEpoch?: number
   /** 是否允许瞬态故障自动重试（仅对 GET / HEAD 生效；传 false 关闭） */
   retry?: boolean
   /** 内部重试计数 */
@@ -118,14 +131,14 @@ interface PendingEntry {
 
 /** 在途请求表：key -> 控制器 + 承诺 */
 const pendingMap = new Map<string, PendingEntry>()
-/** FormData 请求唯一序号（上传不参与去重，但纳入中断） */
-let uploadSeq = 0
+/** 上传和显式独立的 GET 不复用在途请求，但仍可中断。 */
+let requestSeq = 0
 
 /** 计算请求指纹：method + url + params + body（FormData 走唯一序号，不去重） */
-function requestKey(config: AxiosRequestConfig): string {
+function requestKey(config: ExtendedAxiosRequestConfig): string {
   const method = (config.method || 'GET').toUpperCase()
-  if (config.data instanceof FormData) {
-    return [method, config.url, 'form', ++uploadSeq].join('|')
+  if (config.data instanceof FormData || (method === 'GET' && config.dedupe === false)) {
+    return `independent|${++requestSeq}`
   }
   const params = config.params ? JSON.stringify(config.params) : ''
   const data = config.data ? JSON.stringify(config.data) : ''
@@ -150,9 +163,12 @@ function extractUrlPath(url?: string): string {
 /** 是否跳过在途去重与路由切换中断（显式 skipCancel 或命中登出撤销端点） */
 function isCancelExcluded(config: ExtendedAxiosRequestConfig): boolean {
   if (config.skipCancel) return true
-  const path = extractUrlPath(config.url)
-  if (!path) return false
-  return ROUTE_CANCEL_EXCLUDED_URLS.some((p) => path === p || path.endsWith(p))
+  return isLogoutRequest(config.url)
+}
+
+function isLogoutRequest(url?: string): boolean {
+  const path = extractUrlPath(url)
+  return ROUTE_CANCEL_EXCLUDED_URLS.some((suffix) => path.endsWith(suffix))
 }
 
 /** 是否为取消类错误（路由中断 / 重复提交去重），静默不弹提示 */
@@ -174,8 +190,13 @@ axiosInstance.interceptors.request.use(
   (request: InternalAxiosRequestConfig) => {
     const { accessToken } = useUserStore()
     const ext = request as ExtendedAxiosRequestConfig
+    // Axios 拦截器在微任务中执行，发包前再核对一次。旧撤销包只保留显式凭据。
+    const stale = ext._sessionEpoch !== sessionEpoch
+    if (stale && !isLogoutRequest(request.url)) {
+      throw new AxiosError('Session changed', AxiosError.ERR_CANCELED, request)
+    }
     // 调用方已显式传入 Authorization（如登出时捕获的旧令牌）时保留，401 刷新重放除外
-    if (accessToken && (ext._retried || !request.headers.has('Authorization'))) {
+    if (!stale && accessToken && (ext._retried || !request.headers.has('Authorization'))) {
       request.headers.set('Authorization', `${TOKEN_SCHEME}${accessToken}`)
     }
     // 当前界面语言（验证码 promptNames / 题型可用性等按此本地化）；调用方显式传入时不覆盖
@@ -200,9 +221,20 @@ axiosInstance.interceptors.request.use(
   }
 )
 
+// 取消在途请求只是优化。未响应 abort 的适配器、下载和重试也必须通过版本检查。
+function checkSession(config: ExtendedAxiosRequestConfig, code = ApiStatus.error): void {
+  if (config._sessionEpoch !== sessionEpoch) {
+    throw new HttpError($t('httpMsg.requestCancelled'), code, { canceled: true })
+  }
+}
+
 /** 响应拦截器 */
 axiosInstance.interceptors.response.use(
   (response: AxiosResponse<BaseResponse>) => {
+    checkSession(
+      response.config,
+      response.data?.code === ApiStatus.unauthorized ? ApiStatus.unauthorized : ApiStatus.error
+    )
     // 二进制下载响应跳过业务码校验，交由 download() 处理（blob 内可能是 JSON 错误）
     if (response.config.responseType === 'blob') return response
     // 信封旁路：裸 JSON 端点（actuator/metrics 等无 R 信封）原样放行
@@ -211,10 +243,7 @@ axiosInstance.interceptors.response.use(
     if (code === ApiStatus.success) return response
     const traceId = extractTraceId(response.headers, response.config.headers)
     if (code === ApiStatus.unauthorized) {
-      if (canRefresh(response.config as ExtendedAxiosRequestConfig)) {
-        return retryAfterRefresh(response.config, msg, traceId)
-      }
-      handleUnauthorizedError(msg, traceId)
+      return retryAfterRefresh(response.config, msg, traceId)
     }
     const message = msg || $t('httpMsg.requestFailed')
     const url = response.config.url
@@ -232,6 +261,7 @@ axiosInstance.interceptors.response.use(
     })
   },
   async (error) => {
+    if (error.config) checkSession(error.config, error.response?.status)
     try {
       const retryConfig = await prepareRetryConfig(error)
       if (retryConfig) {
@@ -243,10 +273,7 @@ axiosInstance.interceptors.response.use(
     if (error.response?.status === ApiStatus.unauthorized) {
       const config = error.config as ExtendedAxiosRequestConfig | undefined
       const traceId = extractTraceId(error.response?.headers, error.config?.headers)
-      if (config && canRefresh(config)) {
-        return retryAfterRefresh(config as InternalAxiosRequestConfig, undefined, traceId)
-      }
-      handleUnauthorizedError(undefined, traceId)
+      return retryAfterRefresh(config, undefined, traceId)
     }
     return Promise.reject(handleError(error))
   }
@@ -287,72 +314,67 @@ function canRefresh(config?: ExtendedAxiosRequestConfig): boolean {
   return !!useUserStore().refreshToken
 }
 
-/** 单飞状态：并发 401 只发起一次刷新，其余请求等待同一结果后各自重放自己那一条 */
-let refreshPromise: Promise<boolean> | null = null
+// 每个会话独立合并并发刷新；旧请求的 finally 不能清除新会话的任务。
+let refreshTask: { epoch: number; promise: Promise<boolean> } | null = null
 
-/** 用当前 refresh 换发新 access（轮换后写回 store）；无 refresh 或失败返回 false（调用方走原 401 登出） */
-function refreshAccessToken(): Promise<boolean> {
+function refreshAccessToken(epoch: number): Promise<boolean> {
+  if (refreshTask?.epoch === epoch) return refreshTask.promise
   const store = useUserStore()
-  if (!store.refreshToken) return Promise.resolve(false)
-  if (!refreshPromise) {
-    const presented = store.refreshToken
-    refreshPromise = (async (): Promise<boolean> => {
-      try {
-        const res = await axiosInstance.post<
-          BaseResponse<{ token?: string; refreshToken?: string }>
-        >('/api/auth/refresh', { refreshToken: presented }, {
-          skipAuthRefresh: true,
-          skipEnvelope: true
-        } as ExtendedAxiosRequestConfig)
-        const body = res.data as BaseResponse<{ token?: string; refreshToken?: string }>
-        if (body?.code === ApiStatus.success && body.data?.token) {
-          store.setToken(body.data.token, body.data.refreshToken)
-          return true
-        }
-        return false
-      } catch {
-        return false
-      } finally {
-        refreshPromise = null
-      }
-    })()
-  }
-  return refreshPromise
+  const presented = store.refreshToken
+  const promise = axiosInstance
+    .post<BaseResponse<{ token?: string; refreshToken?: string }>>(
+      '/api/auth/refresh',
+      { refreshToken: presented },
+      {
+        skipAuthRefresh: true,
+        skipEnvelope: true,
+        _sessionEpoch: epoch
+      } as ExtendedAxiosRequestConfig
+    )
+    .then(({ data: body }) => {
+      if (epoch !== sessionEpoch || presented !== store.refreshToken) return false
+      if (body?.code !== ApiStatus.success || !body.data?.token) return false
+      store.setToken(body.data.token, body.data.refreshToken || presented)
+      return true
+    })
+    .catch(() => false)
+    .finally(() => {
+      if (refreshTask?.epoch === epoch) refreshTask = null
+    })
+  refreshTask = { epoch, promise }
+  return promise
 }
 
-/**
- * 刷新成功后以新令牌重放原请求（请求拦截器重新注入最新 Authorization）；
- * 刷新失败走原 401 登出路径（带防抖）
- */
+/** HTTP 401 和业务 401 共用版本校验。旧请求只向调用方返回失败，不影响当前会话。 */
 async function retryAfterRefresh(
-  config: InternalAxiosRequestConfig,
+  config: ExtendedAxiosRequestConfig | undefined,
   message?: string,
   traceId?: string
 ): Promise<AxiosResponse> {
-  const ok = await refreshAccessToken()
-  if (!ok) return handleUnauthorizedError(message, traceId)
-  return axiosInstance.request({ ...config, _retried: true } as ExtendedAxiosRequestConfig)
-}
+  const epoch = config?._sessionEpoch
+  if (config && epoch === sessionEpoch && canRefresh(config)) {
+    const ok = await refreshAccessToken(epoch)
+    if (ok && epoch === sessionEpoch) {
+      return axiosInstance.request({ ...config, _retried: true } as ExtendedAxiosRequestConfig)
+    }
+  }
 
-/** 处理401错误（带防抖） */
-function handleUnauthorizedError(message?: string, traceId?: string): never {
   const error = createHttpError(
     message || $t('httpMsg.unauthorized'),
     ApiStatus.unauthorized,
     undefined,
     traceId
   )
-
-  if (!isUnauthorizedErrorShown) {
+  if (epoch === sessionEpoch && !isUnauthorizedErrorShown) {
     isUnauthorizedErrorShown = true
-    logOut()
-
+    logoutTimer = setTimeout(() => {
+      if (epoch !== sessionEpoch) return
+      logoutTimer = null
+      useUserStore().logOut()
+    }, LOGOUT_DELAY)
     unauthorizedTimer = setTimeout(resetUnauthorizedError, UNAUTHORIZED_DEBOUNCE_TIME)
-
     showError(error, true)
-    throw error
   }
-
   throw error
 }
 
@@ -361,13 +383,6 @@ function resetUnauthorizedError() {
   isUnauthorizedErrorShown = false
   if (unauthorizedTimer) clearTimeout(unauthorizedTimer)
   unauthorizedTimer = null
-}
-
-/** 退出登录函数 */
-function logOut() {
-  setTimeout(() => {
-    useUserStore().logOut()
-  }, LOGOUT_DELAY)
 }
 
 /** 请求函数（含在途去重 + 中断登记） */
@@ -384,7 +399,8 @@ async function request<T = any>(config: ExtendedAxiosRequestConfig): Promise<T> 
 
   const method = (config.method || 'GET').toUpperCase()
   const cancelExcluded = isCancelExcluded(config)
-  const key = cancelExcluded ? '' : requestKey(config)
+  config = { ...config, _sessionEpoch: sessionEpoch }
+  const key = cancelExcluded ? '' : `${sessionEpoch}|${requestKey(config)}`
 
   if (!cancelExcluded) {
     // 在途去重 / 防重复提交
@@ -412,12 +428,14 @@ async function request<T = any>(config: ExtendedAxiosRequestConfig): Promise<T> 
       const res = await axiosInstance.request<BaseResponse<T>>(
         mergedSignal ? { ...config, signal: mergedSignal.signal } : config
       )
+      checkSession(config)
       if (config.showSuccessMessage && res.data.msg) {
         showSuccess(res.data.msg)
       }
       // 信封旁路时响应体即数据（无 R 信封可拆）
       return (config.skipEnvelope ? res.data : res.data.data) as T
     } catch (error) {
+      checkSession(config, error instanceof HttpError ? error.code : ApiStatus.error)
       // 取消（路由中断 / 去重）静默：不弹提示、不脏回填
       if (isCancelError(error)) {
         return Promise.reject(error)
@@ -479,16 +497,28 @@ function triggerBrowserDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url)
 }
 
+// Element Plus 全屏遮罩为单例，按会话和并发数管理，旧下载不能关闭新遮罩。
+let downloadLoading: ReturnType<typeof ElLoading.service> | undefined
+let downloadCount = 0
+
+function closeDownloadLoading() {
+  downloadLoading?.close()
+  downloadLoading = undefined
+  downloadCount = 0
+}
+
 /**
  * 授权流式下载：带 token 取二进制，解析真实文件名触发浏览器下载。
  * 后端出错时返回 JSON 而非文件字节，此处回读 blob 内 JSON 错误并 toast。
  */
 async function download(config: DownloadConfig): Promise<void> {
-  const loading = ElLoading.service({
+  config = { ...config, _sessionEpoch: sessionEpoch }
+  downloadLoading ??= ElLoading.service({
     lock: true,
     text: $t('utils.http.downloading'),
     background: 'rgba(0, 0, 0, 0.35)'
   })
+  downloadCount++
   try {
     const res = await axiosInstance.request<Blob>({
       method: 'GET',
@@ -496,10 +526,12 @@ async function download(config: DownloadConfig): Promise<void> {
       responseType: 'blob',
       transformResponse: [(data) => data]
     })
+    checkSession(config)
     const blob = res.data as Blob
     // blob 内 JSON 错误回读（后端 200 但返回 R 错误信封而非文件字节）
     if (blob.type && blob.type.includes('application/json')) {
       const text = await blob.text()
+      checkSession(config)
       let msg = $t('utils.http.downloadFailed')
       try {
         msg = JSON.parse(text)?.msg || msg
@@ -514,6 +546,7 @@ async function download(config: DownloadConfig): Promise<void> {
       'download'
     triggerBrowserDownload(blob, filename)
   } catch (error) {
+    if (config._sessionEpoch !== sessionEpoch) return
     // 取消 / 401（已由响应拦截器提示并登出）不重复提示；其余失败统一弹一次。
     // 作为终态 UI 助手，失败已 toast，不再上抛（避免调用方未捕获的 unhandledrejection）
     const silent =
@@ -533,7 +566,7 @@ async function download(config: DownloadConfig): Promise<void> {
       )
     }
   } finally {
-    loading.close()
+    if (config._sessionEpoch === sessionEpoch && --downloadCount === 0) closeDownloadLoading()
   }
 }
 

@@ -177,6 +177,13 @@ describe('resolveSpatialPointJump', () => {
     })
   })
 
+  it('空间点过滤、规范化及跳转均保留长字符串 ID', () => {
+    const userId = '9007199254740993123'
+    const { points } = normalizeSpatialResult({ points: [{ lon: 0, lat: 0, userId }] })
+    expect(points[0].userId).toBe(userId)
+    expect(resolveSpatialPointJump(points[0], true)).toMatchObject({ kind: 'user', userId })
+  })
+
   it('无 session 时走 userId / distinctId', () => {
     expect(resolveSpatialPointJump({ lon: 1, lat: 2, userId: '9' }, true)).toEqual({
       kind: 'user',

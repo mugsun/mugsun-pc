@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { compileStyle, parse } from '@vue/compiler-sfc'
@@ -18,14 +18,25 @@ vi.mock('@/store/modules/user', () => ({
   useUserStore: () => ({ accessToken: '' })
 }))
 
-import ReplayEntryButton from '../../../modules/track/views/shared/ReplayEntryButton.vue'
-import {
-  applyCesiumBasemap,
-  flyCesiumTo,
-  scheduleCesiumRender
-} from '../../../modules/gis/lib/cesiumMap'
-
 const ROOT = resolve(__dirname, '../../..')
+const trackTest = it.skipIf(!existsSync(resolve(ROOT, 'modules/track')))
+const gisTest = it.skipIf(!existsSync(resolve(ROOT, 'modules/gis')))
+const ReplayEntryButton = Object.values(
+  import.meta.glob<import('vue').Component>(
+    '../../../modules/track/views/shared/ReplayEntryButton.vue',
+    {
+      eager: true,
+      import: 'default'
+    }
+  )
+)[0]
+const { applyCesiumBasemap, flyCesiumTo, scheduleCesiumRender } =
+  Object.values(
+    import.meta.glob<Record<string, (...args: any[]) => any>>(
+      '../../../modules/gis/lib/cesiumMap.ts',
+      { eager: true }
+    )
+  )[0] ?? {}
 const read = (rel: string) => readFileSync(resolve(ROOT, rel), 'utf-8')
 
 let mountedApp: App | null = null
@@ -81,7 +92,7 @@ async function mountReplayButton(props: { sessionId?: string; enabled?: boolean 
 }
 
 describe('Group 3 (track + gis) 根治与防回归守卫', () => {
-  it('#76 track/overview: loading/pagesLoading 初始为 true、双表防空态闪现、列宽适配 1280 且趋势图使用 setOption(..., true)', () => {
+  trackTest('#76 track/overview: 双表防空态闪现、列宽适配 1280、趋势图重绘', () => {
     const src = read('modules/track/views/overview/index.vue')
     expect(src).toMatch(/const\s+loading\s*=\s*ref\(true\)/)
     expect(src).toMatch(/const\s+pagesLoading\s*=\s*ref\(true\)/)
@@ -102,7 +113,7 @@ describe('Group 3 (track + gis) 根治与防回归守卫', () => {
     expect(topSum).toBeLessThanOrEqual(420)
   })
 
-  it('#78 track/event: 390px 窄屏取消固定列并收紧列宽，趋势抽屉使用 setOption(..., true) 即时定格', () => {
+  trackTest('#78 track/event: 390px 取消固定列并收紧列宽，趋势抽屉重绘', () => {
     const src = read('modules/track/views/event/index.vue')
     expect(src).toContain('useWindowSize')
     expect(src).toContain(':columns="displayColumns"')
@@ -110,27 +121,30 @@ describe('Group 3 (track + gis) 根治与防回归守卫', () => {
     expect(src).toContain('inst.setOption(option, true)')
   })
 
-  it('#80 track/error + ReplayEntryButton: 未开启回放时不请求 /replay/detail 并展示占位符 —', async () => {
-    const errSrc = read('modules/track/views/error/index.vue')
-    expect(errSrc).toContain('selectedApp')
-    expect(errSrc).toContain('replayEnabled')
-    expect(errSrc).toContain('enabled: replayEnabled.value')
+  trackTest(
+    '#80 track/error + ReplayEntryButton: 未开启回放时不请求 /replay/detail 并展示占位符 —',
+    async () => {
+      const errSrc = read('modules/track/views/error/index.vue')
+      expect(errSrc).toContain('selectedApp')
+      expect(errSrc).toContain('replayEnabled')
+      expect(errSrc).toContain('enabled: replayEnabled.value')
 
-    const disabledHost = await mountReplayButton({ sessionId: 'sess-1', enabled: false })
-    expect(mockReplayDetail).not.toHaveBeenCalled()
-    expect(disabledHost.querySelector('.track-replay-empty')?.textContent?.trim()).toBe('—')
-    expect(disabledHost.querySelector('button')).toBeNull()
+      const disabledHost = await mountReplayButton({ sessionId: 'sess-1', enabled: false })
+      expect(mockReplayDetail).not.toHaveBeenCalled()
+      expect(disabledHost.querySelector('.track-replay-empty')?.textContent?.trim()).toBe('—')
+      expect(disabledHost.querySelector('button')).toBeNull()
 
-    mountedApp?.unmount()
-    mountedApp = null
+      mountedApp?.unmount()
+      mountedApp = null
 
-    mockReplayDetail.mockResolvedValueOnce({ replay: { lastSeq: 2 } })
-    const enabledHost = await mountReplayButton({ sessionId: 'sess-2', enabled: true })
-    expect(mockReplayDetail).toHaveBeenCalledWith({ sessionId: 'sess-2' })
-    expect(enabledHost.querySelector('button')).not.toBeNull()
-  })
+      mockReplayDetail.mockResolvedValueOnce({ replay: { lastSeq: 2 } })
+      const enabledHost = await mountReplayButton({ sessionId: 'sess-2', enabled: true })
+      expect(mockReplayDetail).toHaveBeenCalledWith({ sessionId: 'sess-2' })
+      expect(enabledHost.querySelector('button')).not.toBeNull()
+    }
+  )
 
-  it('#81 track/error-issue: 首帧防空态闪现且 1280px 列宽总和 <= 920px', () => {
+  trackTest('#81 track/error-issue: 首帧防空态闪现且 1280px 列宽总和 <= 920px', () => {
     const src = read('modules/track/views/error-issue/index.vue')
     expect(src).toMatch(/const\s+initialLoading\s*=\s*ref\(true\)/)
     expect(src).toContain(':loading="tableLoading"')
@@ -141,7 +155,7 @@ describe('Group 3 (track + gis) 根治与防回归守卫', () => {
     expect(total).toBeLessThanOrEqual(920)
   })
 
-  it('#82 track/replay: 禁用 undefined radio 值并收紧 10 列宽总和 <= 920px', () => {
+  trackTest('#82 track/replay: 禁用 undefined radio 值并收紧 10 列宽总和 <= 920px', () => {
     const src = read('modules/track/views/replay/index.vue')
     expect(src).not.toContain(':value="undefined"')
     expect(src).toContain('value="all"')
@@ -152,7 +166,7 @@ describe('Group 3 (track + gis) 根治与防回归守卫', () => {
     expect(total).toBeLessThanOrEqual(920)
   })
 
-  it('#88 track/app: 应用管理列宽总和 <= 920px 且接入代码片段支持折行与横向滚动', () => {
+  trackTest('#88 track/app: 应用管理列宽总和 <= 920px 且接入代码片段支持折行与横向滚动', () => {
     const src = read('modules/track/views/app/index.vue')
     const crudBlock =
       src.match(
@@ -166,7 +180,7 @@ describe('Group 3 (track + gis) 根治与防回归守卫', () => {
     )
   })
 
-  it('#89 gis/workspace + cesiumMap: 消除重复 applyCesiumBasemap、推进渲染泵、DOM 归位且 1280/390 HUD 动态避让', () => {
+  gisTest('#89 GIS 工作区底图、渲染泵、DOM 归位及 1280/390 HUD 避让', () => {
     const wsSrc = read('modules/gis/views/workspace/index.vue')
     const { descriptor } = parse(wsSrc)
     const template = descriptor.template?.content ?? ''
@@ -233,7 +247,7 @@ describe('Group 3 (track + gis) 根治与防回归守卫', () => {
     expect(lookAtTransform).toHaveBeenCalledWith('IDENTITY')
   })
 
-  it('#89 cesiumMap: 瓦片 requestImage 失败时触发重绘且绝不产生 unhandledrejection', async () => {
+  gisTest('#89 cesiumMap: 瓦片失败时重绘且无未捕获异常', async () => {
     const unhandled: unknown[] = []
     const onUnhandled = (reason: unknown) => {
       unhandled.push(reason)
@@ -276,7 +290,7 @@ describe('Group 3 (track + gis) 根治与防回归守卫', () => {
     }
   })
 
-  it('#90/#94 gis-shell.css + PlayerPane + analyze: 390 面板 z-index 提至 12、暗黑瓦片降亮、滑块配色与 spellcheck=false', () => {
+  gisTest('#90/#94 GIS 窄屏层级、暗色瓦片、滑块配色及拼写检查', () => {
     const shellCss = read('modules/gis/views/gis-shell.css')
     expect(shellCss).toMatch(
       /@media\s*\(width\s*<=\s*768px\)[\s\S]*?\.gis-map-shell \.gis-hud-panel[\s\S]*?z-index:\s*12;/

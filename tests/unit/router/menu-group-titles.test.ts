@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 const stub = vi.hoisted(() => ({ fetchMenus: vi.fn() }))
 vi.mock('@/store/modules/user', () => ({
-  useUserStore: () => ({ info: { roles: ['R_SUPER'] } })
+  useUserStore: () => ({ info: { roles: ['R_SUPER'], aiEnabled: true } })
 }))
 vi.mock('@/hooks/core/useAppMode', () => ({
   useAppMode: () => ({ isFrontendMode: { value: false } })

@@ -367,9 +367,8 @@
     isCaptchaCancelled,
     isCaptchaNotReady
   } from '@/hooks/core/useCaptchaGate'
+  import { sessionEpoch } from '@/utils/sessionEpoch'
   import { classifyCaptchaError } from '@/utils/captcha'
-  import { trackIdentify } from '@/plugins/track'
-  import { resetRouterStateImmediate } from '@/router/guards/beforeEach'
   import {
     ElNotification,
     ElMessage,
@@ -538,14 +537,7 @@
   // 存储 token 并跳转（账号/短信登录共用）
   const applyToken = (token?: string, refreshToken?: string) => {
     if (!token) throw new Error('Login failed - no token received')
-    userStore.setToken(token, refreshToken)
-    userStore.setLoginStatus(true)
-    // 取消登出延迟清理并重置动态路由，确保守卫重新拉菜单注册（避免重登后 404）
-    resetRouterStateImmediate()
-    // 埋点身份绑定兜底：快速路径（动态路由已注册时守卫不再拉取用户信息）用已缓存信息即时绑定；
-    // 常规路径由路由守卫 fetchUserInfo 后 identify（SDK 幂等，重复绑定无副作用）
-    const cachedUserId = userStore.getUserInfo.userId
-    if (cachedUserId) trackIdentify(cachedUserId)
+    userStore.startSession(token, refreshToken)
     // 消息推送长连接交由路由守卫在拉完用户信息且无需强制改密后建立，避免登录跳转取消换票或首登改密态刷 400
     showLoginSuccessNotice()
     const redirect = route.query.redirect as string
@@ -602,6 +594,7 @@
     twoFactorToken?: string
     twoFactorCode?: string
   }) => {
+    const epoch = sessionEpoch
     let code: string
     try {
       const res = await ElMessageBox.prompt(
@@ -617,7 +610,9 @@
     } catch {
       return null
     }
-    return fetchTwoFactor({ twoFactorToken: resp.twoFactorToken as string, code })
+    if (epoch !== sessionEpoch) return null
+    const result = await fetchTwoFactor({ twoFactorToken: resp.twoFactorToken as string, code })
+    return epoch === sessionEpoch ? result : null
   }
 
   // 短信登录提交

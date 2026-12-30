@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as fc from 'fast-check'
@@ -517,6 +517,32 @@ describe('Property B: XSS / v-safe-html 净化不变量 (fast-check)', () => {
 })
 
 describe('Property C: 7 个保留字 API 字段改名契约守卫 (6 业务模块 + OpenAPI + toChangelogItem PBT)', () => {
+  it.skipIf(!existsSync(resolve(PC_ROOT, 'modules/track')))(
+    'track_sourcemap 使用 appRelease',
+    () => {
+      // 3. track_sourcemap: release -> appRelease（保留 $error 事件 props.release 不动！）
+      const trackAppView = readPc('modules/track/views/app/index.vue')
+      const trackUploadDialog = readPc(
+        'modules/track/views/app/modules/sourcemap-upload-dialog.vue'
+      )
+      const stackRestoreView = readPc('modules/track/views/error/modules/stack-restore.vue')
+      const w10Spec = readPc('e2e/w10-track-error.spec.ts')
+      expect(trackAppView).toContain("prop: 'appRelease'")
+      expect(trackAppView).toContain('params.appRelease')
+      expect(trackAppView).toContain("form.append('appRelease'")
+      expect(trackAppView).toContain('row.appRelease')
+      expect(trackAppView).not.toMatch(/prop:\s*'release'/)
+      expect(trackAppView).not.toContain('params.release')
+      expect(trackAppView).not.toContain("form.append('release'")
+      expect(trackAppView).not.toContain('row.release')
+      expect(trackUploadDialog).toContain('appRelease:')
+      expect(stackRestoreView).toContain('appRelease: props.release')
+      expect(stackRestoreView).toContain('release: string')
+      expect(w10Spec).toContain("AND app_release = '${RELEASE}'")
+      expect(w10Spec).not.toContain("AND release = '${RELEASE}'")
+    }
+  )
+
   it('C1: 6 个迁移模块与 e2e 零残留旧保留字 API 字段名，且全部切到新字段名', () => {
     // 1. sys_attach: size -> fileSize, access -> accessLevel
     const attachView = readPc('src/views/system/attach/index.vue')
@@ -540,25 +566,6 @@ describe('Property C: 7 个保留字 API 字段改名契约守卫 (6 业务模�
     expect(regionView).toContain('regionLevel: 1')
     expect(regionView).not.toMatch(/\brow\.level\b/)
     expect(regionView).not.toMatch(/\blevel:\s*(?:1|row\.)/)
-
-    // 3. track_sourcemap: release -> appRelease（保留 $error 事件 props.release 不动！）
-    const trackAppView = readPc('modules/track/views/app/index.vue')
-    const trackUploadDialog = readPc('modules/track/views/app/modules/sourcemap-upload-dialog.vue')
-    const stackRestoreView = readPc('modules/track/views/error/modules/stack-restore.vue')
-    const w10Spec = readPc('e2e/w10-track-error.spec.ts')
-    expect(trackAppView).toContain("prop: 'appRelease'")
-    expect(trackAppView).toContain('params.appRelease')
-    expect(trackAppView).toContain("form.append('appRelease'")
-    expect(trackAppView).toContain('row.appRelease')
-    expect(trackAppView).not.toMatch(/prop:\s*'release'/)
-    expect(trackAppView).not.toContain('params.release')
-    expect(trackAppView).not.toContain("form.append('release'")
-    expect(trackAppView).not.toContain('row.release')
-    expect(trackUploadDialog).toContain('appRelease:')
-    expect(stackRestoreView).toContain('appRelease: props.release')
-    expect(stackRestoreView).toContain('release: string')
-    expect(w10Spec).toContain("AND app_release = '${RELEASE}'")
-    expect(w10Spec).not.toContain("AND release = '${RELEASE}'")
 
     // 4. sys_oss: domain -> ossDomain
     const ossView = readPc('src/views/system/oss/index.vue')

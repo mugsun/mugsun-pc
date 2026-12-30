@@ -14,7 +14,7 @@ import { asyncRoutes } from '../routes/asyncRoutes'
 import { cloudRoutes, menuGroupTitles } from '../modules'
 import { RoutesAlias } from '../routesAlias'
 import { formatMenuTitle } from '@/utils'
-import { isCloudRuntimeOn } from '@/modules/flags'
+import { availableModules, isModulePathAvailable } from '../modules/availability'
 import { matchPermission } from '@/utils/permission'
 
 const CLOUD_ADMIN_ROLES = ['R_SUPER', 'R_ADMIN', 'admin']
@@ -38,14 +38,28 @@ export class MenuProcessor {
    * 获取菜单数据
    */
   async getMenuList(): Promise<AppRouteRecord[]> {
-    const { isFrontendMode } = useAppMode()
+    const { info } = useUserStore()
+    const allowed = info?.menus
+    // 未绑套餐为 null/undefined；空名单明确禁用所有业务菜单。
+    if (Array.isArray(allowed) && allowed.length === 0) return []
 
-    let menuList: AppRouteRecord[]
-    if (isFrontendMode.value) {
-      menuList = await this.processFrontendMenu()
-    } else {
-      menuList = await this.processBackendMenu()
+    const { isFrontendMode } = useAppMode()
+    let menuList = isFrontendMode.value
+      ? this.processFrontendMenu()
+      : await this.processBackendMenu()
+    if (!menuList.length) return []
+
+    // 先做兼容补项，再统一取交集，避免 Cloud / Track 补菜单绕过套餐。
+    const modules = availableModules(info)
+    if (
+      modules.cloud &&
+      cloudRoutes &&
+      hasCloudMenuAccess(info) &&
+      !this.containsCloudRoute(menuList)
+    ) {
+      menuList = [...menuList, cloudRoutes]
     }
+    menuList = this.filterMenus(menuList, modules, Array.isArray(allowed) ? new Set(allowed) : null)
 
     // 在规范化路径之前，验证原始路径配置
     this.validateMenuPaths(menuList)
@@ -80,85 +94,48 @@ export class MenuProcessor {
   /**
    * 处理前端控制模式的菜单
    */
-  private async processFrontendMenu(): Promise<AppRouteRecord[]> {
-    const userStore = useUserStore()
-    const roles = userStore.info?.roles
-
-    let menuList = [...asyncRoutes]
-
-    // 根据角色过滤菜单
-    if (roles && roles.length > 0) {
-      menuList = this.filterMenuByRoles(menuList, roles)
-    }
-
-    // 根据租户套餐过滤菜单（后端 /auth/info 下发 menus；超管/未绑套餐为 null，不限）
-    const allowed = (userStore.info as Record<string, any>)?.menus
-    if (Array.isArray(allowed) && allowed.length > 0) {
-      const filtered = this.filterMenuByPackage(menuList, new Set(allowed))
-      // 安全兜底：套餐配置异常导致全空时回退到不过滤，避免锁死无菜单
-      if (filtered.length > 0) {
-        menuList = filtered
-      }
-    }
-
-    menuList = this.applyCloudVisibility(menuList, userStore.info)
-    return this.filterEmptyMenus(menuList)
+  private processFrontendMenu(): AppRouteRecord[] {
+    const roles = useUserStore().info?.roles
+    return roles?.length ? this.filterMenuByRoles(asyncRoutes, roles) : [...asyncRoutes]
   }
 
-  /**
-   * 根据租户套餐可用菜单标识过滤菜单
-   * 目录（有子项）在其子项存活时保留；叶子按 name 是否在白名单决定
-   */
-  private filterMenuByPackage(menu: AppRouteRecord[], allowed: Set<string>): AppRouteRecord[] {
-    return menu.reduce((acc: AppRouteRecord[], item) => {
-      const name = item.name ? String(item.name) : ''
+  /** 模块与套餐取交集。只保留可用页面、外链、iframe 及其祖先，空目录不能凭名称获权。 */
+  private filterMenus(
+    menu: AppRouteRecord[],
+    modules: ReturnType<typeof availableModules>,
+    allowed: Set<string> | null,
+    parentPath = ''
+  ): AppRouteRecord[] {
+    const result: AppRouteRecord[] = []
+    for (const item of menu) {
+      const path = this.buildFullPath(item.path || '', parentPath)
+      const component = item.component
+      if (!isModulePathAvailable(path, modules)) continue
+      if (typeof component === 'string' && !isModulePathAvailable(component, modules)) continue
+
       if (item.children?.length) {
-        const children = this.filterMenuByPackage(item.children, allowed)
-        if (children.length > 0 || allowed.has(name)) {
-          acc.push({ ...item, children })
-        }
-      } else if (allowed.has(name)) {
-        acc.push({ ...item })
+        const children = this.filterMenus(item.children, modules, allowed, path)
+        if (children.length) result.push({ ...item, children })
+        continue
       }
-      return acc
-    }, [])
+
+      const isPage =
+        typeof component === 'function' || (component?.trim() && component !== RoutesAlias.Layout)
+      if (!isPage && !item.meta?.link?.trim() && item.meta?.isIframe !== true) continue
+      if (allowed && !allowed.has(String(item.name ?? ''))) continue
+      result.push({ ...item })
+    }
+    return result
   }
 
   /**
    * 处理后端控制模式的菜单
-   * 数据源 /v3/system/menus（当前用户菜单树）；失败或空树回退前端静态路由（防菜单接口故障锁死系统）。
-   * 菜单名对齐静态路由名（按全路径匹配）：租户套餐过滤/menu_keys 与工作台页签身份依赖该命名。
+   * 后端空树保留为空；请求失败由守卫处理，不扩大为静态菜单权限。
    */
   private async processBackendMenu(): Promise<AppRouteRecord[]> {
-    let menuList: AppRouteRecord[] = []
-    try {
-      menuList = (await fetchGetMenuList()) || []
-    } catch (e) {
-      console.error('[MenuProcessor] 后端菜单接口异常，回退前端静态路由', e)
-    }
-    if (menuList.length === 0) {
-      console.warn('[MenuProcessor] 后端菜单为空，回退前端静态路由')
-      return this.processFrontendMenu()
-    }
-
+    const menuList = await fetchGetMenuList()
     this.adoptStaticNames(menuList)
-    const hasBackendErrorIssue = this.containsRoutePath(menuList, TRACK_ERROR_ISSUE_PATH)
-
-    // 租户套餐过滤（后端 /auth/info 下发 menus；超管/未绑套餐为 null，不限）
-    const userStore = useUserStore()
-    const allowed = (userStore.info as Record<string, any>)?.menus
-    if (Array.isArray(allowed) && allowed.length > 0) {
-      const filtered = this.filterMenuByPackage(menuList, new Set(allowed))
-      // 安全兜底：套餐配置异常导致全空时回退到不过滤，避免锁死无菜单
-      if (filtered.length > 0) {
-        menuList = filtered
-      }
-    }
-    if (!hasBackendErrorIssue) {
-      menuList = this.ensureTrackErrorIssueMenu(menuList)
-    }
-    menuList = this.applyCloudVisibility(menuList, userStore.info)
-    return this.filterEmptyMenus(menuList)
+    return this.ensureTrackErrorIssueMenu(menuList)
   }
 
   /**
@@ -228,40 +205,6 @@ export class MenuProcessor {
       }
     }
     return undefined
-  }
-
-  /**
-   * 微服务治理驾驶舱菜单显隐与免 SQL 自动注入：
-   * - isCloudRuntimeOn(info) === false（单体版/构建期关闭）：前后端模式统一移除 /cloud；
-   * - 为 true 且具备管理员角色或 sys:cloud:view / * 权限、且菜单尚无 /cloud 时自动注入 cloudRoutes。
-   */
-  private applyCloudVisibility(
-    menuList: AppRouteRecord[],
-    info: Api.Auth.UserInfo | Partial<Api.Auth.UserInfo> | undefined
-  ): AppRouteRecord[] {
-    if (!isCloudRuntimeOn(info)) {
-      return this.filterOutCloudMenus(menuList)
-    }
-    if (cloudRoutes && hasCloudMenuAccess(info) && !this.containsCloudRoute(menuList)) {
-      return [
-        ...menuList,
-        { ...cloudRoutes, children: cloudRoutes.children?.map((c) => ({ ...c })) }
-      ]
-    }
-    return menuList
-  }
-
-  private filterOutCloudMenus(menuList: AppRouteRecord[], parentPath = ''): AppRouteRecord[] {
-    return menuList.reduce((acc: AppRouteRecord[], item) => {
-      const fullPath = this.buildFullPath(item.path || '', parentPath)
-      if (isCloudPath(fullPath)) return acc
-      if (item.children?.length) {
-        acc.push({ ...item, children: this.filterOutCloudMenus(item.children, fullPath) })
-      } else {
-        acc.push({ ...item })
-      }
-      return acc
-    }, [])
   }
 
   private containsCloudRoute(menuList: AppRouteRecord[], parentPath = ''): boolean {
@@ -350,43 +293,6 @@ export class MenuProcessor {
   }
 
   /**
-   * 递归过滤空菜单项
-   */
-  private filterEmptyMenus(menuList: AppRouteRecord[]): AppRouteRecord[] {
-    return menuList
-      .map((item) => {
-        // 如果有子菜单，先递归过滤子菜单
-        if (item.children && item.children.length > 0) {
-          const filteredChildren = this.filterEmptyMenus(item.children)
-          return {
-            ...item,
-            children: filteredChildren
-          }
-        }
-        return item
-      })
-      .filter((item) => {
-        // 如果定义了 children 属性（即使是空数组），说明这是一个目录菜单，应该保留
-        if ('children' in item) {
-          return true
-        }
-
-        // 如果有外链或 iframe，保留
-        if (item.meta?.isIframe === true || item.meta?.link) {
-          return true
-        }
-
-        // 如果有有效的 component，保留
-        if (item.component && item.component !== '' && item.component !== RoutesAlias.Layout) {
-          return true
-        }
-
-        // 其他情况过滤掉
-        return false
-      })
-  }
-
-  /**
    * 验证菜单列表是否有效
    */
   validateMenuList(menuList: AppRouteRecord[]): boolean {
@@ -407,7 +313,14 @@ export class MenuProcessor {
         ? this.normalizeMenuPaths(item.children, fullPath)
         : item.children
 
-      const redirect = item.redirect || this.resolveDefaultRedirect(children)
+      // 仅保留仍然可达的目录跳转，裁剪掉的目标不能把首页带到 404。
+      let redirect = item.redirect
+      if (
+        children?.length &&
+        (typeof redirect !== 'string' || !this.containsRoutePath(children, redirect))
+      ) {
+        redirect = this.resolveDefaultRedirect(children)
+      }
 
       return {
         ...item,
@@ -447,17 +360,14 @@ export class MenuProcessor {
     return Boolean(
       route.path &&
       route.path !== '/' &&
+      !route.children?.length &&
       !route.meta?.link &&
       route.meta?.isIframe !== true &&
       route.component &&
-      route.component !== ''
+      route.component !== RoutesAlias.Layout
     )
   }
 
-  /**
-   * 验证菜单路径配置
-   * 检测非一级菜单是否错误使用了 / 开头的路径
-   */
   /**
    * 验证菜单路径配置
    * 检测非一级菜单是否错误使用了 / 开头的路径

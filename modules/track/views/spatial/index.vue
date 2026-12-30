@@ -1,6 +1,6 @@
 <!-- 空间行为：agg 热力(weight) / points 点选跳回放或用户画像；读 sys:track-spatial:list。
      DEV 仅 VITE_TRACK_SPATIAL_MOCK=true 走本地 mock（仿 ask）；菜单种子随后端，勿半成品上线。
-     地图组合 @/components/gis/GisSpatialMap；不上 Cesium、不做网页热力图。 -->
+     地图按需加载 GisSpatialMap；不上 Cesium、不做网页热力图。 -->
 <template>
   <div class="track-spatial-page art-full-height">
     <div class="track-toolbar">
@@ -46,6 +46,7 @@
             data-gate-action="query"
             :type="hasFunnelFilter ? 'primary' : undefined"
             :plain="hasFunnelFilter"
+            :disabled="!canList || !mapAvailable"
             class="track-funnel-trigger"
           >
             <ArtSvgIcon icon="ri:filter-3-line" class="btn-icon" />
@@ -77,7 +78,7 @@
               data-gate-action="query"
               size="small"
               type="primary"
-              :disabled="!canList"
+              :disabled="!canList || !mapAvailable"
               @click="applyFunnelFilter"
             >
               <ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
@@ -91,7 +92,7 @@
         data-gate-action="query"
         type="primary"
         :loading="loading"
-        :disabled="!canList"
+        :disabled="!canList || !mapAvailable"
         @click="search"
         ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
           $t('pages.track.shared.search')
@@ -135,7 +136,12 @@
         <div v-loading="loading" class="track-spatial-map-wrap">
           <ArtEmptyState
             scene="empty-chart"
-            v-if="!searched"
+            v-if="!mapAvailable"
+            :description="$t('pages.track.spatial.mapUnavailable')"
+          />
+          <ArtEmptyState
+            scene="empty-chart"
+            v-else-if="!searched"
             :description="$t('pages.track.spatial.emptyIdle')"
           />
           <ArtEmptyState
@@ -147,7 +153,7 @@
             v-else-if="result"
             :mode="normalizeSpatialMode(result.mode)"
             :cells="result.cells"
-            :points="mapPoints"
+            :points="result.points"
             :truncated="result.truncated"
             @update:viewport="onViewport"
             @select-point="onSelectPoint"
@@ -209,8 +215,10 @@
   import { useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import { fetchTrackEventDefPage, fetchTrackSpatial } from '@/api/track'
-  import GisSpatialMap from '@/components/gis/GisSpatialMap.vue'
-  import type { TrackSpatialPoint, TrackSpatialViewport } from '@/gis/trackSpatial'
+  import { GisSpatialMap } from '../shared/optionalMaps'
+  import { isGisRuntimeOn } from '@/modules/flags'
+  import { useUserStore } from '@/store/modules/user'
+  import type { TrackSpatialPoint, TrackSpatialViewport } from '@/modules/trackSpatial'
   import { hasPerm } from '@/utils/permission'
   import { fmtTrackTime, useTrackApp } from '@/views/track/shared/useTrackApp'
   import {
@@ -234,6 +242,8 @@
 
   const { t } = useI18n()
   const router = useRouter()
+  const userStore = useUserStore()
+  const mapAvailable = computed(() => !!GisSpatialMap && isGisRuntimeOn(userStore.info))
   const { appOptions, selectedApp, appKey, days, appsLoading } = useTrackApp()
   const emptyNoDataText = computed(() =>
     selectedApp.value && Number(selectedApp.value.geoEnabled) === 0
@@ -283,9 +293,6 @@
 
   const emptyResult = computed(() => searched.value && isSpatialEmpty(result.value))
 
-  /** GisSpatialMap 入参仍是 gis 的 number|null；页侧已 normalize 成 string，此处断言桥接 */
-  const mapPoints = computed(() => (result.value?.points ?? []) as unknown as TrackSpatialPoint[])
-
   const selectedJump = computed(() => resolveSpatialPointJump(selected.value, canReplay.value))
   const canGoReplay = computed(() => selectedJump.value.kind === 'replay')
   const canGoUser = computed(() => selectedJump.value.kind === 'user')
@@ -305,7 +312,7 @@
     appKey,
     async (key) => {
       eventNameOptions.value = [...DEFAULT_EVENT_NAMES]
-      if (!key) return
+      if (!key || !mapAvailable.value) return
       try {
         const resp: any = await fetchTrackEventDefPage({ appKey: key, pageNum: 1, pageSize: 100 })
         if (key !== appKey.value) return
@@ -345,7 +352,7 @@
   }
 
   const loadSpatial = async (opts?: { fromViewport?: boolean }): Promise<void> => {
-    if (!canList.value) return
+    if (!canList.value || !mapAvailable.value) return
     if (!appKey.value) {
       if (!opts?.fromViewport) ElMessage.warning(t('pages.track.spatial.needApp'))
       return
@@ -364,7 +371,7 @@
         result.value = normalizeSpatialResult(buildTrackSpatialMock(query))
       } else {
         const data = await fetchTrackSpatial(query)
-        result.value = normalizeSpatialResult(data as TrackSpatialResult)
+        result.value = normalizeSpatialResult(data)
       }
       searched.value = true
       autoReloadEnabled.value = true
@@ -397,20 +404,7 @@
   }
 
   const onSelectPoint = (point: TrackSpatialPoint): void => {
-    // 地图回传 gis 类型；页侧再压成原字符串 userId
-    const uid = normalizeSpatialUserId(point.userId)
-    selected.value = {
-      lon: point.lon,
-      lat: point.lat,
-      eventName: point.eventName,
-      ts: point.ts,
-      urlPath: point.urlPath,
-      eventId: point.eventId,
-      sessionId: point.sessionId,
-      distinctId: point.distinctId,
-      converted: point.converted,
-      ...(uid !== undefined ? { userId: uid } : {})
-    }
+    selected.value = { ...point, userId: normalizeSpatialUserId(point.userId) }
   }
 
   const goReplay = (): void => {

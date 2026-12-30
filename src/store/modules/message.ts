@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { sessionEpoch } from '@/utils/sessionEpoch'
 import { fetchMsgUnreadCount } from '@/api/message'
 import { useUserStore } from './user'
 
@@ -15,10 +16,12 @@ export const useMessageStore = defineStore('messageStore', () => {
       unreadCount.value = 0
       return
     }
+    const epoch = sessionEpoch
     try {
-      unreadCount.value = (await fetchMsgUnreadCount()) || 0
+      const count = await fetchMsgUnreadCount()
+      if (epoch === sessionEpoch) unreadCount.value = count || 0
     } catch {
-      unreadCount.value = 0
+      if (epoch === sessionEpoch) unreadCount.value = 0
     }
   }
 

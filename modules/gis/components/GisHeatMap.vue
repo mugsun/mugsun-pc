@@ -15,12 +15,11 @@
   import { rememberedOrFirst } from '@/gis/preferProvider'
   import { applyOlBasemap, createOlMap } from '@/gis/olMap'
   import { attachOlOverlays, type OlOverlayHandle } from '@/gis/olOverlay'
-  import { geoPointsToSketch, type TrackGeoPoint } from '@/gis/trackHeat'
+  import { geoPointsToSketch } from '@/gis/trackHeat'
   import { DEFAULT_SCENE, type GisProviderCode } from '@/gis/types'
+  import type { HeatMapProps } from '@/modules/trackSpatial'
 
-  const props = defineProps<{
-    points: TrackGeoPoint[]
-  }>()
+  const props = defineProps<HeatMapProps>()
 
   const host = ref<HTMLElement>()
   let map: Map | undefined

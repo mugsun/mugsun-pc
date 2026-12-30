@@ -4,6 +4,7 @@
  * 默认真 API；DEV 仅 VITE_FLOW_AI_MOCK=true 走本地 mock（等后端 tip 进 main 后关）。
  */
 import { reactive } from 'vue'
+import { onSessionChange } from '@/utils/sessionEpoch'
 import request from '@/utils/http'
 import type { FlowAiAppOption } from './flow-ai-mock'
 
@@ -28,7 +29,7 @@ function normalize(row: any): FlowAiAppOption | null {
 }
 
 /** 拉可选 AiApp；mock 时不打网。id 可能是 number 或雪花 string。 */
-export async function loadPublishedAiFlows(): Promise<FlowAiAppOption[]> {
+export async function loadPublishedAiFlows(signal?: AbortSignal): Promise<FlowAiAppOption[]> {
   if (isFlowAiMockOn()) {
     const { buildFlowAiAppMock } = await import('./flow-ai-mock')
     return buildFlowAiAppMock()
@@ -38,6 +39,8 @@ export async function loadPublishedAiFlows(): Promise<FlowAiAppOption[]> {
     ['workflow', 'chatflow'].map((appType) =>
       request.get<any>({
         url: '/api/system/ai/app/page',
+        signal,
+        dedupe: false,
         params: { pageNum: 1, pageSize: 100, appType }
       })
     )
@@ -58,18 +61,36 @@ export async function loadPublishedAiFlows(): Promise<FlowAiAppOption[]> {
   return out
 }
 
+let activeLoad: AbortController | undefined
+
 /** 设计器内共享的 AiApp 下拉状态（递归 GraphChain 共用） */
 export const flowAiAppsStore = reactive({
   list: [] as FlowAiAppOption[],
   loading: false,
+  clear(): void {
+    activeLoad?.abort()
+    activeLoad = undefined
+    flowAiAppsStore.list = []
+    flowAiAppsStore.loading = false
+  },
   async reload(): Promise<void> {
+    activeLoad?.abort()
+    const controller = new AbortController()
+    activeLoad = controller
     flowAiAppsStore.loading = true
     try {
-      flowAiAppsStore.list = await loadPublishedAiFlows()
+      const list = await loadPublishedAiFlows(controller.signal)
+      if (activeLoad === controller) flowAiAppsStore.list = list
     } catch {
-      flowAiAppsStore.list = []
+      controller.abort()
+      if (activeLoad === controller) flowAiAppsStore.list = []
     } finally {
-      flowAiAppsStore.loading = false
+      if (activeLoad === controller) {
+        activeLoad = undefined
+        flowAiAppsStore.loading = false
+      }
     }
   }
 })
+
+onSessionChange(flowAiAppsStore.clear)

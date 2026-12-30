@@ -15,9 +15,11 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 
 // 读取 .auto-import.json 文件的内容，并将其解析为 JSON 对象
-const autoImportConfig = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, '.auto-import.json'), 'utf-8')
-)
+const autoImportPath = path.resolve(__dirname, '.auto-import.json')
+if (!fs.existsSync(autoImportPath)) {
+  throw new Error('缺少 .auto-import.json，请先执行 pnpm run prepare:dts 生成自动导入声明')
+}
+const autoImportConfig = JSON.parse(fs.readFileSync(autoImportPath, 'utf-8'))
 
 export default [
   // 指定文件匹配规则

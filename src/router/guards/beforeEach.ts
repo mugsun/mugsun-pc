@@ -41,6 +41,7 @@ import type {
   NavigationGuardReturn
 } from 'vue-router'
 import { nextTick } from 'vue'
+import { sessionEpoch } from '@/utils/sessionEpoch'
 import NProgress from 'nprogress'
 import { useSettingStore } from '@/store/modules/setting'
 import { useUserStore } from '@/store/modules/user'
@@ -77,7 +78,7 @@ let routeRegistry: RouteRegistry | null = null
 const menuProcessor = new MenuProcessor()
 let pendingLoading = false
 
-// 路由初始化失败标记，防止死循环（仅刷新页面或重新登录重置）
+// 路由初始化失败标记，防止死循环（刷新、重新登录或从错误页返回首页时重置）
 let routeInitFailed = false
 
 // 路由初始化进行中标记，防止并发请求
@@ -126,9 +127,14 @@ export function setupBeforeEachGuard(router: Router): void {
       to: RouteLocationNormalized,
       from: RouteLocationNormalized
     ): Promise<NavigationGuardReturn> => {
+      const epoch = sessionEpoch
       try {
-        return await handleRouteGuard(to, from, router)
+        const result = await handleRouteGuard(to, from, router)
+        // 匿名重定向本身调用 logOut，会推进版本。
+        if (epoch !== sessionEpoch && useUserStore().isLogin) return false
+        return result
       } catch (error) {
+        if (epoch !== sessionEpoch) return false
         console.error('[RouteGuard] 路由守卫处理失败:', error)
         closeLoading()
         return { name: 'Exception500' }
@@ -142,7 +148,9 @@ export function setupBeforeEachGuard(router: Router): void {
  */
 function closeLoading(): void {
   if (pendingLoading) {
+    const epoch = sessionEpoch
     nextTick(() => {
+      if (epoch !== sessionEpoch || !pendingLoading) return
       loadingService.hideLoading()
       pendingLoading = false
     })
@@ -179,6 +187,11 @@ async function handleRouteGuard(
     }
   }
 
+  // 菜单请求失败由 500 页承接，用户主动返回首页时允许重试。
+  if (routeInitFailed && from.name === 'Exception500' && to.path === '/') {
+    resetRouteInitState()
+  }
+
   // 路由初始化已失败时直接放行到错误页面，避免死循环重试
   if (routeInitFailed) {
     if (to.matched.length > 0) {
@@ -197,6 +210,8 @@ async function handleRouteGuard(
   }
 
   if (!routeRegistry?.isRegistered() && userStore.isLogin) {
+    // 无菜单落到静态 403 时不重复取身份和菜单，返回首页时可重新拉取。
+    if (to.name === 'Exception403') return
     // 快速连续导航防并发初始化
     if (routeInitInProgress) {
       return false
@@ -300,17 +315,28 @@ async function handleDynamicRoutes(
   to: RouteLocationNormalized,
   router: Router
 ): Promise<NavigationGuardReturn> {
+  const epoch = sessionEpoch
   routeInitInProgress = true
   pendingLoading = true
   loadingService.showLoading()
 
   try {
-    await fetchUserInfo()
+    await fetchUserInfo(epoch)
+    if (epoch !== sessionEpoch) return false
 
     // 强制改密期间只注册改密页：菜单接口这时必被后端拒绝，回退的静态路由按角色过滤后也可能没有这一页
-    const menuList = needsForceChangePassword(useUserStore())
+    const forceChange = needsForceChangePassword(useUserStore())
+    const menuList = forceChange
       ? menuProcessor.getForceChangePasswordMenuList(FORCE_CHANGE_PASSWORD_PATH)
       : await menuProcessor.getMenuList()
+    if (epoch !== sessionEpoch) return false
+
+    if (!forceChange && menuList.length === 0) {
+      useMenuStore().setMenuList([])
+      routeInitInProgress = false
+      closeLoading()
+      return isStaticRoute(to.path) ? undefined : { name: 'Exception403', replace: true }
+    }
 
     if (!menuProcessor.validateMenuList(menuList)) {
       throw new Error('获取菜单列表失败，请重新登录')
@@ -375,6 +401,7 @@ async function handleDynamicRoutes(
       replace: true
     }
   } catch (error) {
+    if (epoch !== sessionEpoch) return false
     console.error('[RouteGuard] 动态路由注册失败:', error)
     closeLoading()
 
@@ -398,9 +425,10 @@ async function handleDynamicRoutes(
 /**
  * 获取用户信息
  */
-async function fetchUserInfo(): Promise<void> {
+async function fetchUserInfo(epoch: number): Promise<void> {
   const userStore = useUserStore()
   const data = await fetchGetUserInfo()
+  if (epoch !== sessionEpoch) return
   userStore.setUserInfo(data)
   // 埋点身份绑定（$identify；事件级 user_id 最终由服务端按 token 裁定）
   trackIdentify(data.userId)
@@ -413,7 +441,7 @@ async function fetchUserInfo(): Promise<void> {
   userStore.checkAndClearWorktabs()
   // 登录成功 / 刷新恢复登录态后拉取接口传输密钥（只存内存；失败则禁用加密）
   // silent：避免与 crypto 演示页 Alert 双提示；失败由演示页或后续加密请求呈现
-  await ensureTransportKey(true, { silent: true })
+  if (!data.needChangePassword) await ensureTransportKey(true, { silent: true })
 }
 
 /**
@@ -425,6 +453,10 @@ export function resetRouterStateImmediate(): void {
     resetRouterTimer = null
   }
 
+  if (pendingLoading) {
+    loadingService.hideLoading()
+    resetPendingLoading()
+  }
   routeRegistry?.unregister()
   IframeRouteManager.getInstance().clear()
 

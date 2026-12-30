@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   assembleReplayBlocks,
   assembleReplayEvents,
-  fillSeqGaps
+  fillSeqGaps,
+  groupReplayBlocksBySegment
 } from '../../../modules/track/views/shared/replayEvents'
 
 const ev = (type: number, timestamp: number, id = 0) => ({ type, timestamp, data: { id } })
@@ -101,5 +102,36 @@ describe('fillSeqGaps', () => {
   })
   it('空清单', () => {
     expect(fillSeqGaps([])).toEqual([])
+  })
+})
+
+describe('groupReplayBlocksBySegment（多段回放隔离）', () => {
+  it('按 segmentId 分组保留后端分段顺序，组内按 seq 升序去重', () => {
+    const groups = groupReplayBlocksBySegment([
+      { segmentId: 'seg_b', seq: 2 },
+      { segmentId: 'seg_b', seq: 0 },
+      { segmentId: 'seg_b', seq: 0 },
+      { segmentId: 'seg_a', seq: 1 },
+      { segmentId: 'seg_a', seq: 0 }
+    ])
+    expect(groups).toEqual([
+      { segmentId: 'seg_b', seqs: [0, 2] },
+      { segmentId: 'seg_a', seqs: [0, 1] }
+    ])
+  })
+
+  it('旧格式缺省/空串 segmentId 归一为空串分组，忽略非法 seq', () => {
+    const groups = groupReplayBlocksBySegment([
+      { seq: 1 },
+      { segmentId: '', seq: 0 },
+      { segmentId: null, seq: 2 },
+      { segmentId: 'seg_new', seq: 0 },
+      { segmentId: 'seg_new', seq: -1 },
+      { segmentId: 'seg_new', seq: Number.NaN }
+    ])
+    expect(groups).toEqual([
+      { segmentId: '', seqs: [0, 1, 2] },
+      { segmentId: 'seg_new', seqs: [0] }
+    ])
   })
 })

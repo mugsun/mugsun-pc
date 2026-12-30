@@ -110,7 +110,8 @@
       },
       {
         platformTenant: t('pages.dashboard.console.platformTenant'),
-        allTenants: t('pages.dashboard.console.tenantViewAll')
+        allTenants: t('pages.dashboard.console.tenantViewAll'),
+        unknownTenant: t('pages.dashboard.console.tenantUnknown')
       }
     )
   )

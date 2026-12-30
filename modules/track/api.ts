@@ -100,7 +100,7 @@ export function fetchReopenTrackErrorIssue(data: { id: number | string; appKey: 
 export function fetchTrackReplayPage(params: Record<string, any>) {
   return request.get<any>({ url: '/api/system/track/replay/page', params })
 }
-/** 回放详情：{replay: 会话元数据, blocks: [{seq, key}]}（探测场景调用方自处理失败，不弹错误提示） */
+/** 回放详情：{replay: 会话元数据, blocks: [{segmentId?, seq, key}]}（探测场景调用方自处理失败，不弹错误提示） */
 export function fetchTrackReplayDetail(params: Record<string, any>) {
   return request.get<any>({
     url: '/api/system/track/replay/detail',
@@ -110,9 +110,14 @@ export function fetchTrackReplayDetail(params: Record<string, any>) {
 }
 /**
  * 回放块内容：rrweb 事件数组 JSON 明文（服务端已解压，R 信封外的裸 JSON 端点 → skipEnvelope）。
+ * 支持按 segmentId 区分同会话多段录制（刷新/多标签）；旧块不传 segmentId。
  * 块缺失/过期时后端走 R 错误信封，此处原样抛出由调用方容错跳过。
  */
-export function fetchTrackReplayData(params: Record<string, any>) {
+export function fetchTrackReplayData(params: {
+  sessionId: string
+  seq: number
+  segmentId?: string
+}) {
   return request.get<any[]>({ url: '/api/system/track/replay/data', params, skipEnvelope: true })
 }
 

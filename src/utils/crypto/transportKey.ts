@@ -46,6 +46,7 @@ export function clearTransportKey(): void {
   keyBytes = null
   encryptionEnabled = false
   inflight = null
+  suppressDisableToast = false
   cipherInvalidRefreshUsed = false
 }
 
@@ -123,6 +124,7 @@ export async function ensureTransportKey(
   if (opts?.silent) suppressDisableToast = true
   const epoch = keyEpoch
   inflight = doBootstrap(epoch).finally(() => {
+    if (epoch !== keyEpoch) return
     inflight = null
     suppressDisableToast = prev
   })

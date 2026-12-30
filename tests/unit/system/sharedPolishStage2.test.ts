@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { compileStyle, parse } from '@vue/compiler-sfc'
@@ -35,6 +35,7 @@ import { useChartOps } from '@/hooks/core/useChart'
 import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
 
 const ROOT = resolve(__dirname, '../../..')
+const trackTest = it.skipIf(!existsSync(resolve(ROOT, 'modules/track')))
 const read = (rel: string) => readFileSync(resolve(ROOT, rel), 'utf-8')
 
 const textOf = (msgs: unknown, key: string): unknown =>
@@ -163,7 +164,8 @@ describe('共享组件、样式、主题、图表、路由与 i18n 守卫', () =
     expect(colors[1]).not.toBe(colors[0])
   })
 
-  it('后端已授权 /track/error 且未下发 /track/error-issue 时紧邻补齐，无权限时不放行', async () => {
+  trackTest('按后端授权补齐 /track/error-issue，保留套餐限制', async () => {
+    mockState.userInfo.trackEnabled = true
     mockState.fetchMenus.mockResolvedValue([
       {
         path: '/track',
@@ -230,7 +232,7 @@ describe('共享组件、样式、主题、图表、路由与 i18n 守卫', () =
     expect(unauthorizedPaths).toEqual(['/track/overview'])
 
     // 租户套餐过滤掉 TrackError 后同样不得注入 TrackErrorIssue
-    mockState.userInfo = { roles: ['R_ADMIN'], menus: ['TrackOverview'] }
+    mockState.userInfo = { roles: ['R_ADMIN'], trackEnabled: true, menus: ['TrackOverview'] }
     mockState.fetchMenus.mockResolvedValue([
       {
         path: '/track',
@@ -259,7 +261,7 @@ describe('共享组件、样式、主题、图表、路由与 i18n 守卫', () =
     expect(pkgPaths).toEqual(['/track/overview'])
 
     // 后端已返回 /track/error-issue 时不重复插入
-    mockState.userInfo = { roles: ['R_SUPER'] }
+    mockState.userInfo = { roles: ['R_SUPER'], trackEnabled: true }
     mockState.fetchMenus.mockResolvedValue([
       {
         path: '/track',
@@ -288,7 +290,7 @@ describe('共享组件、样式、主题、图表、路由与 i18n 守卫', () =
     expect(existingPaths).toEqual(['/track/error', '/track/error-issue'])
 
     // 后端已返回 /track/error-issue 但租户套餐仅放行 TrackError 时，绝不绕过套餐屏蔽重新注入
-    mockState.userInfo = { roles: ['R_ADMIN'], menus: ['TrackError'] }
+    mockState.userInfo = { roles: ['R_ADMIN'], trackEnabled: true, menus: ['TrackError'] }
     mockState.fetchMenus.mockResolvedValue([
       {
         path: '/track',

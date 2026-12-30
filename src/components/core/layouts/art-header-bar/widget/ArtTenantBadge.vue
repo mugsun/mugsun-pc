@@ -45,7 +45,8 @@
       },
       {
         platformTenant: label('pages.dashboard.console.platformTenant', '平台租户'),
-        allTenants: label('pages.dashboard.console.tenantViewAll', '全部租户')
+        allTenants: label('pages.dashboard.console.tenantViewAll', '全部租户'),
+        unknownTenant: label('pages.dashboard.console.tenantUnknown', '租户未知')
       }
     )
   )
@@ -56,7 +57,7 @@
       return label('pages.dashboard.console.tenantViewAll', '全部租户')
     }
     if (id && id !== '000000') {
-      return userInfo.value.tenantName || id
+      return userInfo.value.tenantName?.trim() || id
     }
     return id || badgeText.value
   })

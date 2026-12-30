@@ -81,9 +81,9 @@ PC 管理台（Vue 3 + Vite + Element Plus + TypeScript），当前版本 `1.0.0
 
 ```bash
 pnpm install
-pnpm run typecheck          # vue-tsc --noEmit
+pnpm run typecheck          # prepare:dts + vue-tsc --noEmit（干净仓库可直跑）
 pnpm run test               # vitest run
-pnpm run build              # typecheck + vite build
+pnpm run build              # typecheck + vite build（类型失败不产出脏 dist/）
 pnpm run test:e2e           # playwright
 pnpm run test:smoke         # 无头真链路黄金冒烟（playwright.smoke.config.ts，零 mock 校验登录/WS/核心页/登出）
 pnpm run test:patrol        # 无头全菜单体检爬虫（遍历已授权菜单，默认输出 e2e-smoke/.patrol-report.json）

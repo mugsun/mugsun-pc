@@ -52,6 +52,7 @@ import { StorageConfig } from '@/utils/storage/storage-config'
 import { trackReset } from '@/plugins/track'
 import { clearLockSecret } from '@/utils/lock/lockSecret'
 import { clearTransportKey } from '@/utils/crypto/transportKey'
+import { advanceSessionEpoch } from '@/utils/sessionEpoch'
 import * as httpModule from '@/utils/http'
 import { broadcastTabEvent, subscribeTabEvents } from '@/utils/sys/tab-sync'
 
@@ -115,11 +116,40 @@ export const useUserStore = defineStore(
       info.value = newInfo
     }
 
-    /**
-     * 设置登录状态
-     * @param status 登录状态
-     */
+    /** 登录和登出共用，直接换号也不能保留旧身份、标签页或传输状态。 */
+    const clearSessionState = () => {
+      // 清空用户信息与搜索历史（防跨用户/跨租户残留）
+      info.value = {}
+      searchHistory.value = []
+      useTopMenuStore().reset()
+      useDictStore().clear()
+      useMessageStore().reset()
+      isLock.value = false
+      clearLockSecret()
+      clearTransportKey()
+      // 立即清空工作台标签页（含 current、opened、keepAliveExclude，防同终端切租户泄露上一用户路径）
+      const worktabStore = useWorktabStore()
+      if (typeof worktabStore.clearAll === 'function') {
+        worktabStore.clearAll()
+      } else {
+        if (worktabStore.current && typeof worktabStore.current === 'object') {
+          worktabStore.current = {}
+        }
+        if (Array.isArray(worktabStore.opened)) worktabStore.opened = []
+        if (Array.isArray(worktabStore.keepAliveExclude)) worktabStore.keepAliveExclude = []
+      }
+      sessionStorage.removeItem('iframeRoutes')
+      useMenuStore().setHomePath('')
+    }
+
     const setLoginStatus = (status: boolean) => {
+      advanceSessionEpoch()
+      if (status) {
+        if (isLogin.value) trackReset()
+        clearSessionState()
+        // 同步撤销旧路由并取消登出的延迟清理，守卫按新身份重新初始化。
+        resetRouterState(0)
+      }
       isLogin.value = status
     }
 
@@ -157,9 +187,15 @@ export const useUserStore = defineStore(
      */
     const setToken = (newAccessToken: string, newRefreshToken?: string) => {
       accessToken.value = newAccessToken
-      if (newRefreshToken) {
-        refreshToken.value = newRefreshToken
-      }
+      refreshToken.value = newRefreshToken ?? ''
+    }
+
+    /** 账号、短信和社交登录（含二次验证）的唯一入口。会话内刷新只调用 setToken。 */
+    const startSession = (token: string, refresh?: string) => {
+      if (!token) throw new Error('Login failed - no token received')
+      cancelInFlightRequests()
+      setToken(token, refresh)
+      setLoginStatus(true)
     }
 
     /**
@@ -177,6 +213,8 @@ export const useUserStore = defineStore(
       if (shouldRevokeRemote && (accessToken.value || refreshToken.value)) {
         revokeSessionOnLogout(accessToken.value, refreshToken.value)
       }
+      // 撤销请求属于旧会话，必须先捕获其版本和凭据。
+      advanceSessionEpoch()
       // 通知其他同源标签页同步登出（仅在有会话时广播，防匿名重定向触发广播风暴）
       if (shouldBroadcast && hadSession) {
         broadcastTabEvent('LOGOUT', { reason: 'manual' })
@@ -192,31 +230,9 @@ export const useUserStore = defineStore(
         localStorage.setItem(StorageConfig.LAST_USER_ID_KEY, String(currentUserId))
       }
 
-      // 清空用户信息与搜索历史（防跨用户/跨租户残留）
-      info.value = {}
-      searchHistory.value = []
-      useTopMenuStore().reset()
-      useDictStore().clear()
-      useMessageStore().reset()
+      clearSessionState()
       isLogin.value = false
-      isLock.value = false
-      clearLockSecret()
-      clearTransportKey()
-      accessToken.value = ''
-      refreshToken.value = ''
-      // 立即清空工作台标签页（含 current、opened、keepAliveExclude，防同终端切租户泄露上一用户路径）
-      const worktabStore = useWorktabStore()
-      if (typeof worktabStore.clearAll === 'function') {
-        worktabStore.clearAll()
-      } else {
-        if (worktabStore.current && typeof worktabStore.current === 'object') {
-          worktabStore.current = {}
-        }
-        if (Array.isArray(worktabStore.opened)) worktabStore.opened = []
-        if (Array.isArray(worktabStore.keepAliveExclude)) worktabStore.keepAliveExclude = []
-      }
-      sessionStorage.removeItem('iframeRoutes')
-      useMenuStore().setHomePath('')
+      setToken('')
       resetRouterState(500)
       const currentRoute = router.currentRoute.value
       const redirect = currentRoute.path !== '/login' ? currentRoute.fullPath : undefined
@@ -280,6 +296,7 @@ export const useUserStore = defineStore(
       getSettingState,
       getWorktabState,
       setUserInfo,
+      startSession,
       setLoginStatus,
       setLanguage,
       setSearchHistory,

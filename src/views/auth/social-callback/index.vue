@@ -32,6 +32,7 @@
   import ArtAmbientBackdrop from '@/components/core/others/art-ambient-backdrop/index.vue'
   import { fetchSocialLogin, fetchSocialBind, fetchTwoFactor } from '@/api/auth'
   import { useUserStore } from '@/store/modules/user'
+  import { sessionEpoch } from '@/utils/sessionEpoch'
   import { takeSocialFlow } from '@/utils/security/socialFlow'
 
   defineOptions({ name: 'SocialCallback' })
@@ -56,9 +57,10 @@
   }
   const scheduleRedirect = (fn: () => void, delayMs: number) => {
     clearRedirectTimer()
+    const epoch = sessionEpoch
     redirectTimer = setTimeout(() => {
       redirectTimer = null
-      fn()
+      if (epoch === sessionEpoch) fn()
     }, delayMs)
   }
 
@@ -80,6 +82,7 @@
       scheduleRedirect(leave, 1500)
       return
     }
+    const epoch = sessionEpoch
     const purpose = takeSocialFlow(source, state)
     if (!purpose) {
       icon.value = 'warning'
@@ -101,6 +104,7 @@
           () => true,
           () => false
         )
+        if (epoch !== sessionEpoch) return
         if (!confirmed) {
           title.value = t('pages.auth.socialCallback.bindCancelled')
           subTitle.value = t('pages.auth.socialCallback.redirecting')
@@ -108,12 +112,14 @@
           return
         }
         await fetchSocialBind({ source, code, state })
+        if (epoch !== sessionEpoch) return
         icon.value = 'success'
         title.value = t('pages.auth.socialCallback.bindSuccess')
         ElMessage.success(t('pages.auth.socialCallback.bindSuccessMessage'))
         scheduleRedirect(() => router.push('/system/user-center'), 800)
       } else {
         const resp = await fetchSocialLogin({ source, code, state })
+        if (epoch !== sessionEpoch) return
         // 双因子开启时社交登录同样先停在二次验证码，输对才发会话
         if (resp.twoFactorRequired) {
           const { value: tfCode } = await ElMessageBox.prompt(
@@ -125,21 +131,23 @@
               inputValue: resp.twoFactorCode || ''
             }
           )
+          if (epoch !== sessionEpoch) return
           const tf = await fetchTwoFactor({
             twoFactorToken: resp.twoFactorToken as string,
             code: tfCode
           })
-          userStore.setToken(tf.token, tf.refreshToken)
+          if (epoch !== sessionEpoch) return
+          userStore.startSession(tf.token, tf.refreshToken)
         } else {
-          userStore.setToken(resp.token, resp.refreshToken)
+          userStore.startSession(resp.token, resp.refreshToken)
         }
-        userStore.setLoginStatus(true)
         icon.value = 'success'
         title.value = t('login.success.title')
         ElMessage.success(t('pages.auth.socialCallback.loginSuccessMessage'))
         scheduleRedirect(() => router.push('/'), 600)
       }
     } catch (e: any) {
+      if (epoch !== sessionEpoch) return
       icon.value = 'error'
       title.value = t('pages.auth.socialCallback.failed')
       subTitle.value = e?.message || t('pages.auth.socialCallback.retry')
