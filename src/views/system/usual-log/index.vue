@@ -194,11 +194,11 @@
       apiParams: { pageNum: 1, pageSize: 20 },
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
         {
           prop: 'logLevel',
           label: t('pages.system.usualLog.level'),
-          width: 92,
+          width: 78,
           fixed: 'left',
           showOverflowTooltip: false,
           formatter: (row: any) =>
@@ -209,48 +209,48 @@
         {
           prop: 'logId',
           label: t('pages.system.usualLog.logId'),
-          minWidth: 140,
+          minWidth: 108,
           className: 'font-mono-code',
           showOverflowTooltip: true
         },
         {
           prop: 'logData',
           label: t('pages.system.usualLog.data'),
-          minWidth: 150,
+          minWidth: 116,
           showOverflowTooltip: true
         },
         {
           prop: 'method',
           label: t('pages.system.usualLog.method'),
-          width: 84,
+          width: 76,
           className: 'font-mono-code',
           showOverflowTooltip: false
         },
         {
           prop: 'requestUri',
           label: t('pages.system.usualLog.uri'),
-          minWidth: 180,
+          minWidth: 128,
           className: 'font-mono-code',
           showOverflowTooltip: true
         },
         {
           prop: 'remoteIp',
           label: 'IP',
-          width: 140,
+          width: 116,
           className: 'font-mono-code',
           showOverflowTooltip: true
         },
         {
           prop: 'createTime',
           label: t('pages.system.usualLog.time'),
-          width: 176,
+          width: 168,
           className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {
           prop: 'operation',
           label: t('table.column.operation'),
-          width: 96,
+          width: 84,
           fixed: 'right',
           formatter: (row: any) =>
             h(

@@ -277,32 +277,32 @@
       apiParams: { pageNum: 1, pageSize: 20 },
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
         {
           prop: 'title',
           label: t('pages.system.log.fieldTitle'),
-          minWidth: 144,
+          minWidth: 112,
           fixed: 'left',
           showOverflowTooltip: true
         },
         {
           prop: 'requestMethod',
           label: t('pages.system.log.colRequestMethod'),
-          width: 96,
+          width: 88,
           showOverflowTooltip: false,
           formatter: (row: any) => h(ArtHttpMethodTag, { method: row.requestMethod })
         },
         {
           prop: 'requestUri',
           label: t('pages.system.log.colRequestUri'),
-          minWidth: 200,
+          minWidth: 152,
           className: 'font-mono-code',
           showOverflowTooltip: true
         },
         {
           prop: 'operator',
           label: t('pages.system.log.operator'),
-          width: 112,
+          width: 96,
           showOverflowTooltip: true,
           // 后端富化 operatorName（昵称/用户名），历史/已删用户回退原 id
           formatter: (row: any) => row.operatorName || row.operator || '—'
@@ -310,14 +310,14 @@
         {
           prop: 'duration',
           label: t('pages.system.log.colDuration'),
-          width: 100,
+          width: 96,
           align: 'right',
           className: 'tabular-nums'
         },
         {
           prop: 'status',
           label: t('pages.system.log.status'),
-          width: 92,
+          width: 76,
           showOverflowTooltip: false,
           formatter: (row: any) =>
             row.status === 1
@@ -329,14 +329,14 @@
         {
           prop: 'createTime',
           label: t('pages.system.log.colTime'),
-          width: 176,
+          width: 168,
           className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.log.colOperation'),
-          width: 92,
+          width: 88,
           fixed: 'right',
           formatter: (row: any) =>
             h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })

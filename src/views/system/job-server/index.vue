@@ -253,7 +253,7 @@
       {
         required: true,
         whitespace: true,
-        message: t('pages.system.jobServer.name'),
+        message: t('pages.system.jobServer.nameRequired'),
         trigger: 'blur'
       }
     ],
@@ -261,7 +261,7 @@
       {
         required: true,
         whitespace: true,
-        message: t('pages.system.jobServer.url'),
+        message: t('pages.system.jobServer.serverUrlRequired'),
         trigger: 'blur'
       }
     ],
@@ -269,7 +269,7 @@
       {
         required: true,
         whitespace: true,
-        message: t('pages.system.jobServer.appName'),
+        message: t('pages.system.jobServer.appNameRequired'),
         trigger: 'blur'
       }
     ],
@@ -277,7 +277,7 @@
       {
         validator: (_rule, value, callback) => {
           if (!form.id && (!value || !String(value).trim())) {
-            callback(new Error(t('pages.system.jobServer.password')))
+            callback(new Error(t('pages.system.jobServer.passwordRequired')))
           } else {
             callback()
           }

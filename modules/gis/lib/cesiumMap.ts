@@ -8,6 +8,49 @@ import { tileHealthFor, watchCesiumImagery } from './tileHealth'
 type CesiumMod = typeof import('cesium')
 type CesiumViewer = InstanceType<CesiumMod['Viewer']>
 
+const renderPumpState = new WeakMap<CesiumViewer, { rafId: number; remaining: number }>()
+
+/**
+ * requestRenderMode 下主动推进数帧渲染，确保切入三维、切换底图或移动相机后
+ * Cesium 四叉树持续细化并把新到达的瓦片绘出，瓦片就绪后自动停泵节省 GPU。
+ */
+export function scheduleCesiumRender(viewer: CesiumViewer, maxFrames = 180): void {
+  if (viewer.isDestroyed()) {
+    return
+  }
+  viewer.scene.requestRender()
+  if (typeof requestAnimationFrame !== 'function') {
+    return
+  }
+  const existing = renderPumpState.get(viewer)
+  if (existing) {
+    existing.remaining = Math.max(existing.remaining, maxFrames)
+    return
+  }
+  const state = { rafId: 0, remaining: maxFrames }
+  renderPumpState.set(viewer, state)
+  let settledFrames = 0
+  const tick = () => {
+    if (viewer.isDestroyed()) {
+      renderPumpState.delete(viewer)
+      return
+    }
+    viewer.scene.requestRender()
+    state.remaining -= 1
+    if (viewer.scene.globe?.tilesLoaded) {
+      settledFrames += 1
+    } else {
+      settledFrames = 0
+    }
+    if (state.remaining <= 0 || settledFrames >= 2) {
+      renderPumpState.delete(viewer)
+      return
+    }
+    state.rafId = requestAnimationFrame(tick)
+  }
+  state.rafId = requestAnimationFrame(tick)
+}
+
 export async function loadCesium(): Promise<CesiumMod> {
   const base = import.meta.env.BASE_URL.endsWith('/')
     ? import.meta.env.BASE_URL
@@ -44,6 +87,16 @@ export function createCesiumViewer(container: HTMLElement, Cesium: CesiumMod): C
     requestRenderMode: true,
     maximumRenderTimeChange: Infinity
   })
+  viewer.scene.globe?.tileLoadProgressEvent.addEventListener((queueLen: number) => {
+    if (viewer.isDestroyed()) {
+      return
+    }
+    if (queueLen > 0) {
+      scheduleCesiumRender(viewer, 120)
+    } else {
+      viewer.scene.requestRender()
+    }
+  })
   if (import.meta.env.DEV) {
     // 三维问题只能靠相机与切片状态定位，开发态挂个句柄给调试和 e2e 用
     ;(globalThis as unknown as { __cesiumViewer?: CesiumViewer }).__cesiumViewer = viewer
@@ -74,6 +127,19 @@ export function applyCesiumBasemap(
       maximumLevel: 18
     })
     watchCesiumImagery(imagery, health)
+    const trackedReq = imagery.requestImage.bind(imagery)
+    const triggerRender = () => {
+      if (!viewer.isDestroyed()) {
+        viewer.scene.requestRender()
+      }
+    }
+    imagery.requestImage = (...args: Parameters<typeof trackedReq>) => {
+      const res = trackedReq(...args)
+      if (res && typeof (res as Promise<unknown>).then === 'function') {
+        void (res as Promise<unknown>).then(triggerRender, triggerRender)
+      }
+      return res
+    }
     viewer.imageryLayers.addImageryProvider(imagery)
   }
   const corner = viewer.container.querySelector<HTMLElement>('.gis-cesium-credit')
@@ -81,6 +147,7 @@ export function applyCesiumBasemap(
     corner.textContent = text
     corner.style.display = text ? '' : 'none'
   }
+  scheduleCesiumRender(viewer, 240)
 }
 
 export function flyCesiumTo(
@@ -90,14 +157,13 @@ export function flyCesiumTo(
   provider: GisProviderCode
 ): void {
   const [lon, lat] = toDisplayLonLat([view.lon, view.lat], provider)
-  viewer.camera.setView({
-    destination: Cesium.Cartesian3.fromDegrees(lon, lat, view.height),
-    orientation: {
-      heading: Cesium.Math.toRadians(view.heading ?? 0),
-      pitch: Cesium.Math.toRadians(view.pitch ?? -45),
-      roll: 0
-    }
-  })
+  const target = Cesium.Cartesian3.fromDegrees(lon, lat, 0)
+  const heading = Cesium.Math.toRadians(view.heading ?? 0)
+  const pitch = Cesium.Math.toRadians(view.pitch ?? -55)
+  const range = Math.max(800, Number(view.height) || 18000)
+  viewer.camera.lookAt(target, new Cesium.HeadingPitchRange(heading, pitch, range))
+  viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY)
+  scheduleCesiumRender(viewer, 240)
 }
 
 export function readCesiumView(
@@ -105,16 +171,27 @@ export function readCesiumView(
   viewer: CesiumViewer,
   provider: GisProviderCode
 ): GisView3d {
-  const carto = viewer.camera.positionCartographic
+  const canvas = viewer.scene.canvas
+  const centerRay =
+    canvas.clientWidth > 0 && canvas.clientHeight > 0
+      ? viewer.camera.getPickRay(
+          new Cesium.Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)
+        )
+      : undefined
+  const hit = centerRay ? viewer.scene.globe?.pick(centerRay, viewer.scene) : undefined
+  const carto = hit ? Cesium.Cartographic.fromCartesian(hit) : viewer.camera.positionCartographic
   const display: [number, number] = [
     Cesium.Math.toDegrees(carto.longitude),
     Cesium.Math.toDegrees(carto.latitude)
   ]
   const [lon, lat] = fromDisplayLonLat(display, provider)
+  const range = hit
+    ? Cesium.Cartesian3.distance(viewer.camera.position, hit)
+    : viewer.camera.positionCartographic.height
   return {
     lon: Number(lon.toFixed(6)),
     lat: Number(lat.toFixed(6)),
-    height: Math.round(carto.height),
+    height: Math.round(range),
     heading: Number(Cesium.Math.toDegrees(viewer.camera.heading).toFixed(2)),
     pitch: Number(Cesium.Math.toDegrees(viewer.camera.pitch).toFixed(2))
   }
@@ -132,6 +209,9 @@ export async function syncCesiumSketch(
   }
   const visible = features.filter((f) => f.properties.visible !== false && f.geometry)
   if (!visible.length) {
+    if (!viewer.isDestroyed()) {
+      viewer.scene.requestRender()
+    }
     return undefined
   }
   const display = visible.map((feat) => ({
@@ -161,6 +241,9 @@ export async function syncCesiumSketch(
         outlineWidth: 2
       })
     }
+  }
+  if (!viewer.isDestroyed()) {
+    viewer.scene.requestRender()
   }
   return ds
 }
@@ -273,7 +356,10 @@ export function flyToCesiumTileset(
         radius * 3
       )
     : undefined
-  void viewer.flyTo(tileset, offset ? { duration: 1.2, offset } : { duration: 1.2 })
+  scheduleCesiumRender(viewer, 90)
+  void viewer
+    .flyTo(tileset, offset ? { duration: 1.2, offset } : { duration: 1.2 })
+    .then(() => scheduleCesiumRender(viewer, 45))
 }
 
 /**
@@ -290,6 +376,7 @@ export async function setCesiumTerrain(
   if (!enabled || !terrainUrl) {
     viewer.scene.terrainProvider = new Cesium.EllipsoidTerrainProvider()
     viewer.scene.globe.depthTestAgainstTerrain = false
+    scheduleCesiumRender(viewer, 45)
     return false
   }
   const token = useUserStore().accessToken
@@ -302,6 +389,7 @@ export async function setCesiumTerrain(
   })
   // 深度测试跟着地形开，否则贴地要素会从山体里透出来
   viewer.scene.globe.depthTestAgainstTerrain = true
+  scheduleCesiumRender(viewer, 60)
   return true
 }
 

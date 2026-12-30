@@ -139,7 +139,26 @@
     new: string
   }
 
-  const BIZ_LABEL_KEYS: Record<string, string> = { sys_user: 'pages.system.dataAudit.bizSysUser' }
+  const BIZ_LABEL_KEYS: Record<string, string> = {
+    sys_user: 'pages.system.dataAudit.bizSysUser',
+    sys_role: 'pages.system.dataAudit.bizSysRole',
+    sys_dept: 'pages.system.dataAudit.bizSysDept',
+    sys_post: 'pages.system.dataAudit.bizSysPost',
+    sys_menu: 'pages.system.dataAudit.bizSysMenu',
+    sys_dict: 'pages.system.dataAudit.bizSysDict',
+    sys_param: 'pages.system.dataAudit.bizSysParam',
+    sys_tenant: 'pages.system.dataAudit.bizSysTenant',
+    sys_tenant_package: 'pages.system.dataAudit.bizSysTenantPackage',
+    sys_tenant_datasource: 'pages.system.dataAudit.bizSysTenantDatasource',
+    sys_api_key: 'pages.system.dataAudit.bizSysApiKey',
+    sys_oauth_client: 'pages.system.dataAudit.bizSysOauthClient',
+    sys_notice: 'pages.system.dataAudit.bizSysNotice',
+    sys_message: 'pages.system.dataAudit.bizSysMessage',
+    sys_oss: 'pages.system.dataAudit.bizSysOss',
+    sys_sms: 'pages.system.dataAudit.bizSysSms',
+    sys_client: 'pages.system.dataAudit.bizSysClient',
+    biz_customer: 'pages.system.dataAudit.bizCustomer'
+  }
   const bizLabel = (key: string): string => (BIZ_LABEL_KEYS[key] ? t(BIZ_LABEL_KEYS[key]) : key)
 
   const actionLabel = (value?: string): string => {
@@ -228,11 +247,16 @@
     return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
   }
 
-  const diffHtmlStr = computed(() =>
-    detailVisible.value
-      ? buildDiff(current.value.beforeData || '', current.value.afterData || '', narrow.value)
-      : ''
-  )
+  const hasBothSnapshots = (before?: string, after?: string): boolean =>
+    Boolean(String(before || '').trim() && String(after || '').trim())
+
+  const diffHtmlStr = computed(() => {
+    if (!detailVisible.value) return ''
+    const before = current.value.beforeData || ''
+    const after = current.value.afterData || ''
+    const lineByLine = narrow.value || !hasBothSnapshots(before, after)
+    return buildDiff(before, after, lineByLine)
+  })
 
   const closeDetail = (): void => {
     detailVisible.value = false
@@ -279,47 +303,51 @@
       apiParams: { pageNum: 1, pageSize: 20 },
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
         {
           prop: 'bizTable',
           label: t('pages.system.dataAudit.bizObject'),
-          width: 140,
+          width: 118,
           fixed: 'left',
           showOverflowTooltip: false,
-          formatter: (row: any) => h(ElTag, { type: 'info' }, () => bizLabel(row.bizTable))
+          formatter: (row: any) =>
+            h(ElTag, { type: 'info', size: 'small' }, () => bizLabel(row.bizTable))
         },
         {
           prop: 'bizId',
           label: t('pages.system.dataAudit.bizId'),
-          minWidth: 168,
+          minWidth: 100,
           className: 'font-mono-code tabular-nums',
           showOverflowTooltip: true
         },
         {
           prop: 'summary',
           label: t('pages.system.dataAudit.changedFields'),
-          minWidth: 140,
+          minWidth: 108,
           showOverflowTooltip: true,
           formatter: (row: any) => summary(row)
         },
         {
           prop: 'operator',
           label: t('pages.system.dataAudit.operator'),
-          width: 108,
+          width: 84,
           showOverflowTooltip: true,
           formatter: (row: any) => row.operatorName || row.operator || '—'
         },
         {
           prop: 'action',
           label: t('pages.system.dataAudit.action'),
-          width: 96,
+          width: 84,
           showOverflowTooltip: false,
-          formatter: (row: any) => actionLabel(row.action)
+          formatter: (row: any) =>
+            h(ElTag, { type: actionTagType(row.action), size: 'small' }, () =>
+              actionLabel(row.action)
+            )
         },
         {
           prop: 'requestPath',
           label: t('pages.system.dataAudit.requestPath'),
-          minWidth: 180,
+          minWidth: 128,
           className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) =>
@@ -328,14 +356,14 @@
         {
           prop: 'createTime',
           label: t('pages.system.dataAudit.time'),
-          width: 176,
+          width: 168,
           className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.dataAudit.colOperation'),
-          width: 92,
+          width: 84,
           fixed: 'right',
           formatter: (row: any) =>
             h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })

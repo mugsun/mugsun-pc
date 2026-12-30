@@ -25,13 +25,14 @@
         clearable
         :placeholder="$t('pages.track.errorIssue.statusPlaceholder')"
         class="track-status-select"
+        @change="loadPage"
       >
         <ElOption v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
       </ElSelect>
-      <ElCheckbox v-model="regressedOnly">{{
+      <ElCheckbox v-model="regressedOnly" @change="loadPage">{{
         $t('pages.track.errorIssue.regressedOnly')
       }}</ElCheckbox>
-      <ElButton data-gate-action="query" type="primary" :loading="loading" @click="loadPage"
+      <ElButton data-gate-action="query" type="primary" :loading="tableLoading" @click="loadPage"
         ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
           $t('pages.track.shared.search')
         }}</ElButton
@@ -48,12 +49,16 @@
     />
 
     <ElCard class="art-table-card">
-      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData" />
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        :loading="tableLoading"
+        @refresh="refreshData"
+      />
 
       <ArtTable
-        :loading="loading"
+        :loading="tableLoading"
         :data="data as any[]"
-        :columns="columns"
+        :columns="displayColumns"
         :pagination="pagination"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
@@ -270,6 +275,7 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { computed, h, onDeactivated, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave, useRouter } from 'vue-router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { useTable } from '@/hooks/core/useTable'
@@ -321,6 +327,9 @@
   const statusFilter = ref<ErrorIssueStatus | ''>('')
   const regressedOnly = ref(false)
   const backendMissing = ref(false)
+  const initialLoading = ref(true)
+  const { width: viewportWidth } = useWindowSize()
+  const isNarrow = computed(() => viewportWidth.value <= 640)
 
   // 读：登录即可 / 复用 sys:track-error:list；写：sys:track-error-issue:edit（boot 种子未合前超管可测）
   const canEdit = computed(() => hasPerm('sys:track-error-issue:edit'))
@@ -381,11 +390,11 @@
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('pages.track.shared.index') },
+        { type: 'index', width: 56, fixed: 'left', label: t('pages.track.shared.index') },
         {
           prop: 'summary',
           label: t('pages.track.errorIssue.summary'),
-          minWidth: 220,
+          minWidth: 160,
           fixed: 'left',
           showOverflowTooltip: true,
           formatter: (row: any) => errorIssueSummary(row)
@@ -393,7 +402,7 @@
         {
           prop: 'status',
           label: t('pages.track.shared.status'),
-          width: 100,
+          width: 82,
           showOverflowTooltip: false,
           formatter: (row: any) =>
             h(
@@ -405,7 +414,7 @@
         {
           prop: 'releaseFlag',
           label: t('pages.track.errorIssue.releaseFlagLabel'),
-          width: 100,
+          width: 96,
           showOverflowTooltip: false,
           formatter: (row: any) => {
             const key = errorIssueReleaseFlagKey(row.releaseFlag)
@@ -424,7 +433,7 @@
         {
           prop: 'lastRelease',
           label: 'Release',
-          width: 120,
+          width: 96,
           className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => row.lastRelease || row.firstRelease || '-'
@@ -432,21 +441,21 @@
         {
           prop: 'assigneeName',
           label: t('pages.track.errorIssue.assignee'),
-          width: 120,
+          width: 96,
           showOverflowTooltip: true,
           formatter: (row: any) => row.assigneeName || row.assigneeId || '-'
         },
         {
           prop: 'lastSeenAt',
           label: t('pages.track.shared.lastSeen'),
-          width: 176,
+          width: 152,
           className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTime(row.lastSeenAt)
         },
         {
           prop: 'eventCount',
           label: t('pages.track.shared.count'),
-          width: 90,
+          width: 72,
           align: 'right',
           headerAlign: 'right',
           className: 'tabular-nums'
@@ -454,7 +463,7 @@
         {
           prop: 'operation',
           label: t('pages.track.shared.operation'),
-          width: 92,
+          width: 76,
           fixed: 'right',
           formatter: (row: any) =>
             h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })
@@ -471,8 +480,22 @@
     }
   })
 
+  const tableLoading = computed(() => loading.value || appsLoading.value || initialLoading.value)
+
+  const displayColumns = computed(() =>
+    columns.value.map((col: any) => {
+      if (!isNarrow.value) return col
+      if (col.type === 'index') return { ...col, width: 48, fixed: undefined }
+      if (col.prop === 'summary') return { ...col, minWidth: 140, fixed: undefined }
+      return { ...col, fixed: undefined }
+    })
+  )
+
   const loadPage = async (): Promise<void> => {
-    if (!appKey.value) return
+    if (!appKey.value) {
+      if (!appsLoading.value) initialLoading.value = false
+      return
+    }
     replaceSearchParams({
       appKey: appKey.value,
       release: release.value.trim() || undefined,
@@ -481,10 +504,17 @@
       pageNum: 1,
       pageSize: pagination.size || 20
     })
-    await fetchData()
+    try {
+      await fetchData()
+    } finally {
+      initialLoading.value = false
+    }
   }
 
   watch(appKey, loadPage, { immediate: true })
+  watch([appKey, appsLoading], ([key, busy]) => {
+    if (!key && !busy) initialLoading.value = false
+  })
 
   // ===== 详情 =====
   const detailVisible = ref(false)
@@ -789,6 +819,20 @@
 
       .track-status-select {
         width: 140px;
+      }
+
+      @media (width <= 640px) {
+        gap: 8px;
+
+        .track-app-select,
+        .track-release-input {
+          width: 100%;
+        }
+
+        .track-status-select {
+          flex: 1 1 120px;
+          width: auto;
+        }
       }
     }
 

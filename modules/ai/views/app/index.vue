@@ -64,26 +64,11 @@
                 $t('aiAppList.edit')
               }}</ElButton
             >
-            <ElButton data-gate-action="query" link @click="copy(row)"
-              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-                $t('aiAppList.copy')
-              }}</ElButton
-            >
-            <ElButton data-gate-action="export" link @click="doExport(row)"
-              ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
-                $t('aiAppList.export')
-              }}</ElButton
-            >
-            <ElButton
-              data-gate-action="delete"
-              class="card-action-danger"
-              link
-              type="danger"
-              @click="remove(row)"
-              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                $t('aiAppList.delete')
-              }}</ElButton
-            >
+            <ArtButtonMore
+              class="card-action-more"
+              :list="cardMoreActions"
+              @click="(item) => onCardMore(item, row)"
+            />
           </div>
         </div>
         <ArtEmptyState scene="empty-ai" v-if="!loading && !records.length" :description="emptyText">
@@ -142,6 +127,9 @@
   </div>
 </template>
 <script setup lang="ts">
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance } from 'element-plus'
@@ -264,10 +252,35 @@
       /* 失败提示由请求层展示 */
     }
   }
+  const cardMoreActions = computed<ButtonMoreItem[]>(() => [
+    { key: 'copy', label: t('aiAppList.copy'), icon: 'ri:file-copy-line' },
+    { key: 'export', label: t('aiAppList.export'), icon: 'ri:download-line' },
+    {
+      key: 'delete',
+      label: t('aiAppList.delete'),
+      icon: 'ri:delete-bin-line',
+      color: 'var(--el-color-danger)'
+    }
+  ])
+  function onCardMore(item: ButtonMoreItem, row: any) {
+    if (item.key === 'copy') void copy(row)
+    else if (item.key === 'export') void doExport(row)
+    else if (item.key === 'delete') void remove(row)
+  }
   onMounted(reload)
 </script>
 <style scoped>
-  .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
+  .art-resource-card__footer {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+
+  .art-resource-card__footer :deep(.el-button.is-link) {
+    padding: 0 6px;
+  }
+
+  .art-resource-card__footer .card-action-more {
+    flex-shrink: 0;
     margin-left: auto;
   }
 </style>

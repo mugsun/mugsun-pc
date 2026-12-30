@@ -30,55 +30,40 @@
             <ElTableColumn
               prop="name"
               :label="$t('pages.system.helpDoc.catalogName')"
-              min-width="150"
+              min-width="136"
               :fixed="narrow ? false : 'left'"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="sort"
               :label="$t('pages.system.helpDoc.sort')"
-              width="56"
+              width="60"
+              align="right"
               class-name="tabular-nums"
             />
             <ElTableColumn
               :label="$t('pages.system.helpDoc.colOperation')"
-              width="198"
+              width="112"
               :fixed="narrow ? false : 'right'"
             >
               <template #default="{ row }">
-                <ElButton
-                  data-gate-action="create"
-                  v-perm="'sys:help:manage'"
-                  link
-                  type="primary"
-                  size="small"
-                  @click.stop="showCatalogDialog('add', row)"
-                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                    $t('pages.system.helpDoc.addChild')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:help:manage'"
-                  link
-                  type="primary"
-                  size="small"
-                  @click.stop="showCatalogDialog('edit', row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('pages.system.helpDoc.edit')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="delete"
-                  v-perm="'sys:help:manage'"
-                  link
-                  type="danger"
-                  size="small"
-                  @click.stop="removeCatalog(row)"
-                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('pages.system.helpDoc.remove')
-                  }}</ElButton
-                >
+                <div class="help-row-ops" @click.stop>
+                  <ElButton
+                    data-gate-action="edit"
+                    v-perm="'sys:help:manage'"
+                    link
+                    type="primary"
+                    size="small"
+                    @click.stop="showCatalogDialog('edit', row)"
+                    ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                      $t('pages.system.helpDoc.edit')
+                    }}</ElButton
+                  >
+                  <ArtButtonMore
+                    :list="getCatalogMoreItems()"
+                    @click="(item) => handleCatalogMore(item, row)"
+                  />
+                </div>
               </template>
             </ElTableColumn>
           </ElTable>
@@ -137,7 +122,7 @@
                 v-perm="'sys:help:manage'"
                 type="danger"
                 plain
-                :disabled="!selectedCatalog"
+                :disabled="!selectedCatalog || !selectedDocs.length"
                 @click="deleteSelected"
                 ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />
                 {{ $t('pages.system.helpDoc.deleteSelected') }}
@@ -150,67 +135,51 @@
             :empty-text="docEmptyText"
             @selection-change="onSelectionChange"
           >
-            <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+            <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
             <ElTableColumn
               prop="title"
               :label="$t('pages.system.helpDoc.title')"
-              min-width="200"
+              min-width="160"
               :fixed="narrow ? false : 'left'"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="viewCount"
               :label="$t('pages.system.helpDoc.viewCount')"
-              width="90"
+              width="78"
               align="right"
               class-name="tabular-nums"
             />
             <ElTableColumn
               prop="sort"
               :label="$t('pages.system.helpDoc.sort')"
-              width="70"
+              width="62"
               align="right"
               class-name="tabular-nums"
             />
             <ElTableColumn
               :label="$t('pages.system.helpDoc.colOperation')"
-              width="268"
+              width="116"
               :fixed="narrow ? false : 'right'"
             >
               <template #default="{ row }">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:help:manage'"
-                  link
-                  type="primary"
-                  size="small"
-                  @click="showDocDialog('edit', row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('pages.system.helpDoc.edit')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:help:manage'"
-                  link
-                  type="primary"
-                  size="small"
-                  @click="showBindingDialog(row)"
-                  ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
-                    $t('pages.system.helpDoc.bindPage')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="delete"
-                  v-perm="'sys:help:manage'"
-                  link
-                  type="danger"
-                  size="small"
-                  @click="removeDoc(row)"
-                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('pages.system.helpDoc.remove')
-                  }}</ElButton
-                >
+                <div class="help-row-ops">
+                  <ElButton
+                    data-gate-action="edit"
+                    v-perm="'sys:help:manage'"
+                    link
+                    type="primary"
+                    size="small"
+                    @click="showDocDialog('edit', row)"
+                    ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                      $t('pages.system.helpDoc.edit')
+                    }}</ElButton
+                  >
+                  <ArtButtonMore
+                    :list="getDocMoreItems()"
+                    @click="(item) => handleDocMore(item, row)"
+                  />
+                </div>
               </template>
             </ElTableColumn>
           </ElTable>
@@ -401,6 +370,10 @@
   import { useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtWangEditor from '@/components/core/forms/art-wang-editor/index.vue'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
+  import { hasPerm } from '@/utils/permission'
   import {
     fetchHelpCatalogTree,
     fetchSaveHelpCatalog,
@@ -715,6 +688,50 @@
       .catch(() => {})
   }
 
+  const getCatalogMoreItems = (): ButtonMoreItem[] => {
+    if (!hasPerm('sys:help:manage')) return []
+    return [
+      {
+        key: 'addChild',
+        label: t('pages.system.helpDoc.addChild'),
+        icon: 'ri:add-line'
+      },
+      {
+        key: 'remove',
+        label: t('pages.system.helpDoc.remove'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      }
+    ]
+  }
+
+  const handleCatalogMore = (item: ButtonMoreItem, row: any) => {
+    if (item.key === 'addChild') showCatalogDialog('add', row)
+    else if (item.key === 'remove') removeCatalog(row)
+  }
+
+  const getDocMoreItems = (): ButtonMoreItem[] => {
+    if (!hasPerm('sys:help:manage')) return []
+    return [
+      {
+        key: 'bind',
+        label: t('pages.system.helpDoc.bindPage'),
+        icon: 'ri:shield-keyhole-line'
+      },
+      {
+        key: 'remove',
+        label: t('pages.system.helpDoc.remove'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      }
+    ]
+  }
+
+  const handleDocMore = (item: ButtonMoreItem, row: any) => {
+    if (item.key === 'bind') void showBindingDialog(row)
+    else if (item.key === 'remove') removeDoc(row)
+  }
+
   onDeactivated(() => {
     ElMessageBox.close()
     closeDialogs()
@@ -774,6 +791,18 @@
       display: flex;
       justify-content: flex-end;
       margin-top: 12px;
+    }
+
+    .help-row-ops {
+      display: inline-flex;
+      flex-wrap: nowrap;
+      gap: 6px;
+      align-items: center;
+      white-space: nowrap;
+
+      :deep(.el-button + .el-button) {
+        margin-left: 0;
+      }
     }
   }
 </style>

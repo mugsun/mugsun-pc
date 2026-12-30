@@ -148,6 +148,9 @@
   import { h, onDeactivated, reactive, ref } from 'vue'
   import { useClipboard } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
   import { useTable } from '@/hooks/core/useTable'
@@ -190,11 +193,11 @@
       apiParams: { pageNum: 1, pageSize: 20 },
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
         {
           prop: 'exceptionClass',
           label: t('pages.system.errorLog.colException'),
-          minWidth: 150,
+          minWidth: 140,
           fixed: 'left',
           className: 'font-mono-code',
           showOverflowTooltip: true,
@@ -203,27 +206,27 @@
         {
           prop: 'requestUri',
           label: t('pages.system.errorLog.colRequestUri'),
-          minWidth: 180,
+          minWidth: 150,
           className: 'font-mono-code',
           showOverflowTooltip: true
         },
         {
           prop: 'message',
           label: t('pages.system.errorLog.message'),
-          minWidth: 150,
+          minWidth: 140,
           showOverflowTooltip: true
         },
         {
           prop: 'operator',
           label: t('pages.system.errorLog.operator'),
-          width: 100,
+          width: 84,
           showOverflowTooltip: true,
-          formatter: (row: any) => row.operatorName || row.operator || '-'
+          formatter: (row: any) => row.operatorName || row.operator || '—'
         },
         {
           prop: 'status',
           label: t('pages.system.errorLog.colStatus'),
-          width: 96,
+          width: 82,
           showOverflowTooltip: false,
           // 字典运行时驱动标签渲染
           formatter: (row: any) =>
@@ -232,25 +235,27 @@
         {
           prop: 'createTime',
           label: t('pages.system.errorLog.colTime'),
-          width: 176,
+          width: 168,
           className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.errorLog.colOperation'),
-          width: 224,
+          width: 116,
           fixed: 'right',
-          formatter: (row: any) =>
-            h('div', [
+          formatter: (row: any) => {
+            const moreItems = getErrorLogMoreItems(row)
+            return h('div', { class: 'error-log-row-ops' }, [
               h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) }),
-              hasPerm('sys:error-log:handle') && row.status === 0
-                ? h(ArtButtonTable, { type: 'edit', onClick: () => showHandle(row) })
-                : null,
-              hasPerm('sys:error-log:remove')
-                ? h(ArtButtonTable, { type: 'delete', onClick: () => removeRow(row) })
+              moreItems.length
+                ? h(ArtButtonMore, {
+                    list: moreItems,
+                    onClick: (item: ButtonMoreItem) => handleErrorLogMore(item, row)
+                  })
                 : null
             ])
+          }
         }
       ]
     },
@@ -264,7 +269,32 @@
     }
   })
 
-  const shortClass = (cls: string): string => (cls ? cls.substring(cls.lastIndexOf('.') + 1) : '-')
+  const shortClass = (cls: string): string => (cls ? cls.substring(cls.lastIndexOf('.') + 1) : '—')
+
+  const getErrorLogMoreItems = (row: Record<string, any>): ButtonMoreItem[] => {
+    const items: ButtonMoreItem[] = []
+    if (hasPerm('sys:error-log:handle') && row.status === 0) {
+      items.push({
+        key: 'handle',
+        label: t('pages.system.errorLog.handleTitle'),
+        icon: 'ri:edit-line'
+      })
+    }
+    if (hasPerm('sys:error-log:remove')) {
+      items.push({
+        key: 'remove',
+        label: t('common.delete'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  }
+
+  const handleErrorLogMore = (item: ButtonMoreItem, row: Record<string, any>): void => {
+    if (item.key === 'handle') showHandle(row)
+    else if (item.key === 'remove') removeRow(row)
+  }
 
   const formatLocation = (row: Record<string, any>): string => {
     if (!row?.locationClass && !row?.locationMethod && !row?.locationFile) return '—'
@@ -406,5 +436,13 @@
     background: var(--el-bg-color-overlay, var(--default-box-color));
     border: 1px solid var(--default-border);
     border-radius: 5px;
+  }
+
+  .error-log-row-ops {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    align-items: center;
+    white-space: nowrap;
   }
 </style>

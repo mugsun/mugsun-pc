@@ -60,24 +60,24 @@
           <ElTableColumn
             type="index"
             :label="$t('pages.system.sms.colIndex')"
-            width="64"
+            width="56"
             :fixed="narrow ? false : 'left'"
           />
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.sms.colName')"
-            min-width="130"
+            min-width="116"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="smsCode"
             :label="$t('pages.system.sms.colCode')"
-            min-width="140"
+            min-width="120"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn prop="category" :label="$t('pages.system.sms.colCategory')" width="124">
+          <ElTableColumn prop="category" :label="$t('pages.system.sms.colCategory')" width="108">
             <template #default="{ row }">
               <ElTag :type="categoryTagType(row.category)" size="small">
                 {{ categoryLabel(row.category) }}
@@ -87,17 +87,17 @@
           <ElTableColumn
             prop="signature"
             :label="$t('pages.system.sms.colSignature')"
-            min-width="112"
+            min-width="96"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="templateId"
             :label="$t('pages.system.sms.colTemplate')"
-            min-width="140"
+            min-width="116"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.sms.colStatus')" width="92">
+          <ElTableColumn :label="$t('pages.system.sms.colStatus')" width="84">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -110,7 +110,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.sms.colOperation')"
-            width="196"
+            width="176"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">

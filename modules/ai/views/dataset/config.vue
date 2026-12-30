@@ -12,21 +12,22 @@
         <ElButton data-gate-ignore="shell" @click="$router.back()">{{
           $t('aiDatasetConfig.back')
         }}</ElButton>
-        <h3>{{
-          datasetName
-            ? $t('aiDatasetConfig.titleNamed', { name: datasetName })
-            : $t('aiDatasetConfig.title', { id: datasetId })
-        }}</h3>
-        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="saveTables">{{
-          $t('aiDatasetConfig.saveTables')
-        }}</ElButton>
+        <h3 :title="headerTitle">{{ headerTitle }}</h3>
+        <ElButton
+          v-if="tab === 'tables'"
+          data-gate-action="edit"
+          type="primary"
+          :loading="saving"
+          @click="saveTables"
+          >{{ $t('aiDatasetConfig.saveTables') }}</ElButton
+        >
       </div>
       <ElTabs v-model="tab">
         <ElTabPane :label="$t('aiDatasetConfig.tabTables')" name="tables">
-          <ElForm label-width="auto">
-            <ElFormItem :label="$t('aiDatasetConfig.datasource')" required>
+          <ElForm ref="tableFormRef" :model="tableForm" :rules="tableFormRules" label-width="auto">
+            <ElFormItem :label="$t('aiDatasetConfig.datasource')" prop="datasourceId">
               <ElSelect
-                v-model="datasourceId"
+                v-model="tableForm.datasourceId"
                 filterable
                 clearable
                 :placeholder="$t('aiDatasetConfig.tablePlaceholder')"
@@ -44,6 +45,7 @@
           </ElForm>
           <ElTransfer
             v-model="selectedTables"
+            class="ai-dataset-transfer"
             :data="tableOptions"
             filterable
             :titles="[$t('aiDatasetConfig.available'), $t('aiDatasetConfig.selected')]"
@@ -108,7 +110,13 @@
   import { computed, h, onMounted, reactive, ref } from 'vue'
   import AiNotFound from '../shared/AiNotFound.vue'
   import { useRoute } from 'vue-router'
-  import { ElButton, ElMessageBox } from 'element-plus'
+  import {
+    ElButton,
+    ElMessage,
+    ElMessageBox,
+    type FormInstance,
+    type FormRules
+  } from 'element-plus'
   import {
     fetchAiDatasetDetail,
     fetchAiDatasourcePage,
@@ -126,12 +134,27 @@
   const datasetName = ref('')
   const route = useRoute()
   const datasetId = computed(() => route.params.id as string)
+  const headerTitle = computed(() =>
+    datasetName.value
+      ? t('aiDatasetConfig.titleNamed', { name: datasetName.value })
+      : t('aiDatasetConfig.title', { id: datasetId.value })
+  )
   const tab = ref('tables')
   const saving = ref(false)
   const selectedTables = ref<string[]>([])
   const tableOptions = ref<{ key: string; label: string }[]>([])
   const datasources = ref<any[]>([])
-  const datasourceId = ref('')
+  const tableFormRef = ref<FormInstance>()
+  const tableForm = reactive({ datasourceId: '' })
+  const tableFormRules = computed<FormRules>(() => ({
+    datasourceId: [
+      {
+        required: true,
+        message: t('aiDatasetConfig.datasourceRequired'),
+        trigger: 'change'
+      }
+    ]
+  }))
   const bizDesc = ref('')
   const termLoading = ref(false)
   const terms = ref<any[]>([])
@@ -184,9 +207,9 @@
   }
   async function loadSchema() {
     tableOptions.value = []
-    if (!datasourceId.value) return
+    if (!tableForm.datasourceId) return
     try {
-      const schema: any = await fetchAiDatasourceTables(datasourceId.value)
+      const schema: any = await fetchAiDatasourceTables(tableForm.datasourceId)
       const tables = Array.isArray(schema) ? schema : schema?.tables || []
       tableOptions.value = (tables as any[]).map((t) => ({
         key: typeof t === 'string' ? t : t.name || t.tableName,
@@ -205,15 +228,20 @@
     const cfg = await fetchDatasetTables(datasetId.value)
     selectedTables.value = cfg?.tables || cfg?.selected || []
     bizDesc.value = cfg?.bizDesc || ''
-    datasourceId.value = cfg?.datasourceId ? String(cfg.datasourceId) : ''
+    tableForm.datasourceId = cfg?.datasourceId ? String(cfg.datasourceId) : ''
     await loadSchema()
   }
   async function saveTables() {
+    const valid = await tableFormRef.value?.validate().catch(() => false)
+    if (!valid || !tableForm.datasourceId) {
+      ElMessage.warning(t('aiDatasetConfig.datasourceRequired'))
+      return
+    }
     saving.value = true
     try {
       await fetchSaveDatasetTables({
         id: datasetId.value,
-        datasourceId: datasourceId.value || undefined,
+        datasourceId: tableForm.datasourceId,
         tables: selectedTables.value,
         bizDesc: bizDesc.value
       })
@@ -284,15 +312,32 @@
 <style scoped>
   .hd {
     display: flex;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
     align-items: center;
     margin-bottom: 12px;
   }
 
   .hd h3 {
     flex: 1;
+    min-width: 0;
     margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 16px;
+    white-space: nowrap;
+  }
+
+  .hd :deep(.el-button) {
+    flex-shrink: 0;
+  }
+
+  .hd :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .ai-dataset-transfer {
+    width: 100%;
   }
 
   .toolbar {
@@ -313,5 +358,28 @@
     flex-wrap: nowrap;
     gap: 4px;
     align-items: center;
+  }
+
+  @media (width <= 640px) {
+    .ai-dataset-transfer {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ai-dataset-transfer :deep(.el-transfer-panel) {
+      width: 100%;
+    }
+
+    .ai-dataset-transfer :deep(.el-transfer__buttons) {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .ai-dataset-transfer :deep(.el-transfer__button) {
+      margin-left: 0;
+    }
   }
 </style>

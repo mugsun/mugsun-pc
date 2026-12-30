@@ -55,21 +55,21 @@
             :empty-text="emptyText"
             @selection-change="onSelectionChange"
           >
-            <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
+            <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
             <ElTableColumn
               prop="content"
               :label="$t('pages.system.feedback.colContent')"
-              min-width="200"
+              min-width="180"
               :fixed="narrow ? false : 'left'"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="contact"
               :label="$t('pages.system.feedback.colContact')"
-              width="148"
+              width="124"
               show-overflow-tooltip
             />
-            <ElTableColumn :label="$t('pages.system.feedback.colAttach')" width="140">
+            <ElTableColumn :label="$t('pages.system.feedback.colAttach')" width="112">
               <template #default="{ row }">
                 <ElButton
                   data-gate-action="export"
@@ -88,7 +88,7 @@
                 <span v-else class="fb-attach-none">—</span>
               </template>
             </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.feedback.colStatus')" width="100">
+            <ElTableColumn :label="$t('pages.system.feedback.colStatus')" width="88">
               <template #default="{ row }">
                 <ElTag :type="row.status === 1 ? 'success' : 'warning'">
                   {{
@@ -101,39 +101,35 @@
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.feedback.colCreateTime')"
-              width="176"
+              width="170"
               class-name="tabular-nums"
             >
               <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.feedback.colOperation')"
-              width="236"
+              width="160"
               :fixed="narrow ? false : 'right'"
             >
               <template #default="{ row }">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:feedback:manage'"
-                  link
-                  type="primary"
-                  @click="toggleStatus(row)"
-                  ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-                    row.status === 1
-                      ? $t('pages.system.feedback.markPending')
-                      : $t('pages.system.feedback.markHandled')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="delete"
-                  v-perm="'sys:feedback:manage'"
-                  link
-                  type="danger"
-                  @click="deleteRow(row)"
-                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('common.delete')
-                  }}</ElButton
-                >
+                <div class="fb-row-ops">
+                  <ElButton
+                    data-gate-action="edit"
+                    v-perm="'sys:feedback:manage'"
+                    link
+                    type="primary"
+                    @click="toggleStatus(row)"
+                    ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+                      row.status === 1
+                        ? $t('pages.system.feedback.markPending')
+                        : $t('pages.system.feedback.markHandled')
+                    }}</ElButton
+                  >
+                  <ArtButtonMore
+                    :list="getFeedbackMoreItems()"
+                    @click="(item) => handleFeedbackMore(item, row)"
+                  />
+                </div>
               </template>
             </ElTableColumn>
           </ElTable>
@@ -167,6 +163,10 @@
   import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ElImageViewer, ElMessage, ElMessageBox } from 'element-plus'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
+  import { hasPerm } from '@/utils/permission'
   import { formatTableTime } from '@/utils/date'
   import {
     downloadFeedbackAttachment,
@@ -327,6 +327,22 @@
     }
   }
 
+  const getFeedbackMoreItems = (): ButtonMoreItem[] => {
+    if (!hasPerm('sys:feedback:manage')) return []
+    return [
+      {
+        key: 'delete',
+        label: t('common.delete'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      }
+    ]
+  }
+
+  const handleFeedbackMore = (item: ButtonMoreItem, row: any) => {
+    if (item.key === 'delete') void deleteRow(row)
+  }
+
   onMounted(loadData)
 </script>
 
@@ -377,11 +393,23 @@
 
   .fb-attach-name {
     display: inline-block;
-    max-width: 110px;
+    max-width: 88px;
     overflow: hidden;
     text-overflow: ellipsis;
     vertical-align: bottom;
     white-space: nowrap;
+  }
+
+  .fb-row-ops {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
   }
 
   .fb-attach-none {

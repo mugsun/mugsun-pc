@@ -46,49 +46,55 @@
         :title="$t('pages.system.genScheme.empty')"
       />
       <div class="gen-scheme-table-wrap">
-        <ElTable v-loading="loading" :data="rows" height="100%" @selection-change="onSelect">
-          <ElTableColumn type="selection" width="48" :fixed="fixedLeft" />
+        <ElTable
+          v-loading="loading"
+          :data="rows"
+          class="gen-scheme-table"
+          height="100%"
+          @selection-change="onSelect"
+        >
+          <ElTableColumn type="selection" width="44" :fixed="fixedLeft" />
           <ElTableColumn
             type="index"
             :label="$t('table.column.index')"
-            width="64"
+            width="52"
             :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="schemeName"
             :label="$t('pages.system.genScheme.name')"
-            min-width="130"
+            min-width="108"
             show-overflow-tooltip
             :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="schemeCode"
             :label="$t('pages.system.genScheme.code')"
-            min-width="140"
+            min-width="112"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="moduleName"
             :label="$t('pages.system.genScheme.module')"
-            min-width="110"
+            min-width="80"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="basePackage"
             :label="$t('pages.system.genScheme.basePackage')"
-            min-width="180"
+            min-width="140"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="author"
             :label="$t('pages.system.genScheme.author')"
-            width="104"
+            width="84"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.genScheme.status')" width="104">
+          <ElTableColumn :label="$t('pages.system.genScheme.status')" width="84">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">{{
                 row.status === 1
@@ -97,39 +103,41 @@
               }}</ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('table.column.operation')" width="240" :fixed="fixedRight">
+          <ElTableColumn :label="$t('table.column.operation')" width="196" :fixed="fixedRight">
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:gen-scheme:save'"
-                link
-                type="primary"
-                @click="openEdit(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('common.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="toggle"
-                v-if="row.status !== 1"
-                v-perm="'sys:gen-scheme:enable'"
-                link
-                type="primary"
-                @click="enableOne(row)"
-                ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-                  $t('pages.system.genScheme.enable')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:gen-scheme:remove'"
-                link
-                type="danger"
-                @click="removeOne(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.genScheme.remove')
-                }}</ElButton
-              >
+              <div class="gen-scheme-op-actions">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:gen-scheme:save'"
+                  link
+                  type="primary"
+                  @click="openEdit(row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('common.edit')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="toggle"
+                  v-if="row.status !== 1"
+                  v-perm="'sys:gen-scheme:enable'"
+                  link
+                  type="primary"
+                  @click="enableOne(row)"
+                  ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+                    $t('pages.system.genScheme.enable')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="delete"
+                  v-perm="'sys:gen-scheme:remove'"
+                  link
+                  type="danger"
+                  @click="removeOne(row)"
+                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                    $t('pages.system.genScheme.remove')
+                  }}</ElButton
+                >
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -236,7 +244,7 @@
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const formLabelWidth = computed(() => (locale.value === 'en' ? '122px' : '84px'))
   const name = ref('')
-  const loading = ref(false)
+  const loading = ref(true)
   const rows = ref<any[]>([])
   const selected = ref<any[]>([])
   const pagination = reactive({ current: 1, size: 20, total: 0 })
@@ -431,6 +439,25 @@
   .gen-scheme-table-wrap {
     flex: 1;
     min-height: 0;
+  }
+
+  .gen-scheme-table :deep(.el-table__header .cell) {
+    white-space: nowrap;
+  }
+
+  .gen-scheme-table :deep(.el-table__cell .cell) {
+    padding: 0 8px;
+  }
+
+  .gen-scheme-op-actions {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .gen-scheme-op-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .gen-scheme-pager {

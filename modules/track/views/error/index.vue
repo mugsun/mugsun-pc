@@ -71,7 +71,7 @@
 </template>
 
 <script setup lang="ts">
-  import { h, onDeactivated, ref } from 'vue'
+  import { computed, h, onDeactivated, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
@@ -88,7 +88,8 @@
 
   const { t } = useI18n()
 
-  const { appOptions, appKey, days, appsLoading } = useTrackApp()
+  const { appOptions, selectedApp, appKey, days, appsLoading } = useTrackApp()
+  const replayEnabled = computed(() => Number(selectedApp.value?.replayEnabled) === 1)
 
   // ===== 指纹分组列表 =====
   const {
@@ -114,7 +115,7 @@
         {
           prop: 'message',
           label: t('pages.track.error.summary'),
-          minWidth: 260,
+          minWidth: 220,
           fixed: 'left',
           showOverflowTooltip: true
         },
@@ -226,11 +227,15 @@
           })
         )
       ]),
-      // 会话回放联动：探测有回放块才渲染入口；点击打开共享播放器抽屉
+      // 会话回放联动：仅在当前应用已开启回放时探测回放块；未开启或无回放展示柔和占位符
       hasPerm('sys:track-replay:view')
         ? h('div', { class: 'track-error-kv' }, [
             h('span', { class: 'track-error-k' }, t('pages.track.error.sessionReplay')),
-            h(ReplayEntryButton, { sessionId: row.sessionId, onOpen: openReplay })
+            h(ReplayEntryButton, {
+              sessionId: row.sessionId,
+              enabled: replayEnabled.value,
+              onOpen: openReplay
+            })
           ])
         : null,
       h('div', { class: 'track-error-kv' }, [

@@ -34,7 +34,7 @@
       <div class="form-table-wrap">
         <ElTable :data="tableData" height="100%" v-loading="loading">
           <template #empty>
-            <span>{{
+            <span v-if="!loading">{{
               keyword.trim()
                 ? $t('pages.system.formDesigner.emptySearch')
                 : $t('pages.system.formDesigner.emptyList')
@@ -184,6 +184,7 @@
         <FcDesigner
           v-if="designerVisible"
           ref="designerRef"
+          :config="designerConfig"
           class="fc-designer-inner"
           height="100%"
         />
@@ -333,10 +334,11 @@
   }
 
   const tableData = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const keyword = ref('')
   const current = ref<any>(null)
   const pagination = reactive({ current: 1, size: 20, total: 0 })
+  const designerConfig = { showAi: false }
 
   // 新建
   const createVisible = ref(false)
@@ -742,7 +744,7 @@
     }
 
     :deep(._fc-l-group) {
-      background-color: #1b1f2b;
+      background-color: #141720;
       border-color: rgb(255 255 255 / 9%);
       border-radius: 6px;
     }
@@ -798,6 +800,19 @@
         background-color: #1b1f2b;
         border-color: rgb(255 255 255 / 12%);
       }
+
+      .el-button--danger.is-plain {
+        color: #fca5a5;
+        background-color: rgb(239 68 68 / 16%);
+        border-color: rgb(248 113 113 / 45%);
+
+        &:hover,
+        &:focus-visible {
+          color: #fff;
+          background-color: #dc2626;
+          border-color: #dc2626;
+        }
+      }
     }
 
     :deep(._fc-m-tools-l .fc-icon) {
@@ -814,6 +829,10 @@
 
     :deep(._fc-m-con) {
       background-color: #0b0d12;
+    }
+
+    :deep(._fc-m-con > a[href*='form-create.com']) {
+      filter: brightness(0.32);
     }
 
     :deep(._fc-m-drag),
@@ -854,6 +873,34 @@
     :deep(._fc-l .el-tree) {
       color: #e2e8f0;
       background-color: transparent;
+    }
+
+    :deep(._fc-tree-node.active),
+    :deep(._fc-tree-node.active .icon-more) {
+      color: #93c5fd;
+    }
+
+    :deep(._fc-l .el-tree-node.is-current > .el-tree-node__content) {
+      color: #93c5fd;
+      background-color: rgb(59 130 246 / 14%);
+      border-radius: 4px;
+    }
+
+    :deep(._fc-l .el-tree-node__content:hover) {
+      background-color: rgb(255 255 255 / 6%);
+    }
+
+    :deep(._fd-struct .el-button) {
+      color: #93c5fd;
+      background-color: rgb(59 130 246 / 14%);
+      border-color: rgb(96 165 250 / 48%);
+
+      &:hover,
+      &:focus-visible {
+        color: #bfdbfe;
+        background-color: rgb(59 130 246 / 24%);
+        border-color: #93c5fd;
+      }
     }
 
     :deep(._fc-r-title),
@@ -908,15 +955,134 @@
       border-bottom-color: rgb(255 255 255 / 9%);
     }
 
+    :deep(._fd-ai-content) {
+      background-color: #141720;
+    }
+
+    :deep(._fd-ai-welcome h3),
+    :deep(._fd-ai-suggestions-header span) {
+      color: #f1f5f9;
+    }
+
+    :deep(._fd-ai-welcome p),
+    :deep(._fd-ai-refresh-btn),
+    :deep(._fd-ai-action-btn) {
+      color: #94a3b8;
+    }
+
+    :deep(._fd-ai-refresh-btn:hover),
+    :deep(._fd-ai-action-btn:hover) {
+      color: #f1f5f9;
+      background-color: #1b1f2b;
+    }
+
+    :deep(._fd-ai-welcome-icon) {
+      background-color: #1b1f2b;
+      border: 1px solid rgb(255 255 255 / 10%);
+      border-radius: 16px;
+    }
+
+    :deep(._fd-ai-suggestion-item) {
+      color: #f1f5f9;
+      background-color: #1b1f2b;
+      border-color: rgb(255 255 255 / 10%);
+
+      &:hover {
+        background-color: #242938;
+        border-color: #5b8af9;
+      }
+    }
+
+    :deep(._fd-ai-input) {
+      background-color: #141720;
+      border-top: 1px solid rgb(255 255 255 / 9%);
+    }
+
+    :deep(._fd-ai-input-container) {
+      background-color: #1b1f2b;
+      border-color: rgb(255 255 255 / 12%);
+    }
+
+    :deep(._fd-ai-input-field) {
+      color: #f1f5f9;
+
+      &::placeholder {
+        color: #94a3b8;
+      }
+    }
+
+    :deep(.CodeMirror),
+    :deep(.CodeMirror.cm-s-default) {
+      color: #e2e8f0;
+      background-color: #0b0d12;
+    }
+
     :deep(.CodeMirror-scroll) {
       color: #e2e8f0;
       caret-color: #e2e8f0;
       background-color: #0b0d12;
     }
 
+    :deep(.CodeMirror-scrollbar-filler),
+    :deep(.CodeMirror-gutter-filler) {
+      background-color: #0b0d12;
+    }
+
     :deep(.CodeMirror-gutters) {
       background-color: #141720;
       border-right-color: rgb(255 255 255 / 9%);
+    }
+
+    :deep(.CodeMirror-linenumber) {
+      color: #64748b;
+    }
+
+    :deep(.CodeMirror-cursor) {
+      border-left-color: #e2e8f0;
+    }
+
+    :deep(.CodeMirror-activeline-background) {
+      background: rgb(91 138 249 / 12%);
+    }
+
+    :deep(.CodeMirror-selected) {
+      background: rgb(91 138 249 / 28%);
+    }
+
+    :deep(.cm-s-default .cm-property),
+    :deep(.cm-s-default .cm-attribute) {
+      color: #79c0ff;
+    }
+
+    :deep(.cm-s-default .cm-string),
+    :deep(.cm-s-default .cm-string-2) {
+      color: #a5d6ff;
+    }
+
+    :deep(.cm-s-default .cm-atom),
+    :deep(.cm-s-default .cm-number) {
+      color: #ffa657;
+    }
+
+    :deep(.cm-s-default .cm-keyword),
+    :deep(.cm-s-default .cm-builtin) {
+      color: #ff7b72;
+    }
+
+    :deep(.cm-s-default .cm-def),
+    :deep(.cm-s-default .cm-variable-2),
+    :deep(.cm-s-default .cm-type),
+    :deep(.cm-s-default .cm-variable-3) {
+      color: #7ee787;
+    }
+
+    :deep(.cm-s-default .cm-comment) {
+      color: #8b949e;
+    }
+
+    :deep(.cm-s-default .cm-bracket),
+    :deep(.cm-s-default .cm-operator) {
+      color: #cbd5e1;
     }
 
     :deep(.el-input__wrapper),
@@ -929,6 +1095,16 @@
 
     :deep(.el-input__inner) {
       color: #e2e8f0;
+    }
+
+    :deep(.el-input.is-disabled .el-input__wrapper) {
+      background-color: #181c26;
+      box-shadow: 0 0 0 1px rgb(255 255 255 / 12%) inset;
+    }
+
+    :deep(.el-input.is-disabled .el-input__inner) {
+      color: #cbd5e1;
+      -webkit-text-fill-color: #cbd5e1;
     }
 
     :deep(.el-input-number__decrease),
@@ -998,5 +1174,99 @@
   html.dark .el-dialog._fd-preview-dialog ._fd-preview-code {
     color: #e2e8f0;
     background-color: #0b0d12;
+    border: 1px solid rgb(255 255 255 / 10%);
+    border-radius: 6px;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code code.hljs {
+    color: #e2e8f0;
+    background-color: #0b0d12;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-keyword,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-built_in,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-literal,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-type,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-tag,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-id,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-class,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-attr,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-pseudo,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-meta .hljs-keyword {
+    color: #ff7b72;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-name,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-tag {
+    color: #7ee787;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-attr,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-attribute,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-property,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-section,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-number,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-regexp,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-symbol,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-template-variable,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-variable.language_ {
+    color: #79c0ff;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-string,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-meta .hljs-string {
+    color: #a5d6ff;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-title,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-title.class_,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-title.function_,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-subst {
+    color: #ffa657;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-comment,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-quote,
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-code {
+    color: #8b949e;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-meta {
+    color: #e3b341;
+  }
+
+  html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-link {
+    color: #58a6ff;
+  }
+
+  html.dark ._fd-struct-con .CodeMirror,
+  html.dark ._fd-struct-con .CodeMirror-scroll {
+    color: #e2e8f0;
+    background-color: #0b0d12;
+  }
+
+  html.dark ._fd-struct-con .CodeMirror-gutters {
+    background-color: #141720;
+    border-right-color: rgb(255 255 255 / 9%);
+  }
+
+  html.dark ._fd-struct-con .cm-s-default .cm-property,
+  html.dark ._fd-struct-con .cm-s-default .cm-attribute {
+    color: #79c0ff;
+  }
+
+  html.dark ._fd-struct-con .cm-s-default .cm-string,
+  html.dark ._fd-struct-con .cm-s-default .cm-string-2 {
+    color: #a5d6ff;
+  }
+
+  html.dark ._fd-struct-con .cm-s-default .cm-atom,
+  html.dark ._fd-struct-con .cm-s-default .cm-number {
+    color: #ffa657;
+  }
+
+  html.dark ._fd-struct-con .cm-s-default .cm-keyword {
+    color: #ff7b72;
   }
 </style>

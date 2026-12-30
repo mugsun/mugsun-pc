@@ -12,8 +12,8 @@
         <ElOption v-for="o in appOptions" :key="o.value" :label="o.label" :value="o.value" />
       </ElSelect>
       <ElRadioGroup v-model="hasError">
-        <ElRadioButton :value="undefined">{{ $t('pages.track.shared.all') }}</ElRadioButton>
-        <ElRadioButton :value="1">{{ $t('pages.track.replay.onlyError') }}</ElRadioButton>
+        <ElRadioButton value="all">{{ $t('pages.track.shared.all') }}</ElRadioButton>
+        <ElRadioButton value="1">{{ $t('pages.track.replay.onlyError') }}</ElRadioButton>
       </ElRadioGroup>
     </div>
 
@@ -23,7 +23,7 @@
       <ArtTable
         :loading="loading"
         :data="data as any[]"
-        :columns="columns"
+        :columns="displayColumns"
         :pagination="pagination"
         :empty-text="emptyText"
         @pagination:size-change="handleSizeChange"
@@ -38,8 +38,9 @@
 </template>
 
 <script setup lang="ts">
-  import { h, onDeactivated, onMounted, ref, watch } from 'vue'
+  import { computed, h, onDeactivated, onMounted, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave, useRoute } from 'vue-router'
   import { useTable } from '@/hooks/core/useTable'
   import { fetchTrackReplayPage } from '@/api/track'
@@ -65,8 +66,10 @@
   if (initialQueryApp && initialQueryApp !== appKey.value) {
     appKey.value = initialQueryApp
   }
-  /** 错误会话筛选（undefined=全部） */
-  const hasError = ref<number | undefined>(undefined)
+  /** 错误会话筛选（'all'=全部，'1'=仅含错误） */
+  const hasError = ref<'all' | '1'>('all')
+  const { width: viewportWidth } = useWindowSize()
+  const isNarrow = computed(() => viewportWidth.value <= 640)
   const emptyText = computed(() =>
     selectedApp.value && Number(selectedApp.value.replayEnabled) === 0
       ? t('pages.track.replay.disabledEmptyHint')
@@ -92,11 +95,11 @@
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('pages.track.shared.index') },
+        { type: 'index', width: 56, fixed: 'left', label: t('pages.track.shared.index') },
         {
           prop: 'startTime',
           label: t('pages.track.replay.startTime'),
-          width: 176,
+          width: 148,
           fixed: 'left',
           className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTime(row.startTime)
@@ -104,7 +107,7 @@
         {
           prop: 'durationMs',
           label: t('pages.track.shared.duration'),
-          width: 100,
+          width: 76,
           align: 'right',
           headerAlign: 'right',
           className: 'tabular-nums',
@@ -113,7 +116,7 @@
         {
           prop: 'pageCount',
           label: t('pages.track.replay.pageCount'),
-          width: 90,
+          width: 74,
           align: 'right',
           headerAlign: 'right',
           className: 'tabular-nums'
@@ -121,7 +124,7 @@
         {
           prop: 'rrwebEvents',
           label: t('pages.track.shared.eventCount'),
-          width: 90,
+          width: 74,
           align: 'right',
           headerAlign: 'right',
           className: 'tabular-nums'
@@ -129,7 +132,7 @@
         {
           prop: 'sizeBytes',
           label: t('pages.track.shared.size'),
-          width: 100,
+          width: 80,
           align: 'right',
           headerAlign: 'right',
           className: 'tabular-nums',
@@ -138,7 +141,9 @@
         {
           prop: 'hasError',
           label: t('pages.track.replay.errorCol'),
-          width: 92,
+          width: 76,
+          align: 'center',
+          headerAlign: 'center',
           showOverflowTooltip: false,
           formatter: (row: any) =>
             row.hasError === 1
@@ -152,7 +157,7 @@
         {
           prop: 'entryPath',
           label: t('pages.track.replay.entryPage'),
-          minWidth: 180,
+          minWidth: 130,
           className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => row.entryPath || '-'
@@ -160,7 +165,7 @@
         {
           prop: 'distinctId',
           label: t('pages.track.shared.visitor'),
-          minWidth: 150,
+          minWidth: 112,
           className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => row.distinctId || '-'
@@ -168,7 +173,7 @@
         {
           prop: 'operation',
           label: t('pages.track.shared.operation'),
-          width: 108,
+          width: 72,
           fixed: 'right',
           // 操作列由 h() 渲染（指令够不到），用 hasPerm() 按真实权限码门控
           formatter: (row: any) =>
@@ -194,6 +199,10 @@
     }
   })
 
+  const displayColumns = computed(() =>
+    columns.value.map((col: any) => (isNarrow.value ? { ...col, fixed: undefined } : col))
+  )
+
   const loadPage = async (): Promise<void> => {
     if (!appKey.value) return
     const params: Record<string, any> = {
@@ -201,7 +210,7 @@
       pageNum: 1,
       pageSize: pagination.size || 20
     }
-    if (hasError.value !== undefined) params.hasError = hasError.value
+    if (hasError.value === '1') params.hasError = 1
     replaceSearchParams(params)
     await fetchData()
   }

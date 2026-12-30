@@ -176,6 +176,7 @@ html.dark .el-card {
   font-size: 13px;
   font-weight: 500;
   line-height: 1;
+  isolation: isolate;
   border-radius: var(--art-radius-sm, 6px);
   transition:
     background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1),
@@ -186,7 +187,7 @@ html.dark .el-card {
 
   > span {
     position: relative;
-    z-index: 10;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
   }
@@ -341,7 +342,7 @@ html.dark .el-card {
 
 .dark .el-button--danger.is-plain.is-disabled,
 .dark .el-button--danger.is-plain.is-disabled:hover {
-  color: #525e73;
+  color: #7c8aa3;
   background-color: rgb(255 255 255 / 3%);
   border-color: rgb(255 255 255 / 7%);
   box-shadow: none;
@@ -1613,13 +1614,15 @@ html.dark .el-table {
   display: flex;
 }
 
-// 加载遮罩激活期间隐藏底层 ElTable / ElTree 的伪空态，杜绝首帧"暂无数据"透过半透明遮罩闪现
-// v-loading 首帧先写 loading-number="1" 再于 nextTick 移除 display:none，且 ElTable 响应式重绘会覆盖 class
-// 抹掉 .el-loading-parent--relative，唯独 [loading-number] 贯穿挂载到卸载全程稳定存在
-[loading-number]:not(:has(> .el-loading-mask.el-loading-fade-leave-active)) {
+// 加载遮罩激活期间隐藏底层空态元素，防止加载过渡或遮罩可见时伪空态透出
+[loading-number],
+.el-loading-parent--relative:has(> .el-loading-mask) {
   .el-table__empty-block,
-  .el-tree__empty-block {
-    visibility: hidden;
+  .el-table__empty-text,
+  .el-tree__empty-block,
+  .el-empty {
+    visibility: hidden !important;
+    opacity: 0 !important;
   }
 }
 

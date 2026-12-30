@@ -4,24 +4,26 @@
       <ElButton data-gate-ignore="shell" @click="$router.back()">{{
         $t('aiAppDesign.back')
       }}</ElButton>
-      <h3
-        >{{ app?.name || $t('aiAppDesign.titleFallback') }}
+      <h3 :title="app?.name || $t('aiAppDesign.titleFallback')">
+        <span class="toolbar-title-text">{{ app?.name || $t('aiAppDesign.titleFallback') }}</span>
         <ElTag v-if="app?.appType" size="small" effect="light">{{
           appTypeLabel(app.appType)
-        }}</ElTag></h3
-      >
-      <ElButton data-gate-action="export" @click="exportDsl"
-        ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
-          $t('aiAppDesign.exportDsl')
-        }}</ElButton
-      >
-      <ElButton data-gate-action="edit" @click="share">{{ $t('aiAppDesign.share') }}</ElButton>
-      <ElButton data-gate-action="edit" :loading="running" @click="run">{{
-        $t('aiAppDesign.run')
-      }}</ElButton>
-      <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
-        $t('aiAppDesign.save')
-      }}</ElButton>
+        }}</ElTag>
+      </h3>
+      <div class="toolbar-actions">
+        <ElButton data-gate-action="export" @click="exportDsl"
+          ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
+            $t('aiAppDesign.exportDsl')
+          }}</ElButton
+        >
+        <ElButton data-gate-action="edit" @click="share">{{ $t('aiAppDesign.share') }}</ElButton>
+        <ElButton data-gate-action="edit" :loading="running" @click="run">{{
+          $t('aiAppDesign.run')
+        }}</ElButton>
+        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
+          $t('aiAppDesign.save')
+        }}</ElButton>
+      </div>
     </div>
     <ElAlert
       v-if="mockOn"
@@ -73,24 +75,50 @@
     </div>
 
     <!-- 工作流 / 文本 / 对话流程 -->
-    <div v-else class="flow-layout">
-      <aside class="palette">
+    <div
+      v-else
+      class="flow-layout"
+      :class="{ 'is-props-collapsed': !showProps, 'is-narrow': isNarrow }"
+    >
+      <div v-if="isNarrow" class="flow-mobile-bar">
+        <ElButton
+          data-gate-action="query"
+          size="small"
+          :type="paletteOpen ? 'primary' : 'default'"
+          :plain="paletteOpen"
+          @click="togglePalette"
+        >
+          <ArtSvgIcon icon="ri:apps-2-line" class="btn-icon" />{{ $t('aiAppDesign.groupFlow') }}
+        </ElButton>
+        <ElButton
+          data-gate-action="query"
+          size="small"
+          :type="propsOpen ? 'primary' : 'default'"
+          :plain="propsOpen"
+          @click="toggleProps"
+        >
+          <ArtSvgIcon icon="ri:settings-3-line" class="btn-icon" />{{ $t('aiAppDesign.nodeProps') }}
+        </ElButton>
+      </div>
+      <aside v-show="!isNarrow || paletteOpen" class="palette">
         <div v-for="g in groups" :key="g.name" class="group">
           <div class="g-title">{{ g.name }}</div>
-          <div
-            v-for="n in g.nodes"
-            :key="n.type"
-            class="palette-item"
-            draggable="true"
-            @dragstart="onDragStart($event, n)"
-            @click="appendNode(n)"
-          >
-            <span>{{ n.label }}</span>
-            <ArtSvgIcon icon="ri:add-line" class="palette-item__add" />
+          <div class="palette-items">
+            <div
+              v-for="n in g.nodes"
+              :key="n.type"
+              class="palette-item"
+              draggable="true"
+              @dragstart="onDragStart($event, n)"
+              @click="appendNode(n)"
+            >
+              <span>{{ n.label }}</span>
+              <ArtSvgIcon icon="ri:add-line" class="palette-item__add" />
+            </div>
           </div>
         </div>
       </aside>
-      <div class="canvas" @drop="onDrop" @dragover.prevent>
+      <div ref="canvasRef" class="canvas" @drop="onDrop" @dragover.prevent>
         <VueFlow
           id="ai-app-design-flow"
           v-model:nodes="nodes"
@@ -123,9 +151,20 @@
           </button>
         </div>
       </div>
-      <aside class="props">
+      <aside v-show="showProps" class="props">
         <template v-if="selected">
-          <h4>{{ $t('aiAppDesign.nodeProps') }}</h4>
+          <div class="props-hd">
+            <h4>{{ $t('aiAppDesign.nodeProps') }}</h4>
+            <ElButton
+              v-if="isCompactDesktop || isNarrow"
+              data-gate-ignore="shell"
+              link
+              size="small"
+              @click="closeProps"
+            >
+              <ArtSvgIcon icon="ri:close-line" class="btn-icon" />{{ $t('aiForm.close') }}
+            </ElButton>
+          </div>
           <ElForm label-width="auto" size="small">
             <ElFormItem :label="$t('aiAppDesign.type')"
               ><ElInput :model-value="displayLabel(selected.data.type, '', t)" disabled
@@ -393,7 +432,17 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
-  import { computed, onMounted, reactive, ref, type Ref } from 'vue'
+  import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    reactive,
+    ref,
+    watch,
+    type Ref
+  } from 'vue'
+  import { useWindowSize } from '@vueuse/core'
   import { useRoute } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import {
@@ -433,6 +482,39 @@
   const { t } = useI18n()
   const { viewport, zoomIn, zoomOut, fitView } = useVueFlow('ai-app-design-flow')
   const zoomPercent = computed(() => Math.round((viewport.value?.zoom ?? 0.9) * 100))
+  const { width: viewportWidth } = useWindowSize()
+  const isCompactDesktop = computed(() => viewportWidth.value <= 1360)
+  const isNarrow = computed(() => viewportWidth.value <= 768)
+  const paletteOpen = ref(true)
+  const propsOpen = ref(false)
+  const canvasRef = ref<HTMLElement | null>(null)
+  let fitTimer: ReturnType<typeof setTimeout> | null = null
+  let canvasObserver: ResizeObserver | null = null
+  let lastCanvasSize = { w: 0, h: 0 }
+
+  function scheduleFitView(delay = 80) {
+    if (fitTimer) clearTimeout(fitTimer)
+    fitTimer = setTimeout(() => {
+      fitTimer = null
+      if (!nodes.value.length) return
+      void fitView({ padding: 0.22, duration: 150 })
+    }, delay)
+  }
+
+  function togglePalette() {
+    paletteOpen.value = !paletteOpen.value
+    if (paletteOpen.value && isNarrow.value) propsOpen.value = false
+  }
+
+  function toggleProps() {
+    propsOpen.value = !propsOpen.value
+    if (propsOpen.value && isNarrow.value) paletteOpen.value = false
+  }
+
+  function closeProps() {
+    propsOpen.value = false
+    selected.value = null
+  }
 
   function onZoomIn() {
     void zoomIn({ duration: 150 })
@@ -491,6 +573,53 @@
   const nodes = ref([]) as Ref<Node[]>
   const edges = ref([]) as Ref<Edge[]>
   const selected = ref(null) as Ref<Node | null>
+  const showProps = computed(() =>
+    isNarrow.value ? propsOpen.value : !isCompactDesktop.value || Boolean(selected.value)
+  )
+
+  watch(
+    isNarrow,
+    (narrow) => {
+      paletteOpen.value = !narrow
+      if (narrow) propsOpen.value = false
+      scheduleFitView(100)
+    },
+    { immediate: true }
+  )
+
+  watch(selected, (node) => {
+    if (isNarrow.value && node) {
+      paletteOpen.value = false
+      propsOpen.value = true
+    }
+  })
+
+  watch(showProps, () => {
+    scheduleFitView(100)
+  })
+
+  watch(canvasRef, (el) => {
+    canvasObserver?.disconnect()
+    canvasObserver = null
+    lastCanvasSize = { w: 0, h: 0 }
+    if (!el || typeof ResizeObserver === 'undefined') return
+    canvasObserver = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect
+      if (!rect || rect.width <= 0 || rect.height <= 0) return
+      const w = Math.round(rect.width)
+      const h = Math.round(rect.height)
+      if (Math.abs(w - lastCanvasSize.w) <= 4 && Math.abs(h - lastCanvasSize.h) <= 4) return
+      lastCanvasSize = { w, h }
+      scheduleFitView(80)
+    })
+    canvasObserver.observe(el)
+  })
+
+  onBeforeUnmount(() => {
+    if (fitTimer) clearTimeout(fitTimer)
+    canvasObserver?.disconnect()
+    canvasObserver = null
+  })
   const saving = ref(false)
   const running = ref(false)
   const runResult = ref('')
@@ -788,6 +917,8 @@
     const d = await fetchAiAppDetail(appId.value)
     app.value = d
     loadDsl(d?.dsl || d?.dslJson)
+    await nextTick()
+    scheduleFitView(120)
   }
 
   async function save() {
@@ -873,8 +1004,13 @@
 
   .toolbar {
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 8px 10px;
     align-items: center;
+  }
+
+  .toolbar :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .toolbar h3 {
@@ -882,8 +1018,23 @@
     flex: 1;
     gap: 8px;
     align-items: center;
+    min-width: 140px;
     margin: 0;
     font-size: 16px;
+  }
+
+  .toolbar-title-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
   }
 
   .mock-hint {
@@ -897,10 +1048,40 @@
     grid-template-columns: minmax(168px, 188px) minmax(280px, 1fr) minmax(260px, 300px);
     gap: 0;
     min-height: 0;
-    overflow: auto hidden;
+    overflow: hidden;
     background: var(--el-bg-color);
     border: 1px solid var(--el-border-color);
     border-radius: 8px;
+  }
+
+  .flow-layout.is-props-collapsed {
+    grid-template-columns: minmax(168px, 188px) minmax(0, 1fr);
+  }
+
+  .flow-mobile-bar {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 10px;
+    background: var(--art-surface-subtle, var(--el-fill-color-extra-light));
+    border-bottom: 1px solid var(--el-border-color);
+  }
+
+  .flow-mobile-bar :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .props-hd {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .props-hd h4 {
+    margin: 0;
   }
 
   .palette {
@@ -970,6 +1151,13 @@
       transparent 1px
     );
     background-size: 18px 18px;
+  }
+
+  .canvas :deep(.vue-flow) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
 
   .canvas-controls {
@@ -1143,5 +1331,74 @@
 
   .result {
     max-height: 200px;
+  }
+
+  @media (width <= 1360px) {
+    .flow-layout {
+      grid-template-columns: minmax(160px, 180px) minmax(0, 1fr) minmax(240px, 272px);
+    }
+
+    .flow-layout.is-props-collapsed {
+      grid-template-columns: minmax(160px, 180px) minmax(0, 1fr);
+    }
+  }
+
+  @media (width <= 768px) {
+    .toolbar {
+      gap: 6px;
+    }
+
+    .toolbar h3 {
+      min-width: 120px;
+      font-size: 15px;
+    }
+
+    .toolbar-actions {
+      gap: 6px;
+      width: 100%;
+    }
+
+    .toolbar-actions :deep(.el-button) {
+      padding: 0 10px;
+    }
+
+    .flow-layout,
+    .flow-layout.is-props-collapsed {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .palette {
+      flex-shrink: 0;
+      height: auto;
+      max-height: 200px;
+      padding: 8px 10px 10px;
+      border-right: none;
+      border-bottom: 1px solid var(--el-border-color);
+    }
+
+    .palette-items {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .palette-item {
+      margin-bottom: 0;
+    }
+
+    .canvas {
+      flex: 1;
+      min-height: 320px;
+    }
+
+    .props {
+      flex-shrink: 0;
+      height: auto;
+      max-height: 260px;
+      border-top: 1px solid var(--el-border-color);
+      border-left: none;
+    }
   }
 </style>

@@ -75,6 +75,7 @@
               v-model="payload"
               type="textarea"
               :rows="4"
+              spellcheck="false"
               :placeholder="$t('pages.gis.layerPayloadHint')"
             />
           </ElFormItem>

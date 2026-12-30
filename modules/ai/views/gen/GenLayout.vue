@@ -5,10 +5,10 @@
         <h3>{{ title }}</h3>
         <ElSelect
           v-model="modelId"
+          class="ai-gen-model-select"
           :placeholder="$t('aiGen.selectModel')"
           clearable
           filterable
-          style="width: 220px"
         >
           <ElOption v-for="m in models" :key="m.id" :label="m.modelName" :value="m.id" />
         </ElSelect>
@@ -32,17 +32,22 @@
       </div>
       <div class="ai-gen-body" :class="{ stacked: type === 'layout' }">
         <div class="ai-gen-settings">
-          <ElForm label-width="auto">
-            <ElFormItem v-if="type === 'poster'" :label="$t('aiGen.title')" required>
+          <ElForm ref="formRef" :model="form" :rules="formRules" label-width="auto">
+            <ElFormItem v-if="type === 'poster'" :label="$t('aiGen.title')" prop="title">
               <ElInput
+                ref="titleInputRef"
                 v-model="form.title"
                 maxlength="15"
                 show-word-limit
                 :placeholder="$t('aiGen.titlePlaceholder')"
               />
             </ElFormItem>
-            <ElFormItem v-else :label="$t('aiGen.topic')" required>
-              <ElInput v-model="form.topic" :placeholder="$t('aiGen.topicPlaceholder')" />
+            <ElFormItem v-else :label="$t('aiGen.topic')" prop="topic">
+              <ElInput
+                ref="topicInputRef"
+                v-model="form.topic"
+                :placeholder="$t('aiGen.topicPlaceholder')"
+              />
             </ElFormItem>
             <ElFormItem v-if="type === 'poster'" :label="$t('aiGen.subtitle')">
               <ElInput v-model="form.subtitle" />
@@ -133,9 +138,9 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
-  import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
   import { useClipboard } from '@vueuse/core'
-  import { ElMessage } from 'element-plus'
+  import { ElMessage, type FormInstance, type FormRules, type InputInstance } from 'element-plus'
   import DOMPurify from 'dompurify'
   import { fetchAiGenExport, fetchAiGenStream, fetchAiModelPage } from '../../api'
   import {
@@ -154,6 +159,9 @@
 
   const modelId = ref<string | number | null>(null)
   const models = ref<any[]>([])
+  const formRef = ref<FormInstance>()
+  const titleInputRef = ref<InputInstance>()
+  const topicInputRef = ref<InputInstance>()
   const form = reactive({
     topic: '',
     title: '',
@@ -165,6 +173,24 @@
     width: 794,
     height: 1123
   })
+  const formRules = computed<FormRules>(() => ({
+    title: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('aiGen.enterTitle'),
+        trigger: 'blur'
+      }
+    ],
+    topic: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('aiGen.enterTopic'),
+        trigger: 'blur'
+      }
+    ]
+  }))
   const output = ref('')
   const streaming = ref(false)
   let abort: AbortController | null = null
@@ -213,6 +239,7 @@
     form.style = props.type === 'poster' ? posterStyles[0].key : t('aiGen.demoStyle')
     form.category = productCategories[0].key
     form.extra = t('aiGen.demoExtra')
+    nextTick(() => formRef.value?.clearValidate())
   }
 
   function reset() {
@@ -225,14 +252,17 @@
     output.value = ''
     abort?.abort()
     streaming.value = false
+    nextTick(() => formRef.value?.clearValidate())
   }
 
   async function generate() {
-    const topic = props.type === 'poster' ? form.title : form.topic
-    if (!topic.trim()) {
-      ElMessage.warning(props.type === 'poster' ? t('aiGen.enterTitle') : t('aiGen.enterTopic'))
+    const valid = await formRef.value?.validate().catch(() => false)
+    if (!valid) {
+      if (props.type === 'poster') titleInputRef.value?.focus()
+      else topicInputRef.value?.focus()
       return
     }
+    const topic = props.type === 'poster' ? form.title.trim() : form.topic.trim()
     output.value = ''
     streaming.value = true
     // 发给模型的内容固定中文，只有「输出语言」随界面语言
@@ -315,6 +345,10 @@
     font-weight: 600;
   }
 
+  .ai-gen-model-select {
+    width: 220px;
+  }
+
   .ai-gen-size-row {
     display: inline-flex;
     gap: 8px;
@@ -324,8 +358,9 @@
   }
 
   .ai-gen-size-row :deep(.el-input-number) {
-    flex: 1;
-    min-width: 120px;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
   }
 
   .ai-gen-size-row :deep(.el-input__inner) {
@@ -417,5 +452,35 @@
   .ai-gen-preview__svg :deep(svg) {
     max-width: 100%;
     height: auto;
+  }
+
+  @media (width <= 900px) {
+    .ai-gen-page :deep(.el-card__body) {
+      overflow-y: auto;
+    }
+
+    .ai-gen-body,
+    .ai-gen-body.stacked {
+      grid-template-rows: auto minmax(260px, auto);
+      grid-template-columns: minmax(0, 1fr);
+      overflow-y: auto;
+    }
+
+    .ai-gen-settings {
+      width: 100%;
+      min-width: 0;
+      overflow: visible;
+    }
+
+    .ai-gen-preview {
+      min-width: 0;
+      min-height: 240px;
+    }
+  }
+
+  @media (width <= 640px) {
+    .ai-gen-model-select {
+      width: 100%;
+    }
   }
 </style>

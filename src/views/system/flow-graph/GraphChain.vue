@@ -570,4 +570,23 @@
   .g-add-branch {
     align-self: center;
   }
+
+  html.dark .g-node {
+    background: #141720;
+    border-color: rgb(255 255 255 / 12%);
+  }
+
+  html.dark .g-branch {
+    background: #1b1f2b;
+    border-color: rgb(255 255 255 / 10%);
+  }
+
+  html.dark .g-rules {
+    background: #141720;
+    border-color: rgb(255 255 255 / 10%);
+  }
+
+  html.dark .g-add::before {
+    background: rgb(255 255 255 / 34%);
+  }
 </style>

@@ -67,20 +67,20 @@
         >
           <ElTableColumn
             type="selection"
-            width="44"
+            width="36"
             :fixed="narrow ? false : 'left'"
             :selectable="canSelect"
           />
           <ElTableColumn
             type="index"
             :label="$t('table.column.index')"
-            width="56"
+            width="46"
             :fixed="narrow ? false : 'left'"
           />
           <ElTableColumn
             prop="tenantCode"
             :label="$t('pages.system.tenant.tenantCode')"
-            min-width="96"
+            min-width="76"
             :fixed="narrow ? false : 'left'"
             class-name="font-mono-code"
             show-overflow-tooltip
@@ -88,11 +88,11 @@
           <ElTableColumn
             prop="tenantName"
             :label="$t('pages.system.tenant.tenantName')"
-            min-width="112"
+            min-width="88"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.tenant.package')" min-width="96">
+          <ElTableColumn :label="$t('pages.system.tenant.package')" min-width="78">
             <template #default="{ row }">
               <ElTag v-if="row.packageId" type="success">{{ packageName(row.packageId) }}</ElTag>
               <ElTag v-else type="info">{{ $t('pages.system.tenant.noLimitFeature') }}</ElTag>
@@ -100,14 +100,14 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.contactUser')"
-            min-width="76"
+            min-width="62"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.contactUser || '—' }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.contactPhone')"
-            min-width="118"
+            min-width="92"
             class-name="font-mono-code tabular-nums"
             show-overflow-tooltip
           >
@@ -115,7 +115,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.accountLimit')"
-            min-width="80"
+            width="72"
             align="center"
             header-align="center"
             class-name="tabular-nums"
@@ -130,7 +130,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.status')"
-            width="78"
+            width="62"
             align="center"
             header-align="center"
           >
@@ -143,7 +143,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.expireTime')"
-            min-width="176"
+            min-width="90"
             class-name="tenant-expire-col tabular-nums"
           >
             <template #default="{ row }">
@@ -156,42 +156,44 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.tenant.actions')"
-            width="224"
+            width="216"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:tenant:save'"
-                link
-                type="primary"
-                @click="openEdit(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.tenant.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:tenant:save'"
-                link
-                type="primary"
-                data-testid="tenant-captcha"
-                @click="openCaptcha(row)"
-                ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
-                  $t('pages.system.tenant.captcha')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-if="row.tenantCode !== '000000'"
-                v-perm="'sys:tenant:remove'"
-                link
-                type="danger"
-                @click="deleteRow(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.tenant.delete')
-                }}</ElButton
-              >
+              <div class="tenant-op-actions">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:tenant:save'"
+                  link
+                  type="primary"
+                  @click="openEdit(row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.tenant.edit')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:tenant:save'"
+                  link
+                  type="primary"
+                  data-testid="tenant-captcha"
+                  @click="openCaptcha(row)"
+                  ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
+                    $t('pages.system.tenant.captcha')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="delete"
+                  v-if="row.tenantCode !== '000000'"
+                  v-perm="'sys:tenant:remove'"
+                  link
+                  type="danger"
+                  @click="deleteRow(row)"
+                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                    $t('pages.system.tenant.delete')
+                  }}</ElButton
+                >
+              </div>
             </template>
           </ElTableColumn>
         </ArtTable>
@@ -494,7 +496,23 @@
 
   /* 列多：表头与单元格左右内边距统一 8px；列宽按英文实测，1440 下不横滚 */
   .tenant-table :deep(.el-table__cell .cell) {
-    padding: 0 8px;
+    padding: 0 6px;
+  }
+
+  .tenant-op-actions {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .tenant-op-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .tenant-op-actions :deep(.el-button.is-link) {
+    padding-right: 4px;
+    padding-left: 4px;
   }
 
   /* 到期时间完整显示，不截断 */

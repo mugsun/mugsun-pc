@@ -35,9 +35,9 @@
       width="min(560px, 94vw)"
       :close-on-click-modal="false"
     >
-      <ElForm :model="form" label-width="auto">
+      <ElForm ref="formRef" :model="form" :rules="formRules" label-width="auto">
         <!-- 范围当前仅支持租户级（tenant） -->
-        <ElFormItem :label="$t('aiForm.monthlyTokenLimit')"
+        <ElFormItem :label="$t('aiForm.monthlyTokenLimit')" prop="tokenLimit"
           ><ElInputNumber
             v-model="form.tokenLimit"
             :min="0"
@@ -45,7 +45,7 @@
             class="w-full"
             style="width: 100%"
         /></ElFormItem>
-        <ElFormItem :label="$t('aiForm.monthlyCostLimit')"
+        <ElFormItem :label="$t('aiForm.monthlyCostLimit')" prop="amountLimit"
           ><ElInputNumber
             v-model="form.amountLimit"
             :min="0"
@@ -54,7 +54,7 @@
             class="w-full"
             style="width: 100%"
         /></ElFormItem>
-        <ElFormItem :label="$t('aiForm.warnThreshold')"
+        <ElFormItem :label="$t('aiForm.warnThreshold')" prop="warnPercent"
           ><ElInputNumber
             v-model="form.warnPercent"
             :min="1"
@@ -63,7 +63,7 @@
             class="w-full"
             style="width: 100%"
         /></ElFormItem>
-        <ElFormItem :label="$t('aiForm.overLimitAction')">
+        <ElFormItem :label="$t('aiForm.overLimitAction')" prop="overAction">
           <ElSelect v-model="form.overAction" style="width: 100%">
             <ElOption :label="$t('aiForm.optWarnOnly')" value="warn" /><ElOption
               :label="$t('aiForm.optReject')"
@@ -87,11 +87,12 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
-  import { computed, h, onMounted, reactive, ref } from 'vue'
-  import { ElButton, ElMessage, ElTag } from 'element-plus'
+  import { computed, h, nextTick, onMounted, reactive, ref } from 'vue'
+  import { ElButton, ElMessage, ElTag, type FormInstance, type FormRules } from 'element-plus'
   import { fetchAiQuotaPage, fetchSaveAiQuota } from '../../api'
   defineOptions({ name: 'AiQuota' })
   const { t } = useI18n()
+  const formRef = ref<FormInstance>()
   const loading = ref(false)
   const records = ref<any[]>([])
   const pageNum = ref(1)
@@ -100,6 +101,75 @@
   const visible = ref(false)
   const saving = ref(false)
   const form = reactive<Record<string, any>>({})
+  const formRules = computed<FormRules>(() => ({
+    tokenLimit: [
+      {
+        validator: (_rule, value, callback) => {
+          if (value == null || value === '') {
+            callback()
+            return
+          }
+          const n = Number(value)
+          if (!Number.isFinite(n) || n < 0) {
+            callback(
+              new Error(t('formRules.requiredInput', { label: t('aiForm.monthlyTokenLimit') }))
+            )
+            return
+          }
+          callback()
+        },
+        trigger: 'change'
+      }
+    ],
+    amountLimit: [
+      {
+        validator: (_rule, value, callback) => {
+          if (value == null || value === '') {
+            callback()
+            return
+          }
+          const n = Number(value)
+          if (!Number.isFinite(n) || n < 0) {
+            callback(
+              new Error(t('formRules.requiredInput', { label: t('aiForm.monthlyCostLimit') }))
+            )
+            return
+          }
+          callback()
+        },
+        trigger: 'change'
+      }
+    ],
+    warnPercent: [
+      {
+        required: true,
+        validator: (_rule, value, callback) => {
+          const n = Number(value)
+          if (value == null || value === '' || !Number.isFinite(n) || n < 1 || n > 100) {
+            callback(new Error(t('formRules.requiredInput', { label: t('aiForm.warnThreshold') })))
+            return
+          }
+          callback()
+        },
+        trigger: 'change'
+      }
+    ],
+    overAction: [
+      {
+        required: true,
+        validator: (_rule, value, callback) => {
+          if (value !== 'warn' && value !== 'reject') {
+            callback(
+              new Error(t('formRules.requiredSelect', { label: t('aiForm.overLimitAction') }))
+            )
+            return
+          }
+          callback()
+        },
+        trigger: 'change'
+      }
+    ]
+  }))
   const pager = computed(() => ({
     current: pageNum.value,
     size: pageSize.value,
@@ -128,11 +198,11 @@
     return 'reject'
   }
   const columns = computed<ColumnOption[]>(() => [
-    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+    { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
     {
       prop: 'scopeType',
       label: t('aiQuota.colScope'),
-      width: 108,
+      width: 84,
       fixed: 'left',
       showOverflowTooltip: false,
       formatter: (row: any) => {
@@ -144,7 +214,7 @@
     {
       prop: 'period',
       label: t('aiQuota.colPeriod'),
-      width: 96,
+      width: 78,
       showOverflowTooltip: false,
       formatter: (row: any) =>
         h(ElTag, { size: 'small', type: 'info', effect: 'light' }, () => periodLabel(row.period))
@@ -152,7 +222,7 @@
     {
       prop: 'tokenLimit',
       label: t('aiQuota.colTokenLimit'),
-      minWidth: 128,
+      minWidth: 104,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
@@ -164,7 +234,7 @@
     {
       prop: 'usedTokens',
       label: t('aiQuota.colUsedTokens'),
-      minWidth: 116,
+      minWidth: 104,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums'
@@ -172,7 +242,7 @@
     {
       prop: 'amountLimit',
       label: t('aiQuota.colAmountLimit'),
-      minWidth: 116,
+      minWidth: 92,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
@@ -184,7 +254,7 @@
     {
       prop: 'usedAmount',
       label: t('aiQuota.colUsedAmount'),
-      minWidth: 116,
+      minWidth: 92,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums'
@@ -192,7 +262,7 @@
     {
       prop: 'warnPercent',
       label: t('aiQuota.colWarnPercent'),
-      width: 96,
+      width: 84,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
@@ -201,7 +271,7 @@
     {
       prop: 'overAction',
       label: t('aiQuota.colOverAction'),
-      minWidth: 120,
+      minWidth: 96,
       showOverflowTooltip: false,
       formatter: (row: any) => {
         const label = overActionLabel(row.overAction)
@@ -214,7 +284,7 @@
     {
       prop: 'operation',
       label: t('aiQuota.colActions'),
-      width: 100,
+      width: 84,
       fixed: 'right',
       formatter: (row: any) =>
         h(
@@ -246,11 +316,13 @@
       form,
       row
         ? { ...row, overAction: normalizeOverAction(row.overAction) }
-        : { warnPercent: 80, overAction: 'reject' }
+        : { tokenLimit: 0, amountLimit: 0, warnPercent: 80, overAction: 'reject' }
     )
     visible.value = true
+    nextTick(() => formRef.value?.clearValidate())
   }
   async function save() {
+    if (!(await formRef.value?.validate().catch(() => false))) return
     saving.value = true
     try {
       await fetchSaveAiQuota({ ...form })

@@ -173,7 +173,8 @@
       label: 'Webhook',
       minWidth: 200,
       className: 'font-mono-code',
-      showOverflowTooltip: true
+      showOverflowTooltip: true,
+      formatter: (row: any) => String(row.webhookUrl || '').trim() || '—'
     },
     {
       prop: 'status',

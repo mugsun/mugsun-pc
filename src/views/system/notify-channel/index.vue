@@ -22,8 +22,9 @@
               $t('pages.system.notifyChannel.reset')
             }}</ElButton>
           </div>
-          <div class="art-page-toolbar__right">
+          <div v-if="showAddBtn || hasDeletableRows" class="art-page-toolbar__right">
             <ElButton
+              v-if="showAddBtn"
               data-gate-action="create"
               v-perm="'sys:notify-channel:save'"
               type="primary"
@@ -33,6 +34,7 @@
               }}</ElButton
             >
             <ElButton
+              v-if="hasDeletableRows"
               data-gate-action="delete"
               v-perm="'sys:notify-channel:remove'"
               type="danger"
@@ -60,6 +62,7 @@
               />
             </template>
             <ElTableColumn
+              v-if="hasDeletableRows"
               type="selection"
               width="48"
               :fixed="narrow ? false : 'left'"
@@ -153,9 +156,21 @@
       <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto" autocomplete="off">
         <ElFormItem :label="$t('pages.system.notifyChannel.colChannel')" prop="channel">
           <ElSelect v-model="form.channel" :disabled="!!form.id" clearable class="nc-full">
-            <ElOption value="in_app" :label="$t('pages.system.notifyChannel.inApp')" />
-            <ElOption value="mail" :label="$t('pages.system.notifyChannel.mail')" />
-            <ElOption value="sms" :label="$t('pages.system.notifyChannel.sms')" />
+            <ElOption
+              value="in_app"
+              :disabled="!form.id && existingChannels.has('in_app')"
+              :label="$t('pages.system.notifyChannel.inApp')"
+            />
+            <ElOption
+              value="mail"
+              :disabled="!form.id && existingChannels.has('mail')"
+              :label="$t('pages.system.notifyChannel.mail')"
+            />
+            <ElOption
+              value="sms"
+              :disabled="!form.id && existingChannels.has('sms')"
+              :label="$t('pages.system.notifyChannel.sms')"
+            />
           </ElSelect>
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.notifyChannel.colName')" prop="name">
@@ -185,7 +200,11 @@
             type="password"
             autocomplete="new-password"
             show-password
-            :placeholder="$t('pages.system.notifyChannel.secretPlaceholder')"
+            :placeholder="
+              form.id
+                ? $t('pages.system.notifyChannel.secretPlaceholder')
+                : $t('pages.system.notifyChannel.credentialAddPlaceholder')
+            "
           />
         </ElFormItem>
         <ElFormItem :label="$t('pages.system.notifyChannel.remarkLabel')">
@@ -226,7 +245,8 @@
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
-  const BUILTIN = new Set(['in_app', 'mail', 'sms'])
+  const BUILTIN_CHANNELS = ['in_app', 'mail', 'sms'] as const
+  const BUILTIN = new Set<string>(BUILTIN_CHANNELS)
   const channelTagType = (channel?: string): 'primary' | 'success' | 'warning' | 'info' => {
     switch (channel) {
       case 'in_app':
@@ -253,7 +273,9 @@
     }
   }
   const tableData = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
+  const loadedOnce = ref(false)
+  const existingChannels = ref<Set<string>>(new Set())
   const keyword = ref('')
   const filtering = ref(false)
   const selectedRows = ref<any[]>([])
@@ -278,6 +300,11 @@
       : t('pages.system.notifyChannel.emptyList')
   )
   const canSelect = (row: { channel?: string }) => !BUILTIN.has(row.channel || '')
+  const allBuiltinExist = computed(() =>
+    BUILTIN_CHANNELS.every((ch) => existingChannels.value.has(ch))
+  )
+  const showAddBtn = computed(() => loadedOnce.value && !allBuiltinExist.value)
+  const hasDeletableRows = computed(() => tableData.value.some((row) => canSelect(row)))
   const rules = computed<FormRules>(() => ({
     channel: [
       { required: true, message: t('pages.system.notifyChannel.ruleChannel'), trigger: 'change' }
@@ -298,6 +325,12 @@
       })
       tableData.value = res?.records || []
       total.value = res?.totalRow ?? 0
+      if (!filtering.value && pageNum.value === 1 && total.value <= pageSize.value) {
+        existingChannels.value = new Set(
+          tableData.value.map((row) => String(row.channel || '')).filter(Boolean)
+        )
+        loadedOnce.value = true
+      }
     } finally {
       loading.value = false
     }
@@ -321,9 +354,10 @@
     selectedRows.value = rows
   }
   const showDialog = (type: 'add' | 'edit', row?: any) => {
+    const missingChannel = BUILTIN_CHANNELS.find((ch) => !existingChannels.value.has(ch)) ?? ''
     Object.assign(form, {
       id: type === 'edit' ? row.id : undefined,
-      channel: type === 'edit' ? row.channel : 'mail',
+      channel: type === 'edit' ? row.channel : missingChannel,
       name: type === 'edit' ? row.name : '',
       status: type === 'edit' ? row.status : 0,
       config: type === 'edit' ? row.config || '' : '',

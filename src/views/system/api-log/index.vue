@@ -196,11 +196,11 @@
       apiParams: { pageNum: 1, pageSize: 20 },
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
         {
           prop: 'requestMethod',
           label: t('pages.system.apiLog.colMethod'),
-          width: 92,
+          width: 84,
           fixed: 'left',
           showOverflowTooltip: false,
           formatter: (row: any) => h(ArtHttpMethodTag, { method: row.requestMethod })
@@ -208,21 +208,21 @@
         {
           prop: 'requestUri',
           label: t('pages.system.apiLog.colRequestUri'),
-          minWidth: 200,
+          minWidth: 148,
           className: 'font-mono-code',
           showOverflowTooltip: true
         },
         {
           prop: 'operator',
           label: t('pages.system.apiLog.operator'),
-          width: 112,
+          width: 88,
           showOverflowTooltip: true,
           formatter: (row: any) => row.operatorName || row.operator || '—'
         },
         {
           prop: 'ip',
           label: 'IP',
-          width: 148,
+          width: 120,
           className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => row.ip || '—'
@@ -230,14 +230,14 @@
         {
           prop: 'status',
           label: t('pages.system.apiLog.statusCode'),
-          width: 92,
+          width: 78,
           showOverflowTooltip: false,
           formatter: (row: any) => statusTag(row.status)
         },
         {
           prop: 'duration',
           label: t('pages.system.apiLog.colDuration'),
-          width: 116,
+          width: 100,
           align: 'right',
           className: 'tabular-nums',
           showOverflowTooltip: false,
@@ -254,14 +254,14 @@
         {
           prop: 'createTime',
           label: t('pages.system.apiLog.colTime'),
-          width: 176,
+          width: 168,
           className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.apiLog.colOperation'),
-          width: 92,
+          width: 88,
           fixed: 'right',
           formatter: (row: any) =>
             h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })

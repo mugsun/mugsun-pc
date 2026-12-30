@@ -51,34 +51,36 @@
           class="apikey-table"
           height="100%"
           v-loading="loading"
-          :empty-text="emptyText"
           @selection-change="onSelectionChange"
         >
-          <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
+          <template #empty>
+            <span v-if="!loading">{{ emptyText }}</span>
+          </template>
+          <ElTableColumn type="selection" width="38" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
             type="index"
             :label="$t('pages.system.apiKey.colIndex')"
-            width="54"
+            width="46"
             :fixed="narrow ? false : 'left'"
           />
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.apiKey.colName')"
-            min-width="108"
+            min-width="84"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="accessKey"
             label="AccessKey"
-            min-width="124"
+            min-width="96"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="secretKey"
             label="SecretKey"
-            min-width="156"
+            min-width="116"
             class-name="font-mono-code"
           >
             <template #default="{ row }">
@@ -88,7 +90,7 @@
           <ElTableColumn
             prop="scope"
             :label="$t('pages.system.apiKey.colScope')"
-            min-width="96"
+            min-width="72"
             class-name="font-mono-code"
             show-overflow-tooltip
           >
@@ -97,7 +99,7 @@
           <ElTableColumn
             prop="apiPath"
             :label="$t('pages.system.apiKey.colPath')"
-            min-width="116"
+            min-width="88"
             class-name="font-mono-code"
             show-overflow-tooltip
           >
@@ -106,14 +108,14 @@
           <ElTableColumn
             prop="expireTime"
             :label="$t('pages.system.apiKey.colExpire')"
-            width="162"
+            width="160"
             class-name="tabular-nums"
           >
             <template #default="{ row }">{{
               row.expireTime ? formatTableTime(row.expireTime) : '—'
             }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.apiKey.colStatus')" width="84" align="center">
+          <ElTableColumn :label="$t('pages.system.apiKey.colStatus')" width="68" align="center">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -126,46 +128,33 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.apiKey.colOperation')"
-            width="216"
+            width="136"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
-              <!-- 语义配色：启用用主题色，停用才用 warning -->
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:api-key:edit'"
-                link
-                :type="row.status === 1 ? 'warning' : 'primary'"
-                @click="toggle(row)"
-                ><ArtSvgIcon
-                  :icon="row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'"
-                  class="btn-icon"
-                />{{
-                  row.status === 1
-                    ? $t('pages.system.apiKey.statusDisabled')
-                    : $t('pages.system.apiKey.statusEnabled')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:api-key:remove'"
-                link
-                type="danger"
-                @click="remove(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.apiKey.deleteBtn')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="query"
-                v-perm="'sys:api-key:log'"
-                link
-                type="primary"
-                @click="openLogs(row)"
-                ><ArtSvgIcon icon="ri:file-list-3-line" class="btn-icon" />{{
-                  $t('pages.system.apiKey.callLog')
-                }}</ElButton
-              >
+              <div class="apikey-op-actions">
+                <!-- 语义配色：启用用主题色，停用才用 warning -->
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:api-key:edit'"
+                  link
+                  :type="row.status === 1 ? 'warning' : 'primary'"
+                  @click="toggle(row)"
+                  ><ArtSvgIcon
+                    :icon="row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'"
+                    class="btn-icon"
+                  />{{
+                    row.status === 1
+                      ? $t('pages.system.apiKey.statusDisabled')
+                      : $t('pages.system.apiKey.statusEnabled')
+                  }}</ElButton
+                >
+                <ArtButtonMore
+                  :list="moreActions"
+                  :text="$t('common.more')"
+                  @click="(item) => handleMoreAction(item, row)"
+                />
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -422,6 +411,10 @@
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
+  import { hasPerm } from '@/utils/permission'
   import ArtDetailDrawer from '@/components/core/others/art-detail-drawer/index.vue'
   import ArtSensitiveText from '@/components/core/others/art-sensitive-text/index.vue'
   import ArtCopyButton from '@/components/core/others/art-copy-button/index.vue'
@@ -447,8 +440,33 @@
   const narrow = computed(() => viewportWidth.value <= 768)
 
   const tableData = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const pageNum = ref(1)
+
+  const moreActions = computed<ButtonMoreItem[]>(() => {
+    const items: ButtonMoreItem[] = []
+    if (hasPerm('sys:api-key:log')) {
+      items.push({
+        key: 'logs',
+        label: t('pages.system.apiKey.callLog'),
+        icon: 'ri:file-list-3-line'
+      })
+    }
+    if (hasPerm('sys:api-key:remove')) {
+      items.push({
+        key: 'remove',
+        label: t('pages.system.apiKey.deleteBtn'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  })
+
+  const handleMoreAction = (item: ButtonMoreItem, row: any): void => {
+    if (item.key === 'logs') openLogs(row)
+    else if (item.key === 'remove') void remove(row)
+  }
   const pageSize = ref(10)
   const total = ref(0)
   const keyword = ref('')
@@ -753,6 +771,17 @@
 
   .apikey-table :deep(.el-table__cell .cell) {
     padding: 0 8px;
+  }
+
+  .apikey-op-actions {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .apikey-op-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .apikey-pager {

@@ -19,7 +19,7 @@
           <ArtTable
             :loading="loading"
             :data="data as any[]"
-            :columns="columns"
+            :columns="displayAppColumns"
             :pagination="pagination"
             @pagination:size-change="handleSizeChange"
             @pagination:current-change="handleCurrentChange"
@@ -303,8 +303,9 @@
 
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { h, onActivated, onDeactivated, ref } from 'vue'
+  import { computed, h, onActivated, onDeactivated, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave } from 'vue-router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { useCrud } from '@/hooks/core/useCrud'
@@ -351,6 +352,8 @@
   const { t } = useI18n()
 
   const tab = ref('app')
+  const { width: viewportWidth } = useWindowSize()
+  const isNarrow = computed(() => viewportWidth.value <= 640)
   // legacy: true 兜底非安全上下文（http 内网）下 navigator.clipboard 不可用
   const { copy } = useClipboard({ legacy: true })
 
@@ -367,8 +370,8 @@
   // ===== 应用 CRUD（列表/弹窗/删除由 useCrud 收敛；提交自处理以拿到新增返回的完整实体） =====
   const enabledTag = (v: any) =>
     v === 1 || v === true
-      ? h(ElTag, { type: 'success' }, () => t('pages.track.shared.enabled'))
-      : h(ElTag, { type: 'info' }, () => t('pages.track.shared.disabled'))
+      ? h(ElTag, { type: 'success', size: 'small' }, () => t('pages.track.shared.enabled'))
+      : h(ElTag, { type: 'info', size: 'small' }, () => t('pages.track.shared.disabled'))
 
   const {
     columns,
@@ -391,18 +394,18 @@
     label: t('pages.track.app.entity'),
     rowName: (row) => row.appName,
     columnsFactory: () => [
-      { type: 'index', width: 64, fixed: 'left', label: t('pages.track.shared.index') },
+      { type: 'index', width: 54, fixed: 'left', label: t('pages.track.shared.index') },
       {
         prop: 'appName',
         label: t('pages.track.app.appName'),
-        minWidth: 160,
+        minWidth: 112,
         fixed: 'left',
         showOverflowTooltip: true
       },
       {
         prop: 'appKey',
         label: 'AppKey',
-        minWidth: 285,
+        minWidth: 146,
         showOverflowTooltip: false,
         formatter: (row: any) =>
           h('div', { class: 'track-appkey-cell' }, [
@@ -428,11 +431,11 @@
             )
           ])
       },
-      { prop: 'platform', label: t('pages.track.app.platform'), width: 84 },
+      { prop: 'platform', label: t('pages.track.app.platform'), width: 66 },
       {
         prop: 'sampleRate',
         label: t('pages.track.app.sampleRate'),
-        width: 90,
+        width: 72,
         align: 'right',
         headerAlign: 'right',
         className: 'tabular-nums',
@@ -442,14 +445,14 @@
       {
         prop: 'enabled',
         label: t('pages.track.shared.status'),
-        width: 90,
+        width: 70,
         showOverflowTooltip: false,
         formatter: (row: any) => enabledTag(row.enabled)
       },
       {
         prop: 'retentionDays',
         label: t('pages.track.app.retentionDays'),
-        width: 96,
+        width: 72,
         align: 'right',
         headerAlign: 'right',
         className: 'tabular-nums',
@@ -459,25 +462,25 @@
       {
         prop: 'replayEnabled',
         label: t('pages.track.shared.replay'),
-        width: 90,
+        width: 70,
         showOverflowTooltip: false,
         formatter: (row: any) => enabledTag(row.replayEnabled)
       },
       {
         prop: 'createTime',
         label: t('pages.track.shared.createTime'),
-        width: 176,
+        width: 140,
         className: 'tabular-nums',
         formatter: (row: any) => fmtTrackTimeAuto(row.createTime)
       },
       {
         prop: 'operation',
         label: t('pages.track.shared.operation'),
-        width: 160,
+        width: 96,
         fixed: 'right',
         // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
         formatter: (row: any) =>
-          h('div', [
+          h('div', { class: 'track-op-cell' }, [
             hasPerm('sys:track-app:edit')
               ? h(ArtButtonTable, { type: 'edit', onClick: () => showDialog('edit', row) })
               : null,
@@ -496,6 +499,10 @@
     ]
   })
 
+  const displayAppColumns = computed(() =>
+    columns.value.map((col: any) => (isNarrow.value ? { ...col, fixed: undefined } : col))
+  )
+
   // ===== 新增成功展示 appKey + 接入片段 =====
   const createdVisible = ref(false)
   const createdApp = ref<Record<string, any>>({})
@@ -503,7 +510,8 @@
     () => `import { createTracker } from '@mugsun/track-web'
 
 const track = createTracker({
-  endpoint: 'https://your-server.com', // collect = {endpoint}/track/collect
+  // 上报地址默认为 {endpoint}/track/collect
+  endpoint: 'https://your-server.com',
   appKey: '${createdApp.value.appKey}',
   release: '1.0.0'
 })`
@@ -557,11 +565,11 @@ const track = createTracker({
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('pages.track.shared.index') },
+        { type: 'index', width: 54, fixed: 'left', label: t('pages.track.shared.index') },
         {
           prop: 'eventName',
           label: t('pages.track.shared.eventName'),
-          minWidth: 160,
+          minWidth: 130,
           fixed: 'left',
           className: 'font-mono-code',
           showOverflowTooltip: true
@@ -569,46 +577,46 @@ const track = createTracker({
         {
           prop: 'displayName',
           label: t('pages.track.app.displayName'),
-          minWidth: 140,
+          minWidth: 100,
           showOverflowTooltip: true
         },
         {
           prop: 'description',
           label: t('pages.track.app.description'),
-          minWidth: 180,
+          minWidth: 120,
           showOverflowTooltip: true
         },
         {
           prop: 'owner',
           label: t('pages.track.app.owner'),
-          width: 110,
+          width: 84,
           formatter: (row: any) => row.owner || '-'
         },
         {
           prop: 'status',
           label: t('pages.track.shared.status'),
-          width: 90,
+          width: 72,
           showOverflowTooltip: false,
           formatter: (row: any) => enabledTag(row.status)
         },
         {
           prop: 'firstSeenTime',
           label: t('pages.track.app.firstReport'),
-          width: 176,
+          width: 140,
           className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTimeAuto(row.firstSeenTime)
         },
         {
           prop: 'lastSeenTime',
           label: t('pages.track.app.lastReport'),
-          width: 176,
+          width: 140,
           className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTimeAuto(row.lastSeenTime)
         },
         {
           prop: 'operation',
           label: t('pages.track.shared.operation'),
-          width: 92,
+          width: 76,
           fixed: 'right',
           formatter: (row: any) =>
             hasPerm('sys:track-app:edit')
@@ -950,11 +958,11 @@ const track = createTracker({
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('pages.track.shared.index') },
+        { type: 'index', width: 54, fixed: 'left', label: t('pages.track.shared.index') },
         {
           prop: 'eventName',
           label: t('pages.track.shared.eventName'),
-          minWidth: 150,
+          minWidth: 120,
           fixed: 'left',
           className: 'font-mono-code',
           showOverflowTooltip: true
@@ -962,7 +970,7 @@ const track = createTracker({
         {
           prop: 'selector',
           label: t('pages.track.app.selector'),
-          minWidth: 220,
+          minWidth: 150,
           showOverflowTooltip: false,
           // 代码体 + 省略 + 悬浮全量；样式走 :deep()（formatter 产物不带本页 scopeId）
           formatter: (row: any) =>
@@ -975,7 +983,7 @@ const track = createTracker({
         {
           prop: 'routePath',
           label: t('pages.track.app.route'),
-          minWidth: 180,
+          minWidth: 120,
           className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => row.routePath || t('pages.track.app.allSite')
@@ -983,14 +991,14 @@ const track = createTracker({
         {
           prop: 'matchText',
           label: t('pages.track.app.matchText'),
-          minWidth: 120,
+          minWidth: 92,
           showOverflowTooltip: true,
           formatter: (row: any) => row.matchText || t('pages.track.app.noLimit')
         },
         {
           prop: 'status',
           label: t('pages.track.shared.status'),
-          width: 90,
+          width: 74,
           showOverflowTooltip: false,
           formatter: (row: any) =>
             hasPerm('sys:track-visual:edit')
@@ -1005,18 +1013,18 @@ const track = createTracker({
         {
           prop: 'createTime',
           label: t('pages.track.shared.createTime'),
-          width: 176,
+          width: 140,
           className: 'tabular-nums',
           formatter: (row: any) => fmtTrackTimeAuto(row.createTime)
         },
         {
           prop: 'operation',
           label: t('pages.track.shared.operation'),
-          width: 160,
+          width: 96,
           fixed: 'right',
           // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
           formatter: (row: any) =>
-            h('div', [
+            h('div', { class: 'track-op-cell' }, [
               hasPerm('sys:track-visual:edit')
                 ? h(ArtButtonTable, { type: 'edit', onClick: () => showRuleDialog(row) })
                 : null,
@@ -1281,8 +1289,16 @@ const track = createTracker({
       white-space: nowrap;
     }
 
+    :deep(.track-op-cell) {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+      white-space: nowrap;
+    }
+
     .track-created-appkey {
       display: flex;
+      flex-wrap: wrap;
       gap: 12px;
       align-items: center;
       margin-top: 16px;
@@ -1291,6 +1307,7 @@ const track = createTracker({
         font-family: monospace;
         font-size: 15px;
         font-weight: 600;
+        word-break: break-all;
       }
     }
 
@@ -1303,11 +1320,12 @@ const track = createTracker({
     .track-created-snippet {
       padding: 12px;
       margin-top: 8px;
-      overflow: auto;
+      overflow-x: auto;
       font-family: monospace;
       font-size: 12px;
       line-height: 1.6;
-      white-space: pre;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
       background: var(--el-fill-color-light);
       border-radius: 6px;
     }

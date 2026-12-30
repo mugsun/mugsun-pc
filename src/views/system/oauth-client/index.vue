@@ -24,38 +24,38 @@
         </div>
 
         <div class="oauth-table-wrap">
-          <ElTable :data="tableData" height="100%" v-loading="loading">
+          <ElTable :data="tableData" class="oauth-table" height="100%" v-loading="loading">
             <template #empty>
-              <span>{{ emptyText }}</span>
+              <span v-if="!loading">{{ emptyText }}</span>
             </template>
             <ElTableColumn
               type="index"
               :label="$t('table.column.index')"
-              width="64"
+              width="48"
               :fixed="narrow ? false : 'left'"
             />
             <ElTableColumn
               prop="name"
               :label="$t('pages.system.oauthClient.name')"
-              min-width="124"
+              min-width="96"
               :fixed="narrow ? false : 'left'"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="clientId"
               label="ClientId"
-              min-width="156"
+              min-width="112"
               class-name="font-mono-code"
               show-overflow-tooltip
             />
             <ElTableColumn
               prop="clientSecret"
               label="ClientSecret"
-              min-width="140"
+              min-width="110"
               class-name="font-mono-code"
               show-overflow-tooltip
             />
-            <ElTableColumn :label="$t('pages.system.oauthClient.grantTypes')" min-width="150">
+            <ElTableColumn :label="$t('pages.system.oauthClient.grantTypes')" min-width="112">
               <template #default="{ row }">
                 <!-- 多授权类型时允许折行，避免被右侧固定操作列横切半截标签 -->
                 <div class="oauth-grant-tags">
@@ -73,18 +73,18 @@
             <ElTableColumn
               prop="scopes"
               :label="$t('pages.system.oauthClient.scopes')"
-              min-width="120"
+              min-width="92"
               class-name="font-mono-code"
               show-overflow-tooltip
             />
             <ElTableColumn
               :label="$t('pages.system.oauthClient.validity')"
-              width="104"
+              width="96"
               align="right"
               class-name="tabular-nums"
               prop="accessTokenValidity"
             />
-            <ElTableColumn :label="$t('pages.system.oauthClient.status')" width="92">
+            <ElTableColumn :label="$t('pages.system.oauthClient.status')" width="72">
               <template #default="{ row }">
                 <ElTag :type="row.status === 1 ? 'success' : 'info'">
                   {{
@@ -97,48 +97,50 @@
             </ElTableColumn>
             <ElTableColumn
               :label="$t('pages.system.oauthClient.actions')"
-              width="164"
+              width="140"
               :fixed="narrow ? false : 'right'"
             >
               <template #default="{ row }">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:oauth:manage'"
-                  link
-                  type="primary"
-                  @click="showEdit(row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('pages.system.oauthClient.edit')
-                  }}</ElButton
-                >
-                <ElDropdown
-                  v-perm="'sys:oauth:manage'"
-                  trigger="click"
-                  class="oauth-more"
-                  @command="(c: string) => onMoreCommand(c, row)"
-                >
-                  <ElButton data-gate-ignore="shell" link type="info">
-                    {{ $t('pages.system.oauthClient.more') }}
-                    <ElIcon class="oauth-more-icon"><ArrowDown /></ElIcon>
-                  </ElButton>
-                  <template #dropdown>
-                    <ElDropdownMenu>
-                      <ElDropdownItem command="resetSecret">{{
-                        $t('pages.system.oauthClient.resetSecret')
-                      }}</ElDropdownItem>
-                      <ElDropdownItem command="toggle">
-                        {{
-                          row.status === 1
-                            ? $t('pages.system.oauthClient.disabled')
-                            : $t('pages.system.oauthClient.enabled')
-                        }}
-                      </ElDropdownItem>
-                      <ElDropdownItem command="remove" divided>{{
-                        $t('pages.system.oauthClient.delete')
-                      }}</ElDropdownItem>
-                    </ElDropdownMenu>
-                  </template>
-                </ElDropdown>
+                <div class="oauth-op-actions">
+                  <ElButton
+                    data-gate-action="edit"
+                    v-perm="'sys:oauth:manage'"
+                    link
+                    type="primary"
+                    @click="showEdit(row)"
+                    ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                      $t('pages.system.oauthClient.edit')
+                    }}</ElButton
+                  >
+                  <ElDropdown
+                    v-perm="'sys:oauth:manage'"
+                    trigger="click"
+                    class="oauth-more"
+                    @command="(c: string) => onMoreCommand(c, row)"
+                  >
+                    <ElButton data-gate-ignore="shell" link type="info">
+                      {{ $t('pages.system.oauthClient.more') }}
+                      <ElIcon class="oauth-more-icon"><ArrowDown /></ElIcon>
+                    </ElButton>
+                    <template #dropdown>
+                      <ElDropdownMenu>
+                        <ElDropdownItem command="resetSecret">{{
+                          $t('pages.system.oauthClient.resetSecret')
+                        }}</ElDropdownItem>
+                        <ElDropdownItem command="toggle">
+                          {{
+                            row.status === 1
+                              ? $t('pages.system.oauthClient.disabled')
+                              : $t('pages.system.oauthClient.enabled')
+                          }}
+                        </ElDropdownItem>
+                        <ElDropdownItem command="remove" divided>{{
+                          $t('pages.system.oauthClient.delete')
+                        }}</ElDropdownItem>
+                      </ElDropdownMenu>
+                    </template>
+                  </ElDropdown>
+                </div>
               </template>
             </ElTableColumn>
           </ElTable>
@@ -325,7 +327,7 @@
 
   const scopeOptions = ['user:read', 'user:write']
   const tableData = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const submitting = ref(false)
   const total = ref(0)
   const pageNum = ref(1)
@@ -596,6 +598,25 @@
   .oauth-table-wrap {
     flex: 1;
     min-height: 0;
+  }
+
+  .oauth-table :deep(.el-table__header .cell) {
+    white-space: nowrap;
+  }
+
+  .oauth-table :deep(.el-table__cell .cell) {
+    padding: 0 8px;
+  }
+
+  .oauth-op-actions {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .oauth-op-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .oauth-pager {

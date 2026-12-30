@@ -32,11 +32,23 @@
           }}</ElButton>
         </div>
         <div class="toolbar-actions">
-          <ElButton data-gate-action="edit" @click="readAll"
-            ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-              $t('pages.system.message.readAllBtn')
-            }}</ElButton
+          <ElTooltip
+            :content="$t('pages.system.message.noUnreadTip')"
+            :disabled="!noUnread"
+            placement="top"
           >
+            <span class="toolbar-btn-wrap">
+              <ElButton
+                data-gate-action="edit"
+                :loading="readingAll"
+                :disabled="readingAll || noUnread"
+                @click="readAll"
+                ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+                  $t('pages.system.message.readAllBtn')
+                }}</ElButton
+              >
+            </span>
+          </ElTooltip>
           <ElButton
             data-gate-action="delete"
             type="danger"
@@ -142,7 +154,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref } from 'vue'
+  import { computed, onActivated, onMounted, reactive, ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useMessageStore } from '@/store/modules/message'
@@ -167,10 +179,15 @@
   const readFilter = ref<number | undefined>(undefined)
   const rows = ref<any[]>([])
   const selected = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
+  const readingAll = ref(false)
   const pageNum = ref(1)
   const pageSize = ref(10)
   const total = ref(0)
+
+  const noUnread = computed(
+    () => messageStore.unreadCount <= 0 && !rows.value.some((r) => r.isRead === 0)
+  )
 
   const formatTimeOrDash = (v?: string | number | null): string => {
     const formatted = formatTableTime(v)
@@ -226,12 +243,16 @@
   }
 
   const readAll = async () => {
+    if (readingAll.value || noUnread.value) return
+    readingAll.value = true
     try {
       await fetchReadAllMessage()
       messageStore.refreshUnread()
-      load()
+      await load()
     } catch {
       /* 失败提示由请求层展示 */
+    } finally {
+      readingAll.value = false
     }
   }
 
@@ -269,6 +290,15 @@
       .catch(() => {})
   }
 
+  let seenMessage = false
+  onActivated(() => {
+    if (!seenMessage) {
+      seenMessage = true
+      return
+    }
+    load()
+  })
+
   onMounted(load)
 </script>
 
@@ -299,6 +329,10 @@
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+  }
+
+  .toolbar-btn-wrap {
+    display: inline-flex;
   }
 
   .toolbar :deep(.el-button + .el-button) {

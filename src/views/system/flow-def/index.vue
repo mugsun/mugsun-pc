@@ -22,6 +22,14 @@
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，防矮视口裁切 -->
       <div class="flow-table-wrap">
         <ElTable v-loading="loading" :data="tableData" height="100%">
+          <template #empty>
+            <ArtEmptyState
+              v-if="!loading"
+              scene="empty-flow"
+              size="compact"
+              :description="$t('common.noData')"
+            />
+          </template>
           <ElTableColumn
             type="index"
             :label="$t('table.column.index')"
@@ -419,7 +427,7 @@
   }
 
   const tableData = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const roles = ref<any[]>([])
   const depts = ref<any[]>([])
   // 「指定用户」候选人远程搜索：成千账号场景不下全量（默认 50 条 + 关键字防抖查询）

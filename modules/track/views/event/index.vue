@@ -40,7 +40,7 @@
       <ArtTable
         :loading="loading"
         :data="data as any[]"
-        :columns="columns"
+        :columns="displayColumns"
         :pagination="pagination"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
@@ -65,7 +65,7 @@
         <ElTableColumn
           :label="$t('pages.track.shared.time')"
           width="110"
-          fixed="left"
+          :fixed="isNarrow ? undefined : 'left'"
           class-name="tabular-nums"
         >
           <template #default="{ row }">{{ fmtTrackClock(row.ts) }}</template>
@@ -110,28 +110,29 @@
       v-model="trendVisible"
       :title="$t('pages.track.event.trendTitle', { name: trendEventName })"
       size="min(560px, 100vw)"
-      destroy-on-close
+      @opened="renderTrendChart"
     >
-      <ArtLineChart
-        :data="trendSeries"
-        :x-axis-data="trendLabels"
-        :loading="trendLoading"
-        height="320px"
-        show-legend
-        show-area-color
-        :symbol="trendLabels.length <= 1 ? 'circle' : 'none'"
-      />
+      <div
+        ref="trendChartRef"
+        v-loading="trendLoading"
+        class="track-event-trend-chart"
+        data-testid="track-event-trend-chart"
+      ></div>
     </ElDrawer>
   </div>
 </template>
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { h, onActivated, onDeactivated, ref } from 'vue'
+  import { computed, h, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave } from 'vue-router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
+  import { useChart, useChartOps } from '@/hooks/core/useChart'
   import { useTable } from '@/hooks/core/useTable'
+  import { graphic, type EChartsOption } from '@/plugins/echarts'
+  import { hexToRgba } from '@/utils/ui'
   import { fetchTrackEventPage, fetchTrackEventRealtime, fetchTrackTrend } from '@/api/track'
   import {
     fmtTrackClock,
@@ -156,6 +157,8 @@
 
   const { appOptions, appKey, days, appsLoading } = useTrackApp()
   const eventName = ref('')
+  const { width: viewportWidth } = useWindowSize()
+  const isNarrow = computed(() => viewportWidth.value <= 640)
 
   const {
     columns,
@@ -236,6 +239,19 @@
     }
   })
 
+  const displayColumns = computed(() =>
+    columns.value.map((col: any) => {
+      if (!isNarrow.value) return col
+      if (col.type === 'index') return { ...col, width: 48, fixed: undefined }
+      if (col.prop === 'eventName') return { ...col, minWidth: 124, fixed: undefined }
+      if (col.prop === 'eventCount') return { ...col, width: 72 }
+      if (col.prop === 'sessionCount') return { ...col, width: 76 }
+      if (col.prop === 'uv') return { ...col, width: 64 }
+      if (col.prop === 'operation') return { ...col, width: 72, fixed: undefined }
+      return { ...col, fixed: undefined }
+    })
+  )
+
   const buildParams = (): Record<string, any> => {
     const params: Record<string, any> = {
       appKey: appKey.value,
@@ -269,6 +285,93 @@
   const trendLabels = ref<string[]>([])
   const trendSeries = ref<LineDataItem[]>([])
 
+  const trendColors = useChartOps().colors
+  const {
+    chartRef: trendChartRef,
+    initChart: initTrendChart,
+    getChartInstance: getTrendChartInstance,
+    emptyStateManager: trendEmptyState,
+    isDark: trendIsDark,
+    getAxisLineStyle,
+    getAxisLabelStyle,
+    getAxisTickStyle,
+    getSplitLineStyle,
+    getTooltipStyle,
+    getLegendStyle,
+    getGridWithLegend
+  } = useChart({ autoTheme: false })
+
+  const isTrendEmpty = computed(
+    () =>
+      !trendSeries.value.length ||
+      trendSeries.value.every((s) => !s.data.length || s.data.every((v) => v === 0))
+  )
+
+  const buildTrendOption = (): EChartsOption => ({
+    animation: true,
+    animationDuration: 200,
+    animationDurationUpdate: 180,
+    grid: getGridWithLegend(true, 'bottom', { top: 15, right: 15, left: 0 }),
+    tooltip: getTooltipStyle(),
+    legend: getLegendStyle('bottom'),
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      data: trendLabels.value,
+      axisTick: getAxisTickStyle(),
+      axisLine: getAxisLineStyle(true),
+      axisLabel: getAxisLabelStyle(true)
+    },
+    yAxis: {
+      type: 'value',
+      min: 0,
+      axisLabel: getAxisLabelStyle(true),
+      axisLine: getAxisLineStyle(true),
+      splitLine: getSplitLineStyle(true)
+    },
+    series: trendSeries.value.map((item, idx) => {
+      const color = trendColors[idx % trendColors.length] || '#5D87FF'
+      return {
+        name: item.name,
+        type: 'line' as const,
+        data: item.data,
+        color,
+        smooth: true,
+        symbol: trendLabels.value.length <= 1 ? 'circle' : 'none',
+        symbolSize: 6,
+        lineStyle: { width: 2.5, color },
+        areaStyle: {
+          color: new graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: hexToRgba(color, 0.2).rgba },
+            { offset: 1, color: hexToRgba(color, 0.02).rgba }
+          ])
+        },
+        emphasis: { focus: 'series' as const, lineStyle: { width: 3.5 } }
+      }
+    })
+  })
+
+  const renderTrendChart = (): void => {
+    if (!trendVisible.value || trendLoading.value || !trendChartRef.value) return
+    if (isTrendEmpty.value) {
+      initTrendChart({}, true)
+      return
+    }
+    const option = buildTrendOption()
+    const inst = getTrendChartInstance()
+    if (inst) {
+      trendEmptyState.remove()
+      inst.setOption(option, true)
+      inst.resize()
+    } else {
+      initTrendChart(option, false)
+    }
+  }
+
+  watch(trendIsDark, () => {
+    if (trendVisible.value && !trendLoading.value) void nextTick(renderTrendChart)
+  })
+
   const showTrend = async (row: Record<string, any>): Promise<void> => {
     trendEventName.value = row.eventName
     trendVisible.value = true
@@ -300,6 +403,8 @@
       /* HTTP 拦截器已提示 */
     } finally {
       trendLoading.value = false
+      await nextTick()
+      renderTrendChart()
     }
   }
 
@@ -410,6 +515,12 @@
         gap: 8px;
         align-items: center;
       }
+    }
+
+    .track-event-trend-chart {
+      position: relative;
+      width: 100%;
+      height: 320px;
     }
   }
 </style>

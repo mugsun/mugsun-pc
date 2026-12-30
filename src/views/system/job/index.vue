@@ -73,19 +73,19 @@
           <ElTableColumn
             type="index"
             :label="$t('table.column.index')"
-            width="64"
+            width="56"
             :fixed="narrow ? false : 'left'"
           />
           <ElTableColumn
             prop="jobName"
             :label="$t('pages.system.job.jobName')"
-            min-width="150"
+            min-width="112"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           />
           <ElTableColumn
             :label="$t('pages.system.job.processor')"
-            min-width="150"
+            min-width="112"
             class-name="font-mono-code"
             show-overflow-tooltip
           >
@@ -94,7 +94,7 @@
           <ElTableColumn
             prop="jobParams"
             :label="$t('pages.system.job.jobParams')"
-            min-width="110"
+            min-width="84"
             class-name="font-mono-code"
             show-overflow-tooltip
           >
@@ -102,7 +102,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.job.triggerType')"
-            min-width="168"
+            min-width="120"
             class-name="font-mono-code"
             show-overflow-tooltip
           >
@@ -116,12 +116,12 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.job.nextTrigger')"
-            width="176"
+            width="168"
             class-name="tabular-nums"
           >
             <template #default="{ row }">{{ fmt(row.nextTriggerTime) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.job.status')" width="92">
+          <ElTableColumn :label="$t('pages.system.job.status')" width="80">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -132,7 +132,7 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.job.colOperation')"
-            width="212"
+            width="200"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
@@ -555,7 +555,11 @@
     return 'info'
   }
 
-  const fmt = (ts: number): string => (ts ? formatTableTime(new Date(ts).toISOString()) : '-')
+  const fmt = (ts: number): string => {
+    if (!ts) return '—'
+    const formatted = formatTableTime(new Date(ts).toISOString())
+    return formatted === '-' ? '—' : formatted
+  }
 </script>
 
 <style scoped>

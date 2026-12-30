@@ -56,14 +56,14 @@
           </template>
           <ElTableColumn
             type="selection"
-            width="48"
+            width="44"
             :fixed="narrow ? false : 'left'"
             :selectable="canSelect"
           />
           <ElTableColumn
             prop="clientId"
             :label="$t('pages.system.client.colClientId')"
-            min-width="140"
+            min-width="120"
             :fixed="narrow ? false : 'left'"
             class-name="font-mono-code"
             show-overflow-tooltip
@@ -71,10 +71,10 @@
           <ElTableColumn
             prop="clientName"
             :label="$t('pages.system.client.colName')"
-            min-width="150"
+            min-width="130"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.client.colCaptcha')" width="116" align="center">
+          <ElTableColumn :label="$t('pages.system.client.colCaptcha')" width="92" align="center">
             <template #default="{ row }">
               <ElTag :type="row.captchaEnabled === 1 ? 'success' : 'info'" size="small">
                 {{
@@ -88,19 +88,19 @@
           <ElTableColumn
             prop="maxOnline"
             :label="$t('pages.system.client.colMaxOnline')"
-            width="130"
+            width="128"
             align="right"
             class-name="tabular-nums"
           />
           <ElTableColumn
             :label="$t('pages.system.client.colTokenTimeout')"
-            width="130"
+            width="108"
             align="right"
             class-name="tabular-nums"
           >
             <template #default="{ row }">{{ formatSecondsDuration(row.tokenTimeout) }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.client.colStatus')" width="96" align="center">
+          <ElTableColumn :label="$t('pages.system.client.colStatus')" width="84" align="center">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'danger'" size="small">
                 {{
@@ -113,44 +113,27 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.client.colOperation')"
-            width="236"
+            width="124"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:client:save'"
-                link
-                type="primary"
-                @click="openEdit(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.client.editBtn')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-if="!isBuiltin(row)"
-                v-perm="'sys:client:edit'"
-                link
-                :type="row.status === 1 ? 'warning' : 'success'"
-                @click="toggleStatus(row)"
-                ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
-                  row.status === 1
-                    ? $t('pages.system.client.statusDisabled')
-                    : $t('pages.system.client.statusEnabled')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-if="!isBuiltin(row)"
-                v-perm="'sys:client:remove'"
-                link
-                type="danger"
-                @click="remove(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.client.deleteBtn')
-                }}</ElButton
-              >
+              <div class="client-row-ops">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:client:save'"
+                  link
+                  type="primary"
+                  @click="openEdit(row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.client.editBtn')
+                  }}</ElButton
+                >
+                <ArtButtonMore
+                  v-if="!isBuiltin(row)"
+                  :list="getClientMoreItems(row)"
+                  @click="(item) => handleClientMore(item, row)"
+                />
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -237,6 +220,10 @@
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
+  import { hasPerm } from '@/utils/permission'
   import { useTableStore } from '@/store/modules/table'
   import {
     fetchClientPage,
@@ -456,6 +443,34 @@
     )
   }
 
+  const getClientMoreItems = (row: any): ButtonMoreItem[] => {
+    const items: ButtonMoreItem[] = []
+    if (hasPerm('sys:client:edit')) {
+      items.push({
+        key: 'toggle',
+        label:
+          row.status === 1
+            ? t('pages.system.client.statusDisabled')
+            : t('pages.system.client.statusEnabled'),
+        icon: row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'
+      })
+    }
+    if (hasPerm('sys:client:remove')) {
+      items.push({
+        key: 'delete',
+        label: t('pages.system.client.deleteBtn'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      })
+    }
+    return items
+  }
+
+  const handleClientMore = (item: ButtonMoreItem, row: any): void => {
+    if (item.key === 'toggle') void toggleStatus(row)
+    else if (item.key === 'delete') remove(row)
+  }
+
   onDeactivated(() => {
     ElMessageBox.close()
     closeDialog()
@@ -488,5 +503,17 @@
     flex-shrink: 0;
     justify-content: flex-end;
     margin-top: 12px;
+  }
+
+  .client-row-ops {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .client-row-ops :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 </style>

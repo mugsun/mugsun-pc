@@ -21,17 +21,25 @@
 
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，防矮视口裁切 -->
       <div class="fg-table-wrap">
-        <ElTable :data="defs" height="100%" v-loading="loading">
+        <ElTable :data="defs" class="fg-table" height="100%" v-loading="loading">
+          <template #empty>
+            <ArtEmptyState
+              v-if="!loading"
+              scene="empty-flow"
+              size="compact"
+              :description="$t('common.noData')"
+            />
+          </template>
           <ElTableColumn
             type="index"
             :label="$t('table.column.index')"
-            width="64"
+            width="52"
             :fixed="fixedLeft"
           />
           <ElTableColumn
             prop="flowCode"
             :label="$t('pages.system.flowGraph.flowCode')"
-            min-width="140"
+            min-width="120"
             class-name="font-mono-code"
             show-overflow-tooltip
             :fixed="fixedLeft"
@@ -39,12 +47,12 @@
           <ElTableColumn
             prop="flowName"
             :label="$t('pages.system.flowGraph.flowName')"
-            min-width="140"
+            min-width="120"
             show-overflow-tooltip
           />
           <ElTableColumn
             :label="$t('pages.system.flowGraph.category')"
-            width="100"
+            width="76"
             show-overflow-tooltip
           >
             <template #default="{ row }">{{ row.category || '-' }}</template>
@@ -52,15 +60,15 @@
           <ElTableColumn
             prop="version"
             :label="$t('pages.system.flowGraph.version')"
-            width="76"
+            width="64"
             class-name="tabular-nums"
           />
-          <ElTableColumn :label="$t('pages.system.flowGraph.publish')" width="104">
+          <ElTableColumn :label="$t('pages.system.flowGraph.publish')" width="84">
             <template #default="{ row }">
               <ElTag :type="publishTag(row.isPublish)">{{ publishText(row.isPublish) }}</ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.flowGraph.status')" width="92">
+          <ElTableColumn :label="$t('pages.system.flowGraph.status')" width="76">
             <template #default="{ row }">
               <ElTag :type="String(row.activityStatus) === '1' ? 'success' : 'info'">
                 {{
@@ -74,59 +82,46 @@
           <ElTableColumn
             prop="createTime"
             :label="$t('pages.system.flowGraph.createTime')"
-            width="176"
+            width="168"
             class-name="tabular-nums"
           >
             <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.flowGraph.actions')"
-            width="260"
+            width="148"
             :fixed="fixedRight"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-if="String(row.activityStatus) === '1'"
-                v-perm="'sys:flow:definition'"
-                link
-                type="warning"
-                @click="act('suspend', row)"
-                ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
-                  $t('pages.system.flowGraph.disabled')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-else
-                v-perm="'sys:flow:definition'"
-                link
-                type="success"
-                @click="act('active', row)"
-                ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-                  $t('pages.system.flowGraph.enabled')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="create"
-                v-perm="'sys:flow:definition'"
-                link
-                type="primary"
-                @click="act('copy', row)"
-                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                  $t('pages.system.flowGraph.copyNewVersion')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:flow:definition'"
-                link
-                type="danger"
-                @click="act('remove', row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.flowGraph.delete')
-                }}</ElButton
-              >
+              <div class="fg-op-actions">
+                <ElButton
+                  data-gate-action="edit"
+                  v-if="String(row.activityStatus) === '1'"
+                  v-perm="'sys:flow:definition'"
+                  link
+                  type="warning"
+                  @click="act('suspend', row)"
+                  ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
+                    $t('pages.system.flowGraph.disabled')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="edit"
+                  v-else
+                  v-perm="'sys:flow:definition'"
+                  link
+                  type="success"
+                  @click="act('active', row)"
+                  ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+                    $t('pages.system.flowGraph.enabled')
+                  }}</ElButton
+                >
+                <ArtButtonMore
+                  :list="moreActions"
+                  :text="$t('common.more')"
+                  @click="(item) => act(String(item.key), row)"
+                />
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -174,11 +169,50 @@
       </ElForm>
 
       <div class="fg-canvas">
-        <div class="fg-terminal fg-terminal--start">{{
-          $t('pages.system.flowGraph.startNode')
-        }}</div>
-        <GraphChain :nodes="design.nodes" />
-        <div class="fg-terminal fg-terminal--end">{{ $t('pages.system.flowGraph.endNode') }}</div>
+        <div class="fg-canvas-viewport">
+          <div class="fg-canvas-stage" :style="canvasStageStyle">
+            <div class="fg-terminal fg-terminal--start">{{
+              $t('pages.system.flowGraph.startNode')
+            }}</div>
+            <GraphChain :nodes="design.nodes" />
+            <div class="fg-terminal fg-terminal--end">{{
+              $t('pages.system.flowGraph.endNode')
+            }}</div>
+          </div>
+        </div>
+        <div class="fg-zoom-bar" data-testid="fg-zoom-bar">
+          <ElButton
+            data-gate-action="query"
+            data-testid="fg-zoom-out"
+            size="small"
+            text
+            :disabled="canvasZoom <= ZOOM_MIN"
+            @click="zoomOut"
+            ><ElIcon><Minus /></ElIcon
+          ></ElButton>
+          <span class="fg-zoom-value tabular-nums" data-testid="fg-zoom-value"
+            >{{ canvasZoom }}%</span
+          >
+          <ElButton
+            data-gate-action="query"
+            data-testid="fg-zoom-in"
+            size="small"
+            text
+            :disabled="canvasZoom >= ZOOM_MAX"
+            @click="zoomIn"
+            ><ElIcon><Plus /></ElIcon
+          ></ElButton>
+          <span class="fg-zoom-divider" aria-hidden="true" />
+          <ElButton
+            data-gate-action="query"
+            data-testid="fg-zoom-reset"
+            size="small"
+            text
+            :disabled="canvasZoom === 100"
+            @click="resetZoom"
+            >{{ $t('common.reset') }}</ElButton
+          >
+        </div>
       </div>
 
       <template #footer>
@@ -203,6 +237,12 @@
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+  import { Minus, Plus } from '@element-plus/icons-vue'
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
+  import ArtButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/art-button-more/index.vue'
+  import { hasPerm } from '@/utils/permission'
   import GraphChain from './GraphChain.vue'
   import { newNode, toTree, validateTree, type GNode } from './graph-model'
   import { flowAiAppsStore } from './flow-ai-apps'
@@ -231,7 +271,7 @@
       {
         required: true,
         whitespace: true,
-        message: t('pages.system.flowGraph.flowCodePlaceholder'),
+        message: t('pages.system.flowGraph.flowCodeRequired'),
         trigger: 'blur'
       }
     ],
@@ -239,11 +279,46 @@
       {
         required: true,
         whitespace: true,
-        message: t('pages.system.flowGraph.flowNamePlaceholder'),
+        message: t('pages.system.flowGraph.flowNameRequired'),
         trigger: 'blur'
       }
     ]
   }))
+
+  const moreActions = computed<ButtonMoreItem[]>(() => {
+    if (!hasPerm('sys:flow:definition')) return []
+    return [
+      {
+        key: 'copy',
+        label: t('pages.system.flowGraph.copyNewVersion'),
+        icon: 'ri:file-copy-line'
+      },
+      {
+        key: 'remove',
+        label: t('pages.system.flowGraph.delete'),
+        icon: 'ri:delete-bin-line',
+        color: 'var(--el-color-danger)'
+      }
+    ]
+  })
+
+  const ZOOM_MIN = 60
+  const ZOOM_MAX = 140
+  const ZOOM_STEP = 10
+  const canvasZoom = ref(100)
+  const canvasStageStyle = computed(() => ({
+    transform: `scale(${canvasZoom.value / 100})`,
+    transformOrigin: 'top center'
+  }))
+  const zoomOut = (): void => {
+    canvasZoom.value = Math.max(ZOOM_MIN, canvasZoom.value - ZOOM_STEP)
+  }
+  const zoomIn = (): void => {
+    canvasZoom.value = Math.min(ZOOM_MAX, canvasZoom.value + ZOOM_STEP)
+  }
+  const resetZoom = (): void => {
+    canvasZoom.value = 100
+  }
 
   // 候选人「指定用户」远程搜索：成千账号场景不下全量（默认 50 条 + 关键字防抖查询）
   const { userOptions, userSearching, searchUsers, syncSelected, ensureUsers } =
@@ -257,7 +332,7 @@
     ])
 
   const defs = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const designerVisible = ref(false)
   const submitting = ref(false)
   const design = reactive<{ flowCode: string; flowName: string; category: string; nodes: GNode[] }>(
@@ -320,6 +395,7 @@
 
   const openDesigner = (): void => {
     designFormRef.value?.clearValidate()
+    canvasZoom.value = 100
     Object.assign(design, {
       flowCode: '',
       flowName: '',
@@ -334,7 +410,6 @@
   const submitDesign = async (): Promise<void> => {
     if (submitting.value) return
     if (!(await designFormRef.value?.validate().catch(() => false))) {
-      ElMessage.warning(t('pages.system.flowGraph.msgCodeNameRequired'))
       return
     }
     if (!design.nodes.length) {
@@ -435,7 +510,7 @@
 
   .fg-form {
     flex-shrink: 0;
-    padding: 12px 16px 0;
+    padding: 12px 16px 8px;
     margin-bottom: 12px;
     background: var(--art-surface-subtle);
     border: 1px solid var(--default-border);
@@ -443,22 +518,98 @@
   }
 
   .fg-form :deep(.el-form-item) {
-    margin-bottom: 12px;
+    margin-bottom: 18px;
+  }
+
+  html.dark .fg-form :deep(.el-form-item__error) {
+    color: #fca5a5;
   }
 
   .fg-canvas {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
-    align-items: center;
     min-height: 480px;
-    padding: 28px 24px;
-    overflow: auto;
+    overflow: hidden;
     background-color: var(--art-surface-subtle);
     background-image: radial-gradient(var(--default-border-dashed) 1px, transparent 1px);
     background-size: 18px 18px;
     border: 1px solid var(--default-border);
     border-radius: 8px;
+  }
+
+  html.dark .fg-canvas {
+    background-color: #0b0d12;
+    background-image: radial-gradient(rgb(255 255 255 / 12%) 1px, transparent 1px);
+    border-color: rgb(255 255 255 / 10%);
+  }
+
+  .fg-canvas-viewport {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    min-height: 0;
+    padding: 28px 24px 64px;
+    overflow: auto;
+  }
+
+  .fg-canvas-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: transform 0.16s ease;
+  }
+
+  .fg-zoom-bar {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    z-index: 5;
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    padding: 4px 6px;
+    background: var(--default-box-color);
+    border: 1px solid var(--default-border);
+    border-radius: 8px;
+    box-shadow: var(--art-shadow-sm, 0 4px 12px rgb(15 23 42 / 10%));
+  }
+
+  .fg-zoom-bar :deep(.el-button) {
+    height: 26px;
+    padding: 0 7px;
+    margin-left: 0;
+  }
+
+  .fg-zoom-value {
+    min-width: 44px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--art-gray-700);
+    text-align: center;
+  }
+
+  .fg-zoom-divider {
+    width: 1px;
+    height: 14px;
+    margin: 0 2px;
+    background: var(--default-border);
+  }
+
+  html.dark .fg-zoom-bar {
+    background: #141720;
+    border-color: rgb(255 255 255 / 14%);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 45%);
+  }
+
+  html.dark .fg-zoom-value {
+    color: #e2e8f0;
+  }
+
+  html.dark .fg-zoom-divider {
+    background: rgb(255 255 255 / 14%);
   }
 
   .fg-terminal {
@@ -505,6 +656,25 @@
   .fg-table-wrap {
     flex: 1;
     min-height: 0;
+  }
+
+  .fg-table :deep(.el-table__header .cell) {
+    white-space: nowrap;
+  }
+
+  .fg-table :deep(.el-table__cell .cell) {
+    padding: 0 8px;
+  }
+
+  .fg-op-actions {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .fg-op-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 </style>
 

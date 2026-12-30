@@ -42,10 +42,17 @@
         :title="$t('pages.system.tenantDatasource.alertTip')"
       />
 
-      <div v-loading="loading" class="tds-table-wrap">
-        <ElTable :data="tableData" height="100%" @selection-change="onSelectionChange">
+      <div class="tds-table-wrap">
+        <ElTable
+          v-loading="loading"
+          :data="tableData"
+          class="tds-table"
+          height="100%"
+          @selection-change="onSelectionChange"
+        >
           <template #empty>
             <ArtEmptyState
+              v-if="!loading"
               :scene="filtering ? 'empty-search' : 'empty-data'"
               size="compact"
               :description="emptyText"
@@ -64,24 +71,24 @@
               </template>
             </ArtEmptyState>
           </template>
-          <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
+          <ElTableColumn type="selection" width="40" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
             type="index"
             :label="$t('table.column.index')"
-            width="64"
+            width="48"
             :fixed="narrow ? false : 'left'"
           />
           <ElTableColumn
             prop="tenantCode"
             :label="$t('pages.system.tenantDatasource.tenantCode')"
-            width="112"
+            width="84"
             :fixed="narrow ? false : 'left'"
             class-name="font-mono-code"
           />
           <ElTableColumn
             prop="dsUrl"
             :label="$t('pages.system.tenantDatasource.dsUrl')"
-            min-width="260"
+            min-width="180"
             show-overflow-tooltip
           >
             <template #default="{ row }">
@@ -101,11 +108,11 @@
           <ElTableColumn
             prop="dsUsername"
             :label="$t('pages.system.tenantDatasource.username')"
-            width="116"
+            min-width="84"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
-          <ElTableColumn :label="$t('pages.system.tenantDatasource.isolation')" width="144">
+          <ElTableColumn :label="$t('pages.system.tenantDatasource.isolation')" width="112">
             <template #default="{ row }">
               <!-- schema 策略展示「Schema + schema 名」，列宽按内容预留，避免溢出被裁 -->
               <ElTag :type="row.isolationType === 2 ? 'warning' : 'primary'">
@@ -117,7 +124,7 @@
               </ElTag>
             </template>
           </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.tenantDatasource.status')" width="92">
+          <ElTableColumn :label="$t('pages.system.tenantDatasource.status')" width="72">
             <template #default="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
                 {{
@@ -131,45 +138,47 @@
           <ElTableColumn
             prop="remark"
             :label="$t('pages.system.tenantDatasource.remark')"
-            min-width="110"
+            min-width="84"
             show-overflow-tooltip
           />
           <ElTableColumn
             :label="$t('pages.system.tenantDatasource.actions')"
-            width="268"
+            width="204"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">
-              <ElButton
-                data-gate-action="query"
-                v-perm="'sys:tenant-datasource:save'"
-                link
-                type="primary"
-                @click="testRow(row)"
-                ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
-                  $t('pages.system.tenantDatasource.testConnection')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:tenant-datasource:save'"
-                link
-                type="primary"
-                @click="showEdit(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.tenantDatasource.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:tenant-datasource:remove'"
-                link
-                type="danger"
-                @click="remove(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.tenantDatasource.delete')
-                }}</ElButton
-              >
+              <div class="tds-op-actions">
+                <ElButton
+                  data-gate-action="query"
+                  v-perm="'sys:tenant-datasource:save'"
+                  link
+                  type="primary"
+                  @click="testRow(row)"
+                  ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                    $t('pages.system.tenantDatasource.testConnection')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:tenant-datasource:save'"
+                  link
+                  type="primary"
+                  @click="showEdit(row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.tenantDatasource.edit')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="delete"
+                  v-perm="'sys:tenant-datasource:remove'"
+                  link
+                  type="danger"
+                  @click="remove(row)"
+                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                    $t('pages.system.tenantDatasource.delete')
+                  }}</ElButton
+                >
+              </div>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -329,7 +338,7 @@
   defineOptions({ name: 'TenantDatasource' })
 
   const { t, locale } = useI18n()
-  const formLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '90px'))
+  const formLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '108px'))
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
 
@@ -377,7 +386,7 @@
 
   const tableData = ref<any[]>([])
   const tenantOptions = ref<any[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const pageNum = ref(1)
   const pageSize = ref(20)
   const total = ref(0)
@@ -662,6 +671,25 @@
   .tds-table-wrap {
     flex: 1;
     min-height: 0;
+  }
+
+  .tds-table :deep(.el-table__header .cell) {
+    white-space: nowrap;
+  }
+
+  .tds-table :deep(.el-table__cell .cell) {
+    padding: 0 8px;
+  }
+
+  .tds-op-actions {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .tds-op-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .tds-url-cell {

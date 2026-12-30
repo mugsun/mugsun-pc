@@ -58,4 +58,10 @@
       border-color: color-mix(in srgb, var(--el-color-danger) 24%, transparent);
     }
   }
+
+  html.dark .art-http-method.is-GET {
+    color: #93c5fd;
+    background: rgb(59 130 246 / 18%);
+    border-color: rgb(96 165 250 / 35%);
+  }
 </style>

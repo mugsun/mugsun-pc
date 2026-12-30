@@ -1098,6 +1098,11 @@
     min-width: 80px;
   }
 
+  html.dark .gis-lab-play :deep(.el-slider__button) {
+    background-color: #cbd5e1;
+    border-color: var(--el-color-primary);
+  }
+
   .gis-speed {
     width: 88px;
   }

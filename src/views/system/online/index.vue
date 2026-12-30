@@ -32,13 +32,13 @@
           <ElTableColumn
             type="index"
             :label="$t('pages.system.online.colIndex')"
-            width="64"
+            width="56"
             :fixed="narrow ? false : 'left'"
           />
           <ElTableColumn
             prop="username"
             :label="$t('pages.system.online.colUsername')"
-            min-width="128"
+            min-width="96"
             :fixed="narrow ? false : 'left'"
             show-overflow-tooltip
           >
@@ -52,45 +52,45 @@
           <ElTableColumn
             prop="nickname"
             :label="$t('pages.system.online.colNickname')"
-            min-width="110"
+            min-width="84"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="deviceType"
             :label="$t('pages.system.online.colDevice')"
-            width="88"
+            width="72"
           />
           <ElTableColumn
             prop="ip"
             :label="$t('pages.system.online.colIp')"
-            min-width="140"
+            min-width="108"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="userAgent"
             :label="$t('pages.system.online.colUa')"
-            min-width="180"
+            min-width="120"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="tokenMask"
             :label="$t('pages.system.online.colToken')"
-            min-width="140"
+            min-width="112"
             class-name="font-mono-code"
             show-overflow-tooltip
           />
           <ElTableColumn
             prop="loginTime"
             :label="$t('pages.system.online.colLoginTime')"
-            width="176"
+            width="168"
             class-name="tabular-nums"
           >
             <template #default="{ row }">{{ formatTableTime(row.loginTime) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.online.colOperation')"
-            width="120"
+            width="108"
             :fixed="narrow ? false : 'right'"
           >
             <template #default="{ row }">

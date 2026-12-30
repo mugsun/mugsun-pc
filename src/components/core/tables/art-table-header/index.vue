@@ -1,6 +1,10 @@
 <!-- 表格头部，包含表格大小、刷新、全屏、列设置、其他设置 -->
 <template>
-  <div class="art-table-header flex-cb max-md:!block" id="art-table-header">
+  <div
+    class="art-table-header flex-cb max-md:!block"
+    :class="{ 'is-empty-left': !hasLeftSlot }"
+    id="art-table-header"
+  >
     <div
       class="art-table-header__left flex flex-wrap items-center gap-2 [&_.el-button+.el-button]:!ml-0"
     >
@@ -206,7 +210,18 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, getCurrentInstance, ref, onMounted, onUnmounted } from 'vue'
+  import {
+    Comment,
+    Fragment,
+    Text,
+    computed,
+    getCurrentInstance,
+    ref,
+    onMounted,
+    onUnmounted,
+    useSlots,
+    type VNode
+  } from 'vue'
   import { storeToRefs } from 'pinia'
   import { TableSizeEnum } from '@/enums/formEnum'
   import { useTableStore } from '@/store/modules/table'
@@ -220,6 +235,22 @@
 
   const { t, te } = useI18n()
   const instance = getCurrentInstance()
+  const slots = useSlots()
+
+  const hasRenderableVNodes = (nodes: VNode[] | undefined): boolean => {
+    if (!nodes?.length) return false
+    return nodes.some((node) => {
+      if (node.type === Comment) return false
+      if (node.type === Text) return String(node.children ?? '').trim().length > 0
+      if (node.type === Fragment) {
+        return Array.isArray(node.children) && hasRenderableVNodes(node.children as VNode[])
+      }
+      return true
+    })
+  }
+
+  const hasLeftSlot = computed(() => hasRenderableVNodes(slots.left?.()))
+
   const resetColumnsLabel = computed(() =>
     te('table.resetColumns') ? t('table.resetColumns') : '恢复默认'
   )
@@ -452,6 +483,14 @@
 
     &__right {
       flex-shrink: 0;
+    }
+  }
+
+  @media (width < 640px) {
+    .art-table-header.is-empty-left {
+      display: none !important;
+      min-height: 0;
+      margin: 0;
     }
   }
 

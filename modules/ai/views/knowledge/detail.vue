@@ -427,15 +427,15 @@
     {
       prop: 'fileName',
       label: t('aiKbDetail.colFileName'),
-      minWidth: 180,
+      minWidth: 148,
       fixed: 'left',
       showOverflowTooltip: true
     },
-    { prop: 'fileType', label: t('aiKbDetail.colType'), width: 90 },
+    { prop: 'fileType', label: t('aiKbDetail.colType'), width: 80 },
     {
       prop: 'segmentCount',
       label: t('aiKbDetail.colSegments'),
-      width: 96,
+      width: 90,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums'
@@ -443,7 +443,7 @@
     {
       prop: 'vectorStatus',
       label: t('aiKbDetail.colVectorStatus'),
-      width: 110,
+      width: 108,
       showOverflowTooltip: false,
       formatter: (row: any) => {
         const tag = statusTag(row.vectorStatus)
@@ -453,7 +453,7 @@
     {
       prop: 'progress',
       label: t('aiKbDetail.colProgress'),
-      width: 120,
+      width: 100,
       showOverflowTooltip: false,
       formatter: (row: any) => {
         const pct = Number(row.progress ?? 0)
@@ -467,7 +467,8 @@
     {
       prop: 'failReason',
       label: t('aiKbDetail.colFailReason'),
-      minWidth: 160,
+      minWidth: 136,
+      showOverflowTooltip: true,
       formatter: (row: any) => {
         const reason = String(row.failReason || '').trim()
         if (!reason) return '—'
@@ -484,7 +485,7 @@
     {
       prop: 'operation',
       label: t('aiKbDetail.colActions'),
-      width: 244,
+      width: 200,
       fixed: 'right',
       formatter: (row: any) =>
         h('div', { class: 'ops' }, [

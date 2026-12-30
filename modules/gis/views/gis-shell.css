@@ -180,7 +180,7 @@
   position: absolute;
   top: 12px;
   left: 12px;
-  z-index: 8;
+  z-index: 14;
   display: none;
   margin-left: 0;
   background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
@@ -211,6 +211,9 @@
 /* 宽面板页（空间分析）上方的 left: 324px 特异性更高，这里同样带上 :has 选择器才能覆盖，否则 390px 下提示被挤成一列竖排 */
 @media (width <= 768px) {
   .gis-map-shell .el-button.gis-mobile-toggle {
+    top: 12px;
+    bottom: auto;
+    left: 12px;
     display: inline-flex;
   }
 
@@ -221,17 +224,18 @@
   .gis-hud-status.gis-coach,
   .gis-map-shell--panel:has(.gis-hud-panel-wide) .gis-hud-status.gis-coach {
     right: 12px;
-    bottom: 28px;
+    bottom: 36px;
     left: 12px;
     align-items: flex-start;
     max-height: 28%;
     overflow-y: auto;
   }
 
-  /* 面板位于收起按钮（top: 12px, height: 28px）下方 12px 处，避免与首组标题重叠 */
+  /* 面板位于收起按钮（top: 12px, height: 28px）下方 12px 处，层级高于 .gis-lab-top (5) 避免与顶部提示重叠 */
   .gis-map-shell .gis-hud-panel,
   .gis-map-shell .gis-hud-panel-wide {
     inset: 52px 12px auto;
+    z-index: 12;
     width: auto;
     max-height: min(56vh, calc(100% - 108px));
     padding-top: 12px;
@@ -244,9 +248,23 @@
 
   .gis-map-shell--panel .ol-zoom,
   .gis-map-shell--panel:has(.gis-hud-panel-wide) .ol-zoom {
-    bottom: 84px;
+    bottom: 88px;
     left: 12px;
   }
+
+  .gis-map-shell .ol-attribution {
+    max-width: calc(100% - 132px);
+    font-size: 10px;
+  }
+}
+
+html.dark .gis-map-shell .ol-layer canvas {
+  filter: brightness(0.78) contrast(1.06) saturate(0.88);
+}
+
+html.dark .gis-map-shell .el-slider__button {
+  background-color: #cbd5e1;
+  border-color: var(--el-color-primary);
 }
 
 html.dark .gis-map-shell .gis-map--3d {

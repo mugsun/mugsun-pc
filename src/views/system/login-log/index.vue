@@ -207,18 +207,18 @@
       // 后端分页参数为 pageNum/pageSize
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
         {
           prop: 'username',
           label: t('pages.system.loginLog.username'),
-          width: 124,
+          width: 108,
           fixed: 'left',
           showOverflowTooltip: true
         },
         {
           prop: 'grantType',
           label: t('pages.system.loginLog.grantType'),
-          width: 96,
+          width: 88,
           showOverflowTooltip: true,
           formatter: (row: any) => grantLabel(row.grantType)
         },
@@ -226,13 +226,14 @@
           prop: 'device',
           label: t('pages.system.loginLog.client'),
           width: 88,
+          checked: false,
           showOverflowTooltip: true,
           formatter: (row: any) => row.device || '—'
         },
         {
           prop: 'ip',
           label: 'IP',
-          width: 148,
+          width: 128,
           className: 'font-mono-code',
           showOverflowTooltip: true,
           formatter: (row: any) => row.ip || '—'
@@ -240,7 +241,8 @@
         {
           prop: 'loginLocation',
           label: t('pages.system.loginLog.location'),
-          width: 120,
+          width: 112,
+          checked: false,
           showOverflowTooltip: true,
           // ip2region 关闭/内网/未命中时为空，统一占位
           formatter: (row: any) => row.loginLocation || '—'
@@ -248,21 +250,23 @@
         {
           prop: 'browser',
           label: t('pages.system.loginLog.browser'),
-          width: 124,
+          width: 120,
+          checked: false,
           showOverflowTooltip: true,
           formatter: (row: any) => row.browser || '—'
         },
         {
           prop: 'os',
           label: t('pages.system.loginLog.os'),
-          width: 124,
+          width: 120,
+          checked: false,
           showOverflowTooltip: true,
           formatter: (row: any) => row.os || '—'
         },
         {
           prop: 'status',
           label: t('pages.system.loginLog.result'),
-          width: 96,
+          width: 82,
           showOverflowTooltip: false,
           // 字典运行时驱动（login_result：1 成功 / 0 失败）
           formatter: (row: any) =>
@@ -271,21 +275,21 @@
         {
           prop: 'msg',
           label: t('pages.system.loginLog.msg'),
-          minWidth: 168,
+          minWidth: 144,
           showOverflowTooltip: true,
           formatter: (row: any) => row.msg || '—'
         },
         {
           prop: 'loginTime',
           label: t('pages.system.loginLog.loginTime'),
-          width: 176,
+          width: 168,
           className: 'login-log-time tabular-nums',
           formatter: (row: any) => formatTableTime(row.loginTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.loginLog.colOperation'),
-          width: 168,
+          width: 132,
           fixed: 'right',
           formatter: (row: any) =>
             h('div', [

@@ -5,7 +5,7 @@
     <ArtSearchBar
       v-model="searchForm"
       :items="searchItems"
-      :span="6"
+      :span="8"
       @search="handleSearch"
       @reset="handleResetSearch"
     />
@@ -175,12 +175,12 @@
       // 后端分页参数为 pageNum/pageSize
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'selection', width: 48, fixed: 'left' },
-        { type: 'index', width: 64, fixed: 'left', label: t('pages.system.attach.colIndex') },
+        { type: 'selection', width: 44, fixed: 'left' },
+        { type: 'index', width: 56, fixed: 'left', label: t('pages.system.attach.colIndex') },
         {
           prop: 'preview',
           label: t('pages.system.attach.colPreview'),
-          width: 80,
+          width: 72,
           fixed: 'left',
           showOverflowTooltip: false,
           // 图片附件缩略图（el-image 点击放大预览）；非图片/未加载完成显示占位
@@ -198,20 +198,19 @@
         {
           prop: 'name',
           label: t('pages.system.attach.filenameLabel'),
-          // 1366 宽下各列合计要放得进表格（原先 220 时多出 15px，冒出一条横向滚动条）
-          minWidth: 200,
+          minWidth: 150,
           showOverflowTooltip: true
         },
         {
           prop: 'ext',
           label: t('pages.system.attach.extLabel'),
-          width: 90,
+          width: 72,
           className: 'font-mono-code'
         },
         {
           prop: 'fileSize',
           label: t('pages.system.attach.colSize'),
-          width: 110,
+          width: 92,
           align: 'right',
           className: 'tabular-nums',
           formatter: (row: any) => formatSize(row.fileSize)
@@ -219,20 +218,21 @@
         {
           prop: 'platform',
           label: t('pages.system.attach.colPlatform'),
-          width: 130,
-          className: 'font-mono-code'
+          width: 108,
+          className: 'font-mono-code',
+          showOverflowTooltip: true
         },
         {
           prop: 'createTime',
           label: t('pages.system.attach.colUploadTime'),
-          width: 176,
+          width: 168,
           className: 'tabular-nums',
           formatter: (row: any) => formatTableTime(row.createTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.attach.colOperation'),
-          width: 168,
+          width: 148,
           fixed: 'right',
           formatter: (row: any) =>
             renderAttachRowActions(row, { t, onDownload: download, onDelete: deleteRow })

@@ -110,13 +110,19 @@
     border-color: #fcd34d;
   }
 
-  :global(.dark) .art-tenant-badge.is-platform {
-    color: #93c5fd;
-    background: rgb(30 58 138 / 32%);
-    border-color: rgb(59 130 246 / 45%);
+  html.dark .art-tenant-badge.is-tenant {
+    color: #cbd5e1;
+    background: rgb(255 255 255 / 6%);
+    border-color: rgb(255 255 255 / 14%);
   }
 
-  :global(.dark) .art-tenant-badge.is-view-all {
+  html.dark .art-tenant-badge.is-platform {
+    color: #93c5fd;
+    background: rgb(59 130 246 / 16%);
+    border-color: rgb(147 197 253 / 28%);
+  }
+
+  html.dark .art-tenant-badge.is-view-all {
     color: #fde68a;
     background: rgb(120 53 15 / 40%);
     border-color: rgb(245 158 11 / 45%);

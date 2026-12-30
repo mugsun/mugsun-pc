@@ -177,9 +177,53 @@
   const formData = reactive<Record<string, any>>(defaults())
 
   const rules = computed<FormRules>(() => ({
-    name: [{ required: true, message: t('pages.system.sms.namePlaceholder'), trigger: 'blur' }],
-    smsCode: [{ required: true, message: t('pages.system.sms.ruleCode'), trigger: 'blur' }],
-    category: [{ required: true, message: t('pages.system.sms.ruleCategory'), trigger: 'change' }]
+    name: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.sms.namePlaceholder'),
+        trigger: 'blur'
+      }
+    ],
+    smsCode: [
+      { required: true, whitespace: true, message: t('pages.system.sms.ruleCode'), trigger: 'blur' }
+    ],
+    category: [{ required: true, message: t('pages.system.sms.ruleCategory'), trigger: 'change' }],
+    signature: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.sms.signatureRequired'),
+        trigger: 'blur'
+      }
+    ],
+    templateId: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.sms.templateIdRequired'),
+        trigger: 'blur'
+      }
+    ],
+    accessKey: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.sms.accessKeyRequired'),
+        trigger: 'blur'
+      }
+    ],
+    secretKey:
+      props.type === 'add'
+        ? [
+            {
+              required: true,
+              whitespace: true,
+              message: t('pages.system.sms.secretKeyRequired'),
+              trigger: 'blur'
+            }
+          ]
+        : []
   }))
 
   watch(

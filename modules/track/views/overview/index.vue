@@ -41,15 +41,12 @@
       <ElCol :xs="24" :lg="18">
         <div class="art-card track-chart-card">
           <p class="track-card-title">{{ $t('pages.track.overview.visitTrend') }}</p>
-          <ArtLineChart
-            :data="trendSeries"
-            :x-axis-data="trendLabels"
-            :loading="loading"
-            height="300px"
-            show-legend
-            :colors="trendColors"
-            :symbol="trendLabels.length <= 1 ? 'circle' : 'none'"
-          />
+          <div
+            ref="trendChartRef"
+            v-loading="loading"
+            class="track-trend-chart"
+            data-testid="track-trend-chart"
+          ></div>
         </div>
       </ElCol>
       <ElCol :xs="24" :lg="6">
@@ -90,17 +87,17 @@
             size="default"
             data-testid="track-page-rank-table"
           >
-            <!-- 列宽合计 484：1366 宽时表格只有 506，再宽最后一列会被切掉 -->
+            <!-- 列宽合计 <= 416px：确保 1280px 12 栅格卡内最后一列完整不裁切 -->
             <ElTableColumn
               type="index"
               :label="$t('pages.track.shared.index')"
-              width="64"
+              width="56"
               fixed="left"
             />
             <ElTableColumn
               prop="pagePath"
               :label="$t('pages.track.overview.pagePath')"
-              :min-width="pageRankShown === 'top' ? 160 : 150"
+              :min-width="pageRankShown === 'top' ? 120 : pageRankShown === 'entry' ? 108 : 116"
               class-name="font-mono-code"
               show-overflow-tooltip
             />
@@ -108,27 +105,26 @@
               <ElTableColumn
                 prop="pv"
                 label="PV"
-                width="84"
+                width="68"
                 align="right"
                 class-name="tabular-nums"
               />
               <ElTableColumn
                 prop="uv"
                 label="UV"
-                width="84"
+                width="68"
                 align="right"
                 class-name="tabular-nums"
               />
               <ElTableColumn
                 :label="$t('pages.track.overview.avgStay')"
-                width="100"
+                width="88"
                 align="right"
                 class-name="tabular-nums"
               >
                 <template #default="{ row }">{{ fmtAvgStay(row.avgDurationMs) }}</template>
               </ElTableColumn>
             </template>
-            <!-- 入口页、退出页的比率列比「平均停留」宽 10（英文表头「Bounce rate」要放得下），页面路径列相应窄 10 -->
             <template v-else-if="pageRankShown === 'entry'">
               <ElTableColumn
                 prop="sessions"
@@ -140,13 +136,13 @@
               <ElTableColumn
                 prop="bounces"
                 :label="$t('pages.track.overview.bounces')"
-                width="84"
+                width="72"
                 align="right"
                 class-name="tabular-nums"
               />
               <ElTableColumn
                 :label="$t('pages.track.overview.bounceRate')"
-                width="110"
+                width="96"
                 align="right"
                 class-name="tabular-nums"
               >
@@ -164,13 +160,13 @@
               <ElTableColumn
                 prop="pv"
                 label="PV"
-                width="84"
+                width="68"
                 align="right"
                 class-name="tabular-nums"
               />
               <ElTableColumn
                 :label="$t('pages.track.overview.exitRate')"
-                width="110"
+                width="88"
                 align="right"
                 class-name="tabular-nums"
               >
@@ -179,6 +175,7 @@
             </template>
             <template #empty
               ><ArtEmptyState
+                v-if="!loading && !pagesLoading"
                 scene="empty-chart"
                 size="compact"
                 :description="$t('pages.track.shared.noData')"
@@ -237,7 +234,13 @@
             :loading="loading"
             height="280px"
           />
-          <ElTable :data="regions" size="default" max-height="220" class="track-region-table">
+          <ElTable
+            :data="regions"
+            v-loading="loading"
+            size="default"
+            max-height="220"
+            class="track-region-table"
+          >
             <ElTableColumn
               prop="region"
               :label="$t('pages.track.overview.region')"
@@ -264,6 +267,7 @@
             </ElTableColumn>
             <template #empty
               ><ArtEmptyState
+                v-if="!loading"
                 scene="empty-chart"
                 size="compact"
                 :description="$t('pages.track.overview.geoEmpty')"
@@ -317,7 +321,9 @@
     pageRankParam,
     type PageRankType
   } from '@/views/track/shared/pageRank'
-  import { useChartOps } from '@/hooks/core/useChart'
+  import { useChart, useChartOps } from '@/hooks/core/useChart'
+  import { graphic, type EChartsOption } from '@/plugins/echarts'
+  import { hexToRgba } from '@/utils/ui'
   import type { LineDataItem, PieDataItem } from '@/types/component/chart'
   import {
     ElButton,
@@ -341,8 +347,12 @@
     return `${(Number(ms) / 1000).toFixed(1)}s`
   }
 
-  // 趋势配色：共享色板第 3 色 #EDF2FF 近白（「会话数」图例/线条对比度不足），仅本页替换为高对比橙
-  const trendColors = useChartOps().colors.map((c, i) => (i === 2 ? '#FFAF20' : c))
+  // 趋势配色：PV 主蓝 / UV 翠绿 / 会话数 琥珀 / 事件数 紫罗兰，明暗均具备高区分度
+  const trendColors = useChartOps().colors.map((c, i) => {
+    if (i === 2) return '#FFAF20'
+    if (i === 3) return '#8B5CF6'
+    return c
+  })
 
   // ===== 指标卡 =====
   const cards = reactive({
@@ -416,6 +426,89 @@
   const trendLabels = ref<string[]>([])
   const trendSeries = ref<LineDataItem[]>([])
 
+  const {
+    chartRef: trendChartRef,
+    initChart: initTrendChart,
+    getChartInstance: getTrendChartInstance,
+    emptyStateManager: trendEmptyState,
+    isDark: trendIsDark,
+    getAxisLineStyle,
+    getAxisLabelStyle,
+    getAxisTickStyle,
+    getSplitLineStyle,
+    getTooltipStyle,
+    getLegendStyle,
+    getGridWithLegend
+  } = useChart({ autoTheme: false })
+
+  const isTrendEmpty = computed(
+    () =>
+      !trendSeries.value.length ||
+      trendSeries.value.every((s) => !s.data.length || s.data.every((v) => v === 0))
+  )
+
+  const buildTrendOption = (): EChartsOption => ({
+    animation: true,
+    animationDuration: 220,
+    animationDurationUpdate: 200,
+    grid: getGridWithLegend(true, 'bottom', { top: 15, right: 15, left: 0 }),
+    tooltip: getTooltipStyle(),
+    legend: getLegendStyle('bottom'),
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      data: trendLabels.value,
+      axisTick: getAxisTickStyle(),
+      axisLine: getAxisLineStyle(true),
+      axisLabel: getAxisLabelStyle(true)
+    },
+    yAxis: {
+      type: 'value',
+      min: 0,
+      axisLabel: getAxisLabelStyle(true),
+      axisLine: getAxisLineStyle(true),
+      splitLine: getSplitLineStyle(true)
+    },
+    series: trendSeries.value.map((item, idx) => {
+      const color = trendColors[idx % trendColors.length] || '#5D87FF'
+      return {
+        name: item.name,
+        type: 'line' as const,
+        data: item.data,
+        color,
+        smooth: true,
+        symbol: trendLabels.value.length <= 1 ? 'circle' : 'none',
+        symbolSize: 6,
+        lineStyle: { width: 2.5, color },
+        areaStyle: item.showAreaColor
+          ? {
+              color: new graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: hexToRgba(color, 0.2).rgba },
+                { offset: 1, color: hexToRgba(color, 0.02).rgba }
+              ])
+            }
+          : undefined,
+        emphasis: { focus: 'series' as const, lineStyle: { width: 3.5 } }
+      }
+    })
+  })
+
+  const renderTrendChart = (): void => {
+    if (loading.value || !trendChartRef.value) return
+    if (isTrendEmpty.value) {
+      initTrendChart({}, true)
+      return
+    }
+    const option = buildTrendOption()
+    const inst = getTrendChartInstance()
+    if (inst) {
+      trendEmptyState.remove()
+      inst.setOption(option, true)
+    } else {
+      initTrendChart(option, false)
+    }
+  }
+
   const applyTrend = (rows: any[]): void => {
     const list = rows ?? []
     const byDay = list.some((r) => r.date !== undefined)
@@ -440,12 +533,15 @@
   const pageRankType = ref<PageRankType>('top')
   /** 表格里正在显示的排行：数据回来以后才跟着换，免得列已经换了、行还是上一种排行的 */
   const pageRankShown = ref<PageRankType>('top')
-  const pagesLoading = ref(false)
+  const pagesLoading = ref(true)
   let pagesSeq = 0
 
   /** 取页面排行。请求失败时请求层已经弹出提示语，这里只把表格清空，不连累页面上别的卡片 */
   const loadPages = async (): Promise<void> => {
-    if (!appKey.value) return
+    if (!appKey.value) {
+      if (!appsLoading.value) pagesLoading.value = false
+      return
+    }
     const seq = ++pagesSeq
     const type = pageRankType.value
     pagesLoading.value = true
@@ -492,7 +588,7 @@
   onActivated(resumeOnline)
 
   // ===== 数据加载 =====
-  const loading = ref(false)
+  const loading = ref(true)
 
   const refreshOverview = (): void => {
     if (!appKey.value) {
@@ -502,8 +598,17 @@
     void loadAll()
   }
 
+  let loadAllSeq = 0
+
   const loadAll = async (): Promise<void> => {
-    if (!appKey.value) return
+    if (!appKey.value) {
+      if (!appsLoading.value) {
+        loading.value = false
+        pagesLoading.value = false
+      }
+      return
+    }
+    const seq = ++loadAllSeq
     loading.value = true
     try {
       const [ov, trendRows, , geo] = await Promise.all([
@@ -512,6 +617,7 @@
         loadPages(),
         fetchTrackGeo({ appKey: appKey.value, days: days.value }).catch(() => null)
       ])
+      if (seq !== loadAllSeq) return
       Object.assign(cards, {
         pv: ov?.cards?.pv ?? 0,
         uv: ov?.cards?.uv ?? 0,
@@ -529,13 +635,29 @@
       geoPoints.value = geo?.points ?? []
       geoCount.value = geo?.geoCount ?? 0
     } finally {
-      loading.value = false
+      if (seq === loadAllSeq) {
+        loading.value = false
+        await nextTick()
+        renderTrendChart()
+      }
     }
   }
 
   watch([appKey, days], loadAll, { immediate: true })
+  watch([appKey, appsLoading], ([key, busy]) => {
+    if (!key && !busy) {
+      loading.value = false
+      pagesLoading.value = false
+    }
+  })
   watch(pageRankType, loadPages)
   watch(appKey, loadOnline, { immediate: true })
+  watch(trendIsDark, () => {
+    if (!loading.value) void nextTick(renderTrendChart)
+  })
+  onMounted(() => {
+    if (!loading.value) void nextTick(renderTrendChart)
+  })
 </script>
 
 <style lang="scss" scoped>
@@ -675,6 +797,12 @@
     .track-card-center {
       margin-top: auto;
       margin-bottom: auto;
+    }
+
+    .track-trend-chart {
+      position: relative;
+      width: 100%;
+      height: 300px;
     }
 
     .track-heat-map {

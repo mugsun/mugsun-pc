@@ -51,7 +51,12 @@
 
     <section class="ai-chat-main">
       <header class="ai-chat-main__hd">
-        <ElButton data-gate-action="query" v-if="collapsed" text @click="collapsed = false"
+        <ElButton
+          v-if="collapsed"
+          data-gate-action="query"
+          class="ai-chat-sessions-toggle"
+          size="small"
+          @click="collapsed = false"
           ><ArtSvgIcon icon="ri:chat-history-line" class="btn-icon" />{{
             $t('aiChat.sessions')
           }}</ElButton
@@ -208,6 +213,7 @@
             >
             <ElButton
               data-gate-action="edit"
+              class="ai-chat-send-btn"
               type="primary"
               size="small"
               :loading="streaming"
@@ -357,7 +363,7 @@
     }
   }
 
-  async function loadSessions() {
+  async function loadSessions(autoSelect = true) {
     sessionLoading.value = true
     try {
       const res = await fetchAiSessionPage({
@@ -366,7 +372,7 @@
         source: 'assistant'
       })
       sessions.value = res?.records ?? []
-      if (!activeId.value && sessions.value[0]) {
+      if (autoSelect && !activeId.value && sessions.value[0]) {
         await selectSession(sessions.value[0])
       }
     } finally {
@@ -406,7 +412,7 @@
       source: 'assistant',
       modelId: modelId.value
     })
-    await loadSessions()
+    await loadSessions(!row?.id)
     if (row?.id) {
       const found = sessions.value.find((x) => x.id === row.id) || row
       await selectSession(found)
@@ -803,10 +809,28 @@
   .ai-chat-panel.narrow .ai-chat-sessions {
     position: absolute;
     inset: 0;
-    z-index: 5;
+    z-index: 20;
     width: 100%;
-    background: var(--el-bg-color);
+    background: var(--default-box-color, var(--el-bg-color));
     border-right: none;
+  }
+
+  .ai-chat-sessions-toggle {
+    padding: 0 10px;
+    background: var(--art-surface-subtle, var(--el-fill-color-extra-light));
+    border-color: var(--default-border, var(--el-border-color-lighter));
+  }
+
+  .ai-chat-sessions-toggle:hover {
+    background: var(--art-hover-color, var(--el-fill-color-light));
+    border-color: var(--el-border-color);
+  }
+
+  html.dark .ai-chat-send-btn.is-disabled,
+  html.dark .ai-chat-send-btn.is-disabled:hover {
+    --el-button-disabled-text-color: #cbd5e1;
+    --el-button-disabled-bg-color: #1e2d4a;
+    --el-button-disabled-border-color: #334e7d;
   }
 
   .ai-chat-panel.narrow .ai-chat-main__tools {

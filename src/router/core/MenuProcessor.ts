@@ -18,6 +18,8 @@ import { isCloudRuntimeOn } from '@/modules/flags'
 import { matchPermission } from '@/utils/permission'
 
 const CLOUD_ADMIN_ROLES = ['R_SUPER', 'R_ADMIN', 'admin']
+const TRACK_ERROR_PATH = '/track/error'
+const TRACK_ERROR_ISSUE_PATH = '/track/error-issue'
 
 function isCloudPath(path: string): boolean {
   return path === '/cloud' || path.startsWith('/cloud/')
@@ -140,6 +142,7 @@ export class MenuProcessor {
     }
 
     this.adoptStaticNames(menuList)
+    const hasBackendErrorIssue = this.containsRoutePath(menuList, TRACK_ERROR_ISSUE_PATH)
 
     // 租户套餐过滤（后端 /auth/info 下发 menus；超管/未绑套餐为 null，不限）
     const userStore = useUserStore()
@@ -151,8 +154,80 @@ export class MenuProcessor {
         menuList = filtered
       }
     }
+    if (!hasBackendErrorIssue) {
+      menuList = this.ensureTrackErrorIssueMenu(menuList)
+    }
     menuList = this.applyCloudVisibility(menuList, userStore.info)
     return this.filterEmptyMenus(menuList)
+  }
+
+  /**
+   * 后端已下发 /track/error（具备 sys:track-error:list 读权限）且尚未下发 /track/error-issue 时，
+   * 从静态路由提取 TrackErrorIssue 紧邻插入 /track/error 之后，严格继承后端授权边界。
+   */
+  private ensureTrackErrorIssueMenu(menuList: AppRouteRecord[]): AppRouteRecord[] {
+    if (this.containsRoutePath(menuList, TRACK_ERROR_ISSUE_PATH)) {
+      return menuList
+    }
+    if (!this.containsRoutePath(menuList, TRACK_ERROR_PATH)) {
+      return menuList
+    }
+    const staticIssue = this.findStaticRouteByPath(TRACK_ERROR_ISSUE_PATH)
+    if (!staticIssue) {
+      return menuList
+    }
+    const insertAfterError = (items: AppRouteRecord[], parentPath = ''): AppRouteRecord[] => {
+      const next: AppRouteRecord[] = []
+      for (const item of items) {
+        const fullPath = this.buildFullPath(item.path || '', parentPath)
+        const cloned: AppRouteRecord = item.children?.length
+          ? { ...item, children: insertAfterError(item.children, fullPath) }
+          : { ...item }
+        next.push(cloned)
+        if (fullPath === TRACK_ERROR_PATH) {
+          const issuePath =
+            parentPath.replace(/\/$/, '') === '/track' ? 'error-issue' : TRACK_ERROR_ISSUE_PATH
+          next.push({
+            ...staticIssue,
+            path: issuePath,
+            meta: { ...staticIssue.meta, roles: undefined }
+          })
+        }
+      }
+      return next
+    }
+    return insertAfterError(menuList)
+  }
+
+  private containsRoutePath(
+    menuList: AppRouteRecord[],
+    targetPath: string,
+    parentPath = ''
+  ): boolean {
+    for (const item of menuList) {
+      const fullPath = this.buildFullPath(item.path || '', parentPath)
+      if (fullPath === targetPath) return true
+      if (item.children?.length && this.containsRoutePath(item.children, targetPath, fullPath)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private findStaticRouteByPath(
+    targetPath: string,
+    routes: AppRouteRecord[] = asyncRoutes,
+    parentPath = ''
+  ): AppRouteRecord | undefined {
+    for (const route of routes) {
+      const fullPath = this.buildFullPath(route.path || '', parentPath)
+      if (fullPath === targetPath) return route
+      if (route.children?.length) {
+        const found = this.findStaticRouteByPath(targetPath, route.children, fullPath)
+        if (found) return found
+      }
+    }
+    return undefined
   }
 
   /**

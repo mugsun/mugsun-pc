@@ -11,14 +11,14 @@
       />
     </div>
     <template v-else>
-      <div class="gis-map-shell">
-        <GisTileErrorHint :host="viewMode === '3d' ? cesiumHost : olHost" :top="64" />
+      <div class="gis-map-shell" :style="{ '--gis-hud-top-h': `${hudTopOffset}px` }">
+        <GisTileErrorHint :host="viewMode === '3d' ? cesiumHost : olHost" :top="hudTopOffset" />
         <div v-show="viewMode === '2d'" ref="olHost" class="gis-map"></div>
         <div v-show="viewMode === '3d'" ref="cesiumHost" class="gis-map">
           <div v-if="loading3d" class="gis-loading">{{ $t('pages.gis.load3d') }}</div>
         </div>
 
-        <div class="gis-hud-top">
+        <div ref="hudTopRef" class="gis-hud-top">
           <div class="gis-hud gis-hud-tl">
             <ElSelect
               v-model="sceneId"
@@ -121,7 +121,17 @@
           </div>
         </div>
 
-        <div class="gis-hud gis-hud-rail">
+        <ElButton
+          data-gate-ignore="shell"
+          size="small"
+          class="gis-mobile-toggle"
+          @click="toggleMobilePanel"
+        >
+          <ArtSvgIcon :icon="mobileToolsOpen ? 'ri:close-line' : 'ri:menu-line'" class="btn-icon" />
+          {{ mobileToolsOpen ? $t('pages.gis.panelToggleClose') : $t('pages.gis.panelToggleOpen') }}
+        </ElButton>
+
+        <div class="gis-hud gis-hud-rail" :class="{ 'is-mobile-collapsed': !mobileToolsOpen }">
           <button
             v-for="item in primaryTools"
             :key="item"
@@ -203,7 +213,11 @@
           </button>
         </div>
 
-        <aside v-if="panelOpen" class="gis-hud gis-hud-panel">
+        <aside
+          v-if="panelOpen"
+          class="gis-hud gis-hud-panel"
+          :class="{ 'is-mobile-collapsed': !mobileToolsOpen }"
+        >
           <ElTabs v-model="sideTab" class="gis-side-tabs">
             <ElTabPane
               :label="`${$t('pages.gis.wsSideOverlay')} (${overlayRows.length})`"
@@ -270,6 +284,67 @@
                   <span class="gis-ov-count">{{ row.featureCount ?? 0 }}</span>
                 </li>
               </ul>
+              <div class="gis-query">
+                <div class="gis-feats-head">{{ $t('pages.gis.wsSideQuery') }}</div>
+                <ElSelect
+                  v-model="queryLayerId"
+                  size="small"
+                  clearable
+                  :placeholder="$t('pages.gis.wsQueryLayer')"
+                  data-test="gis-query-layer"
+                >
+                  <ElOption
+                    v-for="row in queryableLayers"
+                    :key="String(row.id)"
+                    :label="`${row.name} (${row.featureCount})`"
+                    :value="String(row.id)"
+                  />
+                </ElSelect>
+                <div class="gis-query-row">
+                  <ElButton
+                    data-gate-action="query"
+                    size="small"
+                    :loading="queryBusy"
+                    data-test="gis-query-bbox"
+                    @click="runQueryBbox"
+                  >
+                    {{ $t('pages.gis.wsQueryView') }}
+                  </ElButton>
+                  <ElButton
+                    data-gate-action="query"
+                    size="small"
+                    :loading="queryBusy"
+                    data-test="gis-query-nearest"
+                    @click="runQueryNearest"
+                  >
+                    {{ $t('pages.gis.wsQueryNearest') }}
+                  </ElButton>
+                </div>
+                <div class="gis-query-row">
+                  <ElInputNumber
+                    v-model="queryMeters"
+                    size="small"
+                    :min="10"
+                    :max="200000"
+                    :step="500"
+                    controls-position="right"
+                    data-test="gis-query-meters"
+                  />
+                  <ElButton
+                    data-gate-action="query"
+                    size="small"
+                    :loading="queryBusy"
+                    data-test="gis-query-radius"
+                    @click="runQueryRadius"
+                  >
+                    {{ $t('pages.gis.wsQueryRadius') }}
+                  </ElButton>
+                </div>
+                <p v-if="queryHint" class="gis-query-hint" data-test="gis-query-hint">
+                  {{ queryHint }}
+                </p>
+                <GisSkippedHint :count="querySkipped" />
+              </div>
             </ElTabPane>
             <ElTabPane
               :label="`${$t('pages.gis.wsSideSketch')} (${featureRows.length})`"
@@ -322,67 +397,6 @@
                 </li>
               </ul>
             </ElTabPane>
-            <div class="gis-query">
-              <div class="gis-feats-head">{{ $t('pages.gis.wsSideQuery') }}</div>
-              <ElSelect
-                v-model="queryLayerId"
-                size="small"
-                clearable
-                :placeholder="$t('pages.gis.wsQueryLayer')"
-                data-test="gis-query-layer"
-              >
-                <ElOption
-                  v-for="row in queryableLayers"
-                  :key="String(row.id)"
-                  :label="`${row.name} (${row.featureCount})`"
-                  :value="String(row.id)"
-                />
-              </ElSelect>
-              <div class="gis-query-row">
-                <ElButton
-                  data-gate-action="query"
-                  size="small"
-                  :loading="queryBusy"
-                  data-test="gis-query-bbox"
-                  @click="runQueryBbox"
-                >
-                  {{ $t('pages.gis.wsQueryView') }}
-                </ElButton>
-                <ElButton
-                  data-gate-action="query"
-                  size="small"
-                  :loading="queryBusy"
-                  data-test="gis-query-nearest"
-                  @click="runQueryNearest"
-                >
-                  {{ $t('pages.gis.wsQueryNearest') }}
-                </ElButton>
-              </div>
-              <div class="gis-query-row">
-                <ElInputNumber
-                  v-model="queryMeters"
-                  size="small"
-                  :min="10"
-                  :max="200000"
-                  :step="500"
-                  controls-position="right"
-                  data-test="gis-query-meters"
-                />
-                <ElButton
-                  data-gate-action="query"
-                  size="small"
-                  :loading="queryBusy"
-                  data-test="gis-query-radius"
-                  @click="runQueryRadius"
-                >
-                  {{ $t('pages.gis.wsQueryRadius') }}
-                </ElButton>
-              </div>
-              <p v-if="queryHint" class="gis-query-hint" data-test="gis-query-hint">
-                {{ queryHint }}
-              </p>
-              <GisSkippedHint :count="querySkipped" />
-            </div>
             <ElTabPane
               :label="`${$t('pages.gis.wsSide3d')} (${tilesetRows.length})`"
               name="scene3d"
@@ -596,6 +610,7 @@
     type GisSceneSpec,
     type GisSketchFeature,
     type GisStyleCode,
+    type GisView3d,
     type GisViewMode
   } from '@/gis/types'
   import type { CesiumMod, CesiumTileset, CesiumViewer, TilesetPick } from '@/gis/cesiumMap'
@@ -645,9 +660,31 @@
   )
   const sideTab = ref('overlay')
   const panelOpen = ref(false)
+  const mobileToolsOpen = ref(false)
+  const hudTopRef = ref<HTMLElement>()
+  const hudTopOffset = ref(72)
+
+  const syncHudTopOffset = (): void => {
+    const el = hudTopRef.value
+    if (!el) return
+    const h = el.getBoundingClientRect().height
+    if (h <= 0) return
+    const next = Math.max(68, Math.ceil(h) + 22)
+    if (next !== hudTopOffset.value) {
+      hudTopOffset.value = next
+    }
+  }
 
   const toggleLayerPanel = (): void => {
     panelOpen.value = !panelOpen.value
+    if (panelOpen.value) {
+      sideTab.value = 'overlay'
+    }
+  }
+
+  const toggleMobilePanel = (): void => {
+    mobileToolsOpen.value = !mobileToolsOpen.value
+    panelOpen.value = mobileToolsOpen.value
     if (panelOpen.value) {
       sideTab.value = 'overlay'
     }
@@ -734,6 +771,7 @@
   let pointerKey: unknown
   let clickKey: unknown
   let resizeObs: ResizeObserver | undefined
+  let hudTopResizeObs: ResizeObserver | undefined
 
   const readyProviders = computed(() =>
     status.value.providers.filter((p) => p.configured && p.enabled)
@@ -883,13 +921,21 @@
 
   const bindResize = (): void => {
     resizeObs?.disconnect()
+    hudTopResizeObs?.disconnect()
     const el = olHost.value?.parentElement
-    if (!el) return
-    resizeObs = new ResizeObserver(() => {
-      olMap?.updateSize()
-      cesiumViewer?.resize()
-    })
-    resizeObs.observe(el)
+    if (el) {
+      resizeObs = new ResizeObserver(() => {
+        olMap?.updateSize()
+        cesiumViewer?.resize()
+        syncHudTopOffset()
+      })
+      resizeObs.observe(el)
+    }
+    if (hudTopRef.value) {
+      hudTopResizeObs = new ResizeObserver(syncHudTopOffset)
+      hudTopResizeObs.observe(hudTopRef.value)
+      syncHudTopOffset()
+    }
   }
 
   const ensureOl = async (): Promise<void> => {
@@ -928,18 +974,27 @@
 
   const applyCesiumBackdrop = (): void => {
     if (!cesiumMod || !cesiumViewer) return
-    const bg = cesiumMod.Color.fromCssColorString(settingStore.isDark ? '#0f131d' : '#f2efe8')
+    const dark = settingStore.isDark
+    const bg = cesiumMod.Color.fromCssColorString(dark ? '#0f131d' : '#f2efe8')
     cesiumViewer.scene.backgroundColor = bg
     if (cesiumViewer.scene.globe) {
       cesiumViewer.scene.globe.baseColor = bg
+    }
+    const layers = cesiumViewer.imageryLayers
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers.get(i)
+      layer.alpha = 1
+      layer.brightness = dark ? 0.72 : 1
+      layer.contrast = dark ? 1.1 : 1
+      layer.saturation = dark ? 0.85 : 1
     }
     cesiumViewer.scene.requestRender()
   }
 
   watch(() => settingStore.isDark, applyCesiumBackdrop)
 
-  const ensureCesium = async (): Promise<void> => {
-    if (cesiumViewer || !cesiumHost.value) return
+  const ensureCesium = async (initialView?: GisView3d): Promise<boolean> => {
+    if (cesiumViewer || !cesiumHost.value) return false
     loading3d.value = true
     try {
       cesiumApi = await import('@/gis/cesiumMap')
@@ -947,9 +1002,15 @@
       cesiumViewer = cesiumApi.createCesiumViewer(cesiumHost.value, cesiumMod)
       cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
       applyCesiumBackdrop()
-      cesiumApi.flyCesiumTo(cesiumMod, cesiumViewer, DEFAULT_SCENE.view3d, baseProvider.value)
+      cesiumApi.flyCesiumTo(
+        cesiumMod,
+        cesiumViewer,
+        initialView ?? DEFAULT_SCENE.view3d,
+        baseProvider.value
+      )
       bindCesiumPick(cesiumMod, cesiumViewer)
       await refreshCesiumSketch()
+      return true
     } catch {
       // 无 WebGL / GPU 禁用的环境自动回退 2D，清理残留节点避免黑屏卡死或未捕获异常
       if (cesiumViewer) {
@@ -965,6 +1026,7 @@
       }
       viewMode.value = '2d'
       ElMessage.warning(t('pages.gis.webglFallback', '当前环境不支持 3D WebGL，已自动切回 2D 地图'))
+      return false
     } finally {
       loading3d.value = false
     }
@@ -991,6 +1053,7 @@
     }
     if (cesiumMod && cesiumViewer && cesiumApi) {
       cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
+      applyCesiumBackdrop()
     }
   }
 
@@ -1011,12 +1074,16 @@
       olMap.updateSize()
     }
     if (viewMode.value === '3d') {
-      await ensureCesium()
+      const created = await ensureCesium(spec.view3d)
       if (cesiumMod && cesiumViewer && cesiumApi) {
-        cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
-        cesiumApi.flyCesiumTo(cesiumMod, cesiumViewer, spec.view3d, baseProvider.value)
+        if (!created) {
+          cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
+          applyCesiumBackdrop()
+          cesiumApi.flyCesiumTo(cesiumMod, cesiumViewer, spec.view3d, baseProvider.value)
+          await refreshCesiumSketch()
+        }
         cesiumViewer.resize()
-        await refreshCesiumSketch()
+        cesiumApi.scheduleCesiumRender(cesiumViewer, 120)
         await syncCesiumTilesets()
         // 恢复场景持久化保存的地形/白模开关（无地形服务时 onTerrainChange 会提示并保持关闭）
         if (spec.terrain === true || terrainOn.value) {
@@ -1065,9 +1132,9 @@
       spec.view3d = {
         lon: spec.view2d.center[0],
         lat: spec.view2d.center[1],
-        height: Math.max(2000, 40000000 / Math.pow(2, spec.view2d.zoom)),
+        height: Math.max(2500, 40000000 / Math.pow(2, spec.view2d.zoom)),
         heading: 0,
-        pitch: -45
+        pitch: -55
       }
     } else {
       spec.view2d.center = [spec.view3d.lon, spec.view3d.lat]
@@ -2029,12 +2096,14 @@
       return
     }
     olMap.updateSize()
+    syncHudTopOffset()
     void applyRouteQuery()
   })
 
   const closeOverlays = (): void => {
     gotoOpen.value = false
     panelOpen.value = false
+    mobileToolsOpen.value = false
     searchRef.value?.blur?.()
     ElMessageBox.close()
   }
@@ -2087,6 +2156,7 @@
     closeOverlays()
     document.removeEventListener('keydown', onSketchKey)
     resizeObs?.disconnect()
+    hudTopResizeObs?.disconnect()
     overlays?.destroy()
     overlays = undefined
     overview?.destroy()
@@ -2173,25 +2243,40 @@
   }
 
   .gis-hud-top > .gis-hud-tc {
-    flex: 1 1 240px;
+    flex: 1 1 180px;
     width: auto;
-    min-width: 200px;
-    max-width: 440px;
+    min-width: 170px;
+    max-width: 400px;
   }
 
   .gis-hud-tc > .el-button {
     flex-shrink: 0;
   }
 
+  /* 特异性须高于 :root .el-button (0,2,0)，桌面端隐藏、窄屏显示 */
+  .gis-map-shell .el-button.gis-mobile-toggle {
+    position: absolute;
+    top: var(--gis-hud-top-h, 72px);
+    left: 10px;
+    z-index: 14;
+    display: none;
+    margin-left: 0;
+    background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
+    border-color: var(--el-border-color-light);
+    box-shadow: var(--el-box-shadow-light);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+
   .gis-hud-rail {
-    top: 72px;
+    top: var(--gis-hud-top-h, 72px);
     left: 12px;
     flex-direction: column;
     padding: 6px;
   }
 
   .gis-hud-panel {
-    top: 72px;
+    top: var(--gis-hud-top-h, 72px);
     bottom: 52px;
     left: 64px;
     flex-direction: column;
@@ -2249,7 +2334,7 @@
 
   .gis-coach {
     position: absolute;
-    top: 72px;
+    top: var(--gis-hud-top-h, 72px);
     left: 50%;
     z-index: 4;
     max-width: 420px;
@@ -2293,18 +2378,18 @@
   .gis-scene-select,
   .gis-name-input {
     flex-shrink: 0;
-    width: 118px;
+    width: 104px;
   }
 
   .gis-provider-select,
   .gis-style-select {
     flex-shrink: 0;
-    width: 98px;
+    width: 92px;
   }
 
-  /* 「自定义瓦片」五个字在 98px 里显示不全 */
+  /* 「自定义瓦片」五个字在 92px 里显示不全 */
   .gis-provider-select {
-    width: 118px;
+    width: 108px;
   }
 
   .gis-engine-tag {
@@ -2663,46 +2748,62 @@
     box-shadow: var(--el-box-shadow-light);
   }
 
-  /* 窄屏：顶部三组工具条改为整行堆叠，二维/三维始终在最左；底部提示改为横条 */
+  /* 窄屏：顶部三组工具条采用流式纵向 flex 堆叠，彻底消除特异性定位冲突；左侧工具条与抽屉默认折叠 */
   @media (width <= 768px) {
-    /* 堆叠时三组各自按固定位置摆：取消同行容器，让它们直接相对地图定位 */
     .gis-hud-top {
-      display: contents;
+      top: 10px;
+      right: 10px;
+      left: 10px;
+      flex-flow: column nowrap;
+      gap: 6px;
+      align-items: stretch;
+      justify-content: flex-start;
     }
 
     .gis-hud-top > .gis-hud {
-      position: absolute;
-    }
-
-    .gis-hud-tr,
-    .gis-hud-tl,
-    .gis-hud-tc {
-      right: 12px;
-      left: 12px;
-      width: auto;
+      position: static;
+      inset: auto;
+      box-sizing: border-box;
+      width: 100%;
       max-width: none;
     }
 
-    .gis-hud-tr {
-      top: 12px;
+    .gis-hud-top > .gis-hud-tr {
+      order: 1;
       overflow-x: auto;
     }
 
-    .gis-hud-tl {
-      top: 56px;
+    .gis-hud-top > .gis-hud-tl {
+      order: 2;
     }
 
-    .gis-hud-tc {
-      top: 100px;
+    .gis-hud-top > .gis-hud-tc {
+      flex: 0 0 auto;
+      order: 3;
+      min-width: 0;
+      max-width: none;
+    }
+
+    .gis-map-shell .el-button.gis-mobile-toggle {
+      display: inline-flex;
+    }
+
+    .gis-hud-rail.is-mobile-collapsed,
+    .gis-hud-panel.is-mobile-collapsed {
+      display: none;
     }
 
     .gis-hud-rail {
-      top: 144px;
+      top: calc(var(--gis-hud-top-h, 166px) + 36px);
+      left: 10px;
+      z-index: 12;
     }
 
     .gis-hud-panel {
-      top: 144px;
-      right: 12px;
+      top: calc(var(--gis-hud-top-h, 166px) + 36px);
+      right: 10px;
+      left: 62px;
+      z-index: 12;
       width: auto;
     }
 
@@ -2724,27 +2825,36 @@
     }
 
     .gis-coach {
-      top: 144px;
-      right: 52px;
-      left: 64px;
+      top: var(--gis-hud-top-h, 166px);
+      right: 10px;
+      left: 106px;
       max-width: none;
       transform: none;
     }
 
     .gis-hud-status {
-      right: 72px;
-      bottom: 40px;
-      left: 12px;
+      right: 10px;
+      bottom: 34px;
+      left: 10px;
       max-width: none;
     }
 
     .gis-map :deep(.ol-zoom) {
-      inset: 144px 12px auto auto;
+      inset: auto auto 64px 10px;
+    }
+
+    .gis-map :deep(.ol-attribution) {
+      max-width: calc(100% - 132px);
+      font-size: 10px;
     }
   }
 </style>
 <style>
-  /* 暗黑模式：工作台直达时不依赖 gis-shell.css，兜底 OpenLayers / Cesium 原生控件冷暗表面 */
+  /* 暗黑模式：工作台直达时不依赖 gis-shell.css，兜底 2D 瓦片降亮与 OpenLayers / Cesium 原生控件冷暗表面 */
+  html.dark .gis-workspace .gis-map-shell .ol-layer canvas {
+    filter: brightness(0.78) contrast(1.06) saturate(0.88);
+  }
+
   html.dark .gis-workspace .gis-map-shell .ol-zoom {
     padding: 2px;
     background: rgb(20 23 32 / 88%);
