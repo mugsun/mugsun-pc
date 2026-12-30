@@ -39,7 +39,7 @@ rules:
   - id: mugsun-vue-no-raw-v-html
     patterns:
       - pattern-regex: 'v-html\s*=\s*["''][^"'']+["'']'
-      - pattern-not-regex: 'v-html\s*=\s*["''](?:DOMPurify\.sanitize\(|purifier\.sanitize\(|sanitized[A-Za-z0-9_]*|svgSafe|svgContent|diffHtmlStr|renderMd(?:arkdown)?\()'
+      - pattern-not-regex: 'v-html\s*=\s*["''](?:DOMPurify\.sanitize\(|purifier\.sanitize\(|sanitized[A-Za-z0-9_]*|svgSafe|svgContent|diffHtmlStr|renderMarkdown\(|renderMd\()'
     paths:
       include:
         - 'src/**/*.vue'
