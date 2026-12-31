@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { unref } from 'vue'
+import i18n, { initLocale, LanguageEnum } from '@/locales'
+import * as element from '@/locales/element'
+import { switchAppLanguage } from '@/locales/switchLocale'
+import { useUserStore } from '@/store/modules/user'
+
+vi.mock('@/router', () => ({
+  router: { currentRoute: { value: { meta: { title: 'menus.test' } } } }
+}))
+vi.mock('@/router/guards/beforeEach', () => ({ resetRouterState: vi.fn() }))
 
 const ROOT = resolve(__dirname, '../../..')
 const read = (rel: string) => readFileSync(resolve(ROOT, rel), 'utf-8')
@@ -15,18 +26,42 @@ describe('Shell / Iframe / Console / Login 零闪烁与大厂细节守卫', () =
     expect(src).toContain('watch(')
   })
 
-  it('语言切换：header / auth-top-bar / userStore 先 await setAppLocale 再更新 document.title，杜绝中英混帧与标题滞后', () => {
-    const headerSrc = read('src/components/core/layouts/art-header-bar/index.vue')
-    const authTopBarSrc = read('src/components/core/views/login/AuthTopBar.vue')
-    const userStoreSrc = read('src/store/modules/user.ts')
-    const routerUtilSrc = read('src/utils/router.ts')
+  it('组件包尚未完成时标题与 store 保持原语言，就绪后只提交一次并立即更新标题', async () => {
+    setActivePinia(createPinia())
+    const user = useUserStore()
+    const setLanguage = vi.spyOn(user, 'setLanguage')
+    await initLocale(LanguageEnum.ZH)
+    i18n.global.mergeLocaleMessage('en', { menus: { test: 'B' } })
+    const previous = document.title
+    document.title = 'A'
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof element.loadElementLocale>>>()
+    const english = await element.loadElementLocale('en')
+    vi.spyOn(element, 'loadElementLocale').mockReturnValueOnce(pending.promise)
+    try {
+      const change = switchAppLanguage(LanguageEnum.EN)
+      await Promise.resolve()
+      expect([user.language, unref(i18n.global.locale), document.title]).toEqual(['zh', 'zh', 'A'])
+      pending.resolve(english)
+      await change
+      expect([user.language, unref(i18n.global.locale)]).toEqual(['en', 'en'])
+      expect(setLanguage).toHaveBeenCalledTimes(1)
+      expect(document.title).toMatch(/^B - /)
+    } finally {
+      document.title = previous
+      setActivePinia(undefined)
+    }
+  })
 
-    expect(headerSrc).toContain('setAppLocale')
-    expect(headerSrc).toContain('loadElementLocale')
-    expect(authTopBarSrc).toContain('setAppLocale')
-    expect(userStoreSrc).toContain('setAppLocale')
-    // setPageTitle 立即更新 document.title，不延迟 150ms 留陈旧标题
-    expect(routerUtilSrc).not.toContain('setTimeout(')
+  it('三个界面入口不可绕过协调器写入业务语言或 store', () => {
+    for (const file of [
+      'layouts/art-header-bar/index.vue',
+      'views/login/AuthTopBar.vue',
+      'layouts/art-global-search/index.vue'
+    ]) {
+      const src = read('src/components/core/' + file)
+      expect(src).toMatch(/\bswitchAppLanguage\(/)
+      expect(src).not.toMatch(/locale\.value\s*=(?!=)|userStore\.setLanguage\(/)
+    }
   })
 
   it('工作台 Console：加载期间禁止误闪空态（ArtEmptyState），且日期固定在右侧无首帧横跳 CLS', () => {

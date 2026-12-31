@@ -1,3 +1,4 @@
+import { resolveChartColor } from '@/config/modules/chartColors'
 import type { WorkbenchChartItem, WorkbenchLastLogin, WorkbenchOverview } from '@/api/workbench'
 
 export type UserStatusKind = 'enabled' | 'disabled' | 'other'
@@ -75,9 +76,9 @@ export function classifyUserStatus(item: { key?: unknown; name?: unknown }): Use
 
 /** 固定语义色板：启用=主蓝，停用=中性冷灰（绝不染绿！） */
 export function getUserStatusColor(kind: UserStatusKind, isDark: boolean): string {
-  if (kind === 'enabled') return isDark ? '#5B8AF9' : '#2B5AE0'
-  if (kind === 'disabled') return isDark ? '#64748B' : '#94A3B8'
-  return isDark ? '#94A3B8' : '#475569'
+  if (kind === 'enabled') return resolveChartColor('primary', isDark)
+  if (kind === 'disabled') return resolveChartColor('muted', isDark)
+  return resolveChartColor('secondary', isDark)
 }
 
 /** 聚合规范化用户状态分布数据，供 KPI 启用率条 + 中空环形图 + 右侧明细共源使用 */

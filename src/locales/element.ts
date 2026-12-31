@@ -1,5 +1,6 @@
 import { shallowReactive, watch, type App } from 'vue'
 import { dayjs, provideGlobalConfig } from 'element-plus'
+import en from 'element-plus/es/locale/lang/en'
 import type { Language } from 'element-plus/es/locale'
 import { useUserStore } from '@/store/modules/user'
 
@@ -50,8 +51,9 @@ type ElementLangKey = 'zh' | 'en'
 
 const normalizeElementLang = (lang: string): ElementLangKey => (lang === 'en' ? 'en' : 'zh')
 
-const localeCache = shallowReactive<Partial<Record<ElementLangKey, Language>>>({})
-const pendingLoads = new Map<ElementLangKey, Promise<Language>>()
+// Element Plus 内置的默认语言已静态引入英文包，复用同一模块，仅按需加载中文。
+const localeCache = shallowReactive<{ en: Language; zh?: Language }>({ en })
+let pendingZh: Promise<Language> | undefined
 
 if (import.meta.env.MODE === 'test') {
   const seed = (
@@ -63,31 +65,23 @@ if (import.meta.env.MODE === 'test') {
   if (seed?.elEn) localeCache.en = seed.elEn
 }
 
-const elementLocaleLoaders: Record<ElementLangKey, () => Promise<{ default: Language }>> = {
-  zh: () => import('element-plus/es/locale/lang/zh-cn'),
-  en: () => import('element-plus/es/locale/lang/en')
-}
-
 /** 按需动态加载并缓存 Element Plus 自带文案 locale */
 export async function loadElementLocale(lang: string): Promise<Language> {
   const key = normalizeElementLang(lang)
-  const cached = localeCache[key]
-  if (cached) return cached
+  if (key === 'en') return localeCache.en
+  if (localeCache.zh) return localeCache.zh
 
-  const inFlight = pendingLoads.get(key)
-  if (inFlight) return inFlight
-
-  const promise = elementLocaleLoaders[key]()
+  if (pendingZh) return pendingZh
+  pendingZh = import('element-plus/es/locale/lang/zh-cn')
     .then((mod) => {
-      localeCache[key] = mod.default
+      localeCache.zh = mod.default
       return mod.default
     })
     .finally(() => {
-      pendingLoads.delete(key)
+      pendingZh = undefined
     })
 
-  pendingLoads.set(key, promise)
-  return promise
+  return pendingZh
 }
 
 /** 界面语言 → 已加载的 Element Plus 自带文案的 locale（主应用与 AI 抽屉共用这一份映射） */

@@ -3,7 +3,7 @@ import { fetchUserSelect } from '@/api/message'
 
 export interface UserSelectOption {
   label: string
-  value: number | string
+  value: ApiId
 }
 
 export interface UserSelectSearchConfig {
@@ -47,22 +47,26 @@ export function useUserSelectSearch(config: UserSelectSearchConfig = {}) {
   const userSearching = ref(false)
   /** 最近一次取候选人失败的原因；重新去取时清空 */
   const userLoadError = ref('')
-  /** 所有加载过的选项缓存（value → option） */
-  const cache = new Map<number | string, UserSelectOption>()
+  /** 缓存只规范化键，选项和选中值保留接口原始类型 */
+  const cache = new Map<string, UserSelectOption>()
   /** 当前已选中的 value（多选传数组、单选传单值，由页面 change 时同步） */
-  const selectedValues = ref<Array<number | string>>([])
+  const selectedValues = ref<ApiId[]>([])
   let debounceTimer: ReturnType<typeof setTimeout> | undefined
   /** 只认最后发出的那次请求：前一次回来得晚，不能盖掉后一次的结果 */
   let latest = 0
 
   /** 选项 = 已选中项 ∪ 本次搜索结果（去重） */
   const rebuild = (results: UserSelectOption[]): void => {
-    const merged = new Map<number | string, UserSelectOption>()
-    selectedValues.value.forEach((v) => {
-      const hit = cache.get(v)
-      if (hit) merged.set(v, hit)
+    const merged = new Map<string, UserSelectOption>()
+    selectedValues.value.forEach((value) => {
+      const key = String(value)
+      const hit = cache.get(key)
+      if (hit) merged.set(key, { ...hit, value })
     })
-    results.forEach((o) => merged.set(o.value, o))
+    results.forEach((option) => {
+      const key = String(option.value)
+      if (!merged.has(key)) merged.set(key, option)
+    })
     userOptions.value = [...merged.values()]
   }
 
@@ -73,7 +77,7 @@ export function useUserSelectSearch(config: UserSelectSearchConfig = {}) {
     try {
       const list = (await fetcher(keyword)) || []
       if (mine !== latest) return
-      list.forEach((o) => cache.set(o.value, o))
+      list.forEach((o) => cache.set(String(o.value), o))
       rebuild(list)
     } catch (error) {
       if (mine !== latest) return
@@ -98,17 +102,17 @@ export function useUserSelectSearch(config: UserSelectSearchConfig = {}) {
   }
 
   /** 页面在 ElSelect change 时同步当前选中值，保证已选项不因搜索刷新而丢标签 */
-  const syncSelected = (value: number | string | Array<number | string> | undefined): void => {
+  const syncSelected = (value: ApiId | ApiId[] | undefined): void => {
     selectedValues.value = value == null ? [] : Array.isArray(value) ? [...value] : [value]
     rebuild(userOptions.value)
   }
 
   /** 编辑回显：按 id 精确补拉缺失选项 */
-  const ensureUsers = async (ids: Array<number | string>): Promise<void> => {
-    const missing = ids.filter((id) => !cache.has(id))
+  const ensureUsers = async (ids: ApiId[]): Promise<void> => {
+    const missing = [...new Set(ids.map(String))].filter((key) => !cache.has(key))
     if (!missing.length) return
     const list = (await fetchUserSelect({ ids: missing.join(',') })) || []
-    list.forEach((o) => cache.set(o.value, o))
+    list.forEach((o) => cache.set(String(o.value), o))
     rebuild(userOptions.value)
   }
 

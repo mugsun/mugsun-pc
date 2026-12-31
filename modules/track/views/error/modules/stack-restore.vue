@@ -17,7 +17,7 @@
 </template>
 
 <script setup lang="ts">
-  import { fetchTrackSourcemapPage, fetchTrackSourcemapRaw } from '@/api/track'
+  import { fetchTrackSourcemapPage, fetchTrackSourcemapRaw, type TrackId } from '@/api/track'
   import { useI18n } from 'vue-i18n'
 
   interface Props {
@@ -34,6 +34,18 @@
 
   /** 符号表原文没读到：把服务端说明留在原处，不要当成还原失败一闪而过 */
   class SourcemapReadError extends Error {}
+
+  function isSourcemapError(
+    raw: Awaited<ReturnType<typeof fetchTrackSourcemapRaw>>
+  ): raw is { success: false; msg: string } {
+    return Boolean(
+      raw &&
+      typeof raw === 'object' &&
+      raw.success === false &&
+      typeof raw.msg === 'string' &&
+      raw.msg
+    )
+  }
 
   interface RestoreLine {
     /** 帧前缀（at fn ( / fn@ 等原样保留）；非帧行整行放 pre */
@@ -59,13 +71,13 @@
     if (state.value === 'loading') return
     state.value = 'loading'
     try {
-      const resp: any = await fetchTrackSourcemapPage({
+      const resp = await fetchTrackSourcemapPage({
         appKey: props.appKey,
         appRelease: props.release,
         pageNum: 1,
         pageSize: 100
       })
-      const records: any[] = resp?.records ?? []
+      const records = resp?.records ?? []
       if (records.length === 0) {
         hint.value = t('pages.track.error.noSourcemap')
         state.value = 'none'
@@ -73,21 +85,15 @@
       }
       // source-map-js 懒加载：独立 chunk，不进首包
       const { SourceMapConsumer } = await import('source-map-js')
-      const consumers = new Map<number, InstanceType<typeof SourceMapConsumer>>()
+      const consumers = new Map<TrackId, InstanceType<typeof SourceMapConsumer>>()
       try {
-        const getConsumer = async (row: any) => {
+        const getConsumer = async (row: (typeof records)[number]) => {
           let c = consumers.get(row.id)
           if (!c) {
             // raw 为裸 JSON 直发（skipEnvelope），axios 已解析为对象，可直接构造 consumer
             const raw = await fetchTrackSourcemapRaw({ id: row.id })
             // 原文端点失败时仍是 HTTP 200 的结果信封。旁路信封后不能把它当成符号表去解析。
-            if (
-              raw &&
-              typeof raw === 'object' &&
-              raw.success === false &&
-              typeof raw.msg === 'string' &&
-              raw.msg
-            ) {
+            if (isSourcemapError(raw)) {
               throw new SourcemapReadError(raw.msg)
             }
             c = new SourceMapConsumer(raw)
@@ -131,7 +137,9 @@
         state.value = 'done'
       } finally {
         // destroy 释放 wasm 映射内存（运行时有此方法，类型定义未声明）
-        consumers.forEach((c) => (c as any).destroy?.())
+        consumers.forEach((c) => {
+          if ('destroy' in c && typeof c.destroy === 'function') c.destroy()
+        })
       }
     } catch (e) {
       if (e instanceof SourcemapReadError) {

@@ -246,7 +246,7 @@
   })
 
   const displayColumns = computed(() =>
-    columns.value.map((col: any) => {
+    (columns?.value ?? []).map((col) => {
       if (!isNarrow.value) return col
       if (col.type === 'index') return { ...col, width: 48, fixed: undefined }
       if (col.prop === 'eventName') return { ...col, minWidth: 124, fixed: undefined }

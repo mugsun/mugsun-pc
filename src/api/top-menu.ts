@@ -1,10 +1,20 @@
 import request from '@/utils/http'
 
-export function fetchTopMenuPage(params: Record<string, unknown>) {
-  return request.get<any>({ url: '/api/system/top-menu/page', params })
+export type MenuGrantNode = {
+  id: ApiId
+  label?: string
+  menuName: string
+  children?: MenuGrantNode[]
 }
 
-export function fetchSaveTopMenu(data: Record<string, unknown>) {
+export function fetchTopMenuPage(params: ApiPageQuery & { name?: string; code?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysTopMenu'>>>({
+    url: '/api/system/top-menu/page',
+    params
+  })
+}
+
+export function fetchSaveTopMenu(data: ApiEntity<'SysTopMenu'>) {
   return request.post<void>({ url: '/api/system/top-menu/submit', data, showSuccessMessage: true })
 }
 
@@ -17,7 +27,7 @@ export function fetchRemoveTopMenu(ids: Array<string | number>) {
 }
 
 export function fetchTopMenuGrant(id: string | number) {
-  return request.get<{ tree: any[]; checked: string[] }>({
+  return request.get<{ tree: MenuGrantNode[]; checked: string[] }>({
     url: '/api/system/top-menu/menus',
     params: { id }
   })

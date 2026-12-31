@@ -521,7 +521,7 @@
   const tableLoading = computed(() => loading.value || appsLoading.value || initialLoading.value)
 
   const displayColumns = computed(() =>
-    columns.value.map((col: any) => {
+    (columns?.value ?? []).map((col) => {
       if (!isNarrow.value) return col
       if (col.type === 'index') return { ...col, width: 48, fixed: undefined }
       if (col.prop === 'summary') return { ...col, minWidth: 140, fixed: undefined }

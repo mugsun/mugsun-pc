@@ -40,8 +40,10 @@ log() { echo "check-dist-no-eval: $*"; }
 [[ -f "$INDEX_HTML" ]] || die "缺少 ${INDEX_HTML}"
 
 # ---- 入口 chunk（index.html 的 type=module script）----
-# shellcheck disable=SC2016
-mapfile -t ENTRY_BASENAMES < <(
+ENTRY_BASENAMES=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && ENTRY_BASENAMES+=("$line")
+done < <(
   # 兼容 /assets/xxx.js 与 ./assets/xxx.js
   grep -oE 'src="[^"]*assets/[^"]+\.js"' "$INDEX_HTML" \
     | sed -E 's/.*assets\///; s/"$//' \
@@ -234,7 +236,7 @@ done
 log "入口: ${ENTRY_BASENAMES[*]}"
 log "扫描 $((allowed + failed + clean)) 个 js：干净 ${clean}，白名单放行 ${allowed}，失败 ${failed}"
 
-if [[ "$failed" -gt 0 ]]; then
+if (( ${#FAIL_MSGS[@]} > 0 )); then
   for m in "${FAIL_MSGS[@]}"; do
     echo "check-dist-no-eval: FAIL $m" >&2
   done

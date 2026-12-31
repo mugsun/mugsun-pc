@@ -1,5 +1,14 @@
 import request from '@/utils/http'
 
+export type CacheValue = {
+  key?: string
+  type?: string
+  ttl?: number | string | null
+  value?: unknown
+  exists?: boolean
+  expired?: boolean
+}
+
 /** 缓存分组（按前缀聚合） */
 export function fetchCacheGroups() {
   return request.get<Array<{ name: string; count: number }>>({ url: '/api/system/cache/groups' })
@@ -12,7 +21,7 @@ export function fetchCacheKeys(group: string) {
 
 /** 键的值/类型/TTL */
 export function fetchCacheValue(key: string) {
-  return request.get<any>({ url: '/api/system/cache/value', params: { key } })
+  return request.get<CacheValue | null>({ url: '/api/system/cache/value', params: { key } })
 }
 
 /** 清除键 */

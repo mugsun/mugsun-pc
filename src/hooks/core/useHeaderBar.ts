@@ -44,7 +44,7 @@ export function useHeaderBar() {
    * @param feature 功能名称
    * @returns 功能配置信息
    */
-  const getFeatureConfig = (feature: keyof HeaderBarFeatureConfig) => {
+  const getFeatureConfig = <K extends keyof HeaderBarFeatureConfig>(feature: K) => {
     return headerBarConfigRef.value[feature]
   }
 
@@ -98,7 +98,7 @@ export function useHeaderBar() {
 
   const fastEnterMinWidth = computed(() => {
     const config = getFeatureConfig('fastEnter')
-    return (config as any)?.minWidth || 1200
+    return config?.minWidth || 1200
   })
 
   /**

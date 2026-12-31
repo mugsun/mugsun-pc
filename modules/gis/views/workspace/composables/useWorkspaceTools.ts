@@ -1,6 +1,6 @@
 import type { WorkspaceMap } from './useWorkspaceMap'
 import { useI18n } from 'vue-i18n'
-import { isTrackRuntimeOn } from '@/modules/flags'
+import { enableTrack, isTrackRuntimeOn } from '@/modules/flags'
 import { useUserStore } from '@/store/modules/user'
 import { geoPointsToSketch } from '@/gis/trackHeat'
 import { downloadDataUrl, snapshotOlMap } from '@/gis/olSnapshot'
@@ -50,16 +50,18 @@ export function useWorkspaceTools(
   const { sceneName, newScene, removeScene } = scene
   const { onViewModeChange, refreshCesiumSketch, locateMe, bufferSelected } = actions
   const userStore = useUserStore()
-  const loadTrackApi = Object.values(
-    import.meta.glob<{
-      fetchTrackAppPage(params: { pageNum: number; pageSize: number }): Promise<{
-        records?: { appKey?: string }[]
-      }>
-      fetchTrackGeo(params: { appKey: string; days: number }): Promise<{
-        points?: { lon: number; lat: number }[]
-      }>
-    }>('/modules/track/api.ts')
-  ).at(0)
+  const loadTrackApi = enableTrack
+    ? Object.values(
+        import.meta.glob<{
+          fetchTrackAppPage(params: { pageNum: number; pageSize: number }): Promise<{
+            records?: { appKey?: string }[]
+          }>
+          fetchTrackGeo(params: { appKey: string; days: number }): Promise<{
+            points?: { lon: number; lat: number }[]
+          }>
+        }>('/modules/track/api.ts')
+      ).at(0)
+    : undefined
   const trackModuleOn = computed(() => !!loadTrackApi && isTrackRuntimeOn(userStore.info))
   const fileRef = ref<HTMLInputElement>()
 

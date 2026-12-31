@@ -49,6 +49,7 @@
  */
 
 import { echarts, type EChartsOption } from '@/plugins/echarts'
+import type { GridComponentOption, LegendComponentOption, TooltipComponentOption } from 'echarts'
 import { storeToRefs } from 'pinia'
 import { useSettingStore } from '@/store/modules/setting'
 import { getCssVar } from '@/utils/ui'
@@ -203,10 +204,16 @@ export function useChart(options: UseChartOptions = {}) {
   })
 
   // 缓存样式配置以减少重复计算
-  const styleCache = {
-    axisLine: null as any,
-    splitLine: null as any,
-    axisLabel: null as any,
+  type AxisLineStyle = { show: boolean; lineStyle: ReturnType<typeof createLineStyle> }
+  const styleCache: {
+    axisLine: AxisLineStyle | null
+    splitLine: AxisLineStyle | null
+    axisLabel: { show: boolean; color: string; fontSize: number } | null
+    lastDarkValue: boolean
+  } = {
+    axisLine: null,
+    splitLine: null,
+    axisLabel: null,
     lastDarkValue: isDark.value
   }
 
@@ -268,7 +275,10 @@ export function useChart(options: UseChartOptions = {}) {
     animationEasing: 'quarticOut' as const
   })
 
-  const getTooltipStyle = (trigger: 'item' | 'axis' = 'axis', customOptions: any = {}) => ({
+  const getTooltipStyle = (
+    trigger: 'item' | 'axis' = 'axis',
+    customOptions: TooltipComponentOption = {}
+  ) => ({
     trigger,
     backgroundColor: isDark.value ? 'rgba(0, 0, 0, 0.8)' : 'rgba(255, 255, 255, 0.9)',
     borderColor: isDark.value ? '#333' : '#ddd',
@@ -281,8 +291,8 @@ export function useChart(options: UseChartOptions = {}) {
 
   const getLegendStyle = (
     position: 'bottom' | 'top' | 'left' | 'right' = 'bottom',
-    customOptions: any = {}
-  ) => {
+    customOptions: LegendComponentOption = {}
+  ): LegendComponentOption => {
     const baseConfig = {
       textStyle: {
         color: isDark.value ? '#fff' : '#333'
@@ -334,7 +344,7 @@ export function useChart(options: UseChartOptions = {}) {
   const getGridWithLegend = (
     showLegend: boolean,
     legendPosition: 'bottom' | 'top' | 'left' | 'right' = 'bottom',
-    baseGrid: any = {}
+    baseGrid: GridComponentOption = {}
   ) => {
     const defaultGrid = {
       top: 15,
@@ -634,7 +644,7 @@ interface UseChartComponentOptions<T extends BaseChartProps> {
   /** 空数据检查函数 */
   checkEmpty?: () => boolean
   /** 自定义监听的响应式数据 */
-  watchSources?: (() => any)[]
+  watchSources?: (() => unknown)[]
   /** 自定义可视事件处理 */
   onVisible?: () => void
   /** useChart选项 */

@@ -133,7 +133,11 @@ export function registerVitePreloadErrorHandler() {
 /**
  * Vue 运行时错误处理
  */
-export function vueErrorHandler(err: unknown, instance: any, info: string) {
+export function vueErrorHandler(
+  err: unknown,
+  instance: import('vue').ComponentPublicInstance | null,
+  info: string
+) {
   if (isCanceledError(err)) return
   pushGateError('vue', err)
   console.error('[VueError]', err, info, instance)

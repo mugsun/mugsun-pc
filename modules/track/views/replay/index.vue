@@ -204,7 +204,7 @@
   })
 
   const displayColumns = computed(() =>
-    columns.value.map((col: any) => (isNarrow.value ? { ...col, fixed: undefined } : col))
+    (columns?.value ?? []).map((col) => (isNarrow.value ? { ...col, fixed: undefined } : col))
   )
 
   const loadPage = async (): Promise<void> => {

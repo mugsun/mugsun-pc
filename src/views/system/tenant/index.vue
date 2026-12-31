@@ -309,8 +309,15 @@
     resetSearchParams
   } = useCrud({
     // 租户是全量列表，仅向 list 端点传递筛选项。
-    listApi: ({ tenantCode, tenantName, status }: Record<string, unknown>) =>
-      fetchTenantList({ tenantCode, tenantName, status: toOptionalNumber(status) }),
+    listApi: ({
+      tenantCode,
+      tenantName,
+      status
+    }: {
+      tenantCode?: string
+      tenantName?: string
+      status?: unknown
+    }) => fetchTenantList({ tenantCode, tenantName, status: toOptionalNumber(status) }),
     urlSync: { keys: ['tenantCode', 'tenantName', 'status'] },
     persistKey: 'sys:tenant',
     shortcuts: true,

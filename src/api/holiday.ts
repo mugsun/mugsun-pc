@@ -1,5 +1,14 @@
 import request from '@/utils/http'
 
+export type HolidayRow = {
+  id: ApiId
+  holidayDate: string
+  holidayYear: number
+  holidayName: string
+  dayType: string | number
+  remark?: string
+}
+
 export interface HolidayDayInfo {
   date: string
   dayOfWeek: number
@@ -9,11 +18,13 @@ export interface HolidayDayInfo {
   configured: boolean
 }
 
-export function fetchHolidayPage(params: Record<string, unknown>) {
-  return request.get<any>({ url: '/api/system/holiday/page', params })
+export function fetchHolidayPage(
+  params: ApiPageQuery & { year?: number; name?: string; dayType?: string }
+) {
+  return request.get<ApiPageResult<HolidayRow>>({ url: '/api/system/holiday/page', params })
 }
 
-export function fetchSaveHoliday(data: Record<string, unknown>) {
+export function fetchSaveHoliday(data: Partial<HolidayRow>) {
   return request.post<void>({ url: '/api/system/holiday/submit', data, showSuccessMessage: true })
 }
 

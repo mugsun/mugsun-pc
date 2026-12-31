@@ -16,7 +16,8 @@ import {
   fetchDatasetAsk,
   fetchDatasetPredict,
   fetchDatasetSqlRerun,
-  fetchRunAiApp
+  fetchRunAiApp,
+  fetchSaveAiAppDsl
 } from '../../../modules/ai/api'
 
 const nginx = readFileSync(
@@ -70,6 +71,22 @@ describe('问数和应用试运行的请求等待时间', () => {
       timeout: AI_DATASET_MODEL_TIMEOUT
     })
     expect(AI_DATASET_MODEL_TIMEOUT).toBeGreaterThan(SERVER_MODEL_MAX + 20_000)
+  })
+
+  it('应用保存、运行和问数缺少 ID 时拒绝发包，旧问数别名仍可用', async () => {
+    // @ts-expect-error 验证绕过静态契约的旧表单也不能发出缺少 ID 的请求
+    expect(() => fetchSaveAiAppDsl({ dsl: '{}' })).toThrow('Missing ID')
+    // @ts-expect-error 试运行必须带应用 ID
+    expect(() => fetchRunAiApp({ input: {} })).toThrow('Missing ID')
+    // @ts-expect-error 问数至少需要 datasetId 或 id
+    expect(() => fetchDatasetAsk({ question: 'Q' })).toThrow('Missing ID')
+    expect(httpPost).not.toHaveBeenCalled()
+    await fetchDatasetAsk({ id: '7', question: 'Q' })
+    expect(httpPost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { datasetId: '7', question: 'Q' }
+      })
+    )
   })
 
   it('应用试运行：等整条流程跑完', async () => {

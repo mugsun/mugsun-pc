@@ -84,7 +84,7 @@ export const getDefaultLanguage = (): LanguageEnum => {
   // 尝试从系统存储中获取语言设置
   try {
     const sys = getSystemStorage()
-    if (sys) {
+    if (typeof sys === 'string' && sys) {
       const { user } = JSON.parse(sys)
       if (user?.language && Object.values(LanguageEnum).includes(user.language)) {
         return user.language
@@ -131,7 +131,7 @@ if (import.meta.env.MODE === 'test') {
   }
 }
 
-const applyLocale = (lang: LanguageEnum): void => {
+export const applyLocale = (lang: LanguageEnum): void => {
   if (isRef(i18n.global.locale)) {
     i18n.global.locale.value = lang
   } else {
@@ -173,17 +173,6 @@ export async function loadLocaleMessages(lang: LanguageEnum): Promise<LocaleMess
  */
 export async function initLocale(lang?: LanguageEnum): Promise<LanguageEnum> {
   const target = normalizeLanguage(lang ?? getDefaultLanguage())
-  const mine = ++localeApplySeq
-  await loadLocaleMessages(target)
-  if (mine === localeApplySeq) applyLocale(target)
-  return target
-}
-
-/**
- * 切换应用语言：先加载目标语言包，再更新当前 locale
- */
-export async function setAppLocale(lang: LanguageEnum): Promise<LanguageEnum> {
-  const target = normalizeLanguage(lang)
   const mine = ++localeApplySeq
   await loadLocaleMessages(target)
   if (mine === localeApplySeq) applyLocale(target)

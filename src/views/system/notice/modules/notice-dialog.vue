@@ -106,10 +106,11 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
   import ArtWangEditor from '@/components/core/forms/art-wang-editor/index.vue'
-  import { fetchNoticeDetail } from '@/api/system-manage'
-  import { fetchDeptSelect } from '@/api/system-manage'
+  import { fetchDeptSelect, fetchNoticeDetail, type NoticeScope } from '@/api/system-manage'
   import { useUserSelectSearch } from '@/hooks'
   import { useI18n } from 'vue-i18n'
+
+  type ApiId = NoticeScope['scopeId']
 
   interface Props {
     visible: boolean
@@ -143,7 +144,7 @@
   const formRef = ref<FormInstance>()
 
   const defaultForm = () => ({
-    id: undefined as number | string | undefined,
+    id: undefined as ApiId | undefined,
     title: '',
     category: 'notice',
     isTop: 0,
@@ -155,7 +156,7 @@
   // 穿梭框：员工(u:)与部门(d:)合并为一个数据源，key 前缀区分类型。
   // 员工成千账号场景不下全量：远程搜索（默认 50 条 + 关键字防抖），部门量小全量本地过滤
   const { userOptions, searchUsers, syncSelected, ensureUsers } = useUserSelectSearch()
-  const deptOptions = ref<Array<{ label: string; value: number | string }>>([])
+  const deptOptions = ref<Array<{ label: string; value: ApiId }>>([])
   const selectedKeys = ref<string[]>([])
 
   const { markClean, beforeClose } = useFormDirtyGuard(
@@ -173,13 +174,23 @@
   const transferData = computed(() => [
     ...deptOptions.value.map((d) => ({
       key: `d:${d.value}`,
+      scopeId: d.value,
       label: t('pages.system.notice.transferDeptLabel', { name: d.label })
     })),
     ...userOptions.value.map((u) => ({
       key: `u:${u.value}`,
+      scopeId: u.value,
       label: t('pages.system.notice.transferUserLabel', { name: u.label })
     }))
   ])
+
+  // 穿梭框只认带前缀的字符串键。详情优先于候选项，避免同一个 ID 在回显时改变类型。
+  const detailIds = new Map<string, ApiId>()
+  const optionIds = computed(
+    () => new Map(transferData.value.map((item) => [item.key, item.scopeId]))
+  )
+  const scopeIdFor = (key: string): ApiId =>
+    detailIds.get(key) ?? optionIds.value.get(key) ?? key.slice(2)
 
   /** 穿梭框过滤：部门本地过滤；关键字变化时防抖触发员工远程搜索（远程结果本身即匹配，直接放行） */
   let lastFilterQuery = ''
@@ -193,7 +204,7 @@
 
   // 已选员工同步进选项缓存，防远程结果刷新后已选标签退化为原始 id
   watch(selectedKeys, (keys) => {
-    syncSelected(keys.filter((k) => k.startsWith('u:')).map((k) => Number(k.slice(2))))
+    syncSelected(keys.filter((k) => k.startsWith('u:')).map(scopeIdFor))
   })
 
   /** 富文本空正文判定：编辑器空段落是 <p><br></p>（还有 &nbsp; 空白），不能只看字符串非空；纯图片/视频算有内容 */
@@ -238,7 +249,7 @@
     ]
   }))
 
-  let cachedDepts: Array<{ label: string; value: number | string }> | null = null
+  let cachedDepts: Array<{ label: string; value: ApiId }> | null = null
   const loadTransferSource = async () => {
     if (cachedDepts) {
       deptOptions.value = cachedDepts
@@ -249,7 +260,6 @@
     deptOptions.value = cachedDepts
   }
 
-  type Scope = { scopeType: number; scopeId: number | string }
   const detailState = ref<'loading' | 'ready' | 'failed'>('ready')
   const scopeReady = computed(() => detailState.value === 'ready')
   let revision = 0
@@ -264,7 +274,7 @@
       const detail = await fetchNoticeDetail(initial.id)
       if (!owns()) return
       const visibility = detail?.allVisible
-      const scopes: Scope[] = visibility === 0 ? detail.scopeList : []
+      const scopes: NoticeScope[] = visibility === 0 ? detail.scopeList : []
       if (
         (detail?.id != null && String(detail.id) !== String(initial.id)) ||
         (visibility !== 0 && visibility !== 1) ||
@@ -274,11 +284,15 @@
         detailState.value = 'failed'
         return
       }
-      const users = scopes.filter((s) => s.scopeType === 1).map((s) => Number(s.scopeId))
+      const users = scopes.filter((s) => s.scopeType === 1).map((s) => s.scopeId)
       if (users.length) await ensureUsers(users)
       if (!owns()) return
       formData.allVisible = visibility
-      selectedKeys.value = scopes.map((s) => `${s.scopeType === 2 ? 'd' : 'u'}:${s.scopeId}`)
+      selectedKeys.value = scopes.map((scope) => {
+        const key = `${scope.scopeType === 2 ? 'd' : 'u'}:${scope.scopeId}`
+        detailIds.set(key, scope.scopeId)
+        return key
+      })
       // 重试也沿用打开时的基线，等待期间的标题、正文修改仍是草稿。
       markClean({ form: { ...initial, allVisible: visibility }, recipients: selectedKeys.value })
       detailState.value = 'ready'
@@ -306,6 +320,7 @@
         content: d.content ?? ''
       }
       Object.assign(formData, initial)
+      detailIds.clear()
       selectedKeys.value = []
       markClean()
       formRef.value?.clearValidate()
@@ -342,10 +357,10 @@
       }
       const scopeList =
         formData.allVisible === 0
-          ? selectedKeys.value.map((k) => {
-              const [type, id] = k.split(':')
-              return { scopeType: type === 'd' ? 2 : 1, scopeId: id }
-            })
+          ? selectedKeys.value.map((key) => ({
+              scopeType: key.startsWith('d:') ? 2 : 1,
+              scopeId: scopeIdFor(key)
+            }))
           : []
       emit('submit', { ...formData, scopeList })
     })

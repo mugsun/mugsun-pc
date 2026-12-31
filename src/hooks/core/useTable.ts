@@ -49,9 +49,15 @@ import {
 import { tableConfig } from '../../utils/table/tableConfig'
 
 // 类型推导工具类型
-type InferApiParams<T> = T extends (params: infer P, ...args: any[]) => any ? P : never
-type InferApiResponse<T> = T extends (...args: any[]) => Promise<infer R> ? R : never
-type InferRecordType<T> = T extends { records: (infer U)[] } ? U : T extends (infer U)[] ? U : never
+type TableApi = (...args: never[]) => Promise<unknown>
+type TableRequest<P, R> = (params: P, options?: { signal: AbortSignal }) => Promise<R>
+type InferApiParams<T extends TableApi> = NonNullable<Parameters<T>[0]> & object
+type InferApiResponse<T extends TableApi> = Awaited<ReturnType<T>>
+type InferRecordType<T> = T extends { records?: (infer U)[] }
+  ? U
+  : T extends (infer U)[]
+    ? U
+    : never
 
 /** URL Query 双向同步配置 */
 export interface UseTableSyncUrlOptions {
@@ -61,10 +67,7 @@ export interface UseTableSyncUrlOptions {
 
 // 优化的配置接口 - 支持自动类型推导
 export interface UseTableConfig<
-  TApiFn extends (params: any, ...args: any[]) => Promise<any> = (
-    params: any,
-    ...args: any[]
-  ) => Promise<any>,
+  TApiFn extends TableApi = TableApi,
   TRecord = InferRecordType<InferApiResponse<TApiFn>>,
   TParams = InferApiParams<TApiFn>,
   TResponse = InferApiResponse<TApiFn>
@@ -72,7 +75,7 @@ export interface UseTableConfig<
   // 核心配置
   core: {
     /** API 请求函数 */
-    apiFn: TApiFn
+    apiFn: TApiFn & TableRequest<TParams, TResponse>
     /** 默认请求参数 */
     apiParams?: Partial<TParams>
     /** 排除 apiParams 中的属性 */
@@ -140,9 +143,7 @@ export interface UseTableConfig<
   }
 }
 
-export function useTable<TApiFn extends (params: any, ...args: any[]) => Promise<any>>(
-  config: UseTableConfig<TApiFn>
-) {
+export function useTable<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
   return useTableImpl(config)
 }
 
@@ -157,9 +158,7 @@ export function useTable<TApiFn extends (params: any, ...args: any[]) => Promise
  * - 错误处理
  * - 列配置管理
  */
-function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<any>>(
-  config: UseTableConfig<TApiFn>
-) {
+function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
   type TRecord = InferRecordType<InferApiResponse<TApiFn>>
   type TParams = InferApiParams<TApiFn>
   const {
@@ -548,7 +547,7 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
       ) as TParams
 
       if (excludeParams.length > 0) {
-        const filteredParams = { ...requestParams }
+        const filteredParams = Object.assign({}, requestParams)
         excludeParams.forEach((key) => {
           delete (filteredParams as Record<string, unknown>)[key]
         })
@@ -595,9 +594,10 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
 
       const shouldPassSignal =
         passSignal === true || (passSignal === undefined && apiFn.length >= 2)
+      const invoke: TableRequest<TParams, InferApiResponse<TApiFn>> = apiFn
       const response = shouldPassSignal
-        ? await apiFn(requestParams, { signal: currentController.signal })
-        : await apiFn(requestParams)
+        ? await invoke(requestParams, { signal: currentController.signal })
+        : await invoke(requestParams)
 
       // 已被新请求取代的陈旧请求静默丢弃（不碰活跃请求状态）
       if (abortController !== currentController) {

@@ -1,6 +1,8 @@
 // @vitest-environment node
 import fs, { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { filterValidCells, filterValidPoints } from '@/modules/trackSpatial'
 
@@ -99,6 +101,30 @@ describe('可选模块与构建顺序', () => {
       expected ? ['cesium', 'cesium > @cesium/engine > mersenne-twister'] : []
     )
     if (expected) {
+      // 同一个插件实例经历两次构建，第二次入口新增依赖不得再被旧图分进地图包。
+      const plugin = plugins.find((p) => p && 'name' in p && p.name === 'reset-cesium-chunks')
+      const output = config.build?.rollupOptions?.output
+      const chunk = Array.isArray(output) ? output[0]?.manualChunks : output?.manualChunks
+      if (
+        !plugin ||
+        !('buildStart' in plugin) ||
+        typeof plugin.buildStart !== 'function' ||
+        typeof chunk !== 'function'
+      )
+        throw new Error('Missing Cesium hooks')
+      // 测试只提供分层逻辑实际访问的 Rollup 字段，不构造完整构建上下文。
+      const reset = plugin.buildStart as unknown as () => void
+      const key = '/node_modules/@cesium/engine/Source/Core/a.js'
+      const graph = (isEntry: boolean) =>
+        ({
+          getModuleIds: () => [key].values(),
+          getModuleInfo: () => ({ isEntry, importedIds: [] })
+        }) as unknown as Parameters<typeof chunk>[1]
+      reset()
+      expect(chunk(key, graph(false))).toBe('Cesium-core')
+      reset()
+      expect(chunk(key, graph(true))).toBeUndefined()
+
       expect(build.copy).toHaveBeenCalledWith({
         targets: ['ThirdParty', 'Workers', 'Assets', 'Widgets'].map((name) => ({
           src: expect.stringMatching(new RegExp('/Cesium/' + name + '$')),
@@ -107,6 +133,31 @@ describe('可选模块与构建顺序', () => {
       })
     }
   })
+
+  it.skipIf(process.platform === 'win32')(
+    '系统 Bash 在没有 modulepreload 时仍检查入口预算和 eval',
+    () => {
+      const output = fs.mkdtempSync(resolve(tmpdir(), 'c4-mini-'))
+      const assets = resolve(output, 'assets')
+      const run = (name: string) =>
+        execFileSync('/bin/bash', [resolve(root, 'scripts/ci/' + name)], {
+          env: { ...process.env, DIST_DIR: output },
+          encoding: 'utf8'
+        })
+      try {
+        fs.mkdirSync(assets)
+        fs.writeFileSync(
+          resolve(output, 'index.html'),
+          '<script type="module" src="./assets/a.js"></script>'
+        )
+        fs.writeFileSync(resolve(assets, 'a.js'), 'export default 1')
+        expect(run('check-dist-budget.sh')).toContain('check-dist-budget: OK')
+        expect(run('check-dist-no-eval.sh')).toContain('check-dist-no-eval: OK')
+      } finally {
+        fs.rmSync(output, { recursive: true, force: true })
+      }
+    }
+  )
 
   it.each(['build', 'build:gate'])(
     '%s 先执行类型检查（含声明预生成），再运行 Vite 打包',

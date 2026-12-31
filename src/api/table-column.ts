@@ -2,7 +2,10 @@ import request from '@/utils/http'
 
 /** 取当前用户某表格的列配置，无则返回 null */
 export function fetchGetTableColumn(tableKey: string) {
-  return request.get<any>({ url: '/api/system/table-column/get', params: { tableKey } })
+  return request.get<ApiEntity<'SysTableColumn'>>({
+    url: '/api/system/table-column/get',
+    params: { tableKey }
+  })
 }
 
 /** 保存列配置（顺序/显隐/宽 JSON 串） */

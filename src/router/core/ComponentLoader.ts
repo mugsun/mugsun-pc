@@ -7,6 +7,7 @@
  */
 
 import { h } from 'vue'
+import { enableAi, enableCloud, enableGis, enableTrack } from '@/modules/flags'
 
 export class ComponentLoader {
   private modules: Record<string, () => Promise<any>>
@@ -20,31 +21,39 @@ export class ComponentLoader {
       '!../../views/**/shared/**/*.vue',
       '!../../views/**/drawer/**/*.vue'
     ])
-    const gis = import.meta.glob([
-      '../../../modules/gis/views/**/*.vue',
-      '!../../../modules/gis/views/**/components/**/*.vue',
-      '!../../../modules/gis/views/**/modules/**/*.vue',
-      '!../../../modules/gis/views/**/shared/**/*.vue'
-    ])
-    const track = import.meta.glob([
-      '../../../modules/track/views/**/*.vue',
-      '!../../../modules/track/views/**/components/**/*.vue',
-      '!../../../modules/track/views/**/modules/**/*.vue',
-      '!../../../modules/track/views/**/shared/**/*.vue'
-    ])
-    const ai = import.meta.glob([
-      '../../../modules/ai/views/**/*.vue',
-      '!../../../modules/ai/views/**/components/**/*.vue',
-      '!../../../modules/ai/views/**/modules/**/*.vue',
-      '!../../../modules/ai/views/**/shared/**/*.vue',
-      '!../../../modules/ai/views/**/drawer/**/*.vue'
-    ])
-    const cloud = import.meta.glob([
-      '../../../modules/cloud/views/**/*.vue',
-      '!../../../modules/cloud/views/**/components/**/*.vue',
-      '!../../../modules/cloud/views/**/modules/**/*.vue',
-      '!../../../modules/cloud/views/**/shared/**/*.vue'
-    ])
+    const gis = enableGis
+      ? import.meta.glob([
+          '../../../modules/gis/views/**/*.vue',
+          '!../../../modules/gis/views/**/components/**/*.vue',
+          '!../../../modules/gis/views/**/modules/**/*.vue',
+          '!../../../modules/gis/views/**/shared/**/*.vue'
+        ])
+      : {}
+    const track = enableTrack
+      ? import.meta.glob([
+          '../../../modules/track/views/**/*.vue',
+          '!../../../modules/track/views/**/components/**/*.vue',
+          '!../../../modules/track/views/**/modules/**/*.vue',
+          '!../../../modules/track/views/**/shared/**/*.vue'
+        ])
+      : {}
+    const ai = enableAi
+      ? import.meta.glob([
+          '../../../modules/ai/views/**/*.vue',
+          '!../../../modules/ai/views/**/components/**/*.vue',
+          '!../../../modules/ai/views/**/modules/**/*.vue',
+          '!../../../modules/ai/views/**/shared/**/*.vue',
+          '!../../../modules/ai/views/**/drawer/**/*.vue'
+        ])
+      : {}
+    const cloud = enableCloud
+      ? import.meta.glob([
+          '../../../modules/cloud/views/**/*.vue',
+          '!../../../modules/cloud/views/**/components/**/*.vue',
+          '!../../../modules/cloud/views/**/modules/**/*.vue',
+          '!../../../modules/cloud/views/**/shared/**/*.vue'
+        ])
+      : {}
     this.modules = { ...core }
     for (const [k, loader] of Object.entries(gis)) {
       const rel = k.replace('../../../modules/gis/views', '../../views/gis')

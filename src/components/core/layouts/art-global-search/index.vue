@@ -247,6 +247,7 @@
   import { useSettingStore } from '@/store/modules/setting'
   import { useCommon } from '@/hooks/core/useCommon'
   import { themeAnimation } from '@/utils/ui/animation'
+  import { switchAppLanguage } from '@/locales/switchLocale'
   import { LanguageEnum } from '@/enums/appEnum'
   import { mittBus } from '@/utils/sys'
   import { formatMenuTitle } from '@/utils/router'
@@ -381,11 +382,7 @@
 
   const toggleLanguageAction = () => {
     const nextLang = locale.value === LanguageEnum.ZH ? LanguageEnum.EN : LanguageEnum.ZH
-    locale.value = nextLang
-    userStore.setLanguage(nextLang)
-    setTimeout(() => {
-      refresh()
-    }, 50)
+    void switchAppLanguage(nextLang, { refresh })
   }
 
   const allActions = computed<PaletteAction[]>(() => [

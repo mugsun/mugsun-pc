@@ -32,6 +32,7 @@ export default ({ mode }: { mode: string }) => {
   const cesiumBaseUrl = 'cesiumStatic'
   const hasGis = fs.existsSync(resolvePath('modules/gis'))
   const enableGis = env.VITE_ENABLE_GIS !== 'false' && hasGis
+  let cesiumChunks: Map<string, string> | undefined
   const enableCesium = enableGis && fs.existsSync(path.resolve(root, cesiumSource))
   const enableTrack = env.VITE_ENABLE_TRACK !== 'false'
   const enableCloud = env.VITE_ENABLE_CLOUD !== 'false'
@@ -144,16 +145,58 @@ export default ({ mode }: { mode: string }) => {
         include: ['src/views/**/*.vue', 'modules/**/*.vue']
       },
       rollupOptions: {
+        // 选点组件仅在显式注册时生效。关闭 GIS 后一并裁去其静态引入的 OL 样式与依赖。
+        treeshake: enableGis
+          ? undefined
+          : {
+              moduleSideEffects: (id) => !id.endsWith('/modules/gis/components/registerGisPick.ts')
+            },
         output: {
           // 拆出稳定 Vue 核心与 iconify，缩小入口 chunk 并提升长缓存命中率；
           // 刻意不把 highlight.js 强行塞进 manualChunks（CommonJS interop 会令 Rollup 把它写进 index.html modulepreload）；
           // 刻意不把 element-plus 合并进单一大 vendor（form-create.ts 仅在表单设计器路由全量引入 ElementPlus + index.css）；
           // 同时保留 cesium/echarts/form-create/source-map/hogan 原有懒加载边界与 CSP no-eval 白名单前缀
-          manualChunks(id) {
+          // 只合并显式选中的模块，避免 Cesium 收走首屏共用的依赖和运行时。
+          onlyExplicitManualChunks: true,
+          manualChunks(id, { getModuleIds, getModuleInfo }) {
             if (!id.includes('node_modules')) return
+            // Cesium 仅在打开三维地图后加载。按静态依赖分层，避免按目录硬切产生循环引用。
+            if (enableCesium && !cesiumChunks) {
+              const groups = new Map<string, string>()
+              const source = '/@cesium/engine/Source/'
+              const modules = [...getModuleIds()]
+              // 首屏和地图共用的依赖交给 Rollup 分配，不能由地图分块反向拉进首屏。
+              const initial = new Set(modules.filter((key) => getModuleInfo(key)?.isEntry))
+              for (const key of initial) {
+                for (const dep of getModuleInfo(key)?.importedIds ?? []) initial.add(dep)
+              }
+
+              // 只沿静态边收集各层专用依赖（包括引擎使用的 protobuf 等第三方包）。
+              const assign = (key: string, chunk: string) => {
+                if (groups.has(key) || initial.has(key) || !key.includes('/node_modules/')) return
+                groups.set(key, chunk)
+                for (const dep of getModuleInfo(key)?.importedIds ?? []) assign(dep, chunk)
+              }
+              const layers = [
+                ['Cesium-core', 'Core/', 'Renderer/'],
+                ['Cesium-model', 'Shaders/', 'Scene/Model/'],
+                ['Cesium-data', 'Scene/Cesium3DTileset', 'DataSources/'],
+                ['Cesium-scene', 'Scene/']
+              ]
+              const engine = modules.filter((key) => key.includes(source))
+              for (const [chunk, ...roots] of layers) {
+                for (const key of engine) {
+                  if (roots.some((root) => key.includes(source + root))) assign(key, chunk)
+                }
+              }
+              cesiumChunks = groups
+            }
+            const layer = cesiumChunks?.get(id)
+            if (layer) return layer
+            // 限定 Vue 自身的包路径，避免把埋点 SDK 的 dist/vue/ 入口并入首屏。
             if (id.includes('/@iconify/')) return 'vendor-iconify'
             if (
-              id.includes('/vue/') ||
+              id.includes('/node_modules/vue/') ||
               (id.includes('/@vue/') && !id.includes('/@vue/devtools-')) ||
               id.includes('/vue-router/') ||
               id.includes('/pinia/') ||
@@ -211,6 +254,12 @@ export default ({ mode }: { mode: string }) => {
       process.env.UI_CHECK ? null : vueDevTools(),
       ...(enableCesium
         ? [
+            {
+              name: 'reset-cesium-chunks',
+              buildStart() {
+                cesiumChunks = undefined
+              }
+            },
             serveCesiumStatic(cesiumSource, cesiumBaseUrl),
             viteStaticCopy({
               targets: [

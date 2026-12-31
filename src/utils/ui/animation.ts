@@ -35,7 +35,7 @@ const { LIGHT, DARK } = SystemThemeEnum
  * 主题切换动画
  * @param e 鼠标点击事件
  */
-export const themeAnimation = (e: any) => {
+export const themeAnimation = (e?: MouseEvent) => {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 0
   const vh = typeof window !== 'undefined' ? window.innerHeight : 0
   const hasPointerCoords =
@@ -47,7 +47,11 @@ export const themeAnimation = (e: any) => {
   if (hasPointerCoords) {
     x = e.clientX
     y = e.clientY
-  } else if (typeof e?.currentTarget?.getBoundingClientRect === 'function') {
+  } else if (
+    e?.currentTarget &&
+    'getBoundingClientRect' in e.currentTarget &&
+    typeof e.currentTarget.getBoundingClientRect === 'function'
+  ) {
     const rect = e.currentTarget.getBoundingClientRect()
     x = rect.left + rect.width / 2
     y = rect.top + rect.height / 2

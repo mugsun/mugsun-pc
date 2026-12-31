@@ -8,12 +8,18 @@ export function fetchMsgUnreadCount() {
 
 /** 顶栏下拉最近消息 */
 export function fetchMsgRecent(limit = 8) {
-  return request.get<any[]>({ url: '/api/system/message/recent', params: { limit } })
+  return request.get<ApiEntity<'SysMessageUser'>[]>({
+    url: '/api/system/message/recent',
+    params: { limit }
+  })
 }
 
 /** 我的消息分页 */
-export function fetchMyMessagePage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/message/my/page', params })
+export function fetchMyMessagePage(params: ApiPageQuery & { isRead?: number; name?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysMessageUser'>>>({
+    url: '/api/system/message/my/page',
+    params
+  })
 }
 
 /** 标记单条已读 */
@@ -44,7 +50,7 @@ export function fetchRemoveMyMessage(ids: (number | string)[]) {
 }
 
 /** 发送站内信 */
-export function fetchSendMessage(data: Record<string, any>) {
+export function fetchSendMessage(data: ApiEntity<'MessageSendDTO'>) {
   return request.post<void>({
     url: '/api/system/message/send',
     data,
@@ -54,7 +60,7 @@ export function fetchSendMessage(data: Record<string, any>) {
 
 /** 用户下拉（收件人选择）：keyword 远程搜索（用户名/昵称模糊，后端封顶 50 条）；ids 精确取（编辑回显） */
 export function fetchUserSelect(params?: { keyword?: string; ids?: string }) {
-  return request.get<Array<{ label: string; value: number }>>({
+  return request.get<Array<{ label: string; value: ApiId }>>({
     url: '/api/system/user/select',
     params
   })
@@ -62,18 +68,26 @@ export function fetchUserSelect(params?: { keyword?: string; ids?: string }) {
 
 // ------------------------- 消息模板 -------------------------
 export function fetchMsgTemplateList() {
-  return request.get<any[]>({ url: '/api/system/message-template/list' })
+  return request.get<ApiEntity<'SysMessageTemplate'>[]>({
+    url: '/api/system/message-template/list'
+  })
 }
 
-export function fetchMsgTemplatePage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/message-template/page', params })
+export function fetchMsgTemplatePage(params: ApiPageQuery & { name?: string; code?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysMessageTemplate'>>>({
+    url: '/api/system/message-template/page',
+    params
+  })
 }
 
 export function fetchMsgTemplateDetail(id: number | string) {
-  return request.get<any>({ url: '/api/system/message-template/detail', params: { id } })
+  return request.get<ApiEntity<'SysMessageTemplate'>>({
+    url: '/api/system/message-template/detail',
+    params: { id }
+  })
 }
 
-export function fetchSaveMsgTemplate(data: Record<string, any>) {
+export function fetchSaveMsgTemplate(data: ApiEntity<'SysMessageTemplate'>) {
   return request.post<void>({
     url: '/api/system/message-template/submit',
     data,

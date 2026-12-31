@@ -1,8 +1,11 @@
 import request from '@/utils/http'
 
 /** 附件分页（真分页：pageNum/pageSize + filename 模糊 / ext 精确） */
-export function fetchAttachPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/file/page', params })
+export function fetchAttachPage(params: ApiPageQuery & { filename?: string; ext?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysAttach'>>>({
+    url: '/api/system/file/page',
+    params
+  })
 }
 
 /** 正文图片上传的等待上限：默认只等 15 秒，几 MB 的图片在慢网络上传不完 */

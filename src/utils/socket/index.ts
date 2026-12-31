@@ -37,11 +37,16 @@ import { $t } from '@/locales'
 import { onSessionChange } from '@/utils/sessionEpoch'
 
 /** 服务端推送消息体（文本帧 JSON） */
+interface PushContent {
+  title?: string
+  reason?: string
+}
+
 interface PushMessage {
   // 推送类型：message.new / notice.new / force.offline
   type: string
   // 推送内容
-  content?: Record<string, any>
+  content?: PushContent
 }
 
 type MessageSocket = ReturnType<typeof useWebSocket>
@@ -145,7 +150,7 @@ const buildSocketUrl = (): string => {
 /**
  * 新站内信：刷新未读角标并通知
  */
-const handleNewMessage = (content: Record<string, any>): void => {
+const handleNewMessage = (content: PushContent): void => {
   useMessageStore().refreshUnread()
   ElNotification({
     title: $t('socket.newMessageTitle'),
@@ -159,7 +164,7 @@ const handleNewMessage = (content: Record<string, any>): void => {
 /**
  * 新公告：通知并支持跳转我的通知页
  */
-const handleNewNotice = (content: Record<string, any>): void => {
+const handleNewNotice = (content: PushContent): void => {
   ElNotification({
     title: $t('socket.newNoticeTitle'),
     message: content.title || $t('socket.newNoticeDefault'),
@@ -173,7 +178,7 @@ const handleNewNotice = (content: Record<string, any>): void => {
  * 强制下线：提示原因后退出登录
  * 登出会清空令牌，触发令牌监听自动断开连接
  */
-const handleForceOffline = (content: Record<string, any>): void => {
+const handleForceOffline = (content: PushContent): void => {
   ElNotification({
     title: $t('socket.forceOfflineTitle'),
     message: content.reason || $t('socket.forceOfflineDefault'),

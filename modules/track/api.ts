@@ -4,7 +4,49 @@ import type { TrackAskResult } from './ask-shape'
 import type { TrackJourneyQuery, TrackJourneyResult } from './journey-shape'
 import type { TrackSpatialQuery, TrackSpatialResult } from './spatial-shape'
 
-export type TrackId = string | number
+export type TrackSourcemap = {
+  id: ApiId
+  appKey: string
+  appRelease: string
+  filename: string
+  sizeBytes: number
+  createTime: string
+}
+export type TrackVisualDraft = {
+  draftId: ApiId
+  ts?: number
+  urlPath?: string
+  selector: string
+  routePath?: string
+  matchText?: string
+  eventName?: string
+}
+export type TrackHealthReason = {
+  code: string
+  description: string
+  severity: string
+  suggestion: string
+  lastAt?: string
+  lastMessage?: string
+  today: number
+  last7d: number
+}
+export type TrackAppHealthSummary = {
+  appKey: string
+  appName: string
+  enabled: number | boolean
+  fail7d: number
+  warn7d: number
+  lastReceivedAt?: number
+  lastReceivedSource?: string
+  staleAfterMs: number
+}
+export type TrackAppHealth = {
+  appKey: string
+  reasons: TrackHealthReason[]
+}
+
+export type TrackId = ApiId
 export interface TrackPage<T> {
   records: T[]
   totalRow: number
@@ -371,12 +413,15 @@ export function fetchTrackReplayData(params: {
 }
 
 // ===== 埋点应用 =====
-export function fetchTrackAppPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/track/app/page', params })
+export function fetchTrackAppPage(params: ApiPageQuery & { appName?: string }) {
+  return request.get<TrackPage<ApiRow<'TrackApp'>>>({
+    url: '/api/system/track/app/page',
+    params
+  })
 }
 /** 新增（服务端生成 appKey 并返回完整实体）/ 编辑（带 id） */
-export function fetchSaveTrackApp(data: Record<string, any>) {
-  return request.post<any>({
+export function fetchSaveTrackApp(data: ApiEntity<'TrackApp'>) {
+  return request.post<ApiEntity<'TrackApp'>>({
     url: '/api/system/track/app/submit',
     data,
     showSuccessMessage: true
@@ -414,12 +459,14 @@ export function fetchTrackUserApiBody(params: { eventId: TrackId }) {
 
 // ===== 符号表（sourcemap） =====
 /** 分页（appKey 必填，release 可选精确筛）；records 为行投影（不含存储坐标） */
-export function fetchTrackSourcemapPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/track/sourcemap/page', params })
+export function fetchTrackSourcemapPage(
+  params: ApiPageQuery & { appKey?: string; appRelease?: string }
+) {
+  return request.get<TrackPage<TrackSourcemap>>({ url: '/api/system/track/sourcemap/page', params })
 }
 /** 上传（multipart：file/appKey/release；.map ≤20MB 须含 mappings；同 appKey+release+filename 重传覆盖） */
 export function fetchUploadTrackSourcemap(data: FormData) {
-  return request.post<any>({
+  return request.post<TrackSourcemap>({
     url: '/api/system/track/sourcemap/upload',
     data,
     showSuccessMessage: true
@@ -433,8 +480,12 @@ export function fetchRemoveTrackSourcemap(id: TrackId) {
   })
 }
 /** .map 原文（application/json 直发，非 R 信封 → skipEnvelope；axios 已解析为对象，可直接喂 source-map-js） */
-export function fetchTrackSourcemapRaw(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/track/sourcemap/raw', params, skipEnvelope: true })
+export function fetchTrackSourcemapRaw(params: { id: TrackId }) {
+  return request.get<
+    | string
+    | (import('source-map-js').RawSourceMap & { success?: true })
+    | { success: false; msg: string }
+  >({ url: '/api/system/track/sourcemap/raw', params, skipEnvelope: true })
 }
 
 // ===== 事件定义 =====
@@ -454,7 +505,7 @@ export function fetchTrackEventDefPage(
   >({ url: '/api/system/track/event-def/page', params })
 }
 /** 仅 displayName/description/owner/status 可改 */
-export function fetchSaveTrackEventDef(data: Record<string, any>) {
+export function fetchSaveTrackEventDef(data: ApiEntity<'TrackEventDef'>) {
   return request.post<void>({
     url: '/api/system/track/event-def/submit',
     data,
@@ -519,27 +570,34 @@ export function fetchTrackReplayEvents(params: { appKey: string; sessionId: stri
 
 // ===== 圈选式可视化埋点 =====
 /** 签发圈选令牌：{token, url, expireSeconds}；targetUrl 可空=平台 origin，url 已拼 __mst_inspect 参数 */
-export function fetchTrackVisualToken(data: Record<string, any>) {
-  return request.post<any>({ url: '/api/system/track/visual/token', data })
+export function fetchTrackVisualToken(data: { appKey: string; targetUrl: string }) {
+  return request.post<{ token: string; url: string; expireSeconds: number }>({
+    url: '/api/system/track/visual/token',
+    data
+  })
 }
 /** 草稿列表（令牌有效期内；3s 轮询用，失败不弹提示） */
-export function fetchTrackVisualDrafts(params: Record<string, any>) {
-  return request.get<any[]>({
+export function fetchTrackVisualDrafts(params: { token: string }) {
+  return request.get<TrackVisualDraft[]>({
     url: '/api/system/track/visual/drafts',
     params,
     showErrorMessage: false
   })
 }
 /** 草稿确认成规则（eventName 可改） */
-export function fetchTrackVisualConfirm(data: Record<string, any>) {
-  return request.post<any>({
+export function fetchTrackVisualConfirm(data: {
+  token: string
+  draftId: TrackId
+  eventName: string
+}) {
+  return request.post<ApiEntity<'TrackVisualRule'>>({
     url: '/api/system/track/visual/drafts/confirm',
     data,
     showSuccessMessage: true
   })
 }
 /** 草稿丢弃 */
-export function fetchTrackVisualDiscard(data: Record<string, any>) {
+export function fetchTrackVisualDiscard(data: { token: string; draftId: TrackId }) {
   return request.post<void>({
     url: '/api/system/track/visual/drafts/discard',
     data,
@@ -547,11 +605,16 @@ export function fetchTrackVisualDiscard(data: Record<string, any>) {
   })
 }
 /** 圈选规则分页 */
-export function fetchTrackVisualRulePage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/track/visual/rule/page', params })
+export function fetchTrackVisualRulePage(
+  params: ApiPageQuery & { appKey?: string; status?: number }
+) {
+  return request.get<TrackPage<ApiRow<'TrackVisualRule'>>>({
+    url: '/api/system/track/visual/rule/page',
+    params
+  })
 }
 /** 规则编辑（eventName/routePath/matchText/status 可改，selector 只读） */
-export function fetchSaveTrackVisualRule(data: Record<string, any>) {
+export function fetchSaveTrackVisualRule(data: ApiEntity<'TrackVisualRule'>) {
   return request.post<void>({
     url: '/api/system/track/visual/rule/submit',
     data,
@@ -578,11 +641,11 @@ export function fetchTrackGeo(params: TrackRange) {
 // ===== 接入健康（自检） =====
 /** 本租户全部应用摘要：[{appKey,appName,enabled,lastReceivedAt,lastReceivedSource,staleAfterMs,fail7d,warn7d,topCodes}] */
 export function fetchTrackAppHealthSummary() {
-  return request.get<any[]>({ url: '/api/system/track/app/health/summary' })
+  return request.get<TrackAppHealthSummary[]>({ url: '/api/system/track/app/health/summary' })
 }
 /** 单应用详情：摘要字段 + reasons[{code,severity,description,suggestion,today,last7d,lastAt,lastMessage}] */
 export function fetchTrackAppHealth(params: { appKey: string }) {
-  return request.get<any>({ url: '/api/system/track/app/health', params })
+  return request.get<TrackAppHealth>({ url: '/api/system/track/app/health', params })
 }
 
 // ===== 问数据（自然语言 → 埋点分析；与 AI dataset 问数无关） =====

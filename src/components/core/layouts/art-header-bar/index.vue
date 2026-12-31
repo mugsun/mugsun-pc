@@ -262,9 +262,8 @@
   import { useMenuStore } from '@/store/modules/menu'
   import { useTopMenuStore } from '@/store/modules/topMenu'
   import { filterMenusByScheme } from '@/utils/topMenuFilter'
-  import { languageOptions, setAppLocale } from '@/locales'
-  import { loadElementLocale } from '@/locales/element'
-  import { setPageTitle } from '@/utils/router'
+  import { languageOptions } from '@/locales'
+  import { switchAppLanguage } from '@/locales/switchLocale'
   import { mittBus } from '@/utils/sys'
   import { themeAnimation } from '@/utils/ui/animation'
   import { useCommon } from '@/hooks/core/useCommon'
@@ -313,7 +312,6 @@
     getBrandTextColor
   } = storeToRefs(settingStore)
 
-  const { language } = storeToRefs(userStore)
   const { menuList } = storeToRefs(menuStore)
   const topMenuStore = useTopMenuStore()
   const { schemes: topSchemes, activeId: topActiveId } = storeToRefs(topMenuStore)
@@ -358,7 +356,6 @@
   )
 
   onMounted(() => {
-    initLanguage()
     document.addEventListener('pointerdown', dismissGuideOnInteraction, true)
     topMenuStore.load()
     mittBus.emit('headerAiSlotChange')
@@ -415,22 +412,11 @@
   }
 
   /**
-   * 初始化语言设置
-   */
-  const initLanguage = (): void => {
-    locale.value = language.value
-  }
-
-  /**
    * 切换系统语言
    * @param {LanguageEnum} lang - 目标语言类型
    */
   const changeLanguage = async (lang: LanguageEnum): Promise<void> => {
-    if (locale.value === lang) return
-    await Promise.all([setAppLocale(lang), loadElementLocale(lang)])
-    userStore.setLanguage(lang)
-    setPageTitle(router.currentRoute.value)
-    reload(50)
+    await switchAppLanguage(lang, { refresh })
   }
 
   /**

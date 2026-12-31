@@ -1,10 +1,35 @@
 import request from '@/utils/http'
 
-export function fetchRateLimitPage(params: Record<string, unknown>) {
-  return request.get<any>({ url: '/api/system/rate-limit/page', params })
+export type RateLimitRule = {
+  id: ApiId
+  ruleCode: string
+  ruleName: string
+  httpMethod: string
+  pathPattern: string
+  limitType: string
+  limitCount: number
+  windowSeconds: number
+  status: number
+  remark?: string
+}
+export type RateLimitLog = {
+  id: ApiId
+  ruleCode: string
+  ruleName: string
+  clientIp: string
+  requestPath: string
+  httpMethod: string
+  limitKey: string
+  createTime: string
 }
 
-export function fetchSaveRateLimit(data: Record<string, unknown>) {
+export function fetchRateLimitPage(
+  params: ApiPageQuery & { name?: string; pathPattern?: string; status?: number }
+) {
+  return request.get<ApiPageResult<RateLimitRule>>({ url: '/api/system/rate-limit/page', params })
+}
+
+export function fetchSaveRateLimit(data: Partial<RateLimitRule>) {
   return request.post<void>({
     url: '/api/system/rate-limit/submit',
     data,
@@ -34,8 +59,13 @@ export function fetchRemoveRateLimit(ids: Array<string | number>) {
   })
 }
 
-export function fetchRateLimitLogPage(params: Record<string, unknown>) {
-  return request.get<any>({ url: '/api/system/rate-limit/log/page', params })
+export function fetchRateLimitLogPage(
+  params: ApiPageQuery & { ruleCode?: string; requestPath?: string; clientIp?: string }
+) {
+  return request.get<ApiPageResult<RateLimitLog>>({
+    url: '/api/system/rate-limit/log/page',
+    params
+  })
 }
 
 export function fetchClearRateLimitLogs() {

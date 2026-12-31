@@ -81,7 +81,7 @@ export class TableCache<T> {
     this.enableLog = enableLog
   }
 
-  private log(message: string, ...args: any[]) {
+  private log(message: string, ...args: unknown[]) {
     if (this.enableLog) {
       console.log(`[TableCache] ${message}`, ...args)
     }

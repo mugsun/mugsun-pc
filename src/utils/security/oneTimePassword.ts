@@ -114,6 +114,7 @@ const OtpPanel = defineComponent({
                     'data-track-mask': '',
                     style: {
                       flex: '1 1 120px',
+                      color: 'var(--el-text-color-primary)',
                       fontFamily:
                         'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                       fontSize: '14px',

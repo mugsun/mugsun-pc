@@ -26,9 +26,9 @@ const cloudRouteMods = import.meta.glob<{ cloudRoutes: AppRouteRecord }>(
   { eager: true }
 )
 
-const gisRoutes = Object.values(gisRouteMods)[0]?.gisRoutes
-const trackRoutes = Object.values(trackRouteMods)[0]?.trackRoutes
-const aiRoutes = Object.values(aiRouteMods)[0]?.aiRoutes
+const gisRoutes = enableGis ? Object.values(gisRouteMods)[0]?.gisRoutes : undefined
+const trackRoutes = enableTrack ? Object.values(trackRouteMods)[0]?.trackRoutes : undefined
+const aiRoutes = enableAi ? Object.values(aiRouteMods)[0]?.aiRoutes : undefined
 export const cloudRoutes = enableCloud ? Object.values(cloudRouteMods)[0]?.cloudRoutes : undefined
 
 export const routeModules: AppRouteRecord[] = [

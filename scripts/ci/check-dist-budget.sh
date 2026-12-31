@@ -31,7 +31,10 @@ gzip_kb_of() {
   echo $(( (gz_bytes + 1023) / 1024 ))
 }
 
-mapfile -t ENTRY_BASENAMES < <(
+ENTRY_BASENAMES=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && ENTRY_BASENAMES+=("$line")
+done < <(
   grep -oE 'src="[^"]*assets/[^"]+\.js"' "$INDEX_HTML" \
     | sed -E 's/.*assets\///; s/"$//' \
     | sort -u
@@ -39,7 +42,10 @@ mapfile -t ENTRY_BASENAMES < <(
 [[ ${#ENTRY_BASENAMES[@]} -gt 0 ]] || die "未能从 ${INDEX_HTML} 解析入口 script"
 
 # 先抽 <link ... rel="modulepreload" ...> 标签再取 href，避免 rel/href 属性顺序变化漏检
-mapfile -t PRELOAD_BASENAMES < <(
+PRELOAD_BASENAMES=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && PRELOAD_BASENAMES+=("$line")
+done < <(
   grep -oE '<link[^>]*rel="modulepreload"[^>]*>' "$INDEX_HTML" \
     | grep -oE 'href="[^"]*assets/[^"]+\.js"' \
     | sed -E 's/.*assets\///; s/"$//' \
@@ -66,23 +72,25 @@ for base in "${ENTRY_BASENAMES[@]}"; do
   fi
 done
 
-for base in "${PRELOAD_BASENAMES[@]}"; do
-  [[ -z "$base" ]] && continue
-  file="${ASSETS}/${base}"
-  if [[ ! -f "$file" ]]; then
-    echo "check-dist-budget: FAIL 缺少预加载文件 ${file}" >&2
-    fail=1
-    continue
-  fi
-  raw_kb=$(( ($(wc -c < "$file") + 1023) / 1024 ))
-  gz_kb=$(gzip_kb_of "$file")
-  total_initial_gz_kb=$((total_initial_gz_kb + gz_kb))
-  log "预加载 ${base}: raw=${raw_kb} KiB, gzip=${gz_kb} KiB"
-  if grep -qE 'highlight\.js|hljs-keyword' "$file"; then
-    echo "check-dist-budget: FAIL 预加载 ${base} 拉入了 highlight.js（破坏首屏体积）" >&2
-    fail=1
-  fi
-done
+if (( ${#PRELOAD_BASENAMES[@]} > 0 )); then
+  for base in "${PRELOAD_BASENAMES[@]}"; do
+    [[ -z "$base" ]] && continue
+    file="${ASSETS}/${base}"
+    if [[ ! -f "$file" ]]; then
+      echo "check-dist-budget: FAIL 缺少预加载文件 ${file}" >&2
+      fail=1
+      continue
+    fi
+    raw_kb=$(( ($(wc -c < "$file") + 1023) / 1024 ))
+    gz_kb=$(gzip_kb_of "$file")
+    total_initial_gz_kb=$((total_initial_gz_kb + gz_kb))
+    log "预加载 ${base}: raw=${raw_kb} KiB, gzip=${gz_kb} KiB"
+    if grep -qE 'highlight\.js|hljs-keyword' "$file"; then
+      echo "check-dist-budget: FAIL 预加载 ${base} 拉入了 highlight.js（破坏首屏体积）" >&2
+      fail=1
+    fi
+  done
+fi
 
 log "首屏 JS 合计（entry + modulepreload）: gzip=${total_initial_gz_kb} KiB (预算 <= ${MAX_INITIAL_JS_GZIP_KB} KiB)"
 if [[ "$total_initial_gz_kb" -gt "$MAX_INITIAL_JS_GZIP_KB" ]]; then

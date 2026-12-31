@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, nextTick, ref, type App } from 'vue'
-import { createI18n } from 'vue-i18n'
+import { createApp, nextTick, ref, unref, type App } from 'vue'
+import i18n, { initLocale, LanguageEnum } from '@/locales'
+import { setPageTitle } from '@/utils/router'
 import ElementPlus from 'element-plus'
-import zh from '@/locales/langs/zh.json'
-import en from '@/locales/langs/en.json'
 import type { SearchSuggestItem } from '@/api/search'
 import type { AppRouteRecord } from '@/types/router'
 import type { WorkTab } from '@/types'
@@ -35,6 +34,8 @@ const mittOffMock = vi.fn((event: string, fn: (...args: unknown[]) => void) => {
   mittHandlers.get(event)?.delete(fn)
 })
 
+vi.mock('@/router', () => ({ router: { currentRoute: { value: { meta: {} } } } }))
+
 vi.mock('vue-router', () => ({
   useRouter: () => ({
     push: routerPush,
@@ -59,6 +60,7 @@ vi.mock('@/utils/sys', () => ({
 }))
 
 vi.mock('@/utils/router', () => ({
+  setPageTitle: vi.fn(),
   formatMenuTitle: (title: string) => {
     const map: Record<string, string> = {
       'menus.system.user': '用户管理',
@@ -134,16 +136,12 @@ async function flushTicks(count = 4) {
 async function mountComponent(locale: 'zh' | 'en' = 'zh') {
   host = document.createElement('div')
   document.body.appendChild(host)
-  const i18n = createI18n({
-    legacy: false,
-    locale,
-    messages: { zh, en }
-  })
+  // 与真实切换入口共用应用级 i18n，每次挂载先复位到测试指定语言。
+  await initLocale(locale === 'zh' ? LanguageEnum.ZH : LanguageEnum.EN)
   app = createApp(ArtGlobalSearch)
   app.use(ElementPlus).use(i18n)
   app.mount(host)
   await flushTicks()
-  return { i18n }
 }
 
 function dispatchKey(key: string, init: KeyboardEventInit = {}) {
@@ -392,7 +390,7 @@ describe('ArtGlobalSearch 全局命令面板', () => {
   })
 
   it('快捷动作：主题切换 / 语言切换 / 锁屏 / 系统设置 / 返回工作台均可触发', async () => {
-    const { i18n } = await mountComponent('zh')
+    await mountComponent('zh')
 
     // 1) 主题切换
     await openDialog()
@@ -406,7 +404,8 @@ describe('ArtGlobalSearch 全局命令面板', () => {
     await typeQuery('english')
     dispatchKey('Enter')
     await flushTicks()
-    expect(i18n.global.locale.value).toBe('en')
+    expect(unref(i18n.global.locale)).toBe('en')
+    expect(setPageTitle).toHaveBeenCalledTimes(1)
     expect(setLanguageMock).toHaveBeenCalledWith('en')
     await vi.advanceTimersByTimeAsync(60)
     expect(refreshMock).toHaveBeenCalledTimes(1)

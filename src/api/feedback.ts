@@ -6,11 +6,11 @@ import { TRACE_HEADER } from '@/utils/http/traceId'
 export function uploadFeedbackFile(file: File) {
   const data = new FormData()
   data.append('file', file)
-  return request.post<any>({ url: '/api/system/file/upload', data })
+  return request.post<ApiEntity<'SysAttach'>>({ url: '/api/system/file/upload', data })
 }
 
 /** 用户提交反馈 */
-export function submitFeedback(data: Record<string, any>) {
+export function submitFeedback(data: ApiEntity<'SysFeedback'>) {
   return request.post<void>({
     url: '/api/system/feedback/submit',
     data,
@@ -19,8 +19,11 @@ export function submitFeedback(data: Record<string, any>) {
 }
 
 /** 后台反馈分页 */
-export function fetchFeedbackPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/feedback/page', params })
+export function fetchFeedbackPage(params: ApiPageQuery & { status?: number; name?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysFeedback'>>>({
+    url: '/api/system/feedback/page',
+    params
+  })
 }
 
 const feedbackAttachmentUrl = (id: number | string) => `/api/system/feedback/attachment/${id}`
@@ -69,7 +72,7 @@ export function fetchRemoveFeedback(ids: (number | string)[]) {
  * traceId 放进 X-Trace-Id 头，后端沿用它作为本次请求的链路编号。
  */
 export function fetchChangelogRecent(limit = 5, opts: { traceId?: string } = {}) {
-  return request.get<any[]>({
+  return request.get<ApiEntity<'SysChangelog'>[]>({
     url: '/api/system/changelog/recent',
     params: { limit },
     showErrorMessage: false,
@@ -77,15 +80,23 @@ export function fetchChangelogRecent(limit = 5, opts: { traceId?: string } = {})
   })
 }
 
-export function fetchChangelogPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/changelog/page', params })
+export function fetchChangelogPage(params: ApiPageQuery & { changeType?: string; name?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysChangelog'>>>({
+    url: '/api/system/changelog/page',
+    params
+  })
 }
 
 export function fetchChangelogDetail(id: number | string) {
-  return request.get<any>({ url: '/api/system/changelog/detail', params: { id } })
+  return request.get<ApiEntity<'SysChangelog'>>({
+    url: '/api/system/changelog/detail',
+    params: { id }
+  })
 }
 
-export function fetchSaveChangelog(data: Record<string, any>) {
+export function fetchSaveChangelog(
+  data: Omit<ApiEntity<'SysChangelog'>, 'publishTime'> & { publishTime?: string | null }
+) {
   return request.post<void>({
     url: '/api/system/changelog/submit',
     data,

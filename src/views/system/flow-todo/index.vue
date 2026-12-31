@@ -541,7 +541,11 @@
     try {
       const result = await fetchFlowMyTodo()
       if (seq !== loadSeq) return
-      const rows = (result ?? []).map((row) => ({ ...row, buttons: [], actionsFailed: false }))
+      const rows = (result ?? []).map((row) => ({
+        ...row,
+        buttons: [] as string[],
+        actionsFailed: false
+      }))
       if (id && taskQuery.value === targetTaskId) {
         const target = rows.find((row) => String(row.taskId) === id)
         if (target) void showHistory(target)

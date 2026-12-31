@@ -1,10 +1,15 @@
 import request from '@/utils/http'
 
-export function fetchApiScopePage(params: Record<string, unknown>) {
-  return request.get<any>({ url: '/api/system/api-scope/page', params })
+export function fetchApiScopePage(
+  params: ApiPageQuery & { name?: string; scopeType?: number; status?: number }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysApiScope'>>>({
+    url: '/api/system/api-scope/page',
+    params
+  })
 }
 
-export function fetchSaveApiScope(data: Record<string, unknown>) {
+export function fetchSaveApiScope(data: ApiEntity<'SysApiScope'>) {
   return request.post<void>({ url: '/api/system/api-scope/submit', data, showSuccessMessage: true })
 }
 

@@ -51,7 +51,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/api/cache', () => api)
 vi.mock('@/utils/ui/confirmDanger', () => api)
 vi.mock('@/api/track', () => api)
-vi.mock('@/modules/flags', () => ({ isTrackRuntimeOn: () => true }))
+vi.mock('@/modules/flags', () => ({ enableTrack: true, isTrackRuntimeOn: () => true }))
 vi.mock('../../../modules/gis/api', () => api)
 vi.mock('@/api/user', () => ({ fetchUserPage: vi.fn() }))
 vi.mock('@/utils/http/error', () => ({ isNetworkError: () => false }))

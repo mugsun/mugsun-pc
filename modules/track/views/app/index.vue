@@ -500,7 +500,7 @@
   })
 
   const displayAppColumns = computed(() =>
-    columns.value.map((col: any) => (isNarrow.value ? { ...col, fixed: undefined } : col))
+    (columns?.value ?? []).map((col) => (isNarrow.value ? { ...col, fixed: undefined } : col))
   )
 
   // ===== 新增成功展示 appKey + 接入片段 =====

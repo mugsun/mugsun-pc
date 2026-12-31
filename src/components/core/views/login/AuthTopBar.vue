@@ -86,13 +86,10 @@
   import AuthBrandLogo from './AuthBrandLogo.vue'
   import { useI18n } from 'vue-i18n'
   import { useSettingStore } from '@/store/modules/setting'
-  import { useUserStore } from '@/store/modules/user'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import { themeAnimation } from '@/utils/ui/animation'
-  import { useRouter } from 'vue-router'
-  import { languageOptions, setAppLocale } from '@/locales'
-  import { loadElementLocale } from '@/locales/element'
-  import { setPageTitle } from '@/utils/router'
+  import { languageOptions } from '@/locales'
+  import { switchAppLanguage } from '@/locales/switchLocale'
   import { LanguageEnum } from '@/enums/appEnum'
   import AppConfig from '@/config'
 
@@ -107,10 +104,8 @@
   )
 
   const settingStore = useSettingStore()
-  const userStore = useUserStore()
   const { isDark, systemThemeColor } = storeToRefs(settingStore)
   const { shouldShowThemeToggle, shouldShowLanguage } = useHeaderBar()
-  const router = useRouter()
   const { locale } = useI18n()
 
   const mainColors = AppConfig.systemMainColor
@@ -118,10 +113,7 @@
   const paletteOpen = ref(false)
 
   const changeLanguage = async (lang: LanguageEnum): Promise<void> => {
-    if (locale.value === lang) return
-    await Promise.all([setAppLocale(lang), loadElementLocale(lang)])
-    userStore.setLanguage(lang)
-    setPageTitle(router.currentRoute.value)
+    await switchAppLanguage(lang)
   }
 
   const changeThemeColor = (color: string) => {

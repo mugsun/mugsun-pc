@@ -2,17 +2,117 @@ import request from '@/utils/http'
 import { TRACE_HEADER } from '@/utils/http/traceId'
 import i18n, { $t } from '@/locales'
 import { AppRouteRecord } from '@/types/router'
+import type { MenuTreeNode } from './menu'
+
+export type DeptTreeNode = Omit<ApiEntity<'SysDept'>, 'children'> & { children?: DeptTreeNode[] }
+export type GenDatasource = {
+  id?: ApiId
+  name?: string
+  driver?: string
+  url?: string
+  dsName?: string
+  jdbcUrl?: string
+  username?: string
+  password?: string
+  connectStatus?: number
+  connectMsg?: string
+  status?: number
+  remark?: string
+}
+export type GenScheme = {
+  id?: ApiId
+  schemeName?: string
+  schemeCode?: string
+  basePackage?: string
+  moduleName?: string
+  author?: string
+  tablePrefix?: string
+  parentMenuId?: ApiId
+  status?: number
+  remark?: string
+}
+export type GenMeta = {
+  table: ApiEntity<'GenTable'>
+  columns: (ApiEntity<'GenColumn'> & { columnName: string })[]
+}
+export type OnlineRow = ApiRecord & { id?: ApiId }
+export type FlowDefinition = {
+  id: ApiId
+  flowCode: string
+  flowName: string
+  version: string | number
+  formKey?: string
+  formSchema?: string
+  isPublish: number
+  status: number
+  createTime?: string
+}
+export type FlowNode = { nodeCode: string; nodeName: string }
+export type FlowTask = {
+  id?: ApiId
+  taskId: ApiId
+  instanceId: ApiId
+  flowName: string
+  businessId?: string
+  nodeCode?: string
+  nodeName?: string
+  flowStatus?: string | number
+  createTime?: string
+}
+export type FlowHistory = FlowTask & {
+  message?: string
+  skipType?: string
+  handler?: string
+  approver?: string
+  aiTrace?: {
+    runId?: ApiId
+    aiFlowId?: ApiId
+    durationMs?: number
+    errorCode?: string
+    errorMsg?: string
+    inputSummary?: string
+    output?: { ai_summary?: string; ai_pass?: boolean; ai_reason?: string }
+  }
+}
+export type FlowForm = {
+  taskId?: ApiId
+  instanceId?: ApiId
+  option?: string
+  data?: ApiRecord
+  fieldPerms?: Record<string, 'READ' | 'WRITE' | 'NONE'>
+} & ({ hasForm: true; schema: string } | { hasForm?: false; schema?: string })
+export type JobServer = {
+  id?: ApiId
+  serverName?: string
+  serverUrl?: string
+  appName?: string
+  password?: string
+  syncStatus?: number
+  remark?: string
+}
+export type ReportPoint = { name: string; value: number | string }
+export type OnlineSession = {
+  stale?: boolean | 0 | 1
+  loginId: ApiId
+  username: string
+  nickname?: string
+  deviceType?: string
+  ip?: string
+  loginTime?: string
+  tokenMask?: string
+  userAgent?: string
+}
 
 const tOr = (key: string, fallback: string): string => (i18n.global.te(key) ? $t(key) : fallback)
 
-// 用户域 → @/api/user，角色域 → @/api/role，字典域 → @/api/dict（均 openapi 生成类型，无 any）
+// 用户域 → @/api/user，角色域 → @/api/role，字典域 → @/api/dict（均使用 OpenAPI 生成类型）
 // ===== 部门 =====
-export function fetchDeptTree(params?: Record<string, any>) {
-  return request.get<any[]>({ url: '/api/system/dept/tree', params })
+export function fetchDeptTree(params?: ApiPageQuery & { deptName?: string; fullName?: string }) {
+  return request.get<DeptTreeNode[]>({ url: '/api/system/dept/tree', params })
 }
 /** 用户、角色表单的部门树。管理页仍走 /tree。 */
 export function fetchDeptOptions() {
-  return request.get<any[]>({ url: '/api/system/dept/options' })
+  return request.get<DeptTreeNode[]>({ url: '/api/system/dept/options' })
 }
 export function fetchDeptSelect() {
   return request.get<Array<{ label: string; value: string }>>({ url: '/api/system/dept/select' })
@@ -23,7 +123,7 @@ export function fetchDeptLeaders(keyword?: string) {
     params: keyword ? { keyword } : undefined
   })
 }
-export function fetchSaveDept(data: Record<string, any>) {
+export function fetchSaveDept(data: ApiEntity<'SysDept'>) {
   return request.post<void>({ url: '/api/system/dept/submit', data })
 }
 export function fetchRemoveDept(ids: (number | string)[] | number | string) {
@@ -34,14 +134,16 @@ export function fetchRemoveDept(ids: (number | string)[] | number | string) {
 }
 
 // ===== 岗位 =====
-export function fetchGetPostList(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/post/page', params })
+export function fetchGetPostList(
+  params: ApiPageQuery & { postName?: string; postCode?: string; category?: string }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysPost'>>>({ url: '/api/system/post/page', params })
 }
 /** 岗位下拉选项（value=id / label=岗位名） */
 export function fetchPostSelect() {
   return request.get<Array<{ label: string; value: number }>>({ url: '/api/system/post/select' })
 }
-export function fetchSavePost(data: Record<string, any>) {
+export function fetchSavePost(data: ApiEntity<'SysPost'>) {
   return request.post<void>({ url: '/api/system/post/submit', data })
 }
 export function fetchRemovePost(ids: (number | string)[] | number | string) {
@@ -55,9 +157,9 @@ export function fetchRemovePost(ids: (number | string)[] | number | string) {
 // ===== 角色 =====（CRUD/授权/下拉已迁至 @/api/role）
 // 菜单树
 export function fetchMenuTree() {
-  return request.get<any[]>({ url: '/api/system/menu/tree' })
+  return request.get<MenuTreeNode[]>({ url: '/api/system/menu/tree' })
 }
-export function fetchSaveMenu(data: Record<string, any>) {
+export function fetchSaveMenu(data: ApiEntity<'SysMenu'>) {
   return request.post<void>({ url: '/api/system/menu/submit', data })
 }
 export function fetchRemoveMenu(ids: (number | string)[] | number | string) {
@@ -68,10 +170,15 @@ export function fetchRemoveMenu(ids: (number | string)[] | number | string) {
 }
 
 // ===== 参数 =====
-export function fetchParamPage(params?: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/param/page', params })
+export function fetchParamPage(
+  params?: ApiPageQuery & { paramName?: string; paramKey?: string; paramValue?: string }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysParam'>>>({
+    url: '/api/system/param/page',
+    params
+  })
 }
-export function fetchSaveParam(data: Record<string, any>) {
+export function fetchSaveParam(data: ApiEntity<'SysParam'>) {
   return request.post<void>({ url: '/api/system/param/submit', data })
 }
 export function fetchRemoveParam(ids: (number | string)[] | number | string) {
@@ -82,10 +189,13 @@ export function fetchRemoveParam(ids: (number | string)[] | number | string) {
 }
 
 // ===== 邮件模板 =====
-export function fetchMailTemplatePage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/mail-template/page', params })
+export function fetchMailTemplatePage(params: ApiPageQuery & { name?: string; code?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysMailTemplate'>>>({
+    url: '/api/system/mail-template/page',
+    params
+  })
 }
-export function fetchSaveMailTemplate(data: Record<string, any>) {
+export function fetchSaveMailTemplate(data: ApiEntity<'SysMailTemplate'>) {
   return request.post<void>({
     url: '/api/system/mail-template/submit',
     data,
@@ -99,14 +209,17 @@ export function fetchRemoveMailTemplate(ids: (number | string)[] | number | stri
     showSuccessMessage: true
   })
 }
-export function fetchSendTestMail(data: Record<string, any>) {
+export function fetchSendTestMail(data: { code: string; to: string; params?: ApiRecord }) {
   return request.post<string>({ url: '/api/system/mail-template/send-test', data })
 }
 
-export function fetchSerialNumberPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/serial-number/page', params })
+export function fetchSerialNumberPage(params: ApiPageQuery & { name?: string; code?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysSerialNumber'>>>({
+    url: '/api/system/serial-number/page',
+    params
+  })
 }
-export function fetchSaveSerialNumber(data: Record<string, any>) {
+export function fetchSaveSerialNumber(data: ApiEntity<'SysSerialNumber'>) {
   return request.post<void>({
     url: '/api/system/serial-number/submit',
     data,
@@ -127,15 +240,23 @@ export function fetchGenerateSerialNumber(code: string, count: number) {
     showSuccessMessage: true
   })
 }
-export function fetchSerialNumberRecords(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/serial-number/record/page', params })
+export function fetchSerialNumberRecords(params: ApiPageQuery & { code?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysSerialNumberRecord'>>>({
+    url: '/api/system/serial-number/record/page',
+    params
+  })
 }
 
 // ===== 系统字典 / 业务字典 =====（树/批量/CRUD 已迁至 @/api/dict）
 
 // ===== 租户 =====
-export function fetchTenantList(params?: Record<string, any>) {
-  return request.get<any[]>({ url: '/api/system/tenant/list', params })
+export function fetchTenantList(
+  params?: ApiPageQuery & { tenantName?: string; tenantCode?: string; status?: number }
+) {
+  return request.get<(ApiRow<'SysTenant'> & { tenantId?: string })[]>({
+    url: '/api/system/tenant/list',
+    params
+  })
 }
 /** 创建租户：返回编号与管理员一次性口令（仅此一次） */
 export interface CreateTenantResult {
@@ -143,7 +264,7 @@ export interface CreateTenantResult {
   initialPassword: string
 }
 
-export function fetchCreateTenant(data: Record<string, any>) {
+export function fetchCreateTenant(data: ApiEntity<'SysTenant'>) {
   return request.post<CreateTenantResult>({ url: '/api/system/tenant/create', data })
 }
 export function fetchRemoveTenant(ids: (number | string)[] | number | string) {
@@ -152,7 +273,7 @@ export function fetchRemoveTenant(ids: (number | string)[] | number | string) {
     data: Array.isArray(ids) ? ids : [ids]
   })
 }
-export function fetchUpdateTenant(data: Record<string, any>) {
+export function fetchUpdateTenant(data: ApiEntity<'SysTenant'>) {
   return request.post<void>({ url: '/api/system/tenant/update', data })
 }
 
@@ -175,13 +296,16 @@ export function fetchTenantCaptcha(
 }
 
 // ===== 租户套餐 =====
-export function fetchTenantPackagePage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/tenant-package/page', params })
+export function fetchTenantPackagePage(params: ApiPageQuery & { name?: string; status?: number }) {
+  return request.get<ApiPageResult<ApiRow<'SysTenantPackage'>>>({
+    url: '/api/system/tenant-package/page',
+    params
+  })
 }
 export function fetchTenantPackageList() {
-  return request.get<any[]>({ url: '/api/system/tenant-package/list' })
+  return request.get<ApiEntity<'SysTenantPackage'>[]>({ url: '/api/system/tenant-package/list' })
 }
-export function fetchSubmitTenantPackage(data: Record<string, any>) {
+export function fetchSubmitTenantPackage(data: ApiEntity<'SysTenantPackage'>) {
   return request.post<void>({ url: '/api/system/tenant-package/submit', data })
 }
 export function fetchRemoveTenantPackage(ids: (number | string)[] | number | string) {
@@ -252,13 +376,19 @@ export function fetchUserEffectivePermissions(userId: string | number) {
 }
 
 // ===== 通知公告 =====
-export function fetchNoticePage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/notice/page', params })
+export function fetchNoticePage(
+  params: ApiPageQuery & { title?: string; category?: string; beginTime?: string; endTime?: string }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysNotice'>>>({ url: '/api/system/notice/page', params })
 }
-export function fetchNoticeDetail(id: number | string) {
-  return request.get<any>({ url: '/api/system/notice/detail', params: { id } })
+export type NoticeScope = Required<ApiEntity<'NoticeScopeItem'>>
+export function fetchNoticeDetail(id: ApiId) {
+  return request.get<Omit<ApiRow<'SysNotice'>, 'scopeList'> & { scopeList: NoticeScope[] }>({
+    url: '/api/system/notice/detail',
+    params: { id }
+  })
 }
-export function fetchSaveNotice(data: Record<string, any>) {
+export function fetchSaveNotice(data: ApiEntity<'SysNotice'>) {
   return request.post<void>({ url: '/api/system/notice/submit', data })
 }
 export function fetchRemoveNotice(ids: (number | string)[] | number | string) {
@@ -268,12 +398,18 @@ export function fetchRemoveNotice(ids: (number | string)[] | number | string) {
   })
 }
 /** 某公告的阅读记录分页（谁读了/次数/首末时间） */
-export function fetchNoticeReadPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/notice/read/page', params })
+export function fetchNoticeReadPage(params: ApiPageQuery & { noticeId: ApiId }) {
+  return request.get<ApiPageResult<ApiRow<'SysNoticeRead'>>>({
+    url: '/api/system/notice/read/page',
+    params
+  })
 }
 /** 我可见的通知分页（按可见范围过滤 + 已读标记） */
-export function fetchMyNoticePage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/notice/my/page', params })
+export function fetchMyNoticePage(params: ApiPageQuery & { category?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysNotice'>>>({
+    url: '/api/system/notice/my/page',
+    params
+  })
 }
 /** 标记通知已读（幂等，首读计 UV） */
 export function fetchReadNotice(noticeId: number | string) {
@@ -288,7 +424,7 @@ export function fetchMyNoticeUnreadCount() {
 export function fetchUploadFile(file: File) {
   const form = new FormData()
   form.append('file', file)
-  return request.post<any>({ url: '/api/system/file/upload', data: form })
+  return request.post<ApiEntity<'SysAttach'>>({ url: '/api/system/file/upload', data: form })
 }
 /** 直传签发回执（supported=false 表示当前平台不支持预签名，回退 multipart） */
 export interface PresignedPutResult {
@@ -311,7 +447,7 @@ export function fetchPresignedPut(data: {
 }
 /** 两段式直传·回填登记（ticket 一次性，fileSize 客户端上报展示值） */
 export function fetchCreateAttach(data: { ticket: string; fileSize?: number }) {
-  return request.post<any>({ url: '/api/system/file/create', data })
+  return request.post<ApiEntity<'SysAttach'>>({ url: '/api/system/file/create', data })
 }
 export function fetchRemoveAttach(ids: (number | string)[] | number | string) {
   return request.post<void>({
@@ -321,12 +457,29 @@ export function fetchRemoveAttach(ids: (number | string)[] | number | string) {
 }
 
 // ===== 操作日志 =====
-export function fetchOperLogPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/oper-log/page', params })
+export function fetchOperLogPage(
+  params: ApiPageQuery & {
+    title?: string
+    operator?: string
+    status?: number
+    beginTime?: string
+    endTime?: string
+  }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysOperLog'>>>({
+    url: '/api/system/oper-log/page',
+    params
+  })
 }
 /** 审计完整性验签：重算哈希链 + SM2 验签，定位首个被篡改记录（limit>0 只校最近 N 条） */
 export function fetchOperLogVerify(limit?: number) {
-  return request.get<any>({
+  return request.get<{
+    valid: boolean
+    message: string
+    tamperedId?: ApiId
+    reason?: string
+    verifiedBefore?: number
+  }>({
     url: '/api/system/oper-log/verify',
     params: { limit },
     // 全量验签可能遍历数千条 SM3/SM2，默认 15s 易超时
@@ -364,16 +517,27 @@ export function fetchLogTraceTimeline(traceId: string) {
   })
 }
 
-export function fetchApiLogPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/api-log/page', params })
+export function fetchApiLogPage(
+  params: ApiPageQuery & { slow?: number; traceId?: string; uri?: string }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysApiLog'>>>({
+    url: '/api/system/api-log/page',
+    params
+  })
 }
 
 // ===== 错误日志 =====
-export function fetchErrorLogPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/error-log/page', params })
+export function fetchErrorLogPage(params: ApiPageQuery & { status?: number; traceId?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysErrorLog'>>>({
+    url: '/api/system/error-log/page',
+    params
+  })
 }
 export function fetchErrorLogDetail(id: number | string) {
-  return request.get<any>({ url: '/api/system/error-log/detail', params: { id } })
+  return request.get<ApiEntity<'SysErrorLog'>>({
+    url: '/api/system/error-log/detail',
+    params: { id }
+  })
 }
 /** 认领处理：status 1 已处理 / 2 已忽略，附处理备注 */
 export function fetchHandleErrorLog(data: { id: number | string; status: number; note?: string }) {
@@ -390,7 +554,13 @@ export function fetchRemoveErrorLog(id: number | string) {
 // ===== 服务监控 =====
 /** 拉取 actuator 指标明细（经 /api 代理转发；端点受 sys:monitor:list 鉴权，请求头自动携带 token；裸 micrometer JSON 无 R 信封，走 skipEnvelope 旁路） */
 export function fetchActuatorMetric(name: string) {
-  return request.get<any>({ url: `/api/actuator/metrics/${name}`, skipEnvelope: true })
+  return request.get<{
+    name: string
+    description?: string
+    baseUnit?: string
+    measurements: { statistic: string; value: number }[]
+    availableTags?: { tag: string; values: string[] }[]
+  }>({ url: `/api/actuator/metrics/${name}`, skipEnvelope: true })
 }
 /** 在线数据库文档 markdown（在线查看 + 下载） */
 export function fetchDbDoc() {
@@ -398,18 +568,26 @@ export function fetchDbDoc() {
 }
 
 // ===== 数据变更记录 =====
-export function fetchDataAuditPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/data-audit/page', params })
+export function fetchDataAuditPage(
+  params: ApiPageQuery & { bizTable?: string; action?: string; requestPath?: string }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysDataAudit'>>>({
+    url: '/api/system/data-audit/page',
+    params
+  })
 }
-export function fetchDataAuditDetail(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/data-audit/detail', params })
+export function fetchDataAuditDetail(params: { id: ApiId } & ApiRecord) {
+  return request.get<ApiRow<'SysDataAudit'> & { bizTable: string; operatorName?: string }>({
+    url: '/api/system/data-audit/detail',
+    params
+  })
 }
 
 // ===== 对象存储配置 =====
-export function fetchOssPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/oss/page', params })
+export function fetchOssPage(params: ApiPageQuery) {
+  return request.get<ApiPageResult<ApiRow<'SysOss'>>>({ url: '/api/system/oss/page', params })
 }
-export function fetchSaveOss(data: Record<string, any>) {
+export function fetchSaveOss(data: ApiEntity<'SysOss'>) {
   return request.post<void>({ url: '/api/system/oss/submit', data })
 }
 export function fetchRemoveOss(ids: (number | string)[] | number | string) {
@@ -426,10 +604,10 @@ export function fetchProbeOss(id: number | string) {
 }
 
 // ===== 短信平台配置 =====
-export function fetchSmsPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/sms/page', params })
+export function fetchSmsPage(params: ApiPageQuery) {
+  return request.get<ApiPageResult<ApiRow<'SysSms'>>>({ url: '/api/system/sms/page', params })
 }
-export function fetchSaveSms(data: Record<string, any>) {
+export function fetchSaveSms(data: ApiEntity<'SysSms'>) {
   return request.post<void>({ url: '/api/system/sms/submit', data })
 }
 export function fetchRemoveSms(ids: (number | string)[] | number | string) {
@@ -447,10 +625,12 @@ export function fetchDebugSms(data: { id: number | string; phone: string }) {
 
 // ===== 在线代码生成 =====
 export function fetchGenDatasource() {
-  return request.get<any>({ url: '/api/system/gen/datasource' })
+  return request.get<GenDatasource>({ url: '/api/system/gen/datasource' })
 }
 export function fetchGenTables(datasourceId?: string) {
-  return request.get<any[]>({
+  return request.get<
+    { tableName: string; tableComment?: string; name?: string; comment?: string }[]
+  >({
     url: '/api/system/gen/tables',
     params: datasourceId ? { datasourceId } : {}
   })
@@ -460,7 +640,7 @@ export function fetchGenDatasourcePage(params: {
   pageSize: number
   name?: string
 }) {
-  return request.get<{ records: any[]; totalRow: number }>({
+  return request.get<ApiPageResult<GenDatasource>>({
     url: '/api/system/gen-datasource/page',
     params
   })
@@ -470,7 +650,7 @@ export function fetchGenDatasourceOptions() {
     url: '/api/system/gen-datasource/options'
   })
 }
-export function fetchSaveGenDatasource(data: Record<string, any>) {
+export function fetchSaveGenDatasource(data: GenDatasource) {
   return request.post<{ id: string; connected: boolean; message: string }>({
     url: '/api/system/gen-datasource/save',
     data
@@ -490,15 +670,15 @@ export function fetchTestGenDatasource(id: string) {
   })
 }
 export function fetchGenSchemePage(params: { pageNum: number; pageSize: number; name?: string }) {
-  return request.get<{ records: any[]; totalRow: number }>({
+  return request.get<ApiPageResult<GenScheme>>({
     url: '/api/system/gen-scheme/page',
     params
   })
 }
 export function fetchEnabledGenScheme() {
-  return request.get<any>({ url: '/api/system/gen-scheme/enabled' })
+  return request.get<GenScheme | null>({ url: '/api/system/gen-scheme/enabled' })
 }
-export function fetchSaveGenScheme(data: Record<string, any>) {
+export function fetchSaveGenScheme(data: GenScheme) {
   return request.post<{ id: string; enabled: boolean }>({
     url: '/api/system/gen-scheme/save',
     data
@@ -532,7 +712,7 @@ export function fetchGenImport(data: {
   })
 }
 export function fetchGenList() {
-  return request.get<any[]>({ url: '/api/system/gen/list' })
+  return request.get<ApiRow<'GenTable'>[]>({ url: '/api/system/gen/list' })
 }
 export function fetchGenRemove(tableId: number | string) {
   return request.post<void>({
@@ -542,12 +722,12 @@ export function fetchGenRemove(tableId: number | string) {
   })
 }
 export function fetchGenMeta(tableId: number | string) {
-  return request.get<{ table: any; columns: any[] }>({
+  return request.get<GenMeta>({
     url: '/api/system/gen/meta',
     params: { tableId }
   })
 }
-export function fetchSaveGenMeta(data: { table: any; columns: any[] }) {
+export function fetchSaveGenMeta(data: GenMeta) {
   return request.post<void>({
     url: '/api/system/gen/meta/save',
     data,
@@ -577,21 +757,24 @@ export function downloadGenZip(tableId: number | string) {
 }
 // 在线（低代码）运行时表单
 export function fetchOnlineForms() {
-  return request.get<any[]>({ url: '/api/system/online-form/forms' })
+  return request.get<ApiRow<'GenTable'>[]>({ url: '/api/system/online-form/forms' })
 }
 export function fetchOnlineMeta(tableId: number | string) {
-  return request.get<{ table: any; columns: any[] }>({
+  return request.get<GenMeta>({
     url: '/api/system/online-form/meta',
     params: { tableId }
   })
 }
-export function fetchOnlineData(tableId: number | string, params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/online-form/page', params: { tableId, ...params } })
+export function fetchOnlineData(tableId: number | string, params: ApiPageQuery) {
+  return request.get<ApiPageResult<OnlineRow>>({
+    url: '/api/system/online-form/page',
+    params: { tableId, ...params }
+  })
 }
 export function fetchOnlineDetail(tableId: number | string, id: number | string) {
-  return request.get<any>({ url: '/api/system/online-form/detail', params: { tableId, id } })
+  return request.get<OnlineRow>({ url: '/api/system/online-form/detail', params: { tableId, id } })
 }
-export function fetchOnlineSave(tableId: number | string, data: Record<string, any>) {
+export function fetchOnlineSave(tableId: number | string, data: OnlineRow) {
   return request.post<void>({
     url: '/api/system/online-form/save',
     params: { tableId },
@@ -624,18 +807,18 @@ export function fetchDdlSync(tableId: number | string, force = false, showSucces
   })
 }
 export function fetchAiDraft(description: string) {
-  return request.post<{ table: any; columns: any[] }>({
+  return request.post<GenMeta>({
     url: '/api/system/gen/ai/draft',
     data: { description }
   })
 }
-export function fetchAiConfirm(data: { table: any; columns: any[]; build: boolean }) {
+export function fetchAiConfirm(data: GenMeta & { build: boolean }) {
   return request.post<number | string>({ url: '/api/system/gen/ai/confirm', data })
 }
 
 // ===== 工作流治理 =====
 export function fetchFlowDefinitions() {
-  return request.get<any[]>({ url: '/api/system/flow/definitions' })
+  return request.get<FlowDefinition[]>({ url: '/api/system/flow/definitions' })
 }
 export function fetchFlowDeploy() {
   return request.post<string>({ url: '/api/system/flow/deploy' })
@@ -663,11 +846,18 @@ export function fetchLeaveStart(data: {
   })
 }
 /** 图形设计部署：结构化设计生成 warm-flow 定义并发布 */
-export function fetchFlowDesign(data: Record<string, any>) {
+export function fetchFlowDesign(
+  data: Omit<ApiSchema<'FlowDesign'>, 'formKey'> & { formKey?: string | null }
+) {
   return request.post<number>({ url: '/api/system/flow/design', data })
 }
 /** 图形流程部署：递归节点树（条件分支/并行/会签）翻译并发布 */
-export function fetchFlowDesignGraph(data: Record<string, any>) {
+export function fetchFlowDesignGraph(
+  data: Omit<ApiSchema<'GraphDesign'>, 'formKey' | 'category'> & {
+    formKey?: string | null
+    category?: string | null
+  }
+) {
   return request.post<number>({ url: '/api/system/flow/design-graph', data })
 }
 /** 定义管理：发布/取消发布/启用/停用/复制新版本/删除 */
@@ -697,7 +887,7 @@ export function fetchFlowDefRemove(ids: (number | string)[]) {
 export function fetchFlowStartBy(
   flowCode: string,
   businessId: string,
-  param?: { variable?: Record<string, any> }
+  param?: { variable?: ApiRecord }
 ) {
   return request.post<string>({
     url: `/api/system/flow/start-by/${encodeURIComponent(flowCode)}/${encodeURIComponent(businessId)}`,
@@ -708,36 +898,36 @@ export function fetchFlowStartBy(
 }
 /** 发起表单：流程发起节点绑定表单（发起页填业务数据） */
 export function fetchFlowStartForm(flowCode: string) {
-  return request.get<Record<string, any>>({
+  return request.get<FlowForm>({
     url: '/api/system/flow/form/start',
     params: { flowCode }
   })
 }
 /** 办理表单：任务节点绑定表单 + 已填数据 + 字段级权限 */
 export function fetchFlowTaskForm(taskId: number | string) {
-  return request.get<Record<string, any>>({
+  return request.get<FlowForm>({
     url: '/api/system/flow/form/task',
     params: { taskId }
   })
 }
 /** 查看表单：实例业务数据只读回显 */
 export function fetchFlowInstanceForm(instanceId: number | string) {
-  return request.get<Record<string, any>>({
+  return request.get<FlowForm>({
     url: '/api/system/flow/form/instance',
     params: { instanceId }
   })
 }
 export function fetchFlowMyTodo() {
-  return request.get<any[]>({ url: '/api/system/flow/my-todo' })
+  return request.get<FlowTask[]>({ url: '/api/system/flow/my-todo' })
 }
 export function fetchFlowClaimList() {
-  return request.get<any[]>({ url: '/api/system/flow/claim-list' })
+  return request.get<FlowTask[]>({ url: '/api/system/flow/claim-list' })
 }
 export function fetchFlowClaim(taskId: number | string) {
   return request.post<void>({ url: `/api/system/flow/claim/${taskId}` })
 }
 export function fetchFlowRunning(params?: { instanceId?: string; flowCode?: string }) {
-  return request.get<any[]>({ url: '/api/system/flow/running', params })
+  return request.get<FlowTask[]>({ url: '/api/system/flow/running', params })
 }
 export function fetchStopRunningFlow(instanceId: string, reason: string) {
   return request.post<void>({
@@ -752,23 +942,34 @@ export function fetchResumeRunningFlow(instanceId: string) {
   return request.post<void>({ url: '/api/system/flow/running/resume', data: { instanceId } })
 }
 export function fetchFlowMyCopy() {
-  return request.get<any[]>({ url: '/api/system/flow/my-copy' })
+  return request.get<FlowTask[]>({ url: '/api/system/flow/my-copy' })
 }
 /** 审批中心·我发起 */
 export function fetchFlowMyStarted() {
-  return request.get<any[]>({ url: '/api/system/flow/my-started' })
+  return request.get<FlowTask[]>({ url: '/api/system/flow/my-started' })
 }
 /** 审批中心·已办 */
 export function fetchFlowMyDone() {
-  return request.get<any[]>({ url: '/api/system/flow/my-done' })
+  return request.get<FlowTask[]>({ url: '/api/system/flow/my-done' })
 }
 /** 流程图进度：节点+状态 */
 export function fetchFlowProgress(instanceId: number | string) {
-  return request.get<any[]>({ url: '/api/system/flow/progress', params: { instanceId } })
+  return request.get<
+    (FlowNode & {
+      status: string
+      seq?: number
+      handlers?: string
+      message?: string
+      createTime?: string
+    })[]
+  >({ url: '/api/system/flow/progress', params: { instanceId } })
 }
 /** 下一节点审批人预测 */
 export function fetchFlowNextApprovers(taskId: number | string) {
-  return request.get<any[]>({ url: '/api/system/flow/next-approvers', params: { taskId } })
+  return request.get<(FlowNode & { end: boolean; approvers: { id: ApiId; name: string }[] })[]>({
+    url: '/api/system/flow/next-approvers',
+    params: { taskId }
+  })
 }
 export function fetchFlowTaskBatchActions(taskIds: Array<string | number>) {
   return request.post<Record<string, string[]>>({
@@ -794,11 +995,7 @@ export function fetchFlowTaskUserSelect(taskId: number | string, keyword?: strin
     showErrorMessage: false
   })
 }
-export function fetchFlowHandle(
-  taskId: number | string,
-  message?: string,
-  variable?: Record<string, any>
-) {
+export function fetchFlowHandle(taskId: number | string, message?: string, variable?: ApiRecord) {
   return request.post<string>({
     url: `/api/system/flow/task/handle/${taskId}`,
     data: { message, variable },
@@ -854,10 +1051,10 @@ export function fetchFlowCopy(taskId: number | string, userIds: (number | string
 }
 /** 可退回的历史审批节点 */
 export function fetchFlowBackNodes(instanceId: number | string) {
-  return request.get<any[]>({ url: '/api/system/flow/back-nodes', params: { instanceId } })
+  return request.get<FlowNode[]>({ url: '/api/system/flow/back-nodes', params: { instanceId } })
 }
 export function fetchFlowHistory(instanceId: number | string) {
-  return request.get<any[]>({ url: '/api/system/flow/history', params: { instanceId } })
+  return request.get<FlowHistory[]>({ url: '/api/system/flow/history', params: { instanceId } })
 }
 
 // ===== 定时任务 =====
@@ -876,7 +1073,7 @@ export function fetchJobCronPreview(expression: string, count = 5) {
 }
 
 export function fetchJobList(serverId?: string, name?: string) {
-  return request.get<any[]>({
+  return request.get<(ApiRow<'JobInfoDTO'> & { jobName: string; status: number })[]>({
     url: '/api/system/job/list',
     params: { serverId: serverId || undefined, name: name || undefined },
     showErrorMessage: false
@@ -886,7 +1083,7 @@ export function fetchJobList(serverId?: string, name?: string) {
 export function fetchJobProcessors() {
   return request.get<Array<{ label: string; value: string }>>({ url: '/api/system/job/processors' })
 }
-export function fetchSaveJob(data: Record<string, any>) {
+export function fetchSaveJob(data: ApiEntity<'JobParam'>) {
   return request.post<void>({ url: '/api/system/job/save', data, showSuccessMessage: true })
 }
 export function fetchRunJob(jobId: number | string, serverId?: string) {
@@ -922,21 +1119,21 @@ export function fetchDeleteJob(jobId: number | string, serverId?: string) {
   })
 }
 export function fetchJobInstances(jobId: number | string, serverId?: string) {
-  return request.get<any[]>({
+  return request.get<ApiEntity<'InstanceInfoDTO'>[]>({
     url: '/api/system/job/instances',
     params: serverId ? { jobId, serverId } : { jobId }
   })
 }
 
-export function fetchJobServerPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/job-server/page', params })
+export function fetchJobServerPage(params: ApiPageQuery & { name?: string }) {
+  return request.get<ApiPageResult<JobServer>>({ url: '/api/system/job-server/page', params })
 }
 export function fetchJobServerOptions() {
   return request.get<Array<{ id: string; serverName: string; serverUrl: string }>>({
     url: '/api/system/job-server/options'
   })
 }
-export function fetchSaveJobServer(data: Record<string, any>) {
+export function fetchSaveJobServer(data: JobServer) {
   return request.post<{ id: string; synced: boolean; message: string }>({
     url: '/api/system/job-server/save',
     data
@@ -958,15 +1155,17 @@ export function fetchSyncJobServer(id?: string) {
 
 // ===== 报表 =====
 export function fetchReportDatasets() {
-  return request.get<any[]>({ url: '/api/system/report/datasets' })
+  return request.get<{ key: string; label: string; name?: string }[]>({
+    url: '/api/system/report/datasets'
+  })
 }
 export function fetchReportList(name?: string) {
-  return request.get<any[]>({
+  return request.get<ApiEntity<'SysReport'>[]>({
     url: '/api/system/report/list',
     params: name ? { name } : {}
   })
 }
-export function fetchSaveReport(data: Record<string, any>) {
+export function fetchSaveReport(data: ApiEntity<'SysReport'>) {
   return request.post<void>({ url: '/api/system/report/submit', data })
 }
 export function fetchRemoveReport(id: number | string) {
@@ -976,26 +1175,40 @@ export function fetchRemoveReports(ids: Array<string | number>) {
   return request.post<void>({ url: '/api/system/report/remove', data: { ids } })
 }
 export function fetchReportPreview(id: number | string) {
-  return request.get<any[]>({ url: '/api/system/report/preview', params: { id } })
+  return request.get<ReportPoint[]>({ url: '/api/system/report/preview', params: { id } })
 }
 /** 按内置数据集 key 取聚合数据（多图表仪表盘逐图取数） */
 export function fetchReportPreviewDataset(key: string) {
-  return request.get<any[]>({ url: '/api/system/report/preview-dataset', params: { key } })
+  return request.get<ReportPoint[]>({ url: '/api/system/report/preview-dataset', params: { key } })
 }
 
 // ===== 登录日志 =====
-export function fetchLoginLogPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/login-log/page', params })
+export function fetchLoginLogPage(
+  params: ApiPageQuery & {
+    username?: string
+    ip?: string
+    status?: number
+    grantType?: string
+    exact?: boolean
+  }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysLoginLog'>>>({
+    url: '/api/system/login-log/page',
+    params
+  })
 }
 
 export function fetchLoginLogDetail(id: string | number) {
-  return request.get<any>({ url: '/api/system/login-log/detail', params: { id } })
+  return request.get<ApiRow<'SysLoginLog'> & { username: string }>({
+    url: '/api/system/login-log/detail',
+    params: { id }
+  })
 }
 
 // ===== 在线会话 =====
 /** 在线会话列表（每行 = 一个在线终端，会话落 Redis 重启不失效） */
 export function fetchOnlineList() {
-  return request.get<any[]>({ url: '/api/system/online/list' })
+  return request.get<OnlineSession[]>({ url: '/api/system/online/list' })
 }
 /** 强制下线：按 loginId+deviceType(+tokenMask) 踢单端（服务端解析真实 token，前端不持明文） */
 export function fetchKickoutOnline(data: {
@@ -1011,11 +1224,14 @@ export function fetchCleanupStaleOnline() {
 }
 
 // ===== API 密钥 =====
-export function fetchApiKeyPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/api-key/page', params })
+export function fetchApiKeyPage(params: ApiPageQuery & { name?: string; accessKey?: string }) {
+  return request.get<ApiPageResult<ApiRow<'SysApiKey'>>>({
+    url: '/api/system/api-key/page',
+    params
+  })
 }
-export function fetchGenerateApiKey(data: Record<string, any>) {
-  return request.post<any>({ url: '/api/system/api-key/generate', data })
+export function fetchGenerateApiKey(data: ApiEntity<'SysApiKey'>) {
+  return request.post<ApiEntity<'SysApiKey'>>({ url: '/api/system/api-key/generate', data })
 }
 export function fetchEnableApiKey(id: number | string) {
   return request.post<void>({ url: `/api/system/api-key/enable/${id}`, showSuccessMessage: true })
@@ -1033,25 +1249,41 @@ export function fetchRemoveApiKeys(ids: Array<number | string>) {
     showSuccessMessage: true
   })
 }
-export function fetchApiKeyLogPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/api-key-log/page', params })
+export function fetchApiKeyLogPage(
+  params: ApiPageQuery & { apiKeyId?: ApiId; status?: number; ip?: string; uri?: string }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysApiKeyLog'>>>({
+    url: '/api/system/api-key-log/page',
+    params
+  })
 }
 export function fetchApiKeyLogDetail(id: string | number) {
-  return request.get<any>({ url: '/api/system/api-key-log/detail', params: { id } })
+  return request.get<ApiEntity<'SysApiKeyLog'>>({
+    url: '/api/system/api-key-log/detail',
+    params: { id }
+  })
 }
 
-export function fetchUsualLogPage(params: Record<string, any>) {
-  return request.get<any>({ url: '/api/system/usual-log/page', params })
+export function fetchUsualLogPage(
+  params: ApiPageQuery & { level?: string; logId?: string; uri?: string }
+) {
+  return request.get<ApiPageResult<ApiRow<'SysUsualLog'>>>({
+    url: '/api/system/usual-log/page',
+    params
+  })
 }
 export function fetchUsualLogDetail(id: string | number) {
-  return request.get<any>({ url: '/api/system/usual-log/detail', params: { id } })
+  return request.get<ApiRow<'SysUsualLog'>>({ url: '/api/system/usual-log/detail', params: { id } })
 }
 
 // ===== 行政区划 =====
 export function fetchRegionLazyTree(parentCode: string) {
-  return request.get<any[]>({ url: '/api/system/region/lazy-tree', params: { parentCode } })
+  return request.get<ApiEntity<'SysRegion'>[]>({
+    url: '/api/system/region/lazy-tree',
+    params: { parentCode }
+  })
 }
-export function fetchSaveRegion(data: Record<string, any>) {
+export function fetchSaveRegion(data: ApiEntity<'SysRegion'>) {
   return request.post<void>({ url: '/api/system/region/submit', data })
 }
 export function fetchRemoveRegion(id: number | string) {
@@ -1076,10 +1308,10 @@ export function importRegion(file: File) {
 }
 
 // ===== 个人中心 =====
-export function fetchUpdateInfo(data: Record<string, any>) {
+export function fetchUpdateInfo(data: ApiEntity<'UpdateInfoDTO'>) {
   return request.post<void>({ url: '/api/auth/update-info', data })
 }
-export function fetchUpdatePassword(data: Record<string, any>) {
+export function fetchUpdatePassword(data: ApiEntity<'UpdatePasswordDTO'>) {
   return request.post<void>({ url: '/api/auth/update-password', data })
 }
 /** 头像上传：multipart 字段 file，返回 R<SysAttach>，data.url 形如 /auth/avatar/raw/{id}；成功即后端已更新本人头像 */
