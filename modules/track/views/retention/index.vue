@@ -147,15 +147,15 @@
         </div>
       </template>
     </div>
+    <CohortUsersDrawer
+      v-if="cohort"
+      mode="retention"
+      :query="cohort"
+      :tenant-today="tenantToday"
+      :visible="true"
+      @update:visible="cohort = undefined"
+    />
   </div>
-  <CohortUsersDrawer
-    v-if="cohort"
-    mode="retention"
-    :query="cohort"
-    :tenant-today="tenantToday"
-    :visible="true"
-    @update:visible="cohort = undefined"
-  />
 </template>
 
 <script setup lang="ts">

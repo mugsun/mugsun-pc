@@ -257,7 +257,7 @@
     resetSearchParams
   } = useCrud({
     urlSync: true,
-    persistKey: 'sys:param',
+    persistKey: 'sys-param',
     shortcuts: true,
     listApi: fetchParamPage,
     saveApi: fetchSaveParam,

@@ -5,7 +5,8 @@ type CalendarEntry = Pick<HolidayRow, 'holidayDate' | 'dayType'> & Partial<Pick<
 export function holidayStats(rows: readonly CalendarEntry[], year: number) {
   const dates = new Map<string, CalendarEntry['dayType']>()
   for (const row of rows) {
-    const date = row.holidayDate.slice(0, 10)
+    const raw = typeof row?.holidayDate === 'string' ? row.holidayDate : ''
+    const date = raw.slice(0, 10)
     if (!date.startsWith(year + '-') || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
     const parsed = new Date(date)
     if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) continue
@@ -29,6 +30,7 @@ export function hasHolidayConflict(
     !!date &&
     rows.some(
       (row) =>
+        typeof row?.holidayDate === 'string' &&
         row.holidayDate.slice(0, 10) === date.slice(0, 10) &&
         (editingId == null || row.id == null || String(row.id) !== String(editingId))
     )

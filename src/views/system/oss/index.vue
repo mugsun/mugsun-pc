@@ -252,7 +252,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 50 },
     urlSync: true,
-    persistKey: 'sys:oss',
+    persistKey: 'sys-oss',
     shortcuts: true,
     columnsFactory: () => [
       {

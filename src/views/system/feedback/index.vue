@@ -217,7 +217,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:feedback',
+    persistKey: 'sys-feedback',
     shortcuts: true,
     columnsFactory: () => [
       { type: 'selection', width: 44, fixed: narrow.value ? false : 'left' },

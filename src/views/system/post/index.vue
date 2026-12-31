@@ -155,7 +155,7 @@
     resetSearchParams
   } = useCrud({
     urlSync: true,
-    persistKey: 'sys:post',
+    persistKey: 'sys-post',
     shortcuts: true,
     listApi: fetchGetPostList,
     columnsFactory: () => [

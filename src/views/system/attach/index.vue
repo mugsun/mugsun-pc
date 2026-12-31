@@ -254,7 +254,7 @@
       const page = await fetchAttachPage({ pageNum, pageSize, filename, ext })
       return { pageNumber: pageNum, ...page }
     },
-    persistKey: 'sys:attach',
+    persistKey: 'sys-attach',
     urlSync: true,
     shortcuts: true,
     apiParams: { pageNum: 1, pageSize: 20 },

@@ -213,7 +213,7 @@
     resetSearchParams
   } = useCrud({
     listApi: fetchUsualLogPage,
-    ...logListOptions('sys:usual-log', filterFields),
+    ...logListOptions('sys-usual-log', filterFields),
     columnsFactory: () => [
       { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
       {

@@ -296,7 +296,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 50 },
     urlSync: true,
-    persistKey: 'sys:sms',
+    persistKey: 'sys-sms',
     shortcuts: true,
     columnsFactory: () => [
       {

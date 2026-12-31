@@ -407,12 +407,17 @@
     }
   }
 
+  let openSeq = 0
   watch(
     () => [props.visible, props.userData],
     async ([visible]) => {
+      const seq = ++openSeq
       if (visible) {
         Object.assign(formData, emptyForm(), props.userData || {})
         markClean()
+        nextTick(() => {
+          if (seq === openSeq) formRef.value?.clearValidate()
+        })
         // 组织选项（每次打开拉最新，单一选项失败不阻断详情回显）
         const [treeRes, postsRes, rolesRes] = await Promise.allSettled([
           fetchDeptOptions(),
@@ -420,6 +425,7 @@
           fetchRoleSelect(),
           loadLeaders()
         ])
+        if (seq !== openSeq) return
         deptTree.value = treeRes.status === 'fulfilled' ? treeRes.value || [] : []
         postOptions.value = postsRes.status === 'fulfilled' ? postsRes.value || [] : []
         roleOptions.value = rolesRes.status === 'fulfilled' ? rolesRes.value || [] : []
@@ -427,6 +433,7 @@
         if (props.type === 'edit' && props.userData?.id) {
           try {
             const detail = await fetchUserDetail(props.userData.id)
+            if (seq !== openSeq) return
             if (detail) {
               formData.phone = detail.phone ?? ''
               formData.idCard = detail.idCard ?? ''
@@ -448,6 +455,7 @@
                 })
                 try {
                   const info = await fetchLeaderInfo(detail.id!)
+                  if (seq !== openSeq) return
                   if (info?.[0]) {
                     const l = info[0]
                     const name = l.realName || l.nickname || l.username || String(l.id)
@@ -465,11 +473,14 @@
           } catch (e) {
             console.error('[UserDialog] fetch detail failed:', e)
           }
+          if (seq === openSeq) {
+            nextTick(() => {
+              if (seq !== openSeq) return
+              formRef.value?.clearValidate()
+              markClean()
+            })
+          }
         }
-        nextTick(() => {
-          formRef.value?.clearValidate()
-          markClean()
-        })
       }
     },
     { immediate: true }

@@ -9,9 +9,11 @@ import { defineConfig, devices } from '@playwright/test'
  * - AUDIT_ARTIFACT_DIR：视频、关键帧与遥测 JSON 输出目录（不设时不落盘 mp4，适合日常 CI 回归）
  * - AUDIT_COLLECT=1：采证模式，单页异常记录进遥测 JSON 但不中断同组后续页面
  */
-const systemChrome = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'].find((p) =>
-  fs.existsSync(p)
-)
+const systemChrome = [
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+].find((p) => fs.existsSync(p))
 
 export default defineConfig({
   testDir: './e2e-audit',

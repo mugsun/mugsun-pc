@@ -497,7 +497,7 @@
     listApi: fetchTenantDatasourcePage,
     apiParams: { pageNum: 1, pageSize: 20 },
     urlSync: true,
-    persistKey: 'sys:tenant-datasource',
+    persistKey: 'sys-tenant-datasource',
     shortcuts: true,
     columnsFactory
   })

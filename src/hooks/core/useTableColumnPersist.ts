@@ -121,8 +121,19 @@ interface UseTableColumnPersistOptions {
   debounce?: number
 }
 
+const TABLE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,127}$/
+
+/** 对齐后端 TableColumnController.TABLE_KEY 正则，避免冒号等非法字符触发全页 biz code=400 */
+export function normalizeTableKey(raw: string): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/:/g, '-')
+}
+
 export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
-  const { tableKey, columnChecks, columnsFactory, setColumns, resetColumns } = options
+  const { columnChecks, columnsFactory, setColumns, resetColumns } = options
+  const tableKey = normalizeTableKey(options.tableKey)
+  const validTableKey = TABLE_KEY_PATTERN.test(tableKey)
   const debounce = options.debounce ?? 600
   // 加载 / 恢复期间抑制自动保存，避免回写刚拉取的配置
   let applying = false
@@ -143,6 +154,7 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
 
   /** 拉取后端配置并应用 */
   const load = async () => {
+    if (!validTableKey) return
     const mine = ++operationSeq
     const revisionAtStart = revision
     const columnsAtStart = JSON.stringify(serialize())
@@ -175,12 +187,13 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
       clearTimeout(timer)
       timer = null
     }
+    if (!validTableKey) return
     fetchSaveTableColumn(tableKey, JSON.stringify(serialize())).catch((e) =>
       console.warn('[表格列配置] 保存失败', e)
     )
   }
   const save = () => {
-    if (applying) return
+    if (applying || !validTableKey) return
     if (timer) clearTimeout(timer)
     timer = setTimeout(flushSave, debounce)
   }
@@ -203,6 +216,10 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
 
   /** 恢复默认：删后端记录成功后才回出厂默认列 */
   const resetToDefault = async () => {
+    if (!validTableKey) {
+      resetColumns()
+      return
+    }
     const mine = ++operationSeq
     if (timer) {
       clearTimeout(timer)

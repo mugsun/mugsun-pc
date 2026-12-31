@@ -287,7 +287,7 @@
     listApi: fetchSerialNumberPage,
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:serial-number',
+    persistKey: 'sys-serial-number',
     shortcuts: true,
     columnsFactory
   })

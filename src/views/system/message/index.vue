@@ -226,7 +226,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:message',
+    persistKey: 'sys-message',
     shortcuts: true,
     columnsFactory: () => [
       { type: 'selection', width: 48, fixed: narrow.value ? false : 'left' },

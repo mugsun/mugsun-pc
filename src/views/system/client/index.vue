@@ -271,7 +271,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:client',
+    persistKey: 'sys-client',
     shortcuts: true,
     columnsFactory: () => [
       { type: 'selection', width: 44, fixed: narrow.value ? false : 'left', selectable: canSelect },

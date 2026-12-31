@@ -345,7 +345,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 20 },
     urlSync: true,
-    persistKey: 'sys:gen-scheme',
+    persistKey: 'sys-gen-scheme',
     shortcuts: true,
     columnsFactory
   })

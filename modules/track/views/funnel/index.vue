@@ -247,7 +247,7 @@
               </ElTableColumn>
               <ElTableColumn
                 :label="$t('pages.track.funnel.stepRateCol')"
-                min-width="118"
+                min-width="156"
                 class-name="tabular-nums"
               >
                 <template v-slot:default="{ row }">
@@ -265,7 +265,7 @@
               </ElTableColumn>
               <ElTableColumn
                 :label="$t('pages.track.funnel.totalRateCol')"
-                min-width="112"
+                min-width="124"
                 class-name="tabular-nums"
               >
                 <template v-slot:default="{ row }">
@@ -285,14 +285,14 @@
         </ElCol>
       </ElRow>
     </div>
+    <CohortUsersDrawer
+      v-if="cohort"
+      mode="funnel"
+      :query="cohort"
+      :visible="true"
+      @update:visible="cohort = undefined"
+    />
   </div>
-  <CohortUsersDrawer
-    v-if="cohort"
-    mode="funnel"
-    :query="cohort"
-    :visible="true"
-    @update:visible="cohort = undefined"
-  />
 </template>
 
 <script setup lang="ts">

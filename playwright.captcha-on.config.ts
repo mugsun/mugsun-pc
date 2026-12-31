@@ -6,9 +6,11 @@ import { defineConfig, devices } from '@playwright/test'
  * 前置：mugsun-boot 验证码开启（默认），vite dev 已启动（E2E_BASE_URL，默认 :3007）。
  * 运行：pnpm test:e2e:captcha-on
  */
-const systemChrome = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'].find((p) =>
-  fs.existsSync(p)
-)
+const systemChrome = [
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+].find((p) => fs.existsSync(p))
 
 export default defineConfig({
   testDir: './e2e/captcha-on',

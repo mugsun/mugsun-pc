@@ -47,11 +47,27 @@ async function closeActiveDialog(page: Page): Promise<void> {
 
 async function confirmMessageBox(page: Page): Promise<boolean> {
   const box = page.locator('.el-message-box:visible').last()
-  const shown = await waitVisible(box, 4_000)
-  if (!shown) return false
-  const confirmBtn = box.locator('.el-message-box__btns .el-button--primary').last()
-  await confirmBtn.click()
-  await box.waitFor({ state: 'hidden', timeout: 6_000 }).catch(() => {})
+  const dangerDlg = page
+    .locator('.el-dialog:visible')
+    .filter({ has: page.locator('code') })
+    .last()
+  const shownBox = await waitVisible(box, 1_500)
+  if (shownBox) {
+    const confirmBtn = box.locator('.el-message-box__btns .el-button--primary').last()
+    await confirmBtn.click()
+    await box.waitFor({ state: 'hidden', timeout: 6_000 }).catch(() => {})
+    await waitNet(page, 400)
+    return true
+  }
+  const shownDanger = await waitVisible(dangerDlg, 3_000)
+  if (!shownDanger) return false
+  const expected = (await dangerDlg.locator('code').first().textContent())?.trim() || ''
+  if (expected) {
+    await dangerDlg.locator('input:visible').first().fill(expected)
+  }
+  const dangerBtn = dangerDlg.locator('button.el-button--danger').last()
+  await dangerBtn.click()
+  await dangerDlg.waitFor({ state: 'hidden', timeout: 6_000 }).catch(() => {})
   await waitNet(page, 400)
   return true
 }

@@ -1233,7 +1233,7 @@ test.describe('Group 2: Lowcode + Flow + SaaS + OpenPlatform (19 pages)', () => 
       await session.verifySearchAndReset('__audit_g2_probe__')
 
       // 新增空校验 + 实增（严禁触碰平台租户 000000）
-      await page.locator('.tenant-toolbar [data-gate-action="create"]').click()
+      await page.locator('.tenant-page [data-gate-action="create"]').first().click()
       const dialog = page.locator('.el-dialog:visible').last()
       await dialog.waitFor({ state: 'visible', timeout: 5_000 })
       await submitAndCheckValidation(
@@ -1328,7 +1328,7 @@ test.describe('Group 2: Lowcode + Flow + SaaS + OpenPlatform (19 pages)', () => 
 
       await session.verifySearchAndReset('__audit_g2_probe__')
 
-      await page.locator('.tpkg-toolbar [data-gate-action="create"]').click()
+      await page.locator('.tpkg-page [data-gate-action="create"]').first().click()
       const dialog = page.locator('.tpkg-dialog:visible').last()
       await dialog.waitFor({ state: 'visible', timeout: 5_000 })
       await submitAndCheckValidation(
@@ -1413,7 +1413,7 @@ test.describe('Group 2: Lowcode + Flow + SaaS + OpenPlatform (19 pages)', () => 
 
       await session.verifySearchAndReset('__audit_g2_probe__')
 
-      await page.locator('.art-page-toolbar [data-gate-action="create"]').click()
+      await page.locator('.tds-page .art-table-card [data-gate-action="create"]').first().click()
       const dialog = page.locator('.tds-dialog:visible').last()
       await dialog.waitFor({ state: 'visible', timeout: 5_000 })
       await submitAndCheckValidation(
@@ -1456,6 +1456,7 @@ test.describe('Group 2: Lowcode + Flow + SaaS + OpenPlatform (19 pages)', () => 
         await session.captureKeyframe('02-interaction')
 
         await dialog.locator('.el-dialog__footer .el-button--primary').click()
+        await confirmElMessageBox(page, session, '确认分配租户独立数据源')
         await waitHidden(dialog, 6_000)
         await waitIdle(page, 600)
 
@@ -1470,6 +1471,7 @@ test.describe('Group 2: Lowcode + Flow + SaaS + OpenPlatform (19 pages)', () => 
           await editDlg.waitFor({ state: 'visible', timeout: 5_000 })
           await formItemInput(editDlg, '备注').fill('audit_g2_tds_edited')
           await editDlg.locator('.el-dialog__footer .el-button--primary').click()
+          await confirmElMessageBox(page, session, '确认变更租户独立数据源')
           await waitHidden(editDlg, 6_000)
           await waitIdle(page, 500)
           session.note('已编辑租户数据源')
@@ -1478,6 +1480,7 @@ test.describe('Group 2: Lowcode + Flow + SaaS + OpenPlatform (19 pages)', () => 
             .locator('.el-table__body tr', { hasText: tempTenant.tenantCode })
             .first()
           await delRow.locator('button:has-text("删除")').click()
+          await confirmElMessageBox(page, session, '复核删除租户独立数据源')
           await confirmDangerDialog(page, session, '删除租户独立数据源')
           const left = await page
             .locator('.el-table__body tr', { hasText: tempTenant.tenantCode })
@@ -1617,12 +1620,21 @@ test.describe('Group 2: Lowcode + Flow + SaaS + OpenPlatform (19 pages)', () => 
       await waitHidden(dialog, 5_000)
       await waitIdle(page, 600)
 
-      const resDlg = page.locator('.el-dialog:visible').last()
+      const resDlg = page.locator('.el-message-box:visible, .el-dialog:visible').last()
       if (await waitVisible(resDlg, 5_000)) {
         await session.captureKeyframe('02-key-result')
-        await resDlg.locator('.el-dialog__footer .el-button--primary').click()
+        const copyBtn = resDlg.locator('button:has-text("复制")').first()
+        if (await copyBtn.isVisible().catch(() => false)) {
+          await copyBtn.click().catch(() => {})
+        }
+        await resDlg
+          .locator(
+            '.el-message-box__btns .el-button--primary, .el-dialog__footer .el-button--primary'
+          )
+          .first()
+          .click()
         await waitHidden(resDlg, 5_000)
-        await waitIdle(page, 400)
+        await waitIdle(page, 500)
         session.note('一次性 API 密钥生成结果弹窗确认完成')
       }
 
@@ -1837,10 +1849,10 @@ test.describe('Group 2: Lowcode + Flow + SaaS + OpenPlatform (19 pages)', () => 
       await waitForPageReady(page)
       await session.captureKeyframe('01-initial-light-1440')
 
-      const initialRows = await page.locator('.oauth-log-table-wrap .el-table__body tr').count()
+      const initialRows = await page.locator('.oauth-log-page .el-table__body tr').count()
       session.note(`开放接口日志初始行数=${initialRows}`)
 
-      const statusSelect = page.locator('.oauth-log-toolbar .el-select').first()
+      const statusSelect = page.locator('.oauth-log-page .el-select').first()
       await statusSelect.click()
       await page.waitForTimeout(250)
       await page.locator('.el-select-dropdown:visible .el-select-dropdown__item').nth(0).click()
@@ -1858,11 +1870,11 @@ test.describe('Group 2: Lowcode + Flow + SaaS + OpenPlatform (19 pages)', () => 
         await clearIcon.click()
         await waitIdle(page, 350)
       }
-      await page.locator('.oauth-log-toolbar button:has-text("刷新")').click()
+      await page.locator('.oauth-log-page button:has-text("刷新")').first().click()
       await waitIdle(page, 350)
 
       const pagerVisible = await page
-        .locator('.oauth-log-pager')
+        .locator('.oauth-log-page .el-pagination')
         .isVisible()
         .catch(() => false)
       session.note(`开放接口日志筛选与刷新完成，分页栏可见=${pagerVisible}`)

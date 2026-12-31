@@ -177,7 +177,7 @@ describe('D2b 工作台与表单契约', () => {
     const s = source(name)
     const template = parse(s).descriptor.template!.content
     expect(s).toContain('useCrud({')
-    expect(s).toContain("persistKey: 'sys:" + name + "'")
+    expect(s).toContain("persistKey: 'sys-" + name + "'")
     expect(s).toContain('urlSync: true')
     expect(s).toContain('shortcuts: true')
     expect(s).toMatch(/\bcolumnsFactory(?:\s*:|\s*\n\s*\}\))/)
@@ -402,7 +402,7 @@ describe('D2b 真实组件、列偏好、权限与离开拦截', () => {
     expect(api.page).toHaveBeenCalledTimes(1)
     expect(api.page).toHaveBeenCalledWith({ name: 'Example', pageNum: 2, pageSize: 20 })
     expect(vm.keyword).toBe('Example')
-    expect(api.columns).toHaveBeenCalledWith('sys:message-template')
+    expect(api.columns).toHaveBeenCalledWith('sys-message-template')
     expect(document.querySelector('.art-table-header')).toBeTruthy()
     const header = document.querySelector('.art-table .el-table__header')?.textContent
     expect(header).toContain(en.pages.system.messageTemplate.titleLabel)
@@ -738,7 +738,7 @@ describe('D2b 附件与开放平台', () => {
       Attach,
       '?pageNum=2&ext=png'
     )
-    expect(api.columns).toHaveBeenCalledWith('sys:attach')
+    expect(api.columns).toHaveBeenCalledWith('sys-attach')
     expect(api.page).toHaveBeenCalledWith({
       pageNum: 2,
       pageSize: 20,

@@ -267,35 +267,33 @@
   const canSelect = (row: { tenantCode?: string }): boolean => row.tenantCode !== '000000'
 
   const columnsFactory = (): ColumnOption[] => [
-    { type: 'selection', selectable: canSelect, width: 36, fixed: 'left' },
-    { type: 'index', label: t('table.column.index'), width: 64, fixed: 'left' },
+    { type: 'selection', selectable: canSelect, width: 36 },
+    { type: 'index', label: t('table.column.index'), width: 50 },
     {
       prop: 'tenantCode',
       label: t('pages.system.tenant.tenantCode'),
-      minWidth: 76,
+      minWidth: 72,
       className: 'font-mono-code',
-      fixed: 'left',
       showOverflowTooltip: true
     },
     {
       prop: 'tenantName',
       label: t('pages.system.tenant.tenantName'),
-      minWidth: 88,
-      fixed: 'left',
+      minWidth: 80,
       showOverflowTooltip: true
     },
-    { prop: 'packageId', label: t('pages.system.tenant.package'), minWidth: 78, useSlot: true },
+    { prop: 'packageId', label: t('pages.system.tenant.package'), minWidth: 72, useSlot: true },
     {
       prop: 'contactUser',
       label: t('pages.system.tenant.contactUser'),
-      minWidth: 62,
+      minWidth: 60,
       showOverflowTooltip: true,
       useSlot: true
     },
     {
       prop: 'contactPhone',
       label: t('pages.system.tenant.contactPhone'),
-      minWidth: 92,
+      minWidth: 86,
       className: 'font-mono-code tabular-nums',
       showOverflowTooltip: true,
       useSlot: true
@@ -303,7 +301,7 @@
     {
       prop: 'accountCount',
       label: t('pages.system.tenant.accountLimit'),
-      width: 72,
+      width: 82,
       align: 'center',
       className: 'tabular-nums',
       headerAlign: 'center',
@@ -312,7 +310,7 @@
     {
       prop: 'status',
       label: t('pages.system.tenant.status'),
-      width: 62,
+      width: 58,
       align: 'center',
       headerAlign: 'center',
       useSlot: true
@@ -327,8 +325,7 @@
     {
       prop: 'operation',
       label: t('pages.system.tenant.actions'),
-      width: 216,
-      fixed: 'right',
+      width: 212,
       useSlot: true
     }
   ]
@@ -356,7 +353,7 @@
       status?: unknown
     }) => fetchTenantList({ tenantCode, tenantName, status: toOptionalNumber(status) }),
     urlSync: { keys: ['tenantCode', 'tenantName', 'status'] },
-    persistKey: 'sys:tenant',
+    persistKey: 'sys-tenant',
     shortcuts: true,
     columnsFactory,
     responseAdapter: (records) => ({

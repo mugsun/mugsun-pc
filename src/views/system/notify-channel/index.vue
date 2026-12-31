@@ -376,7 +376,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:notify-channel',
+    persistKey: 'sys-notify-channel',
     shortcuts: true,
     columnsFactory: () => [
       { type: 'selection', width: 48, fixed: narrow.value ? false : 'left', selectable: canSelect },

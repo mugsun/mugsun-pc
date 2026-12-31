@@ -75,7 +75,7 @@ describe('D2a 主数据工作台契约', () => {
     const src = source(dir)
     const template = parse(src).descriptor.template!.content
     expect(src).toContain('useCrud({')
-    expect(src).toContain("persistKey: '" + (dir === 'user' ? 'system-user' : 'sys:' + dir) + "'")
+    expect(src).toContain("persistKey: '" + (dir === 'user' ? 'system-user' : 'sys-' + dir) + "'")
     expect(src).toContain('shortcuts: true')
     expect(src).toContain('columnsFactory')
     expect(src).toContain(dir === 'tenant' ? 'urlSync: { keys:' : 'urlSync: true')
@@ -148,7 +148,7 @@ describe('D2a 主数据工作台契约', () => {
 
   it('字典不下发分页，菜单树、地区懒加载、单号生成和平台租户保护保留', () => {
     const dict = source('dict')
-    expect(dict).toContain('persistKey: props.permPrefix')
+    expect(dict).toContain("persistKey: props.permPrefix.replace(/:/g, '-')")
     expect(dict).toContain("urlSync: { keys: ['dictValue', 'code'] }")
     expect(dict).toContain('props.treeApi(filters)')
     expect(dict).toContain('@header-dragend="onHeaderDragend"')
@@ -237,7 +237,7 @@ describe('D2a 真实页面与工作台联动', () => {
     expect(mocks.page).toHaveBeenCalledTimes(1)
     expect(mocks.page.mock.calls[0][0]).toMatchObject({ pageNum: 2, pageSize: 20, name: 'Demo' })
     expect(vm.keyword).toBe('Demo')
-    expect(mocks.getColumns).toHaveBeenCalledWith('sys:customer')
+    expect(mocks.getColumns).toHaveBeenCalledWith('sys-customer')
     expect(vm.columns.some((c) => c.prop === 'phone')).toBe(false)
     expect(vm.columns.find((c) => c.prop === 'remark')?.width).toBe(220)
     vm.keyword = ' Alpha '

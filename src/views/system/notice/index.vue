@@ -186,7 +186,7 @@
       const page = await fetchNoticePage({ pageNum, pageSize, title, category, beginTime, endTime })
       return { pageNumber: pageNum, ...page }
     },
-    persistKey: 'sys:notice',
+    persistKey: 'sys-notice',
     urlSync: true,
     shortcuts: true,
     apiParams: { pageNum: 1, pageSize: 20 },

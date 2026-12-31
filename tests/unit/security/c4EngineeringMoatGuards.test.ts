@@ -226,4 +226,43 @@ describe('C4 工程棘轮', () => {
   ])('%s 禁止硬编码 HEX 回流', (path) => {
     expect(hexColors(read(path))).toEqual([])
   })
+
+  it('全仓 persistKey / logListOptions 必须匹配后端 TableColumnController.TABLE_KEY 正则', () => {
+    const tableKeyRe = /^[A-Za-z][A-Za-z0-9_-]{0,127}$/
+    const violations: string[] = []
+    for (const dir of ['src/views', 'modules']) {
+      for (const path of sources(dir, /\.(?:vue|ts)$/)) {
+        const src = read(path)
+        for (const m of src.matchAll(/\b(?:persistKey\s*:\s*|logListOptions\(\s*)'([^']+)'/g)) {
+          if (!tableKeyRe.test(m[1])) violations.push(`${path}: ${m[1]}`)
+        }
+      }
+    }
+    expect(violations).toEqual([])
+  })
+
+  it('所有由 ComponentLoader 挂载的路由视图 SFC 必须是单根元素（防丢 .art-page-view）', () => {
+    const excluded = /(?:^|\/)(?:components|modules|shared|drawer)\//
+    const nonRoutedSuffix =
+      /(?:Drawer|Dialog|Panel|Card|Fields|Tags|Page|Layout|Nav|Pane|Hud)\.vue$/
+    const violations: string[] = []
+    for (const dir of ['src/views', 'modules']) {
+      for (const path of sources(dir, /\.vue$/)) {
+        if (dir === 'modules' && !/^modules\/[^/]+\/views\//.test(path)) continue
+        if (excluded.test(path) || nonRoutedSuffix.test(path)) continue
+        const { descriptor, errors } = parse(read(path), { filename: path, sourceMap: false })
+        if (errors.length) {
+          violations.push(`${path}: parse errors`)
+          continue
+        }
+        const children = (descriptor.template?.ast?.children ?? []).filter(
+          (node) => node.type !== 3 && !(node.type === 2 && !node.content.trim())
+        )
+        if (children.length !== 1) {
+          violations.push(`${path}: rootNodes=${children.length}`)
+        }
+      }
+    }
+    expect(violations).toEqual([])
+  })
 })

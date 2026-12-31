@@ -119,7 +119,7 @@
   } = useCrud({
     listApi: fetchOauthLogPage,
     apiParams: { pageNum: 1, pageSize: 10 },
-    ...logListOptions('sys:oauth-log', filterFields),
+    ...logListOptions('sys-oauth-log', filterFields),
     columnsFactory: () => [
       {
         type: 'index',

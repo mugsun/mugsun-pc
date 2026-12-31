@@ -228,7 +228,7 @@
     refreshRemove
   } = useCrud({
     listApi: fetchErrorLogPage,
-    ...logListOptions('sys:error-log', filterFields),
+    ...logListOptions('sys-error-log', filterFields),
     columnsFactory: () => [
       { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
       {

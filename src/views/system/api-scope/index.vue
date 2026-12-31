@@ -392,7 +392,7 @@
     listApi: fetchApiScopePage,
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:api-scope',
+    persistKey: 'sys-api-scope',
     shortcuts: true,
     columnsFactory
   })

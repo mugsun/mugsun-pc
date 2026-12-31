@@ -726,7 +726,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:help-doc',
+    persistKey: 'sys-help-doc',
     shortcuts: true,
     columnsFactory: () => [
       { type: 'selection', width: 44, fixed: narrow.value ? false : 'left' },

@@ -9,9 +9,11 @@ import { defineConfig, devices } from '@playwright/test'
  *
  * 用法：pnpm test:smoke（可通过 SMOKE_BASE_URL / SMOKE_USER / SMOKE_PASS / SMOKE_TENANT 覆盖）
  */
-const systemChrome = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'].find((p) =>
-  fs.existsSync(p)
-)
+const systemChrome = [
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+].find((p) => fs.existsSync(p))
 
 export default defineConfig({
   testDir: './e2e-smoke',

@@ -283,7 +283,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:changelog',
+    persistKey: 'sys-changelog',
     shortcuts: true,
     columnsFactory: () => [
       { type: 'selection', width: 48, fixed: narrow.value ? false : 'left' },

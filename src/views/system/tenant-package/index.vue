@@ -432,7 +432,7 @@
     listApi: fetchTenantPackagePage,
     apiParams: { pageNum: 1, pageSize: 20 },
     urlSync: true,
-    persistKey: 'sys:tenant-package',
+    persistKey: 'sys-tenant-package',
     shortcuts: true,
     columnsFactory
   })

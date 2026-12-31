@@ -7,9 +7,11 @@ import { defineConfig, devices } from '@playwright/test'
  * 运行：pnpm test:ui-check（会自动在 :3092 起 vite dev server）
  */
 const PORT = Number(process.env.UI_CHECK_PORT || 3092)
-const systemChrome = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'].find((p) =>
-  fs.existsSync(p)
-)
+const systemChrome = [
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+].find((p) => fs.existsSync(p))
 const combos = [
   { name: 'zh-light', lang: 'zh', theme: 'light' },
   { name: 'en-light', lang: 'en', theme: 'light' },

@@ -152,18 +152,17 @@
     total: total.value
   }))
   const columns = computed<ColumnOption[]>(() => [
-    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+    { type: 'index', width: 56, label: t('table.column.index') },
     {
       prop: 'description',
       label: t('aiSecret.colDescription'),
-      minWidth: 160,
-      fixed: 'left',
+      minWidth: 120,
       showOverflowTooltip: true
     },
     {
       prop: 'apiKeyMask',
       label: t('aiSecret.colKey'),
-      minWidth: 160,
+      minWidth: 128,
       className: 'font-mono-code rr-block',
       showOverflowTooltip: false,
       formatter: (row: SecretRow) => row.apiKeyMask || '***'
@@ -171,7 +170,7 @@
     {
       prop: 'scopeType',
       label: t('aiSecret.colScope'),
-      width: 108,
+      width: 82,
       showOverflowTooltip: false,
       formatter: (row: SecretRow) => {
         const { label, type } = scopeBadge(row.scopeType)
@@ -181,7 +180,7 @@
     {
       prop: 'rotationDays',
       label: t('c6AiGen.secret.rotation'),
-      minWidth: 212,
+      minWidth: 156,
       showOverflowTooltip: false,
       formatter: (row: SecretRow) => {
         const { state, days, cycle } = secretHealth(row, now.value)
@@ -200,7 +199,7 @@
     {
       prop: 'rateLimit',
       label: t('aiSecret.colRateLimit'),
-      width: 96,
+      width: 86,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
@@ -210,7 +209,7 @@
     {
       prop: 'usedCount',
       label: t('aiSecret.colUsedCount'),
-      width: 100,
+      width: 88,
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums'
@@ -218,7 +217,7 @@
     {
       prop: 'status',
       label: t('aiSecret.colStatus'),
-      width: 100,
+      width: 72,
       showOverflowTooltip: false,
       formatter: (row: SecretRow) =>
         h(ElSwitch, {
@@ -236,8 +235,7 @@
     {
       prop: 'operation',
       label: t('aiSecret.colActions'),
-      width: 172,
-      fixed: 'right',
+      width: 136,
       formatter: (row: SecretRow) =>
         h('div', { class: 'ops' }, [
           hasPerm('ai:secret:save') &&

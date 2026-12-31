@@ -423,7 +423,7 @@
     resetSearchParams
   } = useCrud({
     listApi: fetchDataAuditPage,
-    ...logListOptions('sys:data-audit', filterFields),
+    ...logListOptions('sys-data-audit', filterFields),
     columnsFactory: () => [
       { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
       {

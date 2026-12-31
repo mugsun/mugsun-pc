@@ -37,7 +37,8 @@
         }}</ElButton>
       </ElAlert>
       <ElTree
-        v-else
+        v-else-if="filtered.length"
+        tabindex="0"
         :data="filtered"
         node-key="id"
         :props="{ label: 'deptName' }"
@@ -46,7 +47,6 @@
         :default-expanded-keys="expanded"
         :indent="12"
         highlight-current
-        :empty-text="$t('pages.system.dept.emptySearch')"
         @node-click="choose"
       >
         <template v-slot:default="{ data }">
@@ -59,6 +59,7 @@
           >
         </template>
       </ElTree>
+      <p v-else class="dept-empty" role="status">{{ $t('pages.system.dept.emptySearch') }}</p>
       <small v-if="hasPartial">{{ $t('c6OrgDict.user.countHint') }}</small>
     </div>
   </aside>
@@ -143,6 +144,14 @@
 
   .dept-browser :deep(.el-tree) {
     overflow: auto;
+  }
+
+  .dept-empty {
+    padding: 16px 8px;
+    margin: 0;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+    text-align: center;
   }
 
   .dept-name {

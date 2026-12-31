@@ -406,7 +406,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:api-key',
+    persistKey: 'sys-api-key',
     shortcuts: true,
     columnsFactory
   })
@@ -457,8 +457,8 @@
           appKey && appSecret ? 'pages.system.apiKey.resultWarning' : 'c5CloudOpen.keys.incomplete'
         ),
         items: [
-          { label: 'AppKey', value: appKey || '—' },
-          { label: 'AppSecret', value: appSecret || '—' }
+          { label: 'AccessKey', value: appKey || '—' },
+          { label: 'SecretKey', value: appSecret || '—' }
         ]
       })
     } finally {

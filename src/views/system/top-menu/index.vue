@@ -441,7 +441,7 @@
     listApi: fetchTopMenuPage,
     apiParams: { pageNum: 1, pageSize: 50 },
     urlSync: true,
-    persistKey: 'sys:top-menu',
+    persistKey: 'sys-top-menu',
     shortcuts: true,
     columnsFactory
   })

@@ -236,7 +236,7 @@ describe('D3 日志调查', () => {
       expect(src).toContain('timeItem')
       expect(src).toContain('rangeQuery(')
       expect(src).toContain('useCrud({')
-      expect(src).toContain("logListOptions('sys:" + name + "'")
+      expect(src).toContain("logListOptions('sys-" + name + "'")
       expect(src).toContain('<LogPayloadViewer')
       expect(src).toContain('bindLogFilters(')
       if (name === 'login-log') expect(src).toContain('sys:login-log:unlock')
@@ -258,7 +258,7 @@ describe('D3 日志调查', () => {
     api.columns.mockResolvedValue(null)
     mount(OauthLog)
     await flush()
-    expect(api.columns).toHaveBeenCalledWith('sys:oauth-log')
+    expect(api.columns).toHaveBeenCalledWith('sys-oauth-log')
     expect(api.oauth.mock.calls[0][0]).toMatchObject({
       status: '0',
       beginTime,

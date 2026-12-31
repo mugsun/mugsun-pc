@@ -32,6 +32,7 @@
           >
             <template #empty>
               <ArtEmptyState
+                v-if="!groupLoading"
                 size="compact"
                 :error="groupError"
                 :description="groupError ? $t('common.session.loadFailed') : $t('common.noData')"
@@ -42,6 +43,7 @@
                   </ElButton>
                 </template>
               </ArtEmptyState>
+              <span v-else />
             </template>
             <ElTableColumn
               prop="name"
@@ -106,8 +108,9 @@
         <div class="cache-table-wrap">
           <ElTable v-loading="keyLoading" :data="keyRows" height="100%">
             <template #empty>
+              <span v-if="keyLoading" />
               <ArtEmptyState
-                v-if="keyError"
+                v-else-if="keyError"
                 error
                 size="compact"
                 :description="$t('common.session.loadFailed')"

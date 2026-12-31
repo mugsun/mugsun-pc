@@ -240,7 +240,7 @@
     listApi: fetchCustomerPage,
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:customer',
+    persistKey: 'sys-customer',
     shortcuts: true,
     columnsFactory
   })

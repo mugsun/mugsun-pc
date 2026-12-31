@@ -10,6 +10,11 @@ html.dark {
   --el-bg-color-page: #0b0d12;
   --el-bg-color-overlay: #1e2330;
 
+  // 授权页暗色独立阶梯（保持与 auth-ux 视觉基线一致）
+  --art-auth-dark-surface: #0e1118;
+  --art-auth-dark-center-bg: #0b0f19;
+  --art-auth-dark-card-bg: #111622;
+
   // 中性填充阶梯（替换 EP 默认暖炭灰 #262727 / #303030）
   --el-fill-color-darker: #282e3f;
   --el-fill-color-dark: #232838;

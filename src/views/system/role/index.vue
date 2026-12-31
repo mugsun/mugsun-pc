@@ -183,7 +183,7 @@
     resetSearchParams
   } = useCrud({
     urlSync: true,
-    persistKey: 'sys:role',
+    persistKey: 'sys-role',
     shortcuts: true,
     listApi: fetchRolePage,
     columnsFactory: () => [

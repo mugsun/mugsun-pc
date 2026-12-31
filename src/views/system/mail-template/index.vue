@@ -205,7 +205,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:mail-template',
+    persistKey: 'sys-mail-template',
     shortcuts: true,
     columnsFactory: () => [
       { type: 'selection', width: 48, fixed: narrow.value ? false : 'left', selectable: canSelect },

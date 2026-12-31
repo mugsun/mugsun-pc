@@ -416,7 +416,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 20 },
     urlSync: true,
-    persistKey: 'sys:rate-limit',
+    persistKey: 'sys-rate-limit',
     shortcuts: true,
     columnsFactory: () => [
       {

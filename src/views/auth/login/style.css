@@ -31,6 +31,19 @@
   background-color: transparent;
 }
 
+.dark .auth-shell,
+.dark .auth-right-panel {
+  background-color: var(--art-auth-dark-surface);
+}
+
+.dark .auth-shell--center {
+  background-color: var(--art-auth-dark-center-bg);
+}
+
+.dark .auth-shell--center .auth-right-panel {
+  background-color: transparent;
+}
+
 /*
  * 授权页表单区：
  * - 高度跟内容走，勿写死（字段一多就会溢出出现多余滚动条）；
@@ -114,6 +127,7 @@
 }
 
 .dark .auth-shell--center .auth-card {
+  background-color: var(--art-auth-dark-card-bg);
   border-color: var(--el-border-color-light);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 7%),

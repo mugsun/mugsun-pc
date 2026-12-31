@@ -156,25 +156,38 @@ test.describe('Big-Tech Features Smoke（真实前后端新特性实测）', () 
     await expect(genDialog).toBeVisible({ timeout: 5_000 })
     await genDialog.locator('input').first().fill(tempKeyName)
     await genDialog.locator('button.el-button--primary').first().click()
-    const resultDialog = page.locator('.el-dialog:visible').filter({ hasText: 'AccessKey' }).first()
+    // 一次性凭据改由 showOneTimeCredentials（ElMessageBox + .otp-box.rr-block[data-track-mask]）展示
+    const resultDialog = page
+      .locator('.el-message-box:visible, .el-dialog:visible')
+      .filter({ hasText: /AccessKey|SecretKey/ })
+      .first()
     await expect(resultDialog).toBeVisible({ timeout: 8_000 })
-    // 验证新组件 ArtCopyButton 存在
-    await expect(
-      resultDialog.locator('.art-copy-button, button[aria-label*="复制"]').first()
-    ).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(resultDialog)
-      .toBeHidden({ timeout: 5_000 })
-      .catch(async () => {
-        await resultDialog
-          .locator('.el-dialog__headerbtn, button:has-text("关闭"), button:has-text("我已保存")')
-          .first()
-          .click()
-      })
+    await expect(resultDialog.locator('.otp-box.rr-block[data-track-mask]')).toBeVisible()
+    // 验证复制按钮可见并可点击（复制一次后可直接关闭一次性凭据窗）
+    const copyBtn = resultDialog
+      .locator('.art-copy-button, button[aria-label*="复制"], button:has-text("复制")')
+      .first()
+    await expect(copyBtn).toBeVisible()
+    await copyBtn.click().catch(() => {})
+    await resultDialog
+      .locator('button:has-text("确定"), button:has-text("关闭"), button:has-text("我已保存")')
+      .first()
+      .click()
+    await expect(resultDialog).toBeHidden({ timeout: 5_000 })
 
     const keyRow = page.locator('tr').filter({ hasText: tempKeyName }).first()
     await expect(keyRow).toBeVisible({ timeout: 8_000 })
-    await keyRow.locator('button:has-text("删除")').first().click()
+    const inlineDel = keyRow.locator('button:has-text("删除")').first()
+    if (await inlineDel.isVisible().catch(() => false)) {
+      await inlineDel.click()
+    } else {
+      await keyRow.locator('button:has-text("更多"), .btn-more').first().click()
+      await page
+        .locator('.el-dropdown-menu__item:visible')
+        .filter({ hasText: '删除' })
+        .first()
+        .click()
+    }
     const dangerDialog = page
       .locator('.art-danger-confirm-dialog:visible, .el-dialog:visible')
       .filter({ hasText: tempKeyName })

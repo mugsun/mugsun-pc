@@ -329,7 +329,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:job-server',
+    persistKey: 'sys-job-server',
     shortcuts: true,
     columnsFactory: () => [
       { type: 'selection', width: 48, fixed: narrow.value ? false : 'left' },

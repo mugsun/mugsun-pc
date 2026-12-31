@@ -365,7 +365,7 @@
     },
     apiParams: { pageNum: 1, pageSize: 20 },
     urlSync: true,
-    persistKey: 'sys:gen-datasource',
+    persistKey: 'sys-gen-datasource',
     shortcuts: true,
     columnsFactory
   })

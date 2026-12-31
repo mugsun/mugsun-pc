@@ -256,16 +256,9 @@
     if (busy.value || (row && row.id == null)) return
     busy.value = true
     try {
-      await ElMessageBox.confirm(
-        t('c5GisDeep.scene.switch', { name: row?.name || t('pages.gis.newScene') }),
-        t('pages.gis.openScene'),
-        { type: 'warning', closeOnClickModal: false }
-      )
       if (!lifetime.alive()) return
       const query = row ? { sceneId: String(row.id) } : { newScene: '1' }
       await router.push({ path: '/gis/workspace', query })
-    } catch {
-      // 取消后保留当前预览。
     } finally {
       busy.value = false
     }

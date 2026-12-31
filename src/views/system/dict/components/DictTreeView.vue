@@ -604,7 +604,7 @@
     listApi: loadData,
     columnsFactory,
     urlSync: { keys: ['dictValue', 'code'] },
-    persistKey: props.permPrefix,
+    persistKey: props.permPrefix.replace(/:/g, '-'),
     shortcuts: true,
     responseAdapter: ({ records, full }) => {
       if (full) fullTree.value = full

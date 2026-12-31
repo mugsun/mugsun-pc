@@ -390,7 +390,7 @@
     listApi: fetchScopeList,
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
-    persistKey: 'sys:data-scope',
+    persistKey: 'sys-data-scope',
     shortcuts: true,
     columnsFactory,
     responseAdapter: (page) => {

@@ -220,7 +220,7 @@
     resetSearchParams
   } = useCrud({
     listApi: fetchApiLogPage,
-    ...logListOptions('sys:api-log', filterFields),
+    ...logListOptions('sys-api-log', filterFields),
     columnsFactory: () => [
       { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
       {

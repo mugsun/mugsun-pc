@@ -158,7 +158,7 @@
   } = useCrud({
     listApi: fetchOnlineList,
     urlSync: true,
-    persistKey: 'sys:online',
+    persistKey: 'sys-online',
     shortcuts: true,
     columnsFactory: () => [
       { type: 'selection', width: 40, fixed: narrow.value ? false : 'left', selectable: canSelect },
