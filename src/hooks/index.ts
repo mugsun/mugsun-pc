@@ -39,3 +39,33 @@ export { useLayoutHeight, useAutoLayoutHeight } from './core/useLayoutHeight'
 
 // 用户选择器远程搜索（成千账号场景不下全量）
 export { useUserSelectSearch } from './core/useUserSelectSearch'
+
+// 异步会话原语
+export {
+  useAsyncSession,
+  type AsyncSession,
+  type AsyncSessionContext,
+  type AsyncSessionRunOptions,
+  type AsyncSessionStatus
+} from './core/useAsyncSession'
+
+// 编辑实体会话原语
+export {
+  useEntityEditSession,
+  type EntityEditSession,
+  type EntityEditSessionStatus,
+  type EntityLoader,
+  type EntitySaver
+} from './core/useEntityEditSession'
+
+// 高危操作计划原语
+export {
+  useDangerousActionPlan,
+  type DangerousActionContext,
+  type DangerousActionExecuteOptions,
+  type DangerousActionPlan,
+  type DangerousActionPlanInput,
+  type DangerousActionPlanSnapshot,
+  type DangerousActionResult,
+  type DangerousActionRunner
+} from './core/useDangerousActionPlan'

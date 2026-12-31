@@ -6,6 +6,10 @@ vi.mock('@/locales', () => ({
 }))
 
 const confirm = vi.fn()
+const danger = vi.fn()
+vi.mock('@/utils/ui/confirmDanger', () => ({
+  confirmDangerAction: (options: unknown) => danger(options)
+}))
 const success = vi.fn()
 vi.mock('element-plus', () => ({
   ElMessage: { success: (msg: string) => success(msg), error: vi.fn() },
@@ -34,6 +38,7 @@ describe('useCrud', () => {
     saveApi = vi.fn().mockResolvedValue(undefined)
     removeApi = vi.fn().mockResolvedValue(undefined)
     confirm.mockReset()
+    danger.mockReset().mockResolvedValue(true)
     success.mockReset()
     confirm.mockResolvedValue('confirm')
   })
@@ -85,12 +90,33 @@ describe('useCrud', () => {
 
   it('showDialog(edit) 传入行副本，改表单不污染列表行', async () => {
     const { result, app } = setup()
-    const row = { id: 1, name: 'origin' }
+    const row = { id: 1, name: 'origin', nested: { label: 'original' } }
     result.showDialog('edit', row)
 
     result.currentRow.value.name = 'changed'
+    result.currentRow.value.nested.label = 'changed-nested'
     expect(row.name).toBe('origin')
+    expect(row.nested.label).toBe('original')
     expect(result.dialogType.value).toBe('edit')
+    app.unmount()
+  })
+
+  it('迟到的旧保存不能关闭后来打开的新弹窗', async () => {
+    let resolveSave!: () => void
+    saveApi.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve
+        })
+    )
+    const { result, app } = setup()
+    result.showDialog('edit', { id: 1, name: 'old' })
+    const oldSubmit = result.handleSubmit({ id: 1, name: 'edited' })
+    result.showDialog('add')
+    resolveSave()
+    await oldSubmit
+    expect(result.dialogType.value).toBe('add')
+    expect(result.dialogVisible.value).toBe(true)
     app.unmount()
   })
 
@@ -104,13 +130,45 @@ describe('useCrud', () => {
     app.unmount()
   })
 
+  it.each([
+    { dangerous: false, stage: 'remove' },
+    { dangerous: false, stage: 'refresh' },
+    { dangerous: true, stage: 'remove' },
+    { dangerous: true, stage: 'refresh' }
+  ])('危险确认 $dangerous 时消费 $stage 的拒绝且成功只提示一次', async ({ dangerous, stage }) => {
+    const { result, app } = setup({
+      dangerConfirm: dangerous ? { expectedText: () => 'item' } : undefined
+    })
+    await vi.waitFor(() => expect(result.data.value).toHaveLength(2))
+    listApi.mockClear()
+    if (stage === 'remove') removeApi.mockRejectedValueOnce(new Error('remove failed'))
+    else listApi.mockRejectedValueOnce(new Error('refresh failed'))
+
+    await expect(result.handleDelete({ id: 7, name: 'item' })).resolves.toBeUndefined()
+    expect(dangerous ? danger : confirm).toHaveBeenCalledTimes(1)
+    expect(removeApi).toHaveBeenCalledExactlyOnceWith(7)
+    expect(listApi).toHaveBeenCalledTimes(stage === 'remove' ? 0 : 1)
+    expect(success.mock.calls).toEqual(stage === 'remove' ? [] : [['common.deleteSuccess']])
+    if (stage === 'refresh') expect(result.error.value?.message).toContain('refresh failed')
+    app.unmount()
+  })
+
+  it('危险确认取消后不执行删除', async () => {
+    danger.mockResolvedValueOnce(false)
+    const { result, app } = setup({ dangerConfirm: { expectedText: () => 'item' } })
+    await result.handleDelete({ id: 7 })
+    expect(danger).toHaveBeenCalledTimes(1)
+    expect(removeApi).not.toHaveBeenCalled()
+    expect(success).not.toHaveBeenCalled()
+    app.unmount()
+  })
+
   it('handleDelete 取消确认不调 removeApi', async () => {
     confirm.mockRejectedValue('cancel')
     const { result, app } = setup()
     await vi.waitFor(() => expect(listApi).toHaveBeenCalled())
 
-    result.handleDelete({ id: 7, name: 'foo' })
-    await new Promise((r) => setTimeout(r, 0))
+    await result.handleDelete({ id: 7, name: 'foo' })
     expect(removeApi).not.toHaveBeenCalled()
     app.unmount()
   })

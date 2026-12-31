@@ -50,6 +50,19 @@
         <ElTable :data="tableData" height="100%" v-loading="loading" @selection-change="onSelect">
           <template #empty>
             <ArtEmptyState
+              v-if="listFailed"
+              error
+              size="compact"
+              :description="t('common.session.loadFailed')"
+            >
+              <template #actions>
+                <ElButton data-gate-action="query" size="small" @click="loadData">
+                  {{ t('common.session.retry') }}
+                </ElButton>
+              </template>
+            </ArtEmptyState>
+            <ArtEmptyState
+              v-else-if="!loading"
               :scene="keyword.trim() ? 'empty-search' : 'empty-data'"
               size="compact"
               :description="
@@ -93,7 +106,9 @@
             class-name="tabular-nums"
           >
             <template #default="{ row }">
-              <ElTag type="info" size="small" class="tabular-nums">{{ chartCount(row) }}</ElTag>
+              <ElTag type="info" size="small" class="tabular-nums">{{
+                chartCount(row as ReportRow)
+              }}</ElTag>
             </template>
           </ElTableColumn>
           <ElTableColumn
@@ -108,7 +123,11 @@
             :fixed="fixedRight"
           >
             <template #default="{ row }">
-              <ElButton data-gate-action="query" link type="success" @click="preview(row)"
+              <ElButton
+                data-gate-action="query"
+                link
+                type="success"
+                @click="preview(row as ReportRow)"
                 ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
                   $t('pages.system.report.preview')
                 }}</ElButton
@@ -152,7 +171,11 @@
       :close-on-click-modal="false"
     >
       <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
-        <ElFormItem :label="$t('pages.system.report.reportName')" prop="reportName">
+        <ElFormItem
+          :label="$t('pages.system.report.reportName')"
+          prop="reportName"
+          :error="nameError"
+        >
           <ElInput
             v-model="form.reportName"
             :placeholder="$t('pages.system.report.reportNamePlaceholder')"
@@ -224,15 +247,67 @@
       align-center
       destroy-on-close
       class="report-preview-dialog"
-      @closed="disposeCharts"
+      @opened="resizeCharts"
       :close-on-click-modal="false"
     >
-      <div class="dashboard-grid">
-        <div v-for="(c, idx) in previewCharts" :key="idx" class="dashboard-cell">
-          <div class="dashboard-title">{{ c.title }}</div>
-          <div :ref="(el) => (chartEls[idx] = el as HTMLElement)" class="dashboard-chart"></div>
+      <ArtEmptyState
+        v-if="!previewCharts.length"
+        error
+        size="compact"
+        :description="t('pages.system.report.invalidConfig')"
+      />
+      <template v-else>
+        <p class="dashboard-summary" role="status">
+          {{
+            t('pages.system.report.completeness', {
+              ready: readyCount,
+              total: previewCharts.length
+            })
+          }}
+        </p>
+        <div class="dashboard-grid">
+          <div
+            v-for="(c, idx) in previewCharts"
+            :key="idx"
+            class="dashboard-cell"
+            :data-state="c.status"
+            :aria-busy="c.status === 'loading'"
+          >
+            <div class="dashboard-title">{{ c.title || c.dataset }}</div>
+            <ElSkeleton v-if="c.status === 'loading'" animated :rows="4" />
+            <ArtEmptyState
+              v-else-if="c.status === 'error'"
+              error
+              size="compact"
+              :description="t(c.errorKey)"
+            >
+              <template #actions>
+                <ElButton data-gate-action="query" size="small" @click="loadChart(idx)">
+                  {{ t('common.session.retry') }}
+                </ElButton>
+              </template>
+            </ArtEmptyState>
+            <ArtEmptyState
+              v-else-if="c.status === 'empty'"
+              scene="empty-chart"
+              size="compact"
+              :description="t('pages.system.report.emptyDataset')"
+            />
+            <div
+              v-else
+              :ref="(el) => (chartEls[idx] = el as HTMLElement)"
+              class="dashboard-chart"
+            ></div>
+            <p v-if="c.updatedAt" class="dashboard-updated">
+              {{
+                t('pages.system.report.updatedAt', {
+                  time: new Date(c.updatedAt).toLocaleTimeString(locale)
+                })
+              }}
+            </p>
+          </div>
         </div>
-      </div>
+      </template>
     </ElDialog>
   </div>
 </template>
@@ -252,7 +327,7 @@
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import { storeToRefs } from 'pinia'
-  import { echarts } from '@/plugins/echarts'
+  import { echarts, type EChartsOption } from '@/plugins/echarts'
   import { useSettingStore } from '@/store/modules/setting'
   import {
     fetchReportDatasets,
@@ -267,7 +342,7 @@
 
   defineOptions({ name: 'Report' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
@@ -286,11 +361,33 @@
   const dialogVisible = ref(false)
   const previewVisible = ref(false)
   const previewName = ref('')
-  const previewCharts = ref<ChartCfg[]>([])
-  const previewSeriesData = ref<any[][]>([])
+  interface ReportRow {
+    reportName: string
+    charts?: string
+    reportKey?: string
+    chartType?: string
+  }
+  interface ChartPoint {
+    name: string
+    value: number | string
+  }
+  interface PreviewChart extends ChartCfg {
+    status: 'idle' | 'loading' | 'ready' | 'empty' | 'error'
+    data: ChartPoint[]
+    errorKey: string
+    updatedAt?: number
+  }
+  const listFailed = ref(false)
+  let listSeq = 0
+  const previewCharts = ref<PreviewChart[]>([])
+  const readyCount = computed(
+    () =>
+      previewCharts.value.filter((chart) => chart.status === 'ready' || chart.status === 'empty')
+        .length
+  )
   const chartEls = ref<Record<number, HTMLElement>>({})
   const formRef = ref<FormInstance>()
-  let charts: echarts.ECharts[] = []
+  const charts = new Map<number, echarts.ECharts>()
   let previewToken = 0
   const { isDark } = storeToRefs(useSettingStore())
 
@@ -304,35 +401,49 @@
   const rules = computed<FormRules>(() => ({
     reportName: [
       { required: true, message: t('pages.system.report.reportNamePlaceholder'), trigger: 'blur' },
-      { max: 64, message: '报表名称不能超过 64 个字符', trigger: 'blur' }
+      { max: 64, message: t('pages.system.report.nameTooLong'), trigger: 'blur' }
     ]
   }))
 
-  const parseCharts = (row: any): ChartCfg[] => {
-    if (row.charts) {
-      try {
-        return JSON.parse(row.charts)
-      } catch {
-        /* fall through */
-      }
-    }
-    // 兼容 G31 单图表报表
-    if (row.reportKey) {
-      return [{ title: row.reportName, dataset: row.reportKey, chartType: row.chartType || 'bar' }]
-    }
-    return []
+  const validChart = (item: unknown): item is ChartCfg => {
+    const cfg = item as Partial<ChartCfg> | null
+    return (
+      typeof cfg?.title === 'string' &&
+      typeof cfg.dataset === 'string' &&
+      !!cfg.dataset.trim() &&
+      ['bar', 'line', 'pie'].includes(cfg.chartType ?? '')
+    )
   }
 
-  const chartCount = (row: any): number => parseCharts(row).length
+  const parseCharts = (row: ReportRow): ChartCfg[] | null => {
+    try {
+      // 仅缺少多图配置的旧报表可回退到单图。损坏的配置不能静默降级或被覆盖。
+      const parsed: unknown = row.charts
+        ? JSON.parse(row.charts)
+        : [{ title: row.reportName, dataset: row.reportKey, chartType: row.chartType || 'bar' }]
+      return Array.isArray(parsed) && parsed.length && parsed.every(validChart) ? parsed : null
+    } catch {
+      return null
+    }
+  }
+
+  const chartCount = (row: ReportRow) => parseCharts(row)?.length ?? '—'
 
   const loadData = async (): Promise<void> => {
+    const seq = ++listSeq
     loading.value = true
+    listFailed.value = false
     try {
-      tableData.value = (await fetchReportList(keyword.value.trim())) || []
+      const rows = await fetchReportList(keyword.value.trim())
+      if (!Array.isArray(rows)) throw new TypeError()
+      if (seq === listSeq) tableData.value = rows
     } catch {
-      /* http 拦截器已弹错 */
+      if (seq !== listSeq) return
+      listFailed.value = true
+      tableData.value = []
+      selected.value = []
     } finally {
-      loading.value = false
+      if (seq === listSeq) loading.value = false
     }
   }
 
@@ -356,7 +467,6 @@
   })
 
   const closeDialogs = (): void => {
-    previewToken += 1
     dialogVisible.value = false
     previewVisible.value = false
     ElMessageBox.close()
@@ -371,7 +481,12 @@
       form.id = row.id
       form.reportName = row.reportName
       form.remark = row.remark
-      form.charts = parseCharts(row)
+      const parsed = parseCharts(row)
+      if (!parsed) {
+        ElMessage.error(t('pages.system.report.invalidConfig'))
+        return
+      }
+      form.charts = parsed
     }
     if (!form.charts.length) {
       form.charts = [
@@ -398,35 +513,60 @@
   }
 
   const saving = ref(false)
+  const submitted = ref(false)
+  const nameError = computed(() =>
+    submitted.value && !form.reportName.trim() ? t('pages.system.report.reportNamePlaceholder') : ''
+  )
+  let editSeq = 0
+  watch(
+    dialogVisible,
+    () => {
+      editSeq++
+      submitted.value = false
+      saving.value = false
+    },
+    { flush: 'sync' }
+  )
 
   const submit = async (): Promise<void> => {
-    if (!formRef.value || saving.value) return
-    await formRef.value.validate(async (valid) => {
-      if (!valid) return
+    const instance = formRef.value
+    if (!dialogVisible.value || !instance || saving.value) return
+    submitted.value = true
+    if (nameError.value) return
+    const seq = editSeq
+    const id = form.id
+    const isCurrent = () =>
+      seq === editSeq && dialogVisible.value && formRef.value === instance && form.id === id
+    saving.value = true
+    try {
+      if (!(await instance.validate()) || !isCurrent() || nameError.value) return
       if (!form.charts.length) {
         ElMessage.warning(t('pages.system.report.atLeastOneChart'))
         return
       }
-      saving.value = true
-      try {
-        // 首图冗余存 reportKey/chartType 兼容旧预览接口
-        await fetchSaveReport({
-          id: form.id,
-          reportName: form.reportName,
-          reportKey: form.charts[0].dataset,
-          chartType: form.charts[0].chartType,
-          charts: JSON.stringify(form.charts),
-          remark: form.remark
-        })
-        dialogVisible.value = false
-        ElMessage.success(t('pages.system.report.saveSuccess'))
-        loadData()
-      } catch {
-        /* http 拦截器已弹错 */
-      } finally {
-        saving.value = false
+      if (!form.charts.every(validChart)) {
+        ElMessage.warning(t('pages.system.report.invalidConfig'))
+        return
       }
-    })
+      // 首图冗余存 reportKey/chartType 兼容旧预览接口，所有字段均为提交时的值。
+      const payload = {
+        id,
+        reportName: form.reportName,
+        reportKey: form.charts[0].dataset,
+        chartType: form.charts[0].chartType,
+        charts: JSON.stringify(form.charts),
+        remark: form.remark
+      }
+      await fetchSaveReport(payload)
+      if (!isCurrent()) return
+      dialogVisible.value = false
+      ElMessage.success(t('pages.system.report.saveSuccess'))
+      void loadData()
+    } catch {
+      // 字段错误由表单展示，保存失败由请求层提示。
+    } finally {
+      if (seq === editSeq) saving.value = false
+    }
   }
 
   const onSelect = (rows: any[]): void => {
@@ -473,41 +613,71 @@
       .catch(() => {})
   }
 
-  const renderPreviewCharts = (): void => {
-    disposeCharts()
-    for (let i = 0; i < previewCharts.value.length; i++) {
-      const cfg = previewCharts.value[i]
-      const el = chartEls.value[i]
-      if (!el) continue
-      const chart = echarts.init(el)
-      chart.setOption(buildOption(cfg.chartType, previewSeriesData.value[i] || []))
-      charts.push(chart)
+  const renderChart = (idx: number) => {
+    const item = previewCharts.value[idx]
+    const el = chartEls.value[idx]
+    if (!el || item?.status !== 'ready') return
+    charts.get(idx)?.dispose()
+    const chart = echarts.init(el)
+    charts.set(idx, chart)
+    chart.setOption(buildOption(item.chartType, item.data))
+  }
+
+  const validPoint = (point: unknown): point is ChartPoint => {
+    const item = point as Partial<ChartPoint> | null
+    return (
+      typeof item?.name === 'string' &&
+      (typeof item.value === 'number' || (typeof item.value === 'string' && !!item.value.trim())) &&
+      Number.isFinite(Number(item.value))
+    )
+  }
+
+  const loadChart = async (idx: number) => {
+    const token = previewToken
+    const item = previewCharts.value[idx]
+    if (!item || item.status === 'loading' || !previewVisible.value) return
+    item.status = 'loading'
+    item.updatedAt = undefined
+    const current = () =>
+      token === previewToken && previewVisible.value && item === previewCharts.value[idx]
+    try {
+      const rows: unknown = await fetchReportPreviewDataset(item.dataset)
+      if (!current()) return
+      if (!Array.isArray(rows) || !rows.every(validPoint)) {
+        item.errorKey = 'pages.system.report.invalidDataset'
+        item.status = 'error'
+        return
+      }
+      item.data = rows
+      item.status = rows.length ? 'ready' : 'empty'
+      item.updatedAt = Date.now()
+      await nextTick()
+      if (current()) renderChart(idx)
+    } catch {
+      if (!current()) return
+      item.errorKey = 'pages.system.report.datasetFailed'
+      item.status = 'error'
+      item.updatedAt = undefined
     }
   }
 
-  const preview = async (row: any): Promise<void> => {
-    const token = ++previewToken
+  const preview = async (row: ReportRow): Promise<void> => {
+    previewToken++
+    disposeCharts()
     dialogVisible.value = false
     previewName.value = row.reportName
-    previewCharts.value = parseCharts(row)
-    previewSeriesData.value = []
+    previewCharts.value = (parseCharts(row) ?? []).map((cfg) => ({
+      ...cfg,
+      status: 'idle',
+      data: [],
+      errorKey: ''
+    }))
     chartEls.value = {}
     previewVisible.value = true
-    await nextTick()
-    disposeCharts()
-    try {
-      const results = await Promise.all(
-        previewCharts.value.map((cfg) => fetchReportPreviewDataset(cfg.dataset).catch(() => []))
-      )
-      if (token !== previewToken || !previewVisible.value) return
-      previewSeriesData.value = results.map((r) => r || [])
-      renderPreviewCharts()
-    } catch {
-      /* http 拦截器已弹错 */
-    }
+    await Promise.all(previewCharts.value.map((_, idx) => loadChart(idx)))
   }
 
-  const buildOption = (type: string, data: any[]): any => {
+  const buildOption = (type: string, data: ChartPoint[]): EChartsOption => {
     const items = data.map((d) => ({ name: d.name, value: Number(d.value) }))
     const textColor = isDark.value ? '#fff' : '#333'
     if (type === 'pie') {
@@ -528,18 +698,29 @@
 
   const disposeCharts = (): void => {
     charts.forEach((c) => c.dispose())
-    charts = []
+    charts.clear()
   }
 
+  watch(
+    previewVisible,
+    (visible) => {
+      if (!visible) {
+        previewToken++
+        disposeCharts()
+      }
+    },
+    { flush: 'sync' }
+  )
+
   watch(isDark, () => {
-    if (previewVisible.value && previewSeriesData.value.length) {
-      renderPreviewCharts()
-    }
+    if (previewVisible.value) previewCharts.value.forEach((_, idx) => renderChart(idx))
   })
 
   onDeactivated(closeDialogs)
 
   onBeforeUnmount(() => {
+    dialogVisible.value = false
+    previewToken++
     window.removeEventListener('resize', resizeCharts)
     disposeCharts()
   })
@@ -598,8 +779,17 @@
     }
   }
 
+  .dashboard-summary,
+  .dashboard-updated {
+    margin: 8px 0;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+  }
+
   .dashboard-cell {
+    min-width: 0;
     padding: 8px;
+    overflow-wrap: anywhere;
     border: 1px solid var(--el-border-color-light);
     border-radius: 8px;
   }

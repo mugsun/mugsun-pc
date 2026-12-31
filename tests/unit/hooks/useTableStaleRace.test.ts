@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { withSetup } from '../helpers/withSetup'
 
 vi.mock('@/locales', () => ({ $t: (k: string) => k }))
 const { useTable } = await import('@/hooks/core/useTable')
@@ -109,5 +110,98 @@ describe('useTable 乱序响应与废请求竞态防护', () => {
 
     expect(table.loading.value).toBe(false)
     expect(table.data.value).toEqual([])
+  })
+
+  it('第 3 页删除刷新迟到时，保留第 1 页的新空查询且不再请求', async () => {
+    const old = deferred<unknown>()
+    const apiFn = vi
+      .fn()
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValue({ records: [], total: 0, current: 1, size: 20 })
+    const { result: table, app } = withSetup(() =>
+      useTable({ core: { apiFn, apiParams: { current: 3, size: 20 }, immediate: false } })
+    )
+    const pending = table.refreshRemove()
+    expect(apiFn.mock.calls[0][0]).toMatchObject({ current: 3 })
+    await table.getData({ keyword: 'new' })
+    expect(apiFn.mock.calls[1][0]).toMatchObject({ current: 1, keyword: 'new' })
+    old.resolve({ records: [], total: 40, current: 3, size: 20 })
+    await pending
+    expect(table.pagination.current).toBe(1)
+    expect(table.searchParams).toMatchObject({ current: 1 })
+    expect(table.data.value).toEqual([])
+    expect(apiFn).toHaveBeenCalledTimes(2)
+    app.unmount()
+  })
+
+  it.each(['cancel', 'filters'])('已取消或筛选条件变化的删除刷新不回退（%s）', async (change) => {
+    const old = deferred<unknown>()
+    const apiFn = vi.fn().mockReturnValueOnce(old.promise)
+    const filter = { group: 'A' }
+    const { result: table, app } = withSetup(() =>
+      useTable({ core: { apiFn, apiParams: { current: 3, filter }, immediate: false } })
+    )
+    const pending = table.refreshRemove()
+    if (change === 'cancel') table.cancelRequest()
+    else filter.group = 'B'
+    old.resolve({ records: [], total: 30, current: 3 })
+    await pending
+    expect(apiFn).toHaveBeenCalledTimes(1)
+    expect(table.pagination.current).toBe(3)
+    app.unmount()
+  })
+
+  it.each([false, true])('回退请求失败只恢复自己的页码（新查询接管：%s）', async (superseded) => {
+    const started = deferred<void>()
+    const fallback = deferred<unknown>()
+    const next = deferred<unknown>()
+    const apiFn = vi
+      .fn()
+      .mockResolvedValueOnce({ records: [], total: 40, current: 3, size: 20 })
+      .mockImplementationOnce(() => {
+        started.resolve()
+        return fallback.promise
+      })
+      .mockReturnValueOnce(next.promise)
+    const { result: table, app } = withSetup(() =>
+      useTable({ core: { apiFn, apiParams: { current: 3, size: 20 }, immediate: false } })
+    )
+    const pending = table.refreshRemove()
+    await started.promise
+    expect(apiFn.mock.calls[1][0]).toMatchObject({ current: 2 })
+    fallback.reject(new Error('fallback failed'))
+    // 让请求层先抛出错误，再在外层 catch 恢复页码之前切换查询。
+    if (superseded) {
+      await Promise.resolve()
+      const fresh = table.getData()
+      await expect(pending).rejects.toThrow('fallback failed')
+      expect(table.pagination.current).toBe(1)
+      expect(table.searchParams).toMatchObject({ current: 1 })
+      next.resolve({ records: [{ id: 9 }], total: 1, current: 1, size: 20 })
+      await fresh
+      expect(table.data.value).toEqual([{ id: 9 }])
+    } else {
+      await expect(pending).rejects.toThrow('fallback failed')
+    }
+    expect(table.pagination.current).toBe(superseded ? 1 : 3)
+    expect(table.searchParams).toMatchObject({ current: superseded ? 1 : 3 })
+    app.unmount()
+  })
+
+  it('删除后的刷新失败时不回退页码，也保留原始错误', async () => {
+    let call = 0
+    const apiFn = vi.fn(() => {
+      call += 1
+      return call === 1
+        ? Promise.resolve({ records: [{ id: 1 }], total: 100, current: 3, size: 20 })
+        : Promise.reject(new Error('refresh failed'))
+    })
+    const table = useTable({ core: { apiFn, immediate: false } })
+    await table.getData()
+    expect(table.pagination.current).toBe(3)
+
+    await expect(table.refreshRemove()).rejects.toThrow('refresh failed')
+    expect(table.pagination.current).toBe(3)
+    expect(apiFn).toHaveBeenCalledTimes(2)
   })
 })

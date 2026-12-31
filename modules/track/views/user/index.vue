@@ -225,7 +225,7 @@
               @click="loadMore"
             >
               <ArtSvgIcon icon="ri:arrow-down-s-line" class="btn-icon" />
-              {{ $t('pages.track.user.loadMore') }}
+              {{ $t(moreFailed ? 'common.session.retry' : 'pages.track.user.loadMore') }}
             </ElButton>
           </div>
         </template>
@@ -238,10 +238,11 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { fetchTrackUserApiBody, fetchTrackUserTimeline } from '@/api/track'
   import { useI18n } from 'vue-i18n'
-  import { useRoute } from 'vue-router'
+  import { onBeforeRouteLeave, useRoute } from 'vue-router'
   import { fetchUserPage } from '@/api/user'
   import { isNetworkError } from '@/utils/http/error'
   import {
@@ -574,7 +575,10 @@
   })
 
   /** 最近一次已校验并提交的查询快照，供 loadMore 游标翻页复用，防脏表单条件绕过校验 */
-  const committedQuery = ref<Record<string, any> | null>(null)
+  type TimelineQuery = Readonly<Record<string, string | number>>
+  const committedQuery = shallowRef<TimelineQuery | null>(null)
+  const moreFailed = ref(false)
+  let queryGeneration = 0
 
   /** 查询（重置）：条件校验（用户/访客二选一 + 范围 ≤7 天）→ 首页时间线 */
   const search = async (): Promise<void> => {
@@ -600,48 +604,51 @@
       ElMessage.warning(t('pages.track.user.rangeTooLongWarn'))
       return
     }
-    const snapshot: Record<string, any> = {
+    const snapshot = Object.freeze({
       appKey: appKey.value,
       startTs: start.getTime(),
       endTs: end.getTime(),
-      pageSize: PAGE_SIZE
-    }
-    if (idMode.value === 'user') snapshot.userId = userId.value
-    else snapshot.distinctId = distinctId.value.trim()
+      pageSize: PAGE_SIZE,
+      [idMode.value === 'user' ? 'userId' : 'distinctId']: target
+    })
+    resetTimeline()
     committedQuery.value = snapshot
-    records.value = []
-    nextCursor.value = null
-    devicesTruncated.value = false
-    expandedId.value = ''
     searched.value = true
-    loading.value = true
-    searchError.value = null
-    try {
-      await fetchTimeline(snapshot)
-    } catch (err) {
-      // 请求层已 toast；页面显示错误态 + 重试
-      searchError.value = err
-    } finally {
-      loading.value = false
-    }
+    await fetchTimeline(snapshot, null)
   }
 
   const loadMore = async (): Promise<void> => {
-    if (!nextCursor.value || !committedQuery.value) return
-    loadingMore.value = true
-    try {
-      await fetchTimeline(committedQuery.value, nextCursor.value)
-    } catch {
-      nextCursor.value = null
-    } finally {
-      loadingMore.value = false
-    }
+    if (loading.value || loadingMore.value || !nextCursor.value || !committedQuery.value) return
+    await fetchTimeline(committedQuery.value, nextCursor.value)
   }
 
-  async function fetchTimeline(baseParams: Record<string, any>, cursor?: string): Promise<void> {
-    const params: Record<string, any> = { ...baseParams }
-    if (cursor) params.cursor = cursor
-    const resp: any = await fetchTrackUserTimeline(params)
+  async function fetchTimeline(snapshot: TimelineQuery, cursor: string | null): Promise<void> {
+    const generation = queryGeneration
+    const current = () =>
+      generation === queryGeneration &&
+      snapshot === committedQuery.value &&
+      cursor === nextCursor.value
+    const pending = cursor ? loadingMore : loading
+    pending.value = true
+    moreFailed.value = false
+    let resp: {
+      records?: Record<string, unknown>[]
+      nextCursor?: string | null
+      devicesTruncated?: boolean
+      deviceCount?: number
+    }
+    try {
+      resp = await fetchTrackUserTimeline(cursor ? { ...snapshot, cursor } : { ...snapshot })
+    } catch (err) {
+      if (!current()) return
+      // 翻页失败保留已加载的记录与游标，允许原位重试。
+      if (cursor) moreFailed.value = true
+      else searchError.value = err
+      return
+    } finally {
+      if (current()) pending.value = false
+    }
+    if (!current()) return
     records.value = [...records.value, ...(resp?.records ?? [])]
     nextCursor.value = resp?.nextCursor ?? null
     if (!cursor) {
@@ -651,16 +658,25 @@
   }
 
   const resetTimeline = (): void => {
+    queryGeneration++
+    loading.value = false
+    loadingMore.value = false
+    moreFailed.value = false
+    searchError.value = null
     records.value = []
     nextCursor.value = null
     committedQuery.value = null
     devicesTruncated.value = false
+    deviceCount.value = 0
     searched.value = false
     expandedId.value = ''
+    bodyStates.value = {}
+    replayVisible.value = false
   }
 
   // 应用或身份口径切换：旧时间线结果与翻页快照立即作废，防误导展示及脏参数翻页
-  watch([appKey, idMode], resetTimeline)
+  watch([appKey, idMode, userId, distinctId], resetTimeline, { flush: 'sync' })
+  onBeforeUnmount(resetTimeline)
 
   // ===== api_request 展开 + 响应体查看 =====
   const expandedId = ref('')
@@ -673,17 +689,18 @@
 
   const loadBody = async (e: any): Promise<void> => {
     const id = e.eventId
-    if (bodyStates.value[id]?.loading) return
-    bodyStates.value[id] = { loading: true }
+    const states = bodyStates.value
+    if (states[id]?.loading) return
+    states[id] = { loading: true }
     try {
       const data = await fetchTrackUserApiBody({ eventId: id })
-      bodyStates.value[id] = {
+      states[id] = {
         text: typeof data === 'string' ? data : JSON.stringify(data, null, 2)
       }
     } catch (err: unknown) {
       const data = (err as { data?: { msg?: unknown } })?.data
       const msg = typeof data?.msg === 'string' ? data.msg : ''
-      bodyStates.value[id] = { failed: true, text: msg || undefined }
+      states[id] = { failed: true, text: msg || undefined }
     }
   }
 

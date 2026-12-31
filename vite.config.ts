@@ -30,15 +30,16 @@ export default ({ mode }: { mode: string }) => {
     : `${VITE_BASE_URL}/`
   const cesiumSource = 'node_modules/cesium/Build/Cesium'
   const cesiumBaseUrl = 'cesiumStatic'
-  const hasCesium = fs.existsSync(path.resolve(root, cesiumSource))
-  const enableGis = env.VITE_ENABLE_GIS !== 'false'
+  const hasGis = fs.existsSync(resolvePath('modules/gis'))
+  const enableGis = env.VITE_ENABLE_GIS !== 'false' && hasGis
+  const enableCesium = enableGis && fs.existsSync(path.resolve(root, cesiumSource))
   const enableTrack = env.VITE_ENABLE_TRACK !== 'false'
   const enableCloud = env.VITE_ENABLE_CLOUD !== 'false'
 
   console.log(`🚀 API_URL = ${VITE_API_URL}`)
   console.log(`🚀 VERSION = ${VITE_VERSION}`)
   console.log(
-    `🚀 MODULES = gis=${enableGis} track=${enableTrack} cloud=${enableCloud} cesium=${hasCesium}`
+    `🚀 MODULES = gis=${enableGis} track=${enableTrack} cloud=${enableCloud} cesium=${enableCesium}`
   )
 
   // 产品版本取 package.json（__APP_VERSION__ 来自 VITE_VERSION，仅用作存储键版本，勿混用）
@@ -56,9 +57,7 @@ export default ({ mode }: { mode: string }) => {
       __INTLIFY_PROD_DEVTOOLS__: false,
       __APP_VERSION__: JSON.stringify(VITE_VERSION),
       __PKG_VERSION__: JSON.stringify(pkgVersion),
-      CESIUM_BASE_URL: JSON.stringify(
-        hasCesium ? `${publicBase}${cesiumBaseUrl}/` : `${publicBase}`
-      )
+      ...(enableCesium ? { CESIUM_BASE_URL: JSON.stringify(`${publicBase}${cesiumBaseUrl}/`) } : {})
     },
     base: VITE_BASE_URL,
     server: {
@@ -88,7 +87,7 @@ export default ({ mode }: { mode: string }) => {
     // 路径别名：更具体的可选模块别名必须写在 `@` 之前，否则会被 `@` → src 吃掉
     resolve: {
       alias: [
-        ...(fs.existsSync(resolvePath('modules/gis'))
+        ...(hasGis
           ? [
               { find: '@/gis', replacement: resolvePath('modules/gis/lib') },
               { find: '@/api/gis', replacement: resolvePath('modules/gis/api.ts') },
@@ -210,7 +209,7 @@ export default ({ mode }: { mode: string }) => {
       fixElementPlusBarrelTreeshakePlugin(),
       // UI 自检（pnpm test:ui-check）关掉 devtools：它注入的脚本偶发报错，会污染控制台断言
       process.env.UI_CHECK ? null : vueDevTools(),
-      ...(hasCesium
+      ...(enableCesium
         ? [
             serveCesiumStatic(cesiumSource, cesiumBaseUrl),
             viteStaticCopy({
@@ -268,7 +267,7 @@ export default ({ mode }: { mode: string }) => {
         'highlight.js/lib/languages/typescript',
         'highlight.js/lib/languages/xml',
         'highlight.js/lib/languages/yaml',
-        ...(hasCesium ? (['cesium', 'cesium > @cesium/engine > mersenne-twister'] as const) : [])
+        ...(enableCesium ? (['cesium', 'cesium > @cesium/engine > mersenne-twister'] as const) : [])
       ]
     },
     css: {

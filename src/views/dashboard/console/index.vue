@@ -22,6 +22,18 @@
 
       <div class="hero-aside">
         <span class="hero-date tabular-nums">{{ todayDateText }}</span>
+        <span v-if="updatedAt" class="refresh-time tabular-nums" role="status">
+          {{ t('pages.dashboard.console.updatedAt', { time: updatedAt }) }}
+        </span>
+        <ElButton
+          data-gate-action="query"
+          size="small"
+          :loading="refreshing"
+          :disabled="saving"
+          @click="refreshBusiness(true)"
+        >
+          {{ t('common.refresh') }}
+        </ElButton>
         <div v-if="enabledModules.length" class="module-pills">
           <span v-for="mod in enabledModules" :key="mod.key" class="module-pill">
             <ArtSvgIcon :icon="mod.icon" class="module-pill__icon" />
@@ -30,6 +42,13 @@
         </div>
       </div>
     </section>
+
+    <ElAlert
+      v-if="overviewState.failed || shortcutsState.failed"
+      type="warning"
+      :closable="false"
+      :title="t('pages.dashboard.console.partialFailure')"
+    />
 
     <!-- 2:1 非对称主网格：左主画布（fluid）+ 右侧实用轨道 -->
     <div class="console-grid">
@@ -277,7 +296,9 @@
                 @click="selectQueueTab('todo')"
               >
                 <span>{{ $t('pages.dashboard.console.myTodo') }}</span>
-                <span class="seg-count tabular-nums">{{ todoList.length }}</span>
+                <span class="seg-count tabular-nums">{{
+                  todoState.failed || todoLoading ? '—' : todoList.length
+                }}</span>
               </button>
               <button
                 type="button"
@@ -308,8 +329,20 @@
           </div>
 
           <template v-if="queueTab === 'todo'">
+            <div v-if="todoState.failed" class="card-error" role="alert" data-test="todo-error">
+              <span>{{ t('pages.dashboard.console.todoFailed') }}</span>
+              <span v-if="todoList.length">{{ t('pages.dashboard.console.showingPrevious') }}</span>
+              <ElButton
+                data-gate-action="query"
+                size="small"
+                :loading="todoState.pending"
+                @click="loadTodo"
+              >
+                {{ t('common.session.retry') }}
+              </ElButton>
+            </div>
             <ArtEmptyState
-              v-if="!todoLoading && !todoList.length"
+              v-if="!todoLoading && !todoList.length && !todoState.failed"
               scene="empty-todo"
               size="compact"
               :description="$t('pages.dashboard.console.noTodo')"
@@ -326,7 +359,11 @@
                 </ElButton>
               </template>
             </ArtEmptyState>
-            <ul v-else-if="!todoLoading" class="queue-list" data-test="todo-list">
+            <ul
+              v-else-if="!todoLoading && todoList.length"
+              class="queue-list"
+              data-test="todo-list"
+            >
               <li v-for="item in todoList" :key="item.taskId" @click="go('/system/flow-todo')">
                 <div class="queue-item__main">
                   <span class="queue-dot queue-dot--todo" aria-hidden="true"></span>
@@ -397,15 +434,29 @@
         >
           <div class="card-head">
             <span class="card-title">{{ $t('pages.dashboard.console.shortcuts') }}</span>
-            <ElButton
-              data-gate-action="edit"
-              link
-              type="primary"
-              class="card-action-link"
-              @click="openShortcutEditor"
-            >
-              {{ $t('pages.dashboard.console.edit') }}
-            </ElButton>
+            <div>
+              <ElButton
+                v-if="shortcutsState.failed"
+                data-gate-action="query"
+                data-test="shortcuts-retry"
+                size="small"
+                :loading="shortcutsState.pending"
+                :disabled="saving"
+                @click="loadShortcuts"
+              >
+                {{ t('common.session.retry') }}
+              </ElButton>
+              <ElButton
+                data-gate-action="edit"
+                link
+                type="primary"
+                class="card-action-link"
+                :disabled="!canEditShortcuts"
+                @click="openShortcutEditor"
+              >
+                {{ $t('pages.dashboard.console.edit') }}
+              </ElButton>
+            </div>
           </div>
           <ArtEmptyState
             v-if="!shortcutsLoading && !shortcuts.length"
@@ -456,8 +507,20 @@
               {{ $t('pages.dashboard.console.viewAll') }}
             </ElButton>
           </div>
+          <div v-if="noticeState.failed" class="card-error" role="alert" data-test="notice-error">
+            <span>{{ t('pages.dashboard.console.noticeFailed') }}</span>
+            <span v-if="noticeList.length">{{ t('pages.dashboard.console.showingPrevious') }}</span>
+            <ElButton
+              data-gate-action="query"
+              size="small"
+              :loading="noticeState.pending"
+              @click="loadNotice"
+            >
+              {{ t('common.session.retry') }}
+            </ElButton>
+          </div>
           <ArtEmptyState
-            v-if="!noticeLoading && !noticeList.length"
+            v-if="!noticeLoading && !noticeList.length && !noticeState.failed"
             scene="empty-notice"
             size="compact"
             :description="$t('pages.dashboard.console.noNotice')"
@@ -474,7 +537,11 @@
               </ElButton>
             </template>
           </ArtEmptyState>
-          <ul v-else-if="!noticeLoading" class="notice-list" data-test="notice-list">
+          <ul
+            v-else-if="!noticeLoading && noticeList.length"
+            class="notice-list"
+            data-test="notice-list"
+          >
             <li v-for="n in noticeList" :key="n.id" @click="go('/system/my-notice')">
               <div class="notice-title-row">
                 <ElTag
@@ -756,7 +823,7 @@
       alert?: boolean
     }>
   >(() => {
-    const todoNum = overview.todoCount
+    const todoNum = todoState.failed ? null : overview.todoCount
     const hasTodo = todoNum != null && todoNum > 0
     const avgDept = calcAvgUsersPerDept(overview.userCount, overview.deptCount)
     const { activeRate, total } = userStatusNorm.value
@@ -1038,10 +1105,54 @@
   const queueTab = ref<'todo' | 'ops'>('todo')
   const userTouchedQueueTab = ref(false)
   const todoList = ref<any[]>([])
-  const todoLoading = ref(false)
   const noticeList = ref<any[]>([])
-  const noticeLoading = ref(false)
-  const overviewLoading = ref(true)
+
+  // 每张卡片按上次成功时间独立过期。后台刷新不切回首屏骨架，不清除旧数据。
+  const FRESH_MS = 30_000
+  const cardState = () =>
+    reactive({
+      seq: 0,
+      pending: false,
+      failed: false,
+      lastSuccess: null as number | null
+    })
+  type CardState = ReturnType<typeof cardState>
+  const todoState = cardState()
+  const noticeState = cardState()
+  const overviewState = cardState()
+  const shortcutsState = cardState()
+  const states = [todoState, noticeState, overviewState, shortcutsState]
+  const initialLoading = (state: CardState) =>
+    computed(() => state.lastSuccess === null && !state.failed)
+  const todoLoading = initialLoading(todoState)
+  const noticeLoading = initialLoading(noticeState)
+  const overviewLoading = initialLoading(overviewState)
+  const shortcutsLoading = initialLoading(shortcutsState)
+  const refreshing = computed(() => states.some((state) => state.pending))
+  const updatedAt = computed(() => {
+    const oldest = Math.min(...states.map((state) => state.lastSuccess ?? 0))
+    return oldest ? new Date(oldest).toLocaleTimeString(locale.value) : ''
+  })
+
+  const loadCard = async <T,>(
+    state: CardState,
+    read: () => Promise<T>,
+    apply: (data: T) => void
+  ) => {
+    const seq = ++state.seq
+    state.pending = true
+    try {
+      const data = await read()
+      if (seq !== state.seq) return
+      apply(data)
+      state.failed = false
+      state.lastSuccess = Date.now()
+    } catch {
+      if (seq === state.seq) state.failed = true
+    } finally {
+      if (seq === state.seq) state.pending = false
+    }
+  }
 
   const selectQueueTab = (tab: 'todo' | 'ops') => {
     userTouchedQueueTab.value = true
@@ -1049,11 +1160,15 @@
   }
 
   // 若无待办且存在个人最近操作，自动切到「最近操作」避免首页底部空置
-  watch([todoLoading, overviewLoading], ([tLoading, oLoading]) => {
-    if (tLoading || oLoading || userTouchedQueueTab.value) return
-    if (todoList.value.length === 0 && !logUnavailable.value && recentOpsList.value.length > 0) {
-      queueTab.value = 'ops'
-    }
+  watch([todoLoading, overviewLoading, todoList, recentOpsList, () => todoState.failed], () => {
+    if (todoLoading.value || overviewLoading.value || userTouchedQueueTab.value) return
+    queueTab.value =
+      !todoState.failed &&
+      !todoList.value.length &&
+      !logUnavailable.value &&
+      recentOpsList.value.length
+        ? 'ops'
+        : 'todo'
   })
 
   const queueViewAllPath = computed(() => {
@@ -1105,10 +1220,9 @@
     }
   }
 
-  const loadOverview = async () => {
-    overviewLoading.value = true
-    try {
-      const d = (await fetchWorkbenchOverview()) || {}
+  const loadOverview = () =>
+    loadCard(overviewState, fetchWorkbenchOverview, (d) => {
+      const seq = overviewState.seq
       Object.assign(overview, workbenchSummary(d))
 
       const charts = d.charts || {}
@@ -1118,65 +1232,68 @@
 
       hasTenantField.value = Object.prototype.hasOwnProperty.call(charts, 'tenantUser')
       hasDeptField.value = Object.prototype.hasOwnProperty.call(charts, 'deptUser')
-      tenantRaw.value = hasTenantField.value
-        ? await withTenantNames(Array.isArray(charts.tenantUser) ? charts.tenantUser : [])
-        : []
+      tenantRaw.value = Array.isArray(charts.tenantUser) ? charts.tenantUser : []
+      if (tenantRaw.value.length) {
+        void withTenantNames(tenantRaw.value).then((rows) => {
+          if (seq === overviewState.seq) tenantRaw.value = rows
+        })
+      }
       deptRaw.value = Array.isArray(charts.deptUser) ? charts.deptUser : []
 
       if (!hasTenantField.value) {
         distMode.value = 'dept'
       } else if (tenantRaw.value.length === 0 && deptRaw.value.length > 0) {
         distMode.value = 'dept'
-      } else {
+      } else if (overviewState.lastSuccess === null || !deptRaw.value.length) {
+        // 静默刷新不改变用户手选的分布维度。
         distMode.value = 'tenant'
       }
 
-      overviewLoading.value = false
-      await nextTick()
-      if (!activityEmpty.value) renderTrend()
-      if (!pieEmpty.value) renderPie()
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      overviewLoading.value = false
-    }
-  }
+      nextTick(() => {
+        if (seq !== overviewState.seq) return
+        if (!activityEmpty.value) renderTrend()
+        if (!pieEmpty.value) renderPie()
+      })
+    })
 
   watch([isDark, locale], () => {
     if (!activityEmpty.value) renderTrend()
     if (!pieEmpty.value) renderPie()
   })
 
-  const loadTodo = async () => {
-    todoLoading.value = true
-    try {
-      todoList.value = ((await fetchFlowMyTodo()) || []).slice(0, 6)
-    } catch {
-      todoList.value = []
-    } finally {
-      todoLoading.value = false
-    }
-  }
+  const loadTodo = () =>
+    loadCard(todoState, fetchFlowMyTodo, (rows) => {
+      if (!Array.isArray(rows)) throw new TypeError()
+      todoList.value = rows.slice(0, 6)
+    })
 
-  const loadNotice = async () => {
-    noticeLoading.value = true
-    try {
-      const resp: any = await fetchMyNoticePage({ pageNum: 1, pageSize: 5 })
-      noticeList.value = resp?.records ?? []
-    } catch {
-      noticeList.value = []
-    } finally {
-      noticeLoading.value = false
-    }
-  }
+  const loadNotice = () =>
+    loadCard(
+      noticeState,
+      () => fetchMyNoticePage({ pageNum: 1, pageSize: 5 }),
+      (page) => {
+        if (!Array.isArray(page?.records)) throw new TypeError()
+        noticeList.value = page.records
+      }
+    )
 
   // ===== 快捷入口 =====
   const shortcuts = ref<Array<{ name: string; path: string }>>([])
-  const shortcutsLoading = ref(true)
   const savedShortcutPaths = ref<string[]>(DEFAULT_PATHS)
   const editorVisible = ref(false)
   const selectedPaths = ref<string[]>([])
   const saving = ref(false)
+  // 展示用的默认入口不代表已读到用户配置。刷新失败时仍可沿用上次成功的配置。
+  const canEditShortcuts = computed(() => shortcutsState.lastSuccess !== null)
+  let shortcutEditSeq = 0
+  watch(
+    editorVisible,
+    () => {
+      shortcutEditSeq++
+      saving.value = false
+    },
+    { flush: 'sync' }
+  )
 
   const reachableCatalog = computed(() => CATALOG.value.filter((c) => canOpen(c.path)))
 
@@ -1191,46 +1308,74 @@
   })
 
   const loadShortcuts = async () => {
-    shortcutsLoading.value = true
-    let paths = DEFAULT_PATHS
-    try {
-      const json = await fetchWorkbenchShortcuts()
-      if (json) {
-        paths = (JSON.parse(json) as Array<{ path: string }>).map((s) => s.path)
+    await loadCard(shortcutsState, fetchWorkbenchShortcuts, (json) => {
+      if (json === null || json === '') return applyShortcuts(DEFAULT_PATHS)
+      const entries: unknown = JSON.parse(json)
+      if (!Array.isArray(entries) || entries.some((entry) => typeof entry?.path !== 'string')) {
+        throw new TypeError()
       }
-    } catch {
-      paths = DEFAULT_PATHS
-    } finally {
-      applyShortcuts(paths)
-      shortcutsLoading.value = false
+      applyShortcuts(entries.map((entry) => entry.path))
+    })
+    if (shortcutsState.failed && shortcutsState.lastSuccess === null) applyShortcuts(DEFAULT_PATHS)
+  }
+
+  const refreshBusiness = (force = false) => {
+    const refresh = (state: CardState, load: () => Promise<void>) => {
+      if (state.pending) return
+      if (
+        force ||
+        state.failed ||
+        state.lastSuccess === null ||
+        Date.now() - state.lastSuccess >= FRESH_MS
+      ) {
+        void load()
+      }
+    }
+    refresh(overviewState, loadOverview)
+    refresh(todoState, loadTodo)
+    refresh(noticeState, loadNotice)
+    if (!saving.value) refresh(shortcutsState, loadShortcuts)
+  }
+
+  const invalidatePending = () => {
+    for (const state of states) {
+      state.seq++
+      if (state.pending) {
+        state.pending = false
+        state.failed = true
+      }
     }
   }
 
   const openShortcutEditor = () => {
+    if (!canEditShortcuts.value || editorVisible.value) return
     selectedPaths.value = shortcuts.value.map((s) => s.path)
     editorVisible.value = true
   }
 
   const saveShortcuts = async () => {
+    if (!canEditShortcuts.value || !editorVisible.value || saving.value) return
+    const seq = shortcutEditSeq
     saving.value = true
     try {
       const list = reachableCatalog.value.filter((c) => selectedPaths.value.includes(c.path))
       await saveWorkbenchShortcuts(JSON.stringify(list))
-      savedShortcutPaths.value = list.map((s) => s.path)
-      shortcuts.value = list
+      if (seq !== shortcutEditSeq || !editorVisible.value) return
+      shortcutsState.seq++
+      shortcutsState.pending = false
+      shortcutsState.failed = false
+      shortcutsState.lastSuccess = Date.now()
+      applyShortcuts(list.map((s) => s.path))
       editorVisible.value = false
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      saving.value = false
+      if (seq === shortcutEditSeq) saving.value = false
     }
   }
 
   onMounted(() => {
-    loadOverview()
-    loadTodo()
-    loadNotice()
-    loadShortcuts()
+    refreshBusiness()
     window.addEventListener('resize', resizeCharts)
     if (typeof ResizeObserver !== 'undefined' && pageRef.value) {
       resizeObserver = new ResizeObserver(() => resizeCharts())
@@ -1239,16 +1384,20 @@
   })
 
   onActivated(() => {
+    refreshBusiness()
     window.addEventListener('resize', resizeCharts)
     nextTick(resizeCharts)
   })
 
   onDeactivated(() => {
+    invalidatePending()
     editorVisible.value = false
     window.removeEventListener('resize', resizeCharts)
   })
 
   onUnmounted(() => {
+    editorVisible.value = false
+    invalidatePending()
     window.removeEventListener('resize', resizeCharts)
     resizeObserver?.disconnect()
     resizeObserver = null
@@ -1452,6 +1601,23 @@
       flex-wrap: wrap;
       gap: 8px 12px;
       align-items: center;
+    }
+
+    .refresh-time {
+      font-size: 12px;
+      color: var(--el-text-color-regular);
+    }
+
+    .card-error {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 12px;
+      font-size: 13px;
+      color: var(--el-text-color-primary);
+      background: var(--el-color-warning-light-9);
+      border-radius: 8px;
     }
 
     .hero-date {

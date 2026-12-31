@@ -14,6 +14,7 @@
   import { getCssVar, hexToRgba } from '@/utils/ui'
   import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
   import type { LineChartProps, LineDataItem } from '@/types/component/chart'
+  import { createAnimationGeneration, hasChartData, hasSeriesData } from '../chartData'
 
   defineOptions({ name: 'ArtLineChart' })
 
@@ -48,6 +49,7 @@
   const isAnimating = ref(false)
   const animationTimers = ref<number[]>([])
   const animatedData = ref<number[] | LineDataItem[]>([])
+  const animationGeneration = createAnimationGeneration()
 
   const clearAnimationTimers = () => {
     animationTimers.value.forEach((timer) => clearTimeout(timer))
@@ -230,6 +232,7 @@
   }
 
   const initChartWithAnimation = () => {
+    const mine = animationGeneration.next()
     clearAnimationTimers()
     isAnimating.value = true
 
@@ -243,6 +246,7 @@
       multiData.forEach((item, index) => {
         const timer = window.setTimeout(
           () => {
+            if (!animationGeneration.isCurrent(mine)) return
             currentAnimatedData[index] = { ...item, data: [...item.data] }
             animatedData.value = [...currentAnimatedData]
             updateChartOptions(generateChartOptions(false))
@@ -255,11 +259,13 @@
 
       const totalDelay = (multiData.length - 1) * props.animationDelay + 1500
       const finishTimer = window.setTimeout(() => {
+        if (!animationGeneration.isCurrent(mine)) return
         isAnimating.value = false
       }, totalDelay)
       animationTimers.value.push(finishTimer)
     } else {
       nextTick(() => {
+        if (!animationGeneration.isCurrent(mine)) return
         animatedData.value = copyRealData()
         updateChartOptions(generateChartOptions(false))
         isAnimating.value = false
@@ -270,15 +276,12 @@
   const checkIsEmpty = () => {
     if (Array.isArray(props.data) && typeof props.data[0] === 'number') {
       const singleData = props.data as number[]
-      return !singleData.length || singleData.every((val) => val === 0)
+      return !hasChartData(singleData)
     }
 
     if (Array.isArray(props.data) && typeof props.data[0] === 'object') {
       const multiData = props.data as LineDataItem[]
-      return (
-        !multiData.length ||
-        multiData.every((item) => !item.data?.length || item.data.every((val) => val === 0))
-      )
+      return !hasSeriesData(multiData)
     }
 
     return true
@@ -308,7 +311,7 @@
   })
 
   const renderChart = () => {
-    if (!isAnimating.value && !isEmpty.value) {
+    if (!isEmpty.value) {
       initChartWithAnimation()
     }
   }
@@ -320,6 +323,7 @@
   })
 
   onBeforeUnmount(() => {
+    animationGeneration.invalidate()
     clearAnimationTimers()
   })
 </script>

@@ -148,6 +148,7 @@
   import { fromLonLat } from 'ol/proj'
   import { toDisplayLonLat } from '@/gis/coord'
   import { collectionToSketch } from '@/gis/olOverlay'
+  import { useMapLifetime } from '@/gis/mapLifetime'
   import { bootLabMap, type LabMapBag } from '@/gis/labBoot'
   import { rememberedOrFirst } from '@/gis/preferProvider'
 
@@ -185,6 +186,7 @@
   const mapHost = ref<HTMLElement>()
   const panelOpen = ref(false)
   const ops = OPS
+  const lifetime = useMapLifetime()
   let bag: LabMapBag | undefined
 
   // 切换算子时立即清掉旧运算结果，避免把上一次缓冲结果误存成新算子名
@@ -380,10 +382,14 @@
         (row) => row.kind !== 'xyz' && row.kind !== 'wms' && row.kind !== '3dtiles'
       )
       const status = await fetchGisStatus()
+      if (!lifetime.alive()) return
       const provider = rememberedOrFirst(status.providers)
       await nextTick()
+      if (!lifetime.alive()) return
       if (mapHost.value) {
-        bag = await bootLabMap(mapHost.value, provider)
+        const created = await lifetime.acquire(bootLabMap(mapHost.value, provider))
+        if (!created || !lifetime.alive()) return
+        bag = created
       }
     } catch {
       /* HTTP 拦截器已提示 */
@@ -395,7 +401,6 @@
   })
 
   onBeforeUnmount(() => {
-    bag?.destroy()
     bag = undefined
   })
 </script>

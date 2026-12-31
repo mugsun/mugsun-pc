@@ -170,7 +170,7 @@
                   link
                   type="primary"
                   size="small"
-                  @click="openConfig(row)"
+                  @click="openConfig(row as TableTarget)"
                   ><ArtSvgIcon icon="ri:settings-3-line" class="btn-icon" />{{
                     $t('pages.system.gen.config')
                   }}</ElButton
@@ -181,9 +181,12 @@
                   link
                   type="primary"
                   size="small"
-                  @click="openPreview(row)"
+                  :loading="previewStatus === 'loading' && previewId === row.id"
+                  @click="openPreview(row as TableTarget)"
                   ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
-                    $t('pages.system.gen.preview')
+                    previewStatus === 'error' && previewId === row.id
+                      ? $t('pages.system.gen.retryPreview')
+                      : $t('pages.system.gen.preview')
                   }}</ElButton
                 >
                 <ElDropdown trigger="click">
@@ -193,7 +196,10 @@
                   </ElButton>
                   <template #dropdown>
                     <ElDropdownMenu>
-                      <ElDropdownItem v-perm="'sys:gen:preview'" @click="doDownload(row)">
+                      <ElDropdownItem
+                        v-perm="'sys:gen:preview'"
+                        @click="doDownload(row as TableTarget)"
+                      >
                         {{ $t('pages.system.gen.download') }}
                       </ElDropdownItem>
                       <ElDropdownItem v-perm="'sys:gen:edit'" @click="doSync(row)">
@@ -220,12 +226,12 @@
     <!-- 字段级配置 -->
     <ElDialog
       v-if="configVisible"
-      v-model="configVisible"
+      :model-value="true"
+      @update:model-value="closeConfig"
       :title="$t('pages.system.gen.configTitle')"
       width="min(920px, 94vw)"
       align-center
       destroy-on-close
-      @closed="configVisible = false"
       :close-on-click-modal="false"
     >
       <div v-if="configTable" class="gen-config-bar">
@@ -312,9 +318,7 @@
         </ElTableColumn>
       </ElTable>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="configVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
+        <ElButton data-gate-ignore="shell" @click="closeConfig">{{ $t('common.cancel') }}</ElButton>
         <ElButton
           data-gate-action="edit"
           type="primary"
@@ -327,28 +331,28 @@
 
     <!-- 代码预览 -->
     <ElDialog
-      v-if="previewVisible"
-      v-model="previewVisible"
-      :title="$t('pages.system.gen.previewTitle')"
+      v-if="preview"
+      :model-value="true"
+      @update:model-value="resetPreview()"
+      :title="$t('pages.system.gen.tablePreview', { name: preview.tableName })"
       width="min(1000px, 94vw)"
       align-center
       destroy-on-close
-      @closed="previewVisible = false"
       :close-on-click-modal="false"
     >
-      <ElTabs v-model="activeTab">
+      <ElTabs v-model="preview.activeTab">
         <ElTabPane v-for="tab in codeTabs" :key="tab.key" :label="tab.label" :name="tab.key">
-          <pre class="art-code-pre gen-code">{{ code[tab.key] }}</pre>
+          <pre class="art-code-pre gen-code">{{ preview.code[tab.key] }}</pre>
         </ElTabPane>
       </ElTabs>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="previewVisible = false">{{
+        <ElButton data-gate-ignore="shell" @click="resetPreview()">{{
           $t('pages.system.gen.close')
         }}</ElButton>
         <ElButton data-gate-action="query" @click="copyActiveCode"
           ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ $t('common.copy') }}</ElButton
         >
-        <ElButton data-gate-action="export" type="success" @click="doDownload(previewRow)"
+        <ElButton data-gate-action="export" type="success" @click="doDownload(preview)"
           ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
             $t('pages.system.gen.downloadZip')
           }}</ElButton
@@ -359,7 +363,9 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, computed, onMounted, onDeactivated } from 'vue'
+  import { ref, reactive, computed, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
+  import { useAsyncSession } from '@/hooks/core/useAsyncSession'
+  import { cloneFormValue } from '@/utils/form/deepClone'
   import { useClipboard, useWindowSize } from '@vueuse/core'
   import {
     fetchGenDatasource,
@@ -432,22 +438,30 @@
       type: 'type.ts',
       menu: t('pages.system.gen.tabMenu')
     }
-    const keys = Object.keys(code.value)
-    const ordered = keys.length
-      ? keys
-      : ['entity', 'mapper', 'controller', 'vue', 'api', 'type', 'menu']
-    return ordered.map((key) => ({ key, label: labels[key] || key }))
+    return Object.keys(preview.value?.code ?? {}).map((key) => ({ key, label: labels[key] || key }))
   })
 
   // 字段配置
   const configVisible = ref(false)
   const configTable = ref<any>(null)
   const configColumns = ref<any[]>([])
-  // 预览
-  const previewVisible = ref(false)
-  const previewRow = ref<any>(null)
-  const code = ref<Record<string, string>>({})
-  const activeTab = ref('entity')
+  interface TableTarget {
+    id: string | number
+    tableName: string
+  }
+  let configSeq = 0
+  let configId: TableTarget['id'] | null = null
+  interface CodePreview extends TableTarget {
+    code: Record<string, string>
+    activeTab: string
+  }
+  const previewSession = useAsyncSession<CodePreview, TableTarget['id']>()
+  const {
+    data: preview,
+    targetKey: previewId,
+    status: previewStatus,
+    reset: resetPreview
+  } = previewSession
 
   const tableLabel = (tb: any): string =>
     tb.comment
@@ -476,6 +490,7 @@
       }
     )
       .then(async () => {
+        if (previewId.value === row.id) resetPreview()
         await fetchGenRemove(row.id)
         await loadList()
       })
@@ -496,18 +511,29 @@
     }
   }
 
-  const closeDialogs = () => {
+  const closeConfig = () => {
+    configSeq++
+    configId = null
     configVisible.value = false
-    previewVisible.value = false
+    configSaving.value = false
+  }
+
+  const closeDialogs = () => {
+    closeConfig()
+    resetPreview()
     ElMessageBox.close()
   }
 
-  const openConfig = async (row: any): Promise<void> => {
-    previewVisible.value = false
+  const openConfig = async ({ id }: Pick<TableTarget, 'id'>): Promise<void> => {
+    closeConfig()
+    resetPreview()
+    const seq = configSeq
     try {
-      const meta = await fetchGenMeta(row.id)
-      configTable.value = meta?.table ?? null
-      configColumns.value = meta?.columns ?? []
+      const meta = await fetchGenMeta(id)
+      if (seq !== configSeq || !meta?.table) return
+      configId = id
+      configTable.value = meta.table
+      configColumns.value = meta.columns ?? []
       configVisible.value = true
     } catch {
       /* http 拦截器已弹错 */
@@ -515,39 +541,52 @@
   }
 
   const saveConfig = async (): Promise<void> => {
+    if (!configVisible.value || configSaving.value || configId === null) return
+    const seq = configSeq
+    const id = configId
+    const isCurrent = () => seq === configSeq && configId === id && configVisible.value
     configSaving.value = true
     try {
-      await fetchSaveGenMeta({ table: configTable.value, columns: configColumns.value })
-      configVisible.value = false
+      const payload = cloneFormValue({ table: configTable.value, columns: configColumns.value })
+      await fetchSaveGenMeta(payload)
+      if (isCurrent()) closeConfig()
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      configSaving.value = false
+      if (isCurrent()) configSaving.value = false
     }
   }
 
   const doSync = async (row: any): Promise<void> => {
     try {
+      if (previewId.value === row.id) resetPreview()
       await fetchGenSync(row.id)
     } catch {
       /* http 拦截器已弹错 */
     }
   }
 
-  const openPreview = async (row: any): Promise<void> => {
-    configVisible.value = false
-    previewRow.value = row
-    try {
-      code.value = (await fetchGenPreviewMeta(row.id)) || {}
-      activeTab.value = Object.keys(code.value)[0] || 'entity'
-      previewVisible.value = true
-    } catch {
-      /* http 拦截器已弹错 */
-    }
+  const openPreview = async ({ id, tableName }: TableTarget): Promise<void> => {
+    if (previewStatus.value === 'loading' && previewId.value === id) return
+    closeConfig()
+    await previewSession.run(id, async () => {
+      const code = await fetchGenPreviewMeta(id)
+      const [activeTab] = Object.keys(code ?? {})
+      if (
+        typeof code !== 'object' ||
+        !activeTab ||
+        Array.isArray(code) ||
+        !Object.values(code).every((text) => typeof text === 'string')
+      ) {
+        throw new TypeError(t('pages.system.gen.retryPreview'))
+      }
+      return { id, tableName, code, activeTab }
+    })
   }
 
   const copyActiveCode = async (): Promise<void> => {
-    const content = code.value[activeTab.value] || ''
+    const current = preview.value
+    const content = current?.code[current.activeTab]
     if (!content) return
     try {
       await copy(content)
@@ -557,7 +596,7 @@
     }
   }
 
-  const doDownload = async (row: any): Promise<void> => {
+  const doDownload = async (row: TableTarget): Promise<void> => {
     if (!row) return
     try {
       await downloadGenZip(row.id)
@@ -567,6 +606,8 @@
   }
 
   const onSourceChange = async (): Promise<void> => {
+    closeConfig()
+    resetPreview()
     importForm.tableName = ''
     try {
       tables.value =
@@ -597,6 +638,7 @@
   })
 
   onDeactivated(closeDialogs)
+  onBeforeUnmount(closeConfig)
 </script>
 
 <style scoped>

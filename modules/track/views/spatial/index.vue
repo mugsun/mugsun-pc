@@ -133,6 +133,14 @@
             {{ $t('pages.track.spatial.geoCount', { n: result.geoCount ?? 0 }) }}
           </span>
         </div>
+        <small v-if="source" class="map-source">{{
+          $t('reliability.mapSource', {
+            app: source.query.appKey,
+            days: source.query.days,
+            time: source.time,
+            range: source.query.bbox || $t('reliability.fullMap')
+          })
+        }}</small>
         <div v-loading="loading" class="track-spatial-map-wrap">
           <ArtEmptyState
             scene="empty-chart"
@@ -208,9 +216,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { computed, ref } from 'vue'
+  import { computed, ref, onDeactivated, onScopeDispose, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
@@ -284,7 +293,9 @@
   }
   const viewport = ref<Partial<TrackSpatialViewport>>({})
 
-  const loading = ref(false)
+  type Source = { query: TrackSpatialQuery; key: string; time: string }
+  const source = ref<Source>()
+  const selectionSource = ref<Source>()
   const searched = ref(false)
   const result = ref<TrackSpatialResult | null>(null)
   const selected = ref<TrackSpatialPointShell | null>(null)
@@ -307,15 +318,17 @@
     return ''
   })
 
+  let optionSeq = 0
   /** 事件名候选跟着应用走：接口必须带 appKey，没选应用时不请求；切应用后重拉 */
   watch(
     appKey,
     async (key) => {
+      const seq = ++optionSeq
       eventNameOptions.value = [...DEFAULT_EVENT_NAMES]
       if (!key || !mapAvailable.value) return
       try {
         const resp: any = await fetchTrackEventDefPage({ appKey: key, pageNum: 1, pageSize: 100 })
-        if (key !== appKey.value) return
+        if (seq !== optionSeq || key !== appKey.value) return
         const names = (resp?.records ?? [])
           .map((r: any) => String(r.eventName || '').trim())
           .filter(Boolean)
@@ -351,6 +364,27 @@
     return q
   }
 
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const queryKey = () => JSON.stringify(buildQuery())
+  const spatial = useTrackQuery(queryKey, () => {
+    clearTimeout(timer)
+    selected.value = null
+    selectionSource.value = undefined
+  })
+  const { loading } = spatial
+  watch(
+    [appKey, days, mode, eventNames, funnelId, funnelStepsText, windowHours],
+    () => {
+      result.value = null
+      source.value = undefined
+      searched.value = false
+      autoReloadEnabled.value = false
+      viewport.value = {}
+    },
+    { deep: true, flush: 'sync' }
+  )
+  onDeactivated(() => clearTimeout(timer))
+  onScopeDispose(() => clearTimeout(timer))
   const loadSpatial = async (opts?: { fromViewport?: boolean }): Promise<void> => {
     if (!canList.value || !mapAvailable.value) return
     if (!appKey.value) {
@@ -362,76 +396,100 @@
       if (!opts?.fromViewport) ElMessage.warning(t('pages.track.spatial.invalidFunnelId'))
       return
     }
-    loading.value = true
-    if (!opts?.fromViewport) selected.value = null
-    try {
-      const query = buildQuery()
-      if (usingMock) {
-        const { buildTrackSpatialMock } = await import('../../spatial-mock')
-        result.value = normalizeSpatialResult(buildTrackSpatialMock(query))
-      } else {
-        const data = await fetchTrackSpatial(query)
-        result.value = normalizeSpatialResult(data)
-      }
-      searched.value = true
-      autoReloadEnabled.value = true
-    } catch (err: any) {
-      result.value = null
-      searched.value = true
-      if (!opts?.fromViewport) {
-        const msg =
+    clearTimeout(timer)
+    selected.value = null
+    selectionSource.value = undefined
+    const query = Object.freeze(buildQuery())
+    const key = queryKey()
+    await spatial.run(
+      async () => {
+        if (usingMock) {
+          const { buildTrackSpatialMock } = await import('../../spatial-mock')
+          return normalizeSpatialResult(buildTrackSpatialMock(query))
+        }
+        return normalizeSpatialResult(await fetchTrackSpatial(query))
+      },
+      (data) => {
+        result.value = data
+        source.value = { key, query, time: new Date().toLocaleTimeString() }
+        searched.value = true
+        autoReloadEnabled.value = true
+      },
+      (cause) => {
+        result.value = null
+        source.value = undefined
+        searched.value = true
+        const err = cause as { message?: string; msg?: string; code?: number; status?: number }
+        ElMessage.error(
           err?.message ||
-          err?.msg ||
-          (err?.code === 403 || err?.status === 403
-            ? t('pages.track.spatial.noPerm')
-            : t('pages.track.spatial.loadFailed'))
-        ElMessage.error(String(msg))
+            err?.msg ||
+            (err?.code === 403 || err?.status === 403
+              ? t('pages.track.spatial.noPerm')
+              : t('pages.track.spatial.loadFailed'))
+        )
       }
-    } finally {
-      loading.value = false
-    }
+    )
   }
 
   const search = (): Promise<void> => loadSpatial()
 
   const onViewport = (payload: TrackSpatialViewport): void => {
-    const prev = viewport.value
-    viewport.value = payload
-    // 地图内已 300ms debounce；此处用 bbox/zoom 变化触发重拉
-    if (!autoReloadEnabled.value || !searched.value) return
-    if (prev.bbox === payload.bbox && prev.zoom === payload.zoom) return
-    void loadSpatial({ fromViewport: true })
+    const bounds = payload.bbox.split(',').map(Number)
+    if (bounds.length !== 4 || !bounds.every(Number.isFinite) || !Number.isFinite(payload.zoom))
+      return
+    const bbox = bounds
+      .map((v, i) => {
+        const limit = i % 2 ? 90 : 180
+        return Number(Math.max(-limit, Math.min(limit, v)).toFixed(5))
+      })
+      .join(',')
+    const zoom = Number(payload.zoom.toFixed(2))
+    if (
+      !autoReloadEnabled.value ||
+      !searched.value ||
+      (viewport.value.bbox === bbox && viewport.value.zoom === zoom)
+    )
+      return
+    viewport.value = { bbox, zoom }
+    timer = setTimeout(() => void loadSpatial({ fromViewport: true }), 180)
   }
 
   const onSelectPoint = (point: TrackSpatialPoint): void => {
+    if (loading.value || !source.value || source.value.key !== queryKey()) return
+    selectionSource.value = source.value
     selected.value = { ...point, userId: normalizeSpatialUserId(point.userId) }
   }
 
   const goReplay = (): void => {
     const j = selectedJump.value
-    if (j.kind !== 'replay') return
+    if (j.kind !== 'replay' || selectionSource.value?.key !== queryKey()) return
     void router.push({
       path: '/track/replay',
       query: {
         sessionId: j.sessionId,
-        ...(appKey.value ? { appKey: appKey.value } : {})
+        appKey: selectionSource.value.query.appKey
       }
     })
   }
 
   const goUser = (): void => {
     const j = selectedJump.value
-    if (j.kind !== 'user') return
+    if (j.kind !== 'user' || selectionSource.value?.key !== queryKey()) return
     const query: Record<string, string> = {}
     if (j.userId) query.userId = j.userId
     else if (j.distinctId) query.distinctId = j.distinctId
     else return
-    if (appKey.value) query.appKey = appKey.value
+    query.appKey = selectionSource.value.query.appKey
     void router.push({ path: '/track/user', query })
   }
 </script>
 
 <style lang="scss" scoped>
+  .map-source {
+    color: var(--el-text-color-regular);
+    overflow-wrap: anywhere;
+  }
+
   .track-spatial-page {
     display: flex;
     flex-direction: column;

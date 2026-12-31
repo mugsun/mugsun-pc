@@ -234,6 +234,7 @@
   import { pointerWgs84 } from '@/gis/olMap'
   import { toDisplayLonLat } from '@/gis/coord'
   import { parseRasterSpec, parseTilesetSpec } from '@/gis/raster'
+  import { createMapLifetime } from '@/gis/mapLifetime'
   import type { CesiumMod, CesiumViewer, TilesetPick } from '@/gis/cesiumMap'
   import type { GisProviderCode, GisSketchFeature } from '@/gis/types'
   import { useSettingStore } from '@/store/modules/setting'
@@ -291,10 +292,9 @@
   const loading3d = ref(false)
   const webgl3dError = ref('')
   const pick3d = ref<TilesetPick | undefined>()
-  let cesiumApi: typeof import('@/gis/cesiumMap') | undefined
   let cesiumMod: CesiumMod | undefined
   let cesiumViewer: CesiumViewer | undefined
-  let cesiumHandler: InstanceType<CesiumMod['ScreenSpaceEventHandler']> | undefined
+  let sceneResources: ReturnType<typeof createMapLifetime> | undefined
   let sceneSeq = 0
   let opsSeq = 0
 
@@ -302,9 +302,8 @@
     loading3d.value = false
     webgl3dError.value = ''
     pick3d.value = undefined
-    cesiumHandler?.destroy()
-    cesiumHandler = undefined
-    cesiumViewer?.destroy()
+    sceneResources?.dispose()
+    sceneResources = undefined
     cesiumViewer = undefined
   }
 
@@ -677,9 +676,7 @@
     rawCollection = undefined
     rasterSpecRaw = undefined
     payload.value = null
-    if (ui !== 'tileset') {
-      disposeCesium()
-    }
+    disposeCesium()
     if (!bag) {
       return
     }
@@ -817,7 +814,7 @@
     webgl3dError.value = ''
     const spec = parseTilesetSpec(data)
     if (!spec) {
-      ElMessage.error(t('pages.gis.tilesetFailed', { name: meta.value?.title || props.code }))
+      webgl3dError.value = t('pages.gis.tilesetFailed', { name: meta.value?.title || props.code })
       return
     }
     await nextTick()
@@ -829,55 +826,54 @@
       return
     }
     loading3d.value = true
+    const resources = createMapLifetime()
+    sceneResources = resources
+    let stage = 'reliability.network'
+    let committed = false
     try {
-      cesiumApi = await import('@/gis/cesiumMap')
-      cesiumMod = cesiumMod ?? (await cesiumApi.loadCesium())
-      if (stale()) {
-        return
+      const api = await import('@/gis/cesiumMap')
+      const mod = cesiumMod ?? (await api.loadCesium())
+      if (stale()) return
+      stage = 'pages.gis.webgl3dUnavailable'
+      const viewer = api.createCesiumViewer(cesiumHost.value!, mod)
+      resources.own(() => {
+        if (!viewer.isDestroyed()) viewer.destroy()
+      })
+      stage = 'reliability.network'
+      const provider = rememberedOrFirst((await fetchGisStatus()).providers)
+      if (stale()) return
+      stage = 'reliability.basemap'
+      api.applyCesiumBasemap(mod, viewer, provider, 'img_label')
+      stage = 'reliability.model'
+      const tileset = await api.loadCesiumTileset(mod, viewer, spec, () => !stale())
+      if (stale() || !tileset) return
+      const handler = new mod.ScreenSpaceEventHandler(viewer.canvas)
+      resources.own(() => handler.destroy())
+      handler.setInputAction((movement: { position: unknown }) => {
+        if (stale() || viewer !== cesiumViewer) return
+        const picked = viewer.scene.pick(movement.position as never)
+        pick3d.value = api.readTilesetPick(mod, picked)
+      }, mod.ScreenSpaceEventType.LEFT_CLICK)
+      api.flyToCesiumTileset(mod, viewer, tileset)
+      cesiumMod = mod
+      cesiumViewer = viewer
+      applyCesiumTheme()
+      committed = true
+    } catch (error) {
+      if (!stale()) {
+        const network = error instanceof Error && /network|fetch|timeout/i.test(error.message)
+        webgl3dError.value = t(network ? 'reliability.network' : stage)
       }
-      if (!cesiumViewer) {
-        cesiumViewer = cesiumApi.createCesiumViewer(cesiumHost.value!, cesiumMod)
-        const provider = rememberedOrFirst((await fetchGisStatus()).providers)
-        if (stale() || !cesiumViewer) {
-          disposeCesium()
-          return
-        }
-        cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, provider, 'img_label')
-        applyCesiumTheme()
-        bindTilesetPick(cesiumMod, cesiumViewer)
-      }
-      const tileset = await cesiumApi.loadCesiumTileset(cesiumMod, cesiumViewer, spec)
-      if (stale() || !cesiumViewer) {
-        if (seq !== sceneSeq) {
-          disposeCesium()
-        }
-        return
-      }
-      cesiumApi.flyToCesiumTileset(cesiumMod, cesiumViewer, tileset)
-    } catch {
-      if (seq !== sceneSeq) {
-        disposeCesium()
-        return
-      }
-      cesiumViewer = undefined
-      if (cesiumHost.value) {
-        cesiumHost.value.innerHTML = ''
-      }
-      webgl3dError.value = t('pages.gis.webgl3dUnavailable')
     } finally {
-      if (seq === sceneSeq) {
-        loading3d.value = false
+      if (!committed) {
+        resources.dispose()
+        if (sceneResources === resources) {
+          sceneResources = undefined
+          cesiumViewer = undefined
+        }
       }
+      if (seq === sceneSeq) loading3d.value = false
     }
-  }
-
-  const bindTilesetPick = (Cesium: CesiumMod, viewer: CesiumViewer): void => {
-    cesiumHandler?.destroy()
-    cesiumHandler = new Cesium.ScreenSpaceEventHandler(viewer.canvas)
-    cesiumHandler.setInputAction((movement: { position: unknown }) => {
-      const picked = viewer.scene.pick(movement.position as never)
-      pick3d.value = cesiumApi?.readTilesetPick(Cesium, picked)
-    }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
   }
 
   const onMapClick = async (pixel: number[]): Promise<void> => {

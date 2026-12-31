@@ -1,5 +1,7 @@
 {
   "httpMsg": {
+    "refreshOffline": "Session renewal timed out or lost connection. Keep this page open and retry when connected.",
+    "refreshUnavailable": "Session renewal is temporarily unavailable. Keep this page open and retry shortly.",
     "unauthorized": "Unauthorized access, please login again",
     "forbidden": "Access to this resource is forbidden",
     "notFound": "The requested resource does not exist",
@@ -122,6 +124,17 @@
     }
   },
   "common": {
+    "session": {
+      "loadFailed": "Could not load the data. Retry to continue.",
+      "retry": "Retry",
+      "changes": "Added {added}, removed {removed}",
+      "clearTitle": "Review removal",
+      "clearConfirm": "Remove all {count} assignments from “{name}”?",
+      "selected": "{count} selected",
+      "invalidForm": "Cannot read the form configuration. Check it and try again.",
+      "required": "{name} is required.",
+      "changed": "The form has changed. Reopen it before saving."
+    },
     "tips": "Prompt",
     "cancel": "Cancel",
     "confirm": "Confirm",
@@ -540,6 +553,7 @@
     "noUploadPerm": "Missing upload permission (ai:kb-asset:upload)"
   },
   "worktab": {
+    "discardPages": "You have unsaved changes. This action affects {pages}. Discard changes and continue?",
     "btn": {
       "refresh": "Refresh",
       "fixed": "Fixed",
@@ -1372,6 +1386,43 @@
       "copySuccess": "Copied"
     }
   },
+  "reliability": {
+    "promptConflict": "This prompt changed or moved off the page. Refresh and optimize it again.",
+    "diff": "Compare with original",
+    "unsaved": "Unsaved changes",
+    "undo": "Undo",
+    "redo": "Redo",
+    "draft": "This tab has an unsaved draft. Review it before saving.",
+    "restore": "Restore draft",
+    "discard": "Discard draft",
+    "leave": "Leave with unsaved workflow changes?",
+    "repair": "Validate and restore workflow",
+    "executed": "App {appKey} · Last {days} days · {question}",
+    "copyQuestion": "Copy question",
+    "editQuestion": "Reuse question and date range",
+    "recent": "Recent questions",
+    "mapSource": "App {app} · Last {days} days · Bounds {range} · Updated {time}",
+    "fullMap": "All areas",
+    "network": "Network request failed. Check your connection and retry.",
+    "basemap": "Basemap failed to load. Check the map service settings.",
+    "model": "The 3D model failed to load. Check the model data.",
+    "stale": "Data may be stale. Last full refresh was {time}.",
+    "noRefresh": "unavailable",
+    "expired": "The data has expired. Refresh to update it.",
+    "forbidden": "You do not have permission to view cloud data.",
+    "notEnabled": "Cloud endpoint not found. In standalone mode, check whether cloud services are enabled.",
+    "unavailable": "Cloud services are unavailable. {reason}",
+    "lanesFailed": "Lane refresh failed. Route data was updated.",
+    "routesFailed": "Route refresh failed. Lane data was updated.",
+    "instanceChanged": "The response belongs to a different instance. Run the query again.",
+    "confirmLevel": "Change the configured level of {name} on {serviceId} ({instanceId}) from {old} to {level}?",
+    "restoreTime": "Log level restore time",
+    "manual": "Restore manually",
+    "restoreIn": "Try to restore after {minutes} min",
+    "restoreHint": " This page will try to restore the previous setting after {minutes} minutes. Keep it open. Reloading or closing it cancels the timer.",
+    "restoreSkipped": "Skipped restoring {name}. Its configuration changed or could not be verified.",
+    "restoreFailed": "Could not restore the log level of {name}. Check it manually."
+  },
   "pages": {
     "outside": {
       "emptyLink": "No valid external embed URL is configured for this page",
@@ -1507,6 +1558,11 @@
     },
     "dashboard": {
       "console": {
+        "todoFailed": "Could not load tasks.",
+        "noticeFailed": "Could not load notices.",
+        "showingPrevious": "Showing the previous results.",
+        "updatedAt": "Updated at {time}",
+        "partialFailure": "Some overview or shortcut data could not be updated. Select Refresh to try again.",
         "greetingMorning": "Good morning, {name}",
         "greetingForenoon": "Good morning, {name}",
         "greetingAfternoon": "Good afternoon, {name}",
@@ -2660,6 +2716,9 @@
         "keyListTitle": "{name} · Keys ({count})",
         "keyListEmpty": "Key List (select a cache on the left)",
         "clearGroupBtn": "Clear This Group",
+        "clearResult": "“{name}” keys cleared: {succeeded} succeeded, {failed} failed, {skipped} unprocessed.",
+        "missing": "This cache key does not exist.",
+        "expired": "This cache key has expired.",
         "colKey": "Key",
         "colOperation": "Actions",
         "viewBtn": "View",
@@ -2954,6 +3013,12 @@
         "handleDetail": "{user} ({time}): {note}"
       },
       "monitor": {
+        "failed": "Request failed",
+        "unavailable": "Unavailable",
+        "forbidden": "Access denied",
+        "missing": "Missing data",
+        "limitStatus": "Limit {status}",
+        "timing": "Total time {total} / Longest {max}",
         "title": "Server Monitor",
         "dbDoc": "Database Doc",
         "refresh": "Refresh",
@@ -3168,6 +3233,13 @@
         "unbindSuccess": "Unbound"
       },
       "report": {
+        "nameTooLong": "Report names can contain up to 64 characters.",
+        "invalidConfig": "Invalid chart configuration. Check the chart type and dataset.",
+        "invalidDataset": "The dataset has an invalid format.",
+        "datasetFailed": "Could not load the dataset.",
+        "emptyDataset": "This dataset has no records. Check again later.",
+        "completeness": "Data loaded for {ready} of {total} charts",
+        "updatedAt": "Updated at {time}",
         "createReport": "New Report",
         "searchName": "Search by report name",
         "search": "Search",
@@ -3358,6 +3430,8 @@
         "none": "No scheme is enabled. Save and enable one so imports fill in the module, package and author."
       },
       "gen": {
+        "tablePreview": "Code preview · {name}",
+        "retryPreview": "Retry preview",
         "datasource": "Datasource",
         "dsName": "Name",
         "dsDriver": "Driver",
@@ -3584,6 +3658,7 @@
         "msgDeployed": "Flow published"
       },
       "flowGraph": {
+        "errAiDuplicateKey": "In {name}, {mapping} rows {first} and {row} use the same key “{key}”. Rename or remove one of them.",
         "designGraph": "Design Flow Graphically",
         "refresh": "Refresh",
         "flowCode": "Flow Code",
@@ -4110,6 +4185,7 @@
       "sceneName": "Scene name",
       "sceneNamePlaceholder": "Enter a scene name",
       "sceneNameRequired": "Please enter a scene name",
+      "webglFallback": "3D rendering is unavailable. Switched back to the 2D map.",
       "selectScene": "Select scene",
       "basemap": "Basemap",
       "style": "Style",

@@ -24,14 +24,26 @@
       </div>
     </div>
 
+    <ElAlert
+      v-if="stale && lastSuccess != null"
+      type="warning"
+      :closable="false"
+      show-icon
+      :title="$t('reliability.stale', { time: lastUpdated })"
+    >
+      <span>{{ loadError || $t('reliability.expired') }}</span>
+      <ElButton data-gate-action="query" :loading="loading" link @click="loadLinks">{{
+        $t('pages.cloud.common.retry')
+      }}</ElButton>
+    </ElAlert>
     <ElSkeleton
-      v-if="loading && links.length === 0"
+      v-if="loading && lastSuccess == null"
       :rows="6"
       animated
       class="cloud-skeleton-card"
     />
 
-    <ElCard v-else-if="loadError && links.length === 0" class="art-table-card" shadow="never">
+    <ElCard v-else-if="loadError && lastSuccess == null" class="art-table-card" shadow="never">
       <ArtEmptyState
         error
         :title="$t('pages.cloud.common.loadFailed')"
@@ -201,7 +213,8 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, ref } from 'vue'
+  import { useCloudRefresh } from '../useCloudRefresh'
+  import { computed, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
@@ -213,8 +226,6 @@
 
   const { t } = useI18n()
 
-  const loading = ref(false)
-  const loadError = ref('')
   const links = ref<CloudObservabilityLink[]>([])
   const previewLink = ref<CloudObservabilityLink | null>(null)
   const previewFullscreen = ref(false)
@@ -291,28 +302,20 @@
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 
-  async function loadLinks(): Promise<void> {
-    loading.value = true
-    loadError.value = ''
-    try {
-      links.value = await fetchCloudObservabilityLinks()
-      if (previewLink.value) {
-        const refreshed = links.value.find((i) => i.id === previewLink.value?.id)
-        if (!refreshed || !refreshed.configured || !refreshed.embeddable) {
-          closePreview()
-        } else {
-          previewLink.value = refreshed
-        }
-      }
-    } catch (err: unknown) {
-      loadError.value = err instanceof Error ? err.message : t('pages.cloud.common.loadFailedDesc')
-    } finally {
-      loading.value = false
+  const {
+    loading,
+    loadError,
+    stale,
+    lastUpdated,
+    lastSuccess,
+    refresh: loadLinks
+  } = useCloudRefresh(fetchCloudObservabilityLinks, (data) => {
+    links.value = data
+    if (previewLink.value) {
+      const refreshed = links.value.find((i) => i.id === previewLink.value?.id)
+      if (!refreshed?.configured || !refreshed.embeddable) closePreview()
+      else previewLink.value = refreshed
     }
-  }
-
-  onMounted(() => {
-    void loadLinks()
   })
 </script>
 

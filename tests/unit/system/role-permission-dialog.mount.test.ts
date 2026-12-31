@@ -140,6 +140,11 @@ describe('角色菜单授权弹窗', () => {
     await clickCheckbox('部门管理')
     expect(checkedLabels()).toEqual([])
     await save()
+    expect(grantRole).not.toHaveBeenCalled()
+    const review = document.body.querySelector('.el-message-box')
+    expect(review?.textContent).toContain('r1')
+    review!.querySelector<HTMLButtonElement>('.el-button--primary')!.click()
+    await flush()
     expect(savedIds()).toEqual([])
   })
 

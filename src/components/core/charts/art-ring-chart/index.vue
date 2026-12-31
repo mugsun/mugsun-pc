@@ -14,6 +14,7 @@
   import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
   import { useI18n } from 'vue-i18n'
   import type { RingChartProps } from '@/types/component/chart'
+  import { hasChartData } from '../chartData'
 
   defineOptions({ name: 'ArtRingChart' })
 
@@ -44,7 +45,7 @@
     useChartComponent({
       props,
       checkEmpty: () => {
-        return !props.data?.length || props.data.every((item) => item.value === 0)
+        return !hasChartData(props.data.map((item) => item.value))
       },
       watchSources: [() => props.data, () => props.centerText],
       generateOptions: (): EChartsOption => {

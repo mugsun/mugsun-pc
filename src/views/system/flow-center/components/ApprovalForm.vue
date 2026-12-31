@@ -1,6 +1,6 @@
 <!-- 审批业务表单渲染：按字段权限只读/隐藏，支持取值/校验（发起、办理、查看三态复用） -->
 <template>
-  <FormCreate v-if="hasForm" v-model:api="fApi" :rule="rule" :option="option" />
+  <FormCreate v-if="hasForm" :key="revision" v-model:api="fApi" :rule="rule" :option="option" />
   <ArtEmptyState
     scene="empty-flow"
     size="compact"
@@ -11,13 +11,14 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { ref, shallowRef, watch, nextTick } from 'vue'
+  import { ref, shallowRef, watch } from 'vue'
   import formCreate from '@form-create/element-ui'
   import { useFormCreate } from '@/plugins/form-create'
 
   type Perm = 'READ' | 'WRITE' | 'NONE'
 
   const props = defineProps<{
+    generation?: number
     schema?: string // sys_form.form_schema
     optionJson?: string // sys_form.form_option
     data?: Record<string, any> // 已填数据（instance.variable）
@@ -28,64 +29,95 @@
   // 按需注册 form-create 运行时（随本路由懒加载）
   useFormCreate()
 
-  const fApi = shallowRef<any>()
-  const rule = ref<any[]>([])
-  const option = ref<Record<string, any>>({})
+  const emit = defineEmits<{ invalid: [generation: number | undefined] }>()
+  interface FormApi {
+    coverValue(data: Record<string, unknown>): void
+    hidden(value: boolean, field: string): void
+    disabled(value: boolean, field: string): void
+    formData(): Record<string, unknown>
+    validate(): Promise<unknown>
+  }
+  const fApi = shallowRef<FormApi>()
+  const rule = shallowRef<Record<string, unknown>[]>([])
+  const option = shallowRef<Record<string, unknown>>({})
   const hasForm = ref(false)
+  const ready = ref(false)
+  const revision = ref(0)
 
-  const build = (): void => {
-    if (!props.schema) {
-      hasForm.value = false
-      return
-    }
-    try {
-      rule.value = formCreate.parseJson(props.schema) // 字符串→rule数组，勿用 JSON.parse
-    } catch {
-      hasForm.value = false
-      rule.value = []
-      return
-    }
-    let opt: Record<string, any> = {}
-    if (props.optionJson) {
-      try {
-        opt = JSON.parse(props.optionJson) || {}
-      } catch {
-        opt = {}
-      }
-    }
-    hasForm.value = true
-    opt.submitBtn = false // 提交走外层动作按钮
-    opt.resetBtn = false
-    if (props.readonly) opt.form = { ...(opt.form || {}), disabled: true }
-    if (props.data) opt.formData = props.data
-    option.value = opt
+  const invalid = () => {
+    ready.value = false
+    hasForm.value = false
+    emit('invalid', props.generation)
   }
-
-  const applyPerms = (): void => {
-    const api = fApi.value
-    if (!api) return
-    if (props.data) api.coverValue(props.data) // 只覆盖已有字段值
-    Object.entries(props.perms || {}).forEach(([field, p]) => {
-      if (p === 'NONE')
-        api.hidden(true, field) // 隐藏：不校验不提交
-      else if (p === 'READ') api.disabled(true, field) // 只读：值保留
-      // WRITE 默认可写，不处理
-    })
-  }
-
-  watch(fApi, applyPerms)
   watch(
-    () => [props.schema, props.data, props.perms],
-    async () => {
-      build()
-      await nextTick()
-      applyPerms()
+    () => [
+      props.generation,
+      props.schema,
+      props.optionJson,
+      props.data,
+      props.perms,
+      props.readonly
+    ],
+    () => {
+      revision.value++
+      ready.value = false
+      fApi.value = undefined
+      rule.value = []
+      option.value = {}
+      hasForm.value = false
+      if (!props.schema) return
+      try {
+        const parsed: unknown = formCreate.parseJson(props.schema)
+        const opt = props.optionJson ? JSON.parse(props.optionJson) : {}
+        if (
+          !Array.isArray(parsed) ||
+          !Array.isArray(JSON.parse(props.schema)) ||
+          !opt ||
+          typeof opt !== 'object' ||
+          Array.isArray(opt)
+        )
+          return invalid()
+        rule.value = parsed
+        opt.submitBtn = false
+        opt.resetBtn = false
+        if (props.readonly) opt.form = { ...(opt.form || {}), disabled: true }
+        if (props.data) opt.formData = props.data
+        option.value = opt
+        hasForm.value = true
+      } catch {
+        invalid()
+      }
     },
     { immediate: true }
   )
+  watch(fApi, (api) => {
+    ready.value = false
+    if (!api || !hasForm.value) return
+    try {
+      if (props.data) api.coverValue(props.data)
+      for (const [field, permission] of Object.entries(props.perms ?? {})) {
+        if (permission === 'NONE') api.hidden(true, field)
+        if (permission === 'READ') api.disabled(true, field)
+      }
+      if (typeof api.validate !== 'function' || typeof api.formData !== 'function') return invalid()
+      ready.value = true
+    } catch {
+      invalid()
+    }
+  })
 
   defineExpose({
-    getFormData: (): Record<string, any> => fApi.value?.formData() ?? {},
-    validate: (): Promise<any> => fApi.value?.validate()
+    ready,
+    generation: () => props.generation,
+    getFormData: () => {
+      if (!ready.value || !fApi.value) throw new Error('Form not ready')
+      return fApi.value.formData()
+    },
+    validate: async () => {
+      const api = fApi.value
+      if (!ready.value || !api || (await api.validate()) === false || api !== fApi.value) {
+        throw new Error('Invalid form')
+      }
+    }
   })
 </script>

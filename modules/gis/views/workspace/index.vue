@@ -12,8 +12,17 @@
     </div>
     <template v-else>
       <div class="gis-map-shell" :style="{ '--gis-hud-top-h': `${hudTopOffset}px` }">
-        <GisTileErrorHint :host="viewMode === '3d' ? cesiumHost : olHost" :top="hudTopOffset" />
-        <div v-show="viewMode === '2d'" ref="olHost" class="gis-map"></div>
+        <GisTileErrorHint
+          :host="viewMode === '3d' ? viewerContainer : olHost"
+          :top="hudTopOffset"
+        />
+        <div
+          v-show="viewMode === '2d'"
+          ref="olHost"
+          class="gis-map"
+          :inert="sceneLoading"
+          @pointerdown.capture="beginGesture"
+        ></div>
         <div v-show="viewMode === '3d'" ref="cesiumHost" class="gis-map">
           <div v-if="loading3d" class="gis-loading">{{ $t('pages.gis.load3d') }}</div>
         </div>
@@ -21,7 +30,9 @@
         <div ref="hudTopRef" class="gis-hud-top">
           <div class="gis-hud gis-hud-tl">
             <ElSelect
-              v-model="sceneId"
+              :model-value="requestedSceneId"
+              :aria-busy="sceneLoading"
+              :disabled="!mapReady"
               clearable
               filterable
               :placeholder="$t('pages.gis.selectScene')"
@@ -33,6 +44,9 @@
             <ElInput
               ref="sceneNameRef"
               v-model="sceneName"
+              :disabled="sceneLoading"
+              :aria-invalid="nameRequired"
+              @input="nameRequired = false"
               :placeholder="$t('pages.gis.sceneNamePlaceholder')"
               class="gis-name-input"
             />
@@ -41,11 +55,21 @@
               v-perm="'gis:scene:save'"
               type="primary"
               size="small"
-              :loading="saving"
+              :loading="saving || sceneLoading"
+              :disabled="!canSaveScene"
               @click="saveScene"
             >
               <ArtSvgIcon icon="ri:save-line" class="btn-icon" />{{ $t('pages.gis.saveScene') }}
             </ElButton>
+            <div v-if="sceneError || nameRequired" class="gis-scene-error" role="alert">
+              <span v-if="nameRequired">{{ $t('pages.gis.sceneNameRequired') }}</span>
+              <template v-else>
+                <span>{{ $t('common.session.loadFailed') }}</span>
+                <ElButton data-gate-action="query" size="small" @click="openScene(failedSceneId)">
+                  {{ $t('common.session.retry') }}
+                </ElButton>
+              </template>
+            </div>
           </div>
 
           <div class="gis-hud gis-hud-tc">
@@ -89,11 +113,21 @@
           </div>
 
           <div class="gis-hud gis-hud-tr">
-            <ElRadioGroup v-model="viewMode" size="small" @change="onViewModeChange">
+            <ElRadioGroup
+              v-model="viewMode"
+              size="small"
+              :disabled="sceneLoading || loading3d"
+              @change="onViewModeChange"
+            >
               <ElRadioButton value="2d">{{ $t('pages.gis.mode2d') }}</ElRadioButton>
               <ElRadioButton value="3d">{{ $t('pages.gis.mode3d') }}</ElRadioButton>
             </ElRadioGroup>
-            <ElSelect v-model="baseProvider" class="gis-provider-select" @change="onBasemapChange">
+            <ElSelect
+              v-model="baseProvider"
+              class="gis-provider-select"
+              :disabled="sceneLoading || loading3d"
+              @change="onBasemapChange"
+            >
               <ElOption
                 v-for="p in readyProviders"
                 :key="p.provider"
@@ -101,7 +135,12 @@
                 :value="p.provider"
               />
             </ElSelect>
-            <ElSelect v-model="baseStyle" class="gis-style-select" @change="onBasemapChange">
+            <ElSelect
+              v-model="baseStyle"
+              class="gis-style-select"
+              :disabled="sceneLoading || loading3d"
+              @change="onBasemapChange"
+            >
               <ElOption value="vec" :label="$t('pages.gis.styleVec')" />
               <ElOption value="img" :label="$t('pages.gis.styleImg')" />
               <ElOption value="img_label" :label="$t('pages.gis.styleImgLabel')" />
@@ -192,7 +231,12 @@
                   {{ $t('pages.gis.bufferSelected') }}
                 </ElDropdownItem>
                 <ElDropdownItem command="newScene">{{ $t('pages.gis.newScene') }}</ElDropdownItem>
-                <ElDropdownItem v-if="sceneId" v-perm="'gis:scene:remove'" command="removeScene">
+                <ElDropdownItem
+                  v-if="loadedSceneId != null"
+                  v-perm="'gis:scene:remove'"
+                  command="removeScene"
+                  :disabled="!canSaveScene"
+                >
                   {{ $t('pages.gis.deleteScene') }}
                 </ElDropdownItem>
                 <ElDropdownItem command="clear" divided :disabled="!featureRows.length">
@@ -562,6 +606,7 @@
     onDeactivated,
     onMounted,
     ref,
+    shallowRef,
     watch
   } from 'vue'
   import { useI18n } from 'vue-i18n'
@@ -592,7 +637,7 @@
     type GisPoi,
     type GisProviderStatus,
     type GisScene
-  } from '@/api/gis'
+  } from '../../api'
   import { isTrackRuntimeOn } from '@/modules/flags'
   import { useUserStore } from '@/store/modules/user'
   import { geoPointsToSketch } from '@/gis/trackHeat'
@@ -614,6 +659,7 @@
     type GisView3d,
     type GisViewMode
   } from '@/gis/types'
+  import { useMapLifetime, createMapLifetime, createLayerQueue } from '@/gis/mapLifetime'
   import type { CesiumMod, CesiumTileset, CesiumViewer, TilesetPick } from '@/gis/cesiumMap'
   import { parseTilesetSpec, type TilesetSpec } from '@/gis/raster'
   import type { OlSketchHandle } from '@/gis/olSketch'
@@ -713,16 +759,62 @@
   /** 地形要有服务地址才能开，否则开关置灰而不是点了没反应 */
   const terrainReady = computed(() => Boolean(status.value.terrainUrl))
   const scenes = ref<GisScene[]>([])
-  const sceneId = ref<GisId | undefined>()
-  const sceneName = ref('')
+  const requestedSceneId = ref<GisId>()
+  const sceneLoading = ref(false)
+  const sceneError = ref(false)
+  const failedSceneId = ref<GisId>()
+  const nameRequired = ref(false)
+  const lifetime = useMapLifetime()
+  let workspaceActive = true
+  let pendingViewer: ReturnType<typeof createMapLifetime> | undefined
+  let installedViewer: ReturnType<typeof createMapLifetime> | undefined
+  let terrainSeq = 0
+  let loadGeneration = 0
+  // 只有地图及图层已安装的文档拥有保存身份。加载中的选择只驱动选择框。
+  const sceneDocument = ref({
+    id: undefined as GisId | undefined,
+    name: '',
+    revision: 0,
+    savedRevision: 0
+  })
+  const loadedSceneId = computed(() => sceneDocument.value.id)
+  const sceneDirty = computed(
+    () => sceneDocument.value.revision !== sceneDocument.value.savedRevision
+  )
+  const sceneName = computed({
+    get: () => sceneDocument.value.name,
+    set: (name: string) => {
+      if (sceneDocument.value.name !== name) {
+        sceneDocument.value.name = name
+        sceneDocument.value.revision++
+      }
+    }
+  })
   const viewMode = ref<GisViewMode>('2d')
   const baseProvider = ref<GisProviderCode>('tianditu')
   const lastProvider = ref<GisProviderCode>('tianditu')
   const baseStyle = ref<GisStyleCode>('img_label')
+  let basemapRevision = 0
+  watch(
+    [baseProvider, baseStyle],
+    () => {
+      basemapRevision++
+    },
+    { flush: 'sync' }
+  )
   const saving = ref(false)
+  const mapReady = ref(false)
+  const canSaveScene = computed(
+    () =>
+      mapReady.value &&
+      !saving.value &&
+      !sceneLoading.value &&
+      !loading3d.value &&
+      requestedSceneId.value === loadedSceneId.value
+  )
   const loading3d = ref(false)
   const tool = ref<GisDrawTool>('pan')
-  const featureRows = ref<GisSketchFeature[]>([])
+  const featureRows = shallowRef<GisSketchFeature[]>([])
   const selectedId = ref<string | undefined>()
   const canUndo = ref(false)
   const canRedo = ref(false)
@@ -744,6 +836,13 @@
   const clusterOn = ref(false)
   const overviewOn = ref(false)
   const overlayRows = ref<OverlayEntry[]>([])
+  watch(
+    [heatmapOn, terrainOn, extrudeOn, overlayRows, tilesetRows],
+    () => {
+      sceneDocument.value.revision++
+    },
+    { deep: true, flush: 'sync' }
+  )
   const catalogLayers = ref<GisLayerRow[]>([])
   /** 要素超过这个数就改走矢量瓦片：再往上整层 GeoJSON 的解析与渲染会明显掉帧 */
   const TILE_THRESHOLD = 2000
@@ -752,9 +851,8 @@
    * 高德 / 百度底图要逐点纠偏才对得上，而矢量瓦片是后端裁好的 WGS84 坐标没法逐点动，
    * 所以这两家底图下即便图层很大也只能回落整层渲染。
    */
-  const tileFriendlyProvider = computed(
-    () => baseProvider.value !== 'amap' && baseProvider.value !== 'baidu'
-  )
+  const tileFriendlyProvider = (provider: GisProviderCode) =>
+    provider !== 'amap' && provider !== 'baidu'
   const searchText = ref('')
   const searchRef = ref<{ blur?: () => void } | null>(null)
   const sceneNameRef = ref<{ focus?: () => void } | null>(null)
@@ -778,7 +876,8 @@
   let cesiumApi: typeof import('@/gis/cesiumMap') | undefined
   /** 已加载的三维切片，key 与 tilesetRows.id 一致 */
   const loadedTilesets: globalThis.Map<string, CesiumTileset> = new globalThis.Map()
-  let cesiumClickHandler: InstanceType<CesiumMod['ScreenSpaceEventHandler']> | undefined
+  const loadedSpecs = new globalThis.Map<string, string>()
+  let layerQueue = createLayerQueue()
   let olApi: typeof import('@/gis/olMap') | undefined
   let pointerKey: unknown
   let clickKey: unknown
@@ -831,7 +930,7 @@
       baseMap: { provider: baseProvider.value, style: baseStyle.value },
       view2d: { ...DEFAULT_SCENE.view2d },
       view3d: { ...DEFAULT_SCENE.view3d },
-      layers: layersWithSketch(sketch?.exportFeatures(baseProvider.value) ?? []),
+      layers: layersWithSketch(featureRows.value),
       overlayLayers: currentOverlayRefs(),
       heatmap: heatmapOn.value,
       terrain: terrainOn.value,
@@ -846,11 +945,72 @@
     return spec
   }
 
-  const syncSketchState = (): void => {
-    featureRows.value = sketch?.exportFeatures(baseProvider.value) ?? []
+  // OL 在 importFeatures 时清空自己的投影历史。工作台只保存 WGS84 编辑快照，
+  // 导入、选中和重投影的通知不能被当作编辑，也不能截断重做分支。
+  const past: GisSketchFeature[][] = []
+  const future: GisSketchFeature[][] = []
+  let renderingSketch = false
+  let projectedSketch = '[]'
+  let gestureStarted = false
+  let gestureRecorded = false
+  const beginGesture = () => {
+    if (!workspaceActive) return
+    gestureStarted = true
+    gestureRecorded = false
+  }
+  const endGesture = () => {
+    gestureStarted = false
+    gestureRecorded = false
+  }
+
+  const syncHistory = (): void => {
+    canUndo.value = past.length > 0
+    canRedo.value = future.length > 0
     selectedId.value = sketch?.selectedId()
-    canUndo.value = sketch?.canUndo() ?? false
-    canRedo.value = sketch?.canRedo() ?? false
+  }
+
+  const syncSketchState = (): void => {
+    if (renderingSketch || !sketch) return
+    const features = sketch.exportFeatures(lastProvider.value)
+    const encoded = JSON.stringify(features)
+    if (encoded !== projectedSketch) {
+      if (!gestureRecorded) {
+        past.push(featureRows.value)
+        if (past.length > 40) past.shift()
+        gestureRecorded = gestureStarted
+      }
+      future.length = 0
+      projectedSketch = encoded
+      featureRows.value = features
+      void refreshCesiumSketch()
+      sceneDocument.value.revision++
+    }
+    syncHistory()
+  }
+
+  const renderSketch = (features: GisSketchFeature[], selection?: string): void => {
+    renderingSketch = true
+    try {
+      sketch?.importFeatures(features, baseProvider.value)
+      sketch?.selectById(selection)
+      // 记录引擎回读值用于去重，避免每次切换供应商都把坐标舍入误差写回文档。
+      projectedSketch = JSON.stringify(sketch?.exportFeatures(baseProvider.value) ?? [])
+      featureRows.value = features
+    } finally {
+      renderingSketch = false
+    }
+    syncHistory()
+  }
+
+  const stepHistory = (direction: 'undo' | 'redo'): void => {
+    if (sceneLoading.value) return
+    const [from, to] = direction === 'undo' ? [past, future] : [future, past]
+    const features = from.pop()
+    if (!features) return
+    to.push(featureRows.value)
+    renderSketch(features)
+    sceneDocument.value.revision++
+    void refreshCesiumSketch()
   }
 
   const flyTo = (lon: number, lat: number, zoom = 15): void => {
@@ -951,11 +1111,16 @@
   }
 
   const ensureOl = async (): Promise<void> => {
-    if (olMap || !olHost.value) return
-    await import('ol/ol.css')
-    olApi = await import('@/gis/olMap')
-    const sketchApi = await import('@/gis/olSketch')
-    olMap = olApi.createOlMap(olHost.value, DEFAULT_SCENE.view2d, baseProvider.value)
+    const host = olHost.value
+    if (olMap || !host || !lifetime.alive()) return
+    const [engine, sketchApi] = await Promise.all([
+      import('@/gis/olMap'),
+      import('@/gis/olSketch'),
+      import('ol/ol.css')
+    ])
+    if (!lifetime.alive() || host !== olHost.value || olMap) return
+    olApi = engine
+    olMap = olApi.createOlMap(host, DEFAULT_SCENE.view2d, baseProvider.value)
     sketch = sketchApi.attachOlSketch(olMap)
     overlays = attachOlOverlays(olMap)
     overview = attachOverview(olMap)
@@ -964,35 +1129,54 @@
     bindPointer()
     bindMapClick()
     bindResize()
+    mapReady.value = true
   }
 
+  let sketchRenderSeq = 0
   const refreshCesiumSketch = async (): Promise<void> => {
     if (!cesiumMod || !cesiumViewer || !cesiumApi) return
-    cesiumSketch = await cesiumApi.syncCesiumSketch(
-      cesiumMod,
-      cesiumViewer,
-      [
-        ...(sketch?.exportFeatures(baseProvider.value) ?? []),
-        ...(overlays?.exportAll(baseProvider.value) ?? [])
-      ],
-      baseProvider.value,
-      cesiumSketch
-    )
-    // 重建数据源会丢掉挤出高度，白模开着就重新应用一次
-    if (extrudeOn.value) {
-      cesiumApi.setCesiumExtrude(cesiumMod, cesiumSketch, true)
+    const viewer = cesiumViewer
+    const seq = ++sketchRenderSeq
+    const generation = loadGeneration
+    const current = () =>
+      lifetime.alive() &&
+      generation === loadGeneration &&
+      seq === sketchRenderSeq &&
+      viewer === cesiumViewer &&
+      !viewer.isDestroyed()
+    // 同一次编辑引起的同步通知只解析最后一份快照。
+    await nextTick()
+    if (!current()) return
+    try {
+      const next = await cesiumApi.syncCesiumSketch(
+        cesiumMod,
+        viewer,
+        [...featureRows.value, ...(overlays?.exportAll(baseProvider.value) ?? [])],
+        baseProvider.value,
+        undefined,
+        current
+      )
+      if (!current()) {
+        if (next && !viewer.isDestroyed()) viewer.dataSources.remove(next, true)
+        return
+      }
+      if (cesiumSketch) viewer.dataSources.remove(cesiumSketch, true)
+      cesiumSketch = next
+      if (extrudeOn.value) cesiumApi.setCesiumExtrude(cesiumMod, cesiumSketch, true)
+    } catch {
+      if (current()) ElMessage.error(t('common.session.loadFailed'))
     }
   }
 
-  const applyCesiumBackdrop = (): void => {
-    if (!cesiumMod || !cesiumViewer) return
+  const applyCesiumBackdrop = (mod = cesiumMod, viewer = cesiumViewer): void => {
+    if (!mod || !viewer) return
     const dark = settingStore.isDark
-    const bg = cesiumMod.Color.fromCssColorString(dark ? '#0f131d' : '#f2efe8')
-    cesiumViewer.scene.backgroundColor = bg
-    if (cesiumViewer.scene.globe) {
-      cesiumViewer.scene.globe.baseColor = bg
+    const bg = mod.Color.fromCssColorString(dark ? '#0f131d' : '#f2efe8')
+    viewer.scene.backgroundColor = bg
+    if (viewer.scene.globe) {
+      viewer.scene.globe.baseColor = bg
     }
-    const layers = cesiumViewer.imageryLayers
+    const layers = viewer.imageryLayers
     for (let i = 0; i < layers.length; i++) {
       const layer = layers.get(i)
       layer.alpha = 1
@@ -1000,55 +1184,149 @@
       layer.contrast = dark ? 1.1 : 1
       layer.saturation = dark ? 0.85 : 1
     }
-    cesiumViewer.scene.requestRender()
+    viewer.scene.requestRender()
   }
 
-  watch(() => settingStore.isDark, applyCesiumBackdrop)
+  watch(
+    () => settingStore.isDark,
+    () => applyCesiumBackdrop()
+  )
+
+  // 在独立容器中准备三维数据，失败或被后一次选择取代时销毁候选资源。
+  const prepareViewer = async (
+    spec: GisSceneSpec,
+    features: GisSketchFeature[],
+    layers: PreparedOverlays,
+    current: () => boolean
+  ) => {
+    const api = await import('@/gis/cesiumMap')
+    const mod = await api.loadCesium()
+    if (!current() || !cesiumHost.value) return
+    const container = document.createElement('div')
+    container.style.cssText = 'position:absolute;inset:0'
+    const viewer = api.createCesiumViewer(container, mod)
+    const resources = createMapLifetime()
+    pendingViewer = resources
+    resources.own(() => {
+      if (!viewer.isDestroyed()) viewer.destroy()
+    })
+    let ready = false
+    try {
+      api.applyCesiumBasemap(mod, viewer, spec.baseMap.provider, spec.baseMap.style)
+      api.flyCesiumTo(mod, viewer, spec.view3d, spec.baseMap.provider)
+      const source = await api.syncCesiumSketch(
+        mod,
+        viewer,
+        [...features, ...layers.vectors],
+        spec.baseMap.provider,
+        undefined,
+        current
+      )
+      if (!current()) return
+      const tilesets = new globalThis.Map<string, CesiumTileset>()
+      const specs = new globalThis.Map<string, string>()
+      for (const row of layers.tilesets) {
+        if (tilesets.has(row.id)) continue
+        const tileset = await api.loadCesiumTileset(mod, viewer, row.spec, current)
+        if (!current() || !tileset) return
+        specs.set(row.id, JSON.stringify(row.spec))
+        tileset.show = row.visible
+        tilesets.set(row.id, tileset)
+      }
+      if (spec.terrain && terrainReady.value) {
+        await api.setCesiumTerrain(mod, viewer, true, status.value.terrainUrl, current)
+        if (!current()) return
+      }
+      if (spec.extrude) api.setCesiumExtrude(mod, source, true)
+      applyCesiumBackdrop(mod, viewer)
+      viewer.resize()
+      api.scheduleCesiumRender(viewer, 120)
+      const handler = createCesiumPick(mod, viewer)
+      resources.own(() => handler.destroy())
+      ready = true
+      return {
+        api,
+        mod,
+        viewer,
+        container,
+        source,
+        tilesets,
+        specs,
+        resources,
+        dispose: resources.dispose
+      }
+    } finally {
+      if (pendingViewer === resources) pendingViewer = undefined
+      if (!ready) resources.dispose()
+    }
+  }
+
+  const viewerContainer = shallowRef<HTMLElement>()
+  const installViewer = (next: Awaited<ReturnType<typeof prepareViewer>>) => {
+    ++sketchRenderSeq
+    installedViewer?.dispose()
+    installedViewer = next?.resources
+    layerQueue = createLayerQueue()
+    loadedSpecs.clear()
+    viewerContainer.value?.remove()
+    loadedTilesets.clear()
+    cesiumViewer = next?.viewer
+    viewerContainer.value = next?.container
+    cesiumSketch = next?.source
+    if (!next) return
+    cesiumApi = next.api
+    cesiumMod = next.mod
+    for (const [id, tileset] of next.tilesets) loadedTilesets.set(id, tileset)
+    cesiumHost.value?.appendChild(next.container)
+    for (const [id, key] of next.specs) loadedSpecs.set(id, key)
+  }
 
   const ensureCesium = async (initialView?: GisView3d): Promise<boolean> => {
-    if (cesiumViewer || !cesiumHost.value) return false
+    if (cesiumViewer || !cesiumHost.value || loading3d.value || sceneLoading.value) return false
+    const generation = loadGeneration
+    const ownsView = () =>
+      lifetime.alive() && generation === loadGeneration && viewMode.value === '3d'
     loading3d.value = true
     try {
-      cesiumApi = await import('@/gis/cesiumMap')
-      cesiumMod = await cesiumApi.loadCesium()
-      cesiumViewer = cesiumApi.createCesiumViewer(cesiumHost.value, cesiumMod)
-      cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
-      applyCesiumBackdrop()
-      cesiumApi.flyCesiumTo(
-        cesiumMod,
-        cesiumViewer,
-        initialView ?? DEFAULT_SCENE.view3d,
-        baseProvider.value
-      )
-      bindCesiumPick(cesiumMod, cesiumViewer)
-      await refreshCesiumSketch()
-      return true
-    } catch {
-      // 无 WebGL / GPU 禁用的环境自动回退 2D，清理残留节点避免黑屏卡死或未捕获异常
-      if (cesiumViewer) {
-        try {
-          cesiumViewer.destroy()
-        } catch {
-          // ignore
+      while (ownsView()) {
+        const revision = basemapRevision
+        const current = () => ownsView() && revision === basemapRevision
+        const spec = captureSpec()
+        if (initialView) spec.view3d = initialView
+        const projection = await prepareViewer(
+          spec,
+          featureRows.value,
+          {
+            vectors: overlays?.exportAll(spec.baseMap.provider) ?? [],
+            tilesets: [],
+            paint: []
+          },
+          current
+        )
+        if (projection && current()) {
+          installViewer(projection)
+          return true
         }
-        cesiumViewer = undefined
+        projection?.dispose()
+        // 只在底图变更时重新取快照。场景切换和页面失活由外层代次终止。
+        if (revision === basemapRevision) break
       }
-      if (cesiumHost.value) {
-        cesiumHost.value.innerHTML = ''
-      }
-      viewMode.value = '2d'
-      ElMessage.warning(t('pages.gis.webglFallback', '当前环境不支持 3D WebGL，已自动切回 2D 地图'))
+      return false
+    } catch {
+      if (ownsView()) ElMessage.warning(t('pages.gis.webglFallback'))
       return false
     } finally {
-      loading3d.value = false
+      if (generation === loadGeneration) {
+        if (!cesiumViewer && ownsView()) viewMode.value = '2d'
+        loading3d.value = false
+      }
     }
   }
 
   /** 三维点选：命中 3D Tiles 要素就把 Batch Table 属性摆到侧栏 */
-  const bindCesiumPick = (Cesium: CesiumMod, viewer: CesiumViewer): void => {
-    cesiumClickHandler?.destroy()
-    cesiumClickHandler = new Cesium.ScreenSpaceEventHandler(viewer.canvas)
-    cesiumClickHandler.setInputAction((movement: { position: unknown }) => {
+  const createCesiumPick = (Cesium: CesiumMod, viewer: CesiumViewer) => {
+    const handler = new Cesium.ScreenSpaceEventHandler(viewer.canvas)
+    handler.setInputAction((movement: { position: unknown }) => {
       const picked = viewer.scene.pick(movement.position as never)
       const hit = cesiumApi?.readTilesetPick(Cesium, picked)
       pick3d.value = hit
@@ -1057,6 +1335,7 @@
         panelOpen.value = true
       }
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
+    return handler
   }
 
   const applyBasemap = (): void => {
@@ -1069,45 +1348,30 @@
     }
   }
 
-  const applySpec = async (spec: GisSceneSpec): Promise<void> => {
-    viewMode.value = spec.viewMode
-    baseProvider.value = spec.baseMap.provider
-    lastProvider.value = spec.baseMap.provider
-    baseStyle.value = spec.baseMap.style
+  // 仅调整显示投影。展示模式切换不重新导入草图、重新请求图层或改动历史。
+  const applyView = async (spec: GisSceneSpec): Promise<void> => {
+    const generation = loadGeneration
     await nextTick()
-    await ensureOl()
-    if (olMap && olApi) {
-      olApi.applyOlBasemap(olMap, baseProvider.value, baseStyle.value)
-      olApi.setOlView(olMap, spec.view2d, baseProvider.value)
-      sketch?.importFeatures(sketchFeaturesFromLayers(spec.layers), baseProvider.value)
-      sketch?.setHeatmap(spec.heatmap === true)
-      heatmapOn.value = spec.heatmap === true
-      await applyOverlays(spec.overlayLayers ?? [])
-      olMap.updateSize()
-    }
-    if (viewMode.value === '3d') {
-      const created = await ensureCesium(spec.view3d)
-      if (cesiumMod && cesiumViewer && cesiumApi) {
-        if (!created) {
-          cesiumApi.applyCesiumBasemap(cesiumMod, cesiumViewer, baseProvider.value, baseStyle.value)
-          applyCesiumBackdrop()
-          cesiumApi.flyCesiumTo(cesiumMod, cesiumViewer, spec.view3d, baseProvider.value)
-          await refreshCesiumSketch()
-        }
-        cesiumViewer.resize()
-        cesiumApi.scheduleCesiumRender(cesiumViewer, 120)
-        await syncCesiumTilesets()
-        // 恢复场景持久化保存的地形/白模开关（无地形服务时 onTerrainChange 会提示并保持关闭）
-        if (spec.terrain === true || terrainOn.value) {
-          await onTerrainChange(spec.terrain === true)
-        }
-        if (spec.extrude === true || extrudeOn.value) {
-          await onExtrudeChange(spec.extrude === true)
-        }
+    if (generation !== loadGeneration || viewMode.value !== spec.viewMode) return
+    if (spec.viewMode === '2d') {
+      if (olApi && olMap) {
+        olApi.setOlView(olMap, spec.view2d, baseProvider.value)
+        olMap.updateSize()
       }
+      return
     }
-    tool.value = 'pan'
-    sketch?.setTool('pan')
+    const created = await ensureCesium(spec.view3d)
+    if (generation !== loadGeneration || viewMode.value !== '3d') return
+    if (cesiumMod && cesiumViewer && cesiumApi) {
+      if (!created) {
+        cesiumApi.flyCesiumTo(cesiumMod, cesiumViewer, spec.view3d, baseProvider.value)
+        await refreshCesiumSketch()
+      }
+      if (generation !== loadGeneration || !cesiumViewer) return
+      cesiumViewer.resize()
+      cesiumApi.scheduleCesiumRender(cesiumViewer, 120)
+      await syncCesiumTilesets()
+    }
   }
 
   const pickDefaultProvider = (): void => {
@@ -1120,22 +1384,27 @@
   }
 
   const onBasemapChange = (): void => {
-    const feats = sketch?.exportFeatures(lastProvider.value) ?? []
+    if (sceneLoading.value) return
+    sceneDocument.value.revision++
+    if (baseProvider.value === lastProvider.value) {
+      applyBasemap()
+      return
+    }
     const view2d =
       olMap && olApi ? olApi.readOlView(olMap, lastProvider.value) : { ...DEFAULT_SCENE.view2d }
     applyBasemap()
     if (olMap && olApi) {
       olApi.setOlView(olMap, view2d, baseProvider.value)
     }
-    sketch?.importFeatures(feats, baseProvider.value)
     lastProvider.value = baseProvider.value
+    renderSketch(featureRows.value, selectedId.value)
     rememberGisProvider(baseProvider.value)
     void applyOverlays(currentOverlayRefs())
-    void refreshCesiumSketch()
-    syncSketchState()
   }
 
   const onViewModeChange = async (): Promise<void> => {
+    if (sceneLoading.value) return
+    sceneDocument.value.revision++
     const spec = captureSpec()
     spec.viewMode = viewMode.value
     if (viewMode.value === '3d') {
@@ -1151,7 +1420,7 @@
     } else {
       spec.view2d.center = [spec.view3d.lon, spec.view3d.lat]
     }
-    await applySpec(spec)
+    await applyView(spec)
   }
 
   const onToolChange = async (val: string | number | boolean | undefined): Promise<void> => {
@@ -1316,10 +1585,10 @@
   }
 
   /** 是否改用矢量瓦片渲染：能力在、底图不纠偏、要素够多、且是矢量图层 */
-  const shouldTile = (meta?: GisLayerRow): boolean =>
+  const shouldTile = (meta: GisLayerRow | undefined, provider = baseProvider.value): boolean =>
     Boolean(
       spatial.value.mvt &&
-      tileFriendlyProvider.value &&
+      tileFriendlyProvider(provider) &&
       meta &&
       meta.kind === 'vector' &&
       (meta.featureCount ?? 0) >= TILE_THRESHOLD
@@ -1345,69 +1614,101 @@
     }))
   ]
 
-  const applyOverlays = async (refs: GisOverlayRef[]): Promise<void> => {
-    overlays?.clear()
-    // 场景切换时三维切片也要重排，否则上个场景的模型会留在场里
-    tilesetRows.value = []
-    pick3d.value = undefined
+  // 先准备绘制指令。所有异步读取完成之前不触碰当前地图、图层和切片。
+  const prepareOverlays = async (
+    refs: GisOverlayRef[],
+    provider: GisProviderCode,
+    current: () => boolean
+  ) => {
+    const paint: Array<(target: OlOverlayHandle) => void> = []
+    const tilesets: TilesetRow[] = []
+    const vectors: GisSketchFeature[] = []
     for (const item of refs) {
-      if (!item.layerId) {
-        continue
-      }
-      // 够大且能走瓦片的图层不取整层 dataJson，省掉一次兆级传输与前端解析
-      const meta = (Array.isArray(catalogLayers.value) ? catalogLayers.value : []).find(
-        (l) => String(l.id) === String(item.layerId)
-      )
-      if (shouldTile(meta)) {
-        overlays?.setTiles(
-          `ov-${item.layerId}`,
-          gisMvtUrlTemplate(item.layerId, meta?.updateTime),
-          {
-            layerId: item.layerId,
+      if (!current()) return
+      const { layerId, visible, color, opacity } = item
+      if (layerId == null || layerId === '') continue
+      const id = `ov-${layerId}`
+      const meta = catalogLayers.value.find((l) => String(l.id) === String(layerId))
+      if (shouldTile(meta, provider)) {
+        const url = gisMvtUrlTemplate(layerId, meta?.updateTime)
+        paint.push((target) =>
+          target.setTiles(id, url, {
+            layerId,
             name: item.name || meta?.name || '',
             count: meta?.featureCount ?? 0,
-            visible: item.visible,
-            color: item.color,
-            opacity: item.opacity
-          }
+            visible,
+            color,
+            opacity
+          })
         )
         continue
       }
-      const row = await fetchGisLayerDetail(item.layerId)
-      let parsed: unknown
-      try {
-        parsed = row.dataJson ? JSON.parse(row.dataJson) : {}
-      } catch {
-        parsed = {}
-      }
+      const row = await fetchGisLayerDetail(layerId)
+      if (!current()) return
+      if (row.id != null && String(row.id) !== String(layerId)) throw new Error('Layer mismatch')
+      const parsed: unknown = row.dataJson ? JSON.parse(row.dataJson) : {}
+      const name = item.name || row.name
       if (row.kind === '3dtiles') {
-        registerTileset(item.layerId, item.name || row.name, parsed, item.visible)
-        continue
+        const spec = parseTilesetSpec(parsed)
+        if (!spec) throw new Error('Invalid tileset')
+        tilesets.push({ id: `ts-${layerId}`, layerId, name, visible, spec })
+      } else if (row.kind === 'xyz' || row.kind === 'wms') {
+        const raster = parseRasterSpec(parsed)
+        if (!raster) throw new Error('Invalid raster')
+        const kind = row.kind
+        paint.push((target) =>
+          target.setRaster(id, raster, { layerId, name, kind, visible, opacity })
+        )
+      } else {
+        const features = collectionToSketch(parsed)
+        const kind = overlayKindOf(item.kind, row.kind)
+        if (visible) vectors.push(...features)
+        paint.push((target) =>
+          target.set(id, features, provider, { layerId, name, kind, visible, color, opacity })
+        )
       }
-      const raster = row.kind === 'xyz' || row.kind === 'wms' ? parseRasterSpec(parsed) : undefined
-      if (raster) {
-        overlays?.setRaster(`ov-${item.layerId}`, raster, {
-          layerId: item.layerId,
-          name: item.name || row.name,
-          kind: row.kind === 'wms' ? 'wms' : 'xyz',
-          visible: item.visible,
-          opacity: item.opacity
-        })
-        continue
-      }
-      const feats = collectionToSketch(parsed)
-      overlays?.set(`ov-${item.layerId}`, feats, baseProvider.value, {
-        layerId: item.layerId,
-        name: item.name || row.name,
-        kind: overlayKindOf(item.kind, row.kind),
-        visible: item.visible,
-        color: item.color,
-        opacity: item.opacity
-      })
     }
+    return { paint, tilesets, vectors }
+  }
+
+  type PreparedOverlays = NonNullable<Awaited<ReturnType<typeof prepareOverlays>>>
+
+  const createOverlays = (layers: PreparedOverlays, map: Map): OlOverlayHandle => {
+    const target = attachOlOverlays(map)
+    try {
+      for (const draw of layers.paint) draw(target)
+      target.setCluster(clusterOn.value)
+      return target
+    } catch (error) {
+      target.destroy()
+      throw error
+    }
+  }
+
+  const replaceOverlays = (target: OlOverlayHandle, layers: PreparedOverlays) => {
+    overlays?.destroy()
+    overlays = target
+    tilesetRows.value = layers.tilesets
+    pick3d.value = undefined
+    trackHeatOn.value = false
     syncOverlayRows()
-    void refreshCesiumSketch()
-    void syncCesiumTilesets()
+  }
+
+  let overlayGeneration = 0
+  const applyOverlays = async (refs: GisOverlayRef[]): Promise<boolean> => {
+    const seq = ++overlayGeneration
+    const current = () => lifetime.alive() && seq === overlayGeneration && !sceneLoading.value
+    try {
+      const layers = await prepareOverlays(refs, baseProvider.value, current)
+      if (!current() || !layers || !olMap) return false
+      replaceOverlays(createOverlays(layers, olMap), layers)
+      void refreshCesiumSketch()
+      void syncCesiumTilesets()
+      return true
+    } catch {
+      if (current()) ElMessage.error(t('common.session.loadFailed'))
+      return false
+    }
   }
 
   const addOverlay = async (row: GisLayerRow): Promise<void> => {
@@ -1423,7 +1724,7 @@
       overlays?.fit(`ov-${row.id}`)
       return
     }
-    await applyOverlays([
+    const applied = await applyOverlays([
       ...currentOverlayRefs(),
       {
         id: `ov-${row.id}`,
@@ -1433,7 +1734,7 @@
         visible: true
       }
     ])
-    overlays?.fit(`ov-${row.id}`)
+    if (applied) overlays?.fit(`ov-${row.id}`)
   }
 
   const dropOverlay = (id: string): void => {
@@ -1468,6 +1769,7 @@
 
   /** 让 Cesium 侧的切片与 tilesetRows 对齐：缺的加载、多的移除、显隐同步 */
   const syncCesiumTilesets = async (): Promise<void> => {
+    const generation = loadGeneration
     if (!tilesetRows.value.length && !loadedTilesets.size) {
       return
     }
@@ -1475,33 +1777,65 @@
       return
     }
     await ensureCesium()
-    if (!cesiumMod || !cesiumViewer || !cesiumApi) {
+    if (generation !== loadGeneration || !cesiumMod || !cesiumViewer || !cesiumApi) {
       return
     }
-    for (const [id, tileset] of [...loadedTilesets]) {
-      if (!tilesetRows.value.some((row) => row.id === id)) {
-        cesiumApi.removeCesiumTileset(cesiumViewer, tileset)
+    const viewer = cesiumViewer
+    const api = cesiumApi
+    const mod = cesiumMod
+    const queue = layerQueue
+    const ownsViewer = () =>
+      lifetime.alive() &&
+      generation === loadGeneration &&
+      viewer === cesiumViewer &&
+      !viewer.isDestroyed()
+    for (const [id, tileset] of loadedTilesets) {
+      const row = tilesetRows.value.find((item) => item.id === id)
+      if (!row || JSON.stringify(row.spec) !== loadedSpecs.get(id)) {
+        api.removeCesiumTileset(viewer, tileset)
         loadedTilesets.delete(id)
+        loadedSpecs.delete(id)
       }
     }
     for (const row of tilesetRows.value) {
-      let tileset = loadedTilesets.get(row.id)
-      if (!tileset) {
-        try {
-          tileset = await cesiumApi.loadCesiumTileset(cesiumMod, cesiumViewer, row.spec)
-        } catch {
-          ElMessage.error(t('pages.gis.tilesetFailed', { name: row.name }))
-          continue
-        }
-        loadedTilesets.set(row.id, tileset)
-        cesiumApi.flyToCesiumTileset(cesiumMod, cesiumViewer, tileset)
+      if (!ownsViewer()) return
+      const existing = loadedTilesets.get(row.id)
+      if (existing) {
+        existing.show = row.visible
+        continue
       }
-      tileset.show = row.visible
+      const spec = { ...row.spec }
+      const fingerprint = JSON.stringify(spec)
+      const target = () =>
+        tilesetRows.value.find(
+          (item) => item.id === row.id && JSON.stringify(item.spec) === fingerprint
+        )
+      const current = () => ownsViewer() && !!target()
+      if (!current()) continue
+      await queue.run(JSON.stringify([generation, row.id, fingerprint]), async () => {
+        try {
+          const tileset = await api.loadCesiumTileset(mod, viewer, spec, current)
+          if (!tileset) return
+          const latest = target()
+          if (!ownsViewer() || !latest) {
+            if (!viewer.isDestroyed()) api.removeCesiumTileset(viewer, tileset)
+            return
+          }
+          loadedTilesets.set(row.id, tileset)
+          loadedSpecs.set(row.id, fingerprint)
+          tileset.show = latest.visible
+          api.flyToCesiumTileset(mod, viewer, tileset)
+        } catch {
+          if (current()) ElMessage.error(t('pages.gis.tilesetFailed', { name: row.name }))
+        }
+      })
     }
   }
 
   const addTilesetLayer = async (row: GisLayerRow): Promise<void> => {
+    const generation = loadGeneration
     const detail = await fetchGisLayerDetail(row.id as GisId)
+    if (generation !== loadGeneration || sceneLoading.value) return
     let parsed: unknown
     try {
       parsed = detail.dataJson ? JSON.parse(detail.dataJson) : {}
@@ -1542,11 +1876,14 @@
       cesiumApi.removeCesiumTileset(cesiumViewer, tileset)
     }
     loadedTilesets.delete(id)
+    loadedSpecs.delete(id)
     tilesetRows.value = tilesetRows.value.filter((row) => row.id !== id)
     pick3d.value = undefined
   }
 
   const onTerrainChange = async (val: boolean): Promise<void> => {
+    const seq = ++terrainSeq
+    const generation = loadGeneration
     if (val && !terrainReady.value) {
       ElMessage.info(t('pages.gis.terrainUnsetTip'))
       return
@@ -1560,22 +1897,28 @@
       return
     }
     // 开关状态以实际生效结果为准，接地形服务失败就弹回关闭
-    terrainOn.value = await cesiumApi
-      .setCesiumTerrain(cesiumMod, cesiumViewer, val, status.value.terrainUrl)
+    if (generation !== loadGeneration) return
+    const viewer = cesiumViewer
+    const current = () =>
+      seq === terrainSeq && generation === loadGeneration && viewer === cesiumViewer
+    const enabled = await cesiumApi
+      .setCesiumTerrain(cesiumMod, viewer, val, status.value.terrainUrl, current)
       .catch(() => {
-        ElMessage.error(t('pages.gis.terrainFailed'))
+        if (current()) ElMessage.error(t('pages.gis.terrainFailed'))
         return false
       })
+    if (current()) terrainOn.value = enabled
   }
 
   const onExtrudeChange = async (val: boolean): Promise<void> => {
+    const generation = loadGeneration
     extrudeOn.value = val
     if (viewMode.value !== '3d') {
       viewMode.value = '3d'
       await onViewModeChange()
     }
     await ensureCesium()
-    if (!cesiumMod || !cesiumApi) {
+    if (generation !== loadGeneration || !cesiumMod || !cesiumApi) {
       return
     }
     const count = cesiumApi.setCesiumExtrude(cesiumMod, cesiumSketch, val)
@@ -1670,11 +2013,11 @@
       return
     }
     if (key === 'undo') {
-      sketch?.undo()
+      stepHistory('undo')
       return
     }
     if (key === 'redo') {
-      sketch?.redo()
+      stepHistory('redo')
       return
     }
     if (key === 'locate') {
@@ -1857,7 +2200,7 @@
   }
 
   const exportGeoJson = (): void => {
-    const features = sketch?.exportFeatures(baseProvider.value) ?? []
+    const features = featureRows.value
     const body = JSON.stringify({ type: 'FeatureCollection', features }, null, 2)
     const blob = new Blob([body], { type: 'application/geo+json' })
     const href = URL.createObjectURL(blob)
@@ -1869,6 +2212,7 @@
   }
 
   const onImportFile = async (ev: Event): Promise<void> => {
+    const generation = loadGeneration
     const input = ev.target as HTMLInputElement
     const file = input.files?.[0]
     input.value = ''
@@ -1894,11 +2238,17 @@
         return
       }
     }
-    sketch?.importFeatures(features, baseProvider.value)
+    if (generation !== loadGeneration || sceneLoading.value) return
+    renderSketch(features)
+    past.length = future.length = 0
+    syncHistory()
+    sceneDocument.value.revision++
+    void refreshCesiumSketch()
     ElMessage.success(t('pages.gis.imported', { n: features.length }))
   }
 
   const onSketchKey = (ev: KeyboardEvent): void => {
+    if (!workspaceActive || !olMap || sceneLoading.value || !onWorkspacePage()) return
     const el = ev.target as HTMLElement | null
     const tag = el?.tagName
     if (tag === 'INPUT' || tag === 'TEXTAREA' || el?.isContentEditable) {
@@ -1907,77 +2257,204 @@
     const meta = ev.ctrlKey || ev.metaKey
     if (meta && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
       ev.preventDefault()
-      sketch?.undo()
+      stepHistory('undo')
       return
     }
     if (meta && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase() === 'z' && ev.shiftKey))) {
       ev.preventDefault()
-      sketch?.redo()
+      stepHistory('redo')
     }
   }
 
+  const bindSketchEvents = () => {
+    if (!workspaceActive || !olMap || !lifetime.alive()) return
+    document.addEventListener('keydown', onSketchKey)
+    window.addEventListener('pointerup', endGesture)
+    window.addEventListener('pointercancel', endGesture)
+  }
+
+  const unbindSketchEvents = () => {
+    workspaceActive = false
+    document.removeEventListener('keydown', onSketchKey)
+    window.removeEventListener('pointerup', endGesture)
+    window.removeEventListener('pointercancel', endGesture)
+    endGesture()
+  }
+
+  let sceneListSeq = 0
   const loadScenes = async (): Promise<void> => {
+    const seq = ++sceneListSeq
     const page = await fetchGisScenePage({ pageNum: 1, pageSize: 50 })
-    scenes.value = page?.records ?? []
+    if (seq === sceneListSeq) scenes.value = page?.records ?? []
   }
 
-  const onSelectScene = async (id: GisId | undefined): Promise<void> => {
-    if (id == null || id === '') return
-    const row = await fetchGisSceneDetail(id)
-    sceneName.value = row.name
-    await applySpec(parseSceneJson(row.sceneJson))
+  const cancelSceneLoad = () => {
+    ++loadGeneration
+    pendingViewer?.dispose()
+    pendingViewer = undefined
+    ++overlayGeneration
+    ++routeQuerySeq
+    if (loading3d.value && !cesiumViewer) viewMode.value = '2d'
+    loading3d.value = false
+    sceneLoading.value = false
+    sceneError.value = false
+    requestedSceneId.value = loadedSceneId.value
   }
 
-  const newScene = async (): Promise<void> => {
-    sceneId.value = undefined
-    sceneName.value = ''
-    pickDefaultProvider()
-    await applySpec({
-      ...DEFAULT_SCENE,
-      baseMap: { provider: baseProvider.value, style: 'img_label' },
-      layers: [],
-      heatmap: false
-    })
+  // 详情、图层、三维资源均就绪后才在同一个同步步骤切换编辑文档。
+  const openScene = async (id?: GisId): Promise<boolean> => {
+    cancelSceneLoad()
+    const generation = loadGeneration
+    const current = () => lifetime.alive() && generation === loadGeneration
+    requestedSceneId.value = id
+    sceneLoading.value = true
+    nameRequired.value = false
+    let projection: Awaited<ReturnType<typeof prepareViewer>>
+    try {
+      const row = id == null ? undefined : await fetchGisSceneDetail(id)
+      if (!current()) return false
+      if (id != null && (!row || (row.id != null && String(row.id) !== String(id)))) {
+        throw new Error('Scene mismatch')
+      }
+      // parseSceneJson 对损坏的 JSON 有默认回退。编辑已有场景时不能把它当成空白文档。
+      if (row?.sceneJson) {
+        const data: unknown = JSON.parse(row.sceneJson)
+        if (!data || typeof data !== 'object' || Array.isArray(data))
+          throw new Error('Invalid scene')
+      }
+      const spec = parseSceneJson(row?.sceneJson)
+      if (!row) spec.baseMap.provider = rememberedOrFirst(status.value.providers)
+      const features = sketchFeaturesFromLayers(spec.layers)
+      const layers = await prepareOverlays(spec.overlayLayers ?? [], spec.baseMap.provider, current)
+      if (!current() || !layers) return false
+      if (spec.viewMode === '3d') {
+        projection = await prepareViewer(spec, features, layers, current)
+        if (!current() || !projection) return false
+      }
+      if (!olApi || !olMap || !sketch) throw new Error('Map unavailable')
+      const map = olMap
+      const engine = olApi
+      const editor = sketch
+      const previous = captureSpec()
+      const previousFeatures = featureRows.value
+      const selection = selectedId.value
+      const target = createOverlays(layers, olMap)
+      const draw = (source: GisSceneSpec, rows: GisSketchFeature[], selected?: string) => {
+        baseProvider.value = lastProvider.value = source.baseMap.provider
+        baseStyle.value = source.baseMap.style
+        engine.applyOlBasemap(map, baseProvider.value, baseStyle.value)
+        engine.setOlView(map, source.view2d, baseProvider.value)
+        renderSketch(rows, selected)
+        editor.setHeatmap(source.heatmap === true)
+        map.updateSize()
+      }
+      try {
+        draw(spec, features)
+      } catch (error) {
+        target.destroy()
+        draw(previous, previousFeatures, selection)
+        throw error
+      }
+      replaceOverlays(target, layers)
+      installViewer(projection)
+      projection = undefined
+      viewMode.value = spec.viewMode
+      heatmapOn.value = spec.heatmap === true
+      terrainOn.value = spec.terrain === true && terrainReady.value
+      extrudeOn.value = spec.extrude === true
+      tool.value = 'pan'
+      sketch.abort()
+      endGesture()
+      past.length = future.length = 0
+      syncHistory()
+      const loadedId = row?.id ?? id
+      sceneDocument.value = { id: loadedId, name: row?.name ?? '', revision: 0, savedRevision: 0 }
+      requestedSceneId.value = loadedId
+      syncSceneQuery(loadedId)
+      void nextTick(() => {
+        if (!current()) return
+        olMap?.updateSize()
+        cesiumViewer?.resize()
+      })
+      return true
+    } catch {
+      if (current()) {
+        requestedSceneId.value = loadedSceneId.value
+        sceneError.value = true
+        failedSceneId.value = id
+      }
+      return false
+    } finally {
+      projection?.dispose()
+      if (current()) sceneLoading.value = false
+    }
   }
+
+  const onSelectScene = (id?: GisId) => {
+    if (id == null || id === '') {
+      cancelSceneLoad()
+      return
+    }
+    return openScene(id)
+  }
+
+  const newScene = () => openScene()
 
   const saveScene = async (): Promise<void> => {
-    const name = sceneName.value.trim()
+    if (!canSaveScene.value || !olMap || !sketch) return
+    const doc = sceneDocument.value
+    const name = doc.name.trim()
     if (!name) {
-      ElMessage.warning(t('pages.gis.sceneNameRequired'))
+      nameRequired.value = true
       sceneNameRef.value?.focus?.()
       return
     }
+    const revision = doc.revision
+    const snapshot = Object.freeze({ id: doc.id, name, sceneJson: JSON.stringify(captureSpec()) })
     saving.value = true
     try {
-      const saved = await fetchSaveGisScene({
-        id: sceneId.value,
-        name,
-        sceneJson: JSON.stringify(captureSpec())
-      })
-      sceneId.value = saved.id
+      const saved = await fetchSaveGisScene(snapshot)
+      if (sceneDocument.value === doc) {
+        doc.savedRevision = revision
+        if (doc.id == null && saved.id != null) {
+          doc.id = saved.id
+          if (!sceneLoading.value) requestedSceneId.value = doc.id
+        }
+      }
       await loadScenes()
+    } catch {
+      // 请求层已提示，保留编辑内容以便重试。
     } finally {
       saving.value = false
     }
   }
 
   const removeScene = async (): Promise<void> => {
-    if (!sceneId.value) return
+    const id = loadedSceneId.value
+    const generation = loadGeneration
+    if (id == null || !canSaveScene.value) return
     try {
       await ElMessageBox.confirm(
         t('pages.gis.deleteSceneConfirm', { name: sceneName.value || '' }),
         t('pages.gis.deleteScene'),
         { type: 'warning' }
       )
+      if (generation !== loadGeneration || !canSaveScene.value) return
+      saving.value = true
+      try {
+        await fetchRemoveGisScene([id])
+        if (generation === loadGeneration) await newScene()
+        await loadScenes()
+      } finally {
+        saving.value = false
+      }
     } catch {
-      return
+      // 取消或请求层已提示
     }
-    await fetchRemoveGisScene([sceneId.value])
-    await newScene()
-    await loadScenes()
   }
 
   const clearSketch = async (): Promise<void> => {
+    const generation = loadGeneration
     try {
       await ElMessageBox.confirm(t('pages.gis.featClearConfirm'), t('pages.gis.featClearTitle'), {
         type: 'warning'
@@ -1985,7 +2462,10 @@
     } catch {
       return
     }
+    if (generation !== loadGeneration || sceneLoading.value) return
+    beginGesture()
     sketch?.clear()
+    endGesture()
   }
 
   const locateMe = (): void => {
@@ -2034,9 +2514,25 @@
   }
 
   let routeQuerySeq = 0
+  let consumedSceneId = ''
+
+  // 提交文档后再同步地址。缓存标签仍可能携带替换前的深链。
+  const syncSceneQuery = (id?: GisId) => {
+    if (!workspaceActive || !onWorkspacePage()) return
+    const previous = queryId(route.query.sceneId)
+    if (previous) consumedSceneId = previous
+    const next = id == null ? '' : String(id)
+    if (previous === next) return
+    const query = { ...route.query }
+    if (next) query.sceneId = next
+    else delete query.sceneId
+    void router.replace({ query, hash: route.hash }).catch(() => {
+      // 导航失败时保留已提交的文档，激活时仍按已消费的深链判定。
+    })
+  }
 
   const applyLayerIdQuery = async (rawLayerId: unknown): Promise<void> => {
-    if (!onWorkspacePage() || !olMap) {
+    if (!workspaceActive || !onWorkspacePage() || !olMap) {
       return
     }
     const layerIdQ = queryId(rawLayerId)
@@ -2046,7 +2542,7 @@
     const seq = ++routeQuerySeq
     try {
       const row = await fetchGisLayerDetail(layerIdQ)
-      if (seq !== routeQuerySeq || !olMap) {
+      if (seq !== routeQuerySeq || !olMap || sceneLoading.value) {
         return
       }
       await addOverlay(row)
@@ -2055,25 +2551,31 @@
     }
   }
 
-  const applyRouteQuery = async (): Promise<void> => {
-    if (!onWorkspacePage()) {
+  const applyRouteQuery = async (explicitNavigation = false): Promise<void> => {
+    if (!workspaceActive || !onWorkspacePage()) {
       return
     }
     const sceneIdQ = queryId(route.query.sceneId)
     const layerIdQ = queryId(route.query.layerId)
     const demoQ = typeof route.query.demo === 'string' ? route.query.demo.trim() : ''
     if (sceneIdQ) {
-      const seq = ++routeQuerySeq
-      sceneId.value = sceneIdQ
-      await onSelectScene(sceneIdQ)
-      if (seq !== routeQuerySeq) {
+      if (sceneLoading.value && sceneIdQ === String(requestedSceneId.value)) return
+      if (sceneIdQ === String(loadedSceneId.value)) {
+        if (sceneLoading.value) cancelSceneLoad()
+        if (!explicitNavigation && layerIdQ && !sceneDirty.value) await applyLayerIdQuery(layerIdQ)
         return
       }
-      if (layerIdQ) {
-        await applyLayerIdQuery(layerIdQ)
+      if (!explicitNavigation && sceneDirty.value && sceneIdQ === consumedSceneId) {
+        syncSceneQuery(loadedSceneId.value)
+        return
       }
+      const opening = openScene(sceneIdQ)
+      const seq = routeQuerySeq
+      if (!(await opening) || seq !== routeQuerySeq) return
+      await applyLayerIdQuery(route.query.layerId)
       return
     }
+    if (sceneLoading.value) cancelSceneLoad()
     if (demoQ) {
       await router.replace({ path: '/gis/lab', query: { code: demoQ } })
       return
@@ -2086,24 +2588,28 @@
   watch(
     () => route.query.layerId,
     (nextLayerId) => {
-      if (!olMap || !onWorkspacePage()) {
+      if (!workspaceActive || !olMap || !onWorkspacePage() || sceneLoading.value) {
         return
       }
+      ++routeQuerySeq
       void applyLayerIdQuery(nextLayerId)
     }
   )
 
   watch(
-    () => `${queryId(route.query.sceneId)}:${String(route.query.demo || '')}`,
-    () => {
-      if (!olMap || !onWorkspacePage()) {
-        return
-      }
-      void applyRouteQuery()
+    () =>
+      onWorkspacePage()
+        ? `${queryId(route.query.sceneId)}:${String(route.query.demo || '')}`
+        : null,
+    (next, previous) => {
+      if (!olMap || next === null) return
+      void applyRouteQuery(previous !== null)
     }
   )
 
   onActivated(() => {
+    workspaceActive = true
+    bindSketchEvents()
     if (!olMap) {
       return
     }
@@ -2113,6 +2619,7 @@
   })
 
   const closeOverlays = (): void => {
+    cancelSceneLoad()
     gotoOpen.value = false
     panelOpen.value = false
     mobileToolsOpen.value = false
@@ -2120,7 +2627,10 @@
     ElMessageBox.close()
   }
 
-  onDeactivated(closeOverlays)
+  onDeactivated(() => {
+    unbindSketchEvents()
+    closeOverlays()
+  })
 
   onBeforeRouteLeave(() => {
     closeOverlays()
@@ -2132,18 +2642,22 @@
     }
   })
 
+  let initSeq = 0
   async function init(): Promise<void> {
+    const seq = ++initSeq
+    const current = () => lifetime.alive() && seq === initSeq
     statusLoading.value = true
     statusError.value = null
     let next: Awaited<ReturnType<typeof fetchGisStatus>>
     try {
       next = await fetchGisStatus({ silent: true })
     } catch (e) {
-      if (!isCanceled(e)) statusError.value = e
+      if (current() && !isCanceled(e)) statusError.value = e
       return
     } finally {
-      statusLoading.value = false
+      if (current()) statusLoading.value = false
     }
+    if (!current()) return
     statusLoaded.value = true
     status.value = {
       enabled: next.enabled,
@@ -2154,19 +2668,26 @@
     if (!status.value.enabled || !hasReadyProvider.value) return
     // 地图容器在状态就绪后才渲染
     await nextTick()
+    if (!current()) return
     // 引擎标签与大图层是否走瓦片都依赖这条探测，不能等打开图层面板才拉
     void loadCatalog()
     await loadScenes()
+    if (!current()) return
     await bootMap()
+    if (!current() || !olMap) return
     await applyRouteQuery()
-    document.addEventListener('keydown', onSketchKey)
+    if (!current()) return
+    bindSketchEvents()
   }
 
   onMounted(init)
 
   onBeforeUnmount(() => {
+    cancelSceneLoad()
+    ++sceneListSeq
     closeOverlays()
-    document.removeEventListener('keydown', onSketchKey)
+    mapReady.value = false
+    unbindSketchEvents()
     resizeObs?.disconnect()
     hudTopResizeObs?.disconnect()
     overlays?.destroy()
@@ -2176,12 +2697,9 @@
     sketch?.destroy()
     sketch = undefined
     olMap?.setTarget(undefined)
+    olMap?.dispose?.()
     olMap = undefined
-    cesiumClickHandler?.destroy()
-    cesiumClickHandler = undefined
-    loadedTilesets.clear()
-    cesiumViewer?.destroy()
-    cesiumViewer = undefined
+    installViewer(undefined)
   })
 </script>
 
@@ -2259,6 +2777,21 @@
     width: auto;
     min-width: 170px;
     max-width: 400px;
+  }
+
+  .gis-hud-tl {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .gis-scene-error {
+    display: flex;
+    flex: 1 1 100%;
+    gap: 8px;
+    align-items: center;
+    max-width: 100%;
+    color: var(--el-text-color-primary);
+    overflow-wrap: anywhere;
   }
 
   .gis-hud-tc > .el-button {

@@ -4,12 +4,7 @@
     <ElCard class="art-table-card">
       <div class="job-toolbar">
         <div class="job-filters">
-          <ElSelect
-            v-if="servers.length"
-            v-model="serverId"
-            class="job-server-select"
-            @change="loadData"
-          >
+          <ElSelect v-if="servers.length" v-model="serverId" class="job-server-select">
             <ElOption
               v-for="item in servers"
               :key="item.id"
@@ -39,6 +34,7 @@
             data-gate-action="create"
             v-perm="'sys:job:save'"
             type="primary"
+            :disabled="!serversReady"
             @click="showDialog()"
             ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
               $t('pages.system.job.createJob')
@@ -66,7 +62,10 @@
       <div class="job-table-wrap">
         <ElTable :data="tableData" height="100%" v-loading="loading">
           <template #empty>
-            <span>{{
+            <ElButton v-if="loadError" data-gate-action="query" @click="loadData">
+              {{ t('common.session.retry') }}
+            </ElButton>
+            <span v-else-if="!loading">{{
               keyword.trim() ? $t('pages.system.job.emptySearch') : $t('pages.system.job.emptyList')
             }}</span>
           </template>
@@ -142,7 +141,7 @@
                   v-perm="'sys:job:run'"
                   link
                   type="success"
-                  @click="run(row)"
+                  @click="run(row as JobRow)"
                   ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
                     $t('pages.system.job.runNow')
                   }}</ElButton
@@ -152,14 +151,14 @@
                   v-perm="'sys:job:save'"
                   link
                   type="primary"
-                  @click="showDialog(row)"
+                  @click="showDialog(row as JobRow)"
                   ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
                     $t('pages.system.job.edit')
                   }}</ElButton
                 >
                 <ArtButtonMore
-                  :list="getJobMoreItems(row)"
-                  @click="(item) => handleJobMore(item, row)"
+                  :list="getJobMoreItems(row as JobRow)"
+                  @click="(item) => handleJobMore(item, row as JobRow)"
                 />
               </div>
             </template>
@@ -277,7 +276,16 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, reactive, onMounted, onDeactivated } from 'vue'
+  import {
+    computed,
+    ref,
+    reactive,
+    watch,
+    onMounted,
+    onActivated,
+    onDeactivated,
+    onBeforeUnmount
+  } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import {
@@ -305,7 +313,36 @@
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
 
-  const tableData = ref<any[]>([])
+  interface JobRow {
+    id: string | number
+    status: number
+    jobName: string
+    jobDescription?: string
+    processorInfo?: string
+    jobParams?: string
+    timeExpression?: string
+  }
+
+  const tableData = ref<JobRow[]>([])
+  const serversReady = ref(false)
+  let generation = 0
+  let logSeq = 0
+  let active = true
+
+  const snapshot = (row?: JobRow) => ({
+    generation,
+    serverId: serverId.value || undefined,
+    id: row?.id,
+    row
+  })
+  type JobTarget = ReturnType<typeof snapshot>
+  let editing: JobTarget | undefined
+  const isCurrent = (target: JobTarget) =>
+    active &&
+    target.generation === generation &&
+    target.serverId === (serverId.value || undefined) &&
+    (!target.row ||
+      (target.id != null && target.row.id === target.id && tableData.value.includes(target.row)))
   const loading = ref(false)
   const loadError = ref('')
   const dialogVisible = ref(false)
@@ -355,18 +392,28 @@
 
   // 列表拉取关闭全局一闪而过的错误 toast，改为页内常驻 warning Alert（离线 PowerJob 不误导用户为空列表）
   const loadData = async (): Promise<void> => {
+    if (!serversReady.value || !active) return
+    generation++
+    closeDialogs()
+    const target = snapshot()
+    tableData.value = []
     loading.value = true
     loadError.value = ''
     try {
-      tableData.value =
-        (await fetchJobList(serverId.value || undefined, keyword.value.trim() || undefined)) || []
-    } catch (e: any) {
-      tableData.value = []
-      loadError.value = e?.message || t('pages.system.jobServer.defaultHint')
+      const rows = await fetchJobList(target.serverId, keyword.value.trim() || undefined)
+      // 为这一代创建独立行，A → B → A 也不能复用旧行触发操作。
+      if (isCurrent(target)) tableData.value = rows.map((row: JobRow) => ({ ...row }))
+    } catch (error) {
+      if (isCurrent(target)) {
+        loadError.value =
+          (error instanceof Error && error.message) || t('common.session.loadFailed')
+      }
     } finally {
-      loading.value = false
+      if (isCurrent(target)) loading.value = false
     }
   }
+
+  watch(serverId, loadData, { flush: 'sync' })
 
   const loadProcessors = async (): Promise<void> => {
     try {
@@ -384,17 +431,24 @@
     } catch {
       servers.value = []
     }
+    serversReady.value = true
     loadData()
     loadProcessors()
   })
 
   const closeDialogs = (): void => {
+    logSeq++
+    editing = undefined
+    saving.value = false
     dialogVisible.value = false
     logsVisible.value = false
   }
 
-  const showDialog = (row?: any): void => {
+  const showDialog = (row?: JobRow): void => {
+    const target = snapshot(row)
+    if (!serversReady.value || !isCurrent(target)) return
     closeDialogs()
+    editing = target
     // 注册表没拉到（首屏竞态或上次失败）时补拉，避免处理器下拉打开却是空的
     if (!processorOptions.value.length) void loadProcessors()
     formRef.value?.clearValidate()
@@ -425,84 +479,76 @@
   }
 
   const submit = async (): Promise<void> => {
-    if (!formRef.value || saving.value) return
-    await formRef.value.validate(async (valid) => {
-      if (!valid) return
-      saving.value = true
-      try {
-        await fetchSaveJob({ ...form, serverId: serverId.value || undefined })
-        dialogVisible.value = false
-        loadData()
-      } catch {
-        /* http 拦截器已弹错 */
-      } finally {
-        saving.value = false
-      }
-    })
+    const target = editing
+    if (!target || !formRef.value || saving.value || !isCurrent(target)) return
+    saving.value = true
+    try {
+      const valid = await formRef.value.validate().catch(() => false)
+      if (!valid || !dialogVisible.value || editing !== target || !isCurrent(target)) return
+      await fetchSaveJob({ ...form, id: target.id, serverId: target.serverId })
+      if (editing === target && isCurrent(target)) await loadData()
+    } catch {
+      /* http 拦截器已弹错 */
+    } finally {
+      if (editing === target) saving.value = false
+    }
   }
 
-  const run = async (row: any): Promise<void> => {
+  const run = async (row: JobRow): Promise<void> => {
+    const target = snapshot(row)
+    if (target.id == null || !isCurrent(target)) return
     try {
-      await fetchRunJob(row.id, serverId.value || undefined)
+      await fetchRunJob(target.id, target.serverId)
     } catch {
       /* http 拦截器已弹错 */
     }
   }
 
-  const toggle = async (row: any): Promise<void> => {
-    if (row.status === 1) {
-      try {
-        await ElMessageBox.confirm(
-          t('pages.system.job.disableConfirm', { name: row.jobName }),
-          t('pages.system.job.disableTitle'),
-          { type: 'warning' }
-        )
-      } catch {
-        return
-      }
-      try {
-        await fetchDisableJob(row.id, serverId.value || undefined)
-      } catch {
-        return
-      }
-    } else {
-      try {
-        await fetchEnableJob(row.id, serverId.value || undefined)
-      } catch {
-        return
-      }
-    }
-    loadData()
-  }
-
-  const remove = (row: any): void => {
-    ElMessageBox.confirm(
-      t('pages.system.job.removeConfirm', { name: row.jobName }),
-      t('pages.system.job.removeTitle'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
-    )
-      .then(async () => {
-        await fetchDeleteJob(row.id, serverId.value || undefined)
-        loadData()
-      })
-      .catch(() => {})
-  }
-
-  const showLogs = async (row: any): Promise<void> => {
-    dialogVisible.value = false
+  const changeJob = async (row: JobRow, action: 'enable' | 'disable' | 'remove') => {
+    const target = snapshot(row)
+    if (target.id == null || !isCurrent(target)) return
+    const api = { enable: fetchEnableJob, disable: fetchDisableJob, remove: fetchDeleteJob }[action]
     try {
-      logs.value = (await fetchJobInstances(row.id, serverId.value || undefined)) || []
+      if (action !== 'enable') {
+        await ElMessageBox.confirm(
+          t(
+            action === 'remove'
+              ? 'pages.system.job.removeConfirm'
+              : 'pages.system.job.disableConfirm',
+            { name: row.jobName }
+          ),
+          t(action === 'remove' ? 'pages.system.job.removeTitle' : 'pages.system.job.disableTitle'),
+          {
+            confirmButtonText: t('common.confirm'),
+            cancelButtonText: t('common.cancel'),
+            type: 'warning'
+          }
+        )
+      }
+      if (!isCurrent(target)) return
+      await api(target.id, target.serverId)
+      if (isCurrent(target)) await loadData()
+    } catch {
+      /* 取消或接口失败，保留当前列表 */
+    }
+  }
+
+  const showLogs = async (row: JobRow): Promise<void> => {
+    const target = snapshot(row)
+    if (target.id == null || !isCurrent(target)) return
+    closeDialogs()
+    const seq = logSeq
+    try {
+      const rows = await fetchJobInstances(target.id, target.serverId)
+      if (seq !== logSeq || !isCurrent(target)) return
+      logs.value = rows || []
       logsVisible.value = true
     } catch {
       /* http 拦截器已弹错 */
     }
   }
 
-  const getJobMoreItems = (row: any): ButtonMoreItem[] => {
+  const getJobMoreItems = (row: JobRow): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
     if (hasPerm('sys:job:edit')) {
       items.push({
@@ -527,13 +573,25 @@
     return items
   }
 
-  const handleJobMore = (item: ButtonMoreItem, row: any): void => {
-    if (item.key === 'toggle') void toggle(row)
+  const handleJobMore = (item: ButtonMoreItem, row: JobRow): void => {
+    if (item.key === 'toggle') void changeJob(row, row.status === 1 ? 'disable' : 'enable')
     else if (item.key === 'logs') void showLogs(row)
-    else if (item.key === 'remove') remove(row)
+    else if (item.key === 'remove') void changeJob(row, 'remove')
   }
 
-  onDeactivated(closeDialogs)
+  const invalidate = () => {
+    active = false
+    generation++
+    loading.value = false
+    closeDialogs()
+  }
+  onActivated(() => {
+    if (active) return
+    active = true
+    void loadData()
+  })
+  onDeactivated(invalidate)
+  onBeforeUnmount(invalidate)
 
   const instStatus = (s: number): string => {
     const map: Record<number, string> = {
@@ -597,7 +655,7 @@
   }
 
   .job-server-select {
-    width: 280px;
+    width: min(280px, 100%);
   }
 
   .job-default-hint {

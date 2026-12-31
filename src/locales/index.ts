@@ -46,6 +46,7 @@ const localeLoaders: Record<LanguageEnum, () => Promise<{ default: LocaleMessage
 
 const loadedLocales = new Set<LanguageEnum>()
 const pendingLocaleLoads = new Map<LanguageEnum, Promise<LocaleMessages>>()
+let localeApplySeq = 0
 
 const normalizeLanguage = (lang?: string): LanguageEnum => {
   return lang === LanguageEnum.EN ? LanguageEnum.EN : LanguageEnum.ZH
@@ -172,8 +173,9 @@ export async function loadLocaleMessages(lang: LanguageEnum): Promise<LocaleMess
  */
 export async function initLocale(lang?: LanguageEnum): Promise<LanguageEnum> {
   const target = normalizeLanguage(lang ?? getDefaultLanguage())
+  const mine = ++localeApplySeq
   await loadLocaleMessages(target)
-  applyLocale(target)
+  if (mine === localeApplySeq) applyLocale(target)
   return target
 }
 
@@ -182,8 +184,9 @@ export async function initLocale(lang?: LanguageEnum): Promise<LanguageEnum> {
  */
 export async function setAppLocale(lang: LanguageEnum): Promise<LanguageEnum> {
   const target = normalizeLanguage(lang)
+  const mine = ++localeApplySeq
   await loadLocaleMessages(target)
-  applyLocale(target)
+  if (mine === localeApplySeq) applyLocale(target)
   return target
 }
 

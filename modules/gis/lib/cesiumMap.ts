@@ -202,13 +202,14 @@ export async function syncCesiumSketch(
   viewer: CesiumViewer,
   features: GisSketchFeature[],
   provider: GisProviderCode,
-  previous?: InstanceType<CesiumMod['DataSource']>
+  previous?: InstanceType<CesiumMod['DataSource']>,
+  current: () => boolean = () => true
 ): Promise<InstanceType<CesiumMod['DataSource']> | undefined> {
-  if (previous) {
-    viewer.dataSources.remove(previous, true)
-  }
+  const owns = () => current() && !viewer.isDestroyed()
+  if (!owns()) return
   const visible = features.filter((f) => f.properties.visible !== false && f.geometry)
   if (!visible.length) {
+    if (previous) viewer.dataSources.remove(previous, true)
     if (!viewer.isDestroyed()) {
       viewer.scene.requestRender()
     }
@@ -230,7 +231,7 @@ export async function syncCesiumSketch(
       fill: Cesium.Color.fromCssColorString('#2563eb').withAlpha(0.28)
     }
   )
-  await viewer.dataSources.add(ds)
+  if (!owns()) return
   for (const entity of ds.entities.values) {
     if (entity.billboard) {
       entity.billboard = undefined
@@ -242,9 +243,13 @@ export async function syncCesiumSketch(
       })
     }
   }
-  if (!viewer.isDestroyed()) {
-    viewer.scene.requestRender()
+  await viewer.dataSources.add(ds)
+  if (!owns()) {
+    if (!viewer.isDestroyed()) viewer.dataSources.remove(ds, true)
+    return
   }
+  if (previous) viewer.dataSources.remove(previous, true)
+  viewer.scene.requestRender()
   return ds
 }
 
@@ -302,8 +307,10 @@ export interface TilesetPick {
 export async function loadCesiumTileset(
   Cesium: CesiumMod,
   viewer: CesiumViewer,
-  spec: { url: string; maximumScreenSpaceError: number; heightOffset: number }
-): Promise<CesiumTileset> {
+  spec: { url: string; maximumScreenSpaceError: number; heightOffset: number },
+  current: () => boolean = () => true
+): Promise<CesiumTileset | undefined> {
+  if (!current() || viewer.isDestroyed()) return
   const sameOriginPath = spec.url.startsWith('/') && !spec.url.startsWith('//')
   const token = sameOriginPath ? useUserStore().accessToken : ''
   const resource = new Cesium.Resource({
@@ -313,9 +320,16 @@ export async function loadCesiumTileset(
   const tileset = await Cesium.Cesium3DTileset.fromUrl(resource, {
     maximumScreenSpaceError: spec.maximumScreenSpaceError
   })
-  applyTilesetHeightOffset(Cesium, tileset, spec.heightOffset)
-  viewer.scene.primitives.add(tileset)
-  return tileset
+  let attached = false
+  try {
+    if (!current() || viewer.isDestroyed()) return
+    applyTilesetHeightOffset(Cesium, tileset, spec.heightOffset)
+    viewer.scene.primitives.add(tileset)
+    attached = true
+    return tileset
+  } finally {
+    if (!attached && !tileset.isDestroyed()) tileset.destroy()
+  }
 }
 
 /** 切片贴地高度不准时整体抬降 */
@@ -371,8 +385,10 @@ export async function setCesiumTerrain(
   Cesium: CesiumMod,
   viewer: CesiumViewer,
   enabled: boolean,
-  terrainUrl?: string
+  terrainUrl?: string,
+  current: () => boolean = () => true
 ): Promise<boolean> {
+  if (!current() || viewer.isDestroyed()) return false
   if (!enabled || !terrainUrl) {
     viewer.scene.terrainProvider = new Cesium.EllipsoidTerrainProvider()
     viewer.scene.globe.depthTestAgainstTerrain = false
@@ -384,9 +400,11 @@ export async function setCesiumTerrain(
     url: terrainUrl,
     headers: terrainUrl.startsWith('/') && token ? { Authorization: token } : {}
   })
-  viewer.scene.terrainProvider = await Cesium.CesiumTerrainProvider.fromUrl(resource, {
+  const provider = await Cesium.CesiumTerrainProvider.fromUrl(resource, {
     requestVertexNormals: true
   })
+  if (!current() || viewer.isDestroyed()) return false
+  viewer.scene.terrainProvider = provider
   // 深度测试跟着地形开，否则贴地要素会从山体里透出来
   viewer.scene.globe.depthTestAgainstTerrain = true
   scheduleCesiumRender(viewer, 60)

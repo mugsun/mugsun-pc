@@ -203,6 +203,7 @@
     type GisStatus,
     type GisXyzTemplate
   } from '@/api/gis'
+  import { useMapLifetime } from '@/gis/mapLifetime'
   import { bootLabMap, type LabMapBag } from '@/gis/labBoot'
   import { rememberedOrFirst } from '@/gis/preferProvider'
   import { applyOlBasemap } from '@/gis/olMap'
@@ -284,6 +285,7 @@
       testing.value = false
     }
   }
+  const lifetime = useMapLifetime()
   let bag: LabMapBag | undefined
 
   const cap = (code: string): string => {
@@ -393,11 +395,15 @@
   onMounted(async () => {
     try {
       const status = await fetchGisStatus()
+      if (!lifetime.alive()) return
       const provider = rememberedOrFirst(status.providers)
       selected.value = provider
       await nextTick()
+      if (!lifetime.alive()) return
       if (mapHost.value) {
-        bag = await bootLabMap(mapHost.value, provider)
+        const created = await lifetime.acquire(bootLabMap(mapHost.value, provider))
+        if (!created || !lifetime.alive()) return
+        bag = created
       }
       applyStatus(status)
     } catch {
@@ -419,7 +425,6 @@
 
   onBeforeUnmount(() => {
     ElMessageBox.close()
-    bag?.destroy()
     bag = undefined
   })
 </script>

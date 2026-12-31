@@ -1,3 +1,4 @@
+import { createMapLifetime } from './mapLifetime'
 import type Map from 'ol/Map'
 import { attachOlOverlays, type OlOverlayHandle } from './olOverlay'
 import { DEFAULT_SCENE, type GisProviderCode } from './types'
@@ -13,25 +14,28 @@ export async function bootLabMap(host: HTMLElement, provider: GisProviderCode): 
   const olApi = await import('@/gis/olMap')
   await import('ol/ol.css')
   const map = olApi.createOlMap(host, { ...DEFAULT_SCENE.view2d, zoom: 13 }, provider)
-  const overlays = attachOlOverlays(map)
+  const lifetime = createMapLifetime()
+  lifetime.own(() => {
+    map.setTarget(undefined)
+    map.dispose()
+  })
   try {
-    olApi.applyOlBasemap(map, provider, 'img_label')
-  } catch {
-    // 无密钥仍可叠加矢量
-  }
-  const resize = new ResizeObserver(() => map.updateSize())
-  if (host instanceof Element) {
-    resize.observe(host)
-  }
-  return {
-    map,
-    overlays,
-    provider,
-    destroy: () => {
-      resize.disconnect()
-      overlays.destroy()
-      map.setTarget(undefined)
+    const overlays = attachOlOverlays(map)
+    lifetime.own(() => overlays.destroy())
+    try {
+      olApi.applyOlBasemap(map, provider, 'img_label')
+    } catch {
+      // 无密钥仍可叠加矢量
     }
+    const resize = new ResizeObserver(() => {
+      if (lifetime.alive()) map.updateSize()
+    })
+    lifetime.own(() => resize.disconnect())
+    if (host instanceof Element) resize.observe(host)
+    return { map, overlays, provider, destroy: lifetime.dispose }
+  } catch (error) {
+    lifetime.dispose()
+    throw error
   }
 }
 

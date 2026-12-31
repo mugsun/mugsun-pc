@@ -44,6 +44,18 @@
       </div>
     </div>
 
+    <ElAlert
+      v-if="stale && overview"
+      type="warning"
+      :closable="false"
+      show-icon
+      :title="$t('reliability.stale', { time: lastUpdated })"
+    >
+      <span>{{ loadError || $t('reliability.expired') }}</span>
+      <ElButton data-gate-action="query" :loading="loading" link @click="loadOverview">{{
+        $t('pages.cloud.common.retry')
+      }}</ElButton>
+    </ElAlert>
     <ElSkeleton v-if="loading && !overview" :rows="8" animated class="cloud-skeleton-card" />
 
     <ElCard v-else-if="loadError && !overview" class="art-table-card" shadow="never">
@@ -418,7 +430,7 @@
                     link
                     type="primary"
                     data-gate-action="query"
-                    :disabled="!canManageLoggers(row as InstanceRow) || !row.reachable"
+                    :disabled="!canManageLoggers(row as InstanceRow) || !row.reachable || stale"
                     @click="openLoggerDrawer(row as InstanceRow)"
                   >
                     <ArtSvgIcon icon="ri:terminal-box-line" class="mr-1" />
@@ -622,6 +634,19 @@
         </div>
 
         <div v-if="loggerMeta" class="cloud-drawer-meta">
+          <ElSelect
+            v-model="restoreMinutes"
+            :aria-label="$t('reliability.restoreTime')"
+            style="width: min(100%, 240px)"
+          >
+            <ElOption :value="0" :label="$t('reliability.manual')" />
+            <ElOption
+              v-for="n in [5, 15, 30]"
+              :key="n"
+              :value="n"
+              :label="$t('reliability.restoreIn', { minutes: n })"
+            />
+          </ElSelect>
           <span>{{ $t('pages.cloud.overview.currentFilter') }}:</span>
           <ElTag size="small" type="info" effect="plain">{{ loggerMeta.filter }}</ElTag>
           <span class="cloud-drawer-count">{{ loggers.length }}</span>
@@ -673,7 +698,9 @@
               align="center"
             >
               <template #default="{ row }">
-                <span class="cloud-mono text-xs">{{ row.configuredLevel || '—' }}</span>
+                <span class="cloud-mono text-xs">{{
+                  row.configuredLevel || $t('pages.cloud.overview.inheritDefault')
+                }}</span>
               </template>
             </ElTableColumn>
             <ElTableColumn
@@ -701,6 +728,7 @@
                     link
                     type="primary"
                     data-gate-action="edit"
+                    :disabled="stale || !!applyingLogger || !changed(row as CloudLoggerItem)"
                     :loading="applyingLogger === row.name"
                     @click="applyLoggerLevel(row as CloudLoggerItem)"
                   >
@@ -728,7 +756,9 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+  import { useInstanceLoggers, INHERIT_SENTINEL } from './useInstanceLoggers'
+  import { useCloudRefresh } from '../useCloudRefresh'
+  import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useI18n } from 'vue-i18n'
   import { ElMessage } from 'element-plus'
@@ -741,13 +771,10 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
-    fetchCloudInstanceLoggers,
     fetchCloudOutboxSummary,
     fetchCloudOverview,
     replayCloudOutboxEvents,
-    updateCloudInstanceLogger,
     type CloudLoggerItem,
-    type CloudLoggersResponse,
     type CloudOutboxDeadEvent,
     type CloudOutboxSummary,
     type CloudOverview,
@@ -767,7 +794,6 @@
   ])
 
   const DEFAULT_LEVELS = ['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'OFF']
-  const INHERIT_SENTINEL = '__INHERIT__'
   const CORE_SERVICE_ORDER = [
     'mugsun-gateway',
     'mugsun-auth',
@@ -786,8 +812,6 @@
   const { t } = useI18n()
   const { isDark } = storeToRefs(useSettingStore())
 
-  const loading = ref(false)
-  const loadError = ref('')
   const overview = ref<CloudOverview | null>(null)
   const outboxLoading = ref(false)
   const outboxError = ref('')
@@ -806,17 +830,24 @@
   let resizeObserver: ResizeObserver | null = null
 
   // Drawer state
-  const drawerVisible = ref(false)
-  const activeInstance = ref<InstanceRow | null>(null)
-  const loggerPrefix = ref('')
-  const loggersLoading = ref(false)
-  const loggerError = ref('')
-  const loggerMeta = ref<CloudLoggersResponse | null>(null)
-  const loggers = ref<CloudLoggerItem[]>([])
-  const loggerPage = ref(1)
+  const {
+    drawerVisible,
+    activeInstance,
+    loggerPrefix,
+    loggersLoading,
+    loggerError,
+    loggerMeta,
+    loggers,
+    loggerPage,
+    draftLevels,
+    applyingLogger,
+    restoreMinutes,
+    open,
+    changed,
+    loadLoggers,
+    applyLoggerLevel
+  } = useInstanceLoggers()
   const loggerPageSize = 25
-  const draftLevels = reactive<Record<string, string>>({})
-  const applyingLogger = ref('')
 
   const pagedLoggers = computed<CloudLoggerItem[]>(() => {
     const start = (loggerPage.value - 1) * loggerPageSize
@@ -1136,16 +1167,20 @@
     healthChart?.resize()
   }
 
+  let outboxSeq = 0
   async function loadOutboxSummary(): Promise<void> {
+    const seq = ++outboxSeq
     outboxLoading.value = true
     outboxError.value = ''
     try {
-      outboxSummary.value = await fetchCloudOutboxSummary()
+      const data = await fetchCloudOutboxSummary()
+      if (seq === outboxSeq) outboxSummary.value = data
     } catch (err: unknown) {
+      if (seq !== outboxSeq) return
       outboxError.value =
         err instanceof Error ? err.message : t('pages.cloud.overview.outboxLoadFailed')
     } finally {
-      outboxLoading.value = false
+      if (seq === outboxSeq) outboxLoading.value = false
     }
   }
 
@@ -1170,87 +1205,25 @@
     }
   }
 
-  async function loadOverview(): Promise<void> {
-    loading.value = true
-    loadError.value = ''
-    try {
-      const [overviewRes] = await Promise.all([
-        fetchCloudOverview(),
-        loadOutboxSummary().catch(() => undefined)
-      ])
-      overview.value = overviewRes
-      await syncCharts()
-    } catch (err: unknown) {
-      loadError.value = err instanceof Error ? err.message : t('pages.cloud.common.loadFailedDesc')
-    } finally {
-      loading.value = false
+  const {
+    loading,
+    loadError,
+    stale,
+    lastUpdated,
+    refresh: loadOverview
+  } = useCloudRefresh(
+    async () => {
+      void loadOutboxSummary()
+      return fetchCloudOverview()
+    },
+    (data) => {
+      overview.value = data
+      return syncCharts()
     }
-  }
+  )
 
   async function openLoggerDrawer(row: InstanceRow): Promise<void> {
-    if (!canManageLoggers(row)) return
-    activeInstance.value = row
-    loggerPrefix.value = ''
-    loggerError.value = ''
-    loggers.value = []
-    loggerMeta.value = null
-    drawerVisible.value = true
-    await loadLoggers()
-  }
-
-  async function loadLoggers(): Promise<void> {
-    if (!activeInstance.value) return
-    loggersLoading.value = true
-    loggerError.value = ''
-    try {
-      const res = await fetchCloudInstanceLoggers(
-        activeInstance.value.serviceId,
-        activeInstance.value.instanceId,
-        loggerPrefix.value
-      )
-      loggerMeta.value = res
-      loggers.value = res.loggers || []
-      loggerPage.value = 1
-      for (const item of loggers.value) {
-        draftLevels[item.name] = item.configuredLevel || item.effectiveLevel || 'INFO'
-      }
-    } catch (err: unknown) {
-      loggerError.value =
-        err instanceof Error ? err.message : t('pages.cloud.overview.loggerLoadFailed')
-    } finally {
-      loggersLoading.value = false
-    }
-  }
-
-  async function applyLoggerLevel(row: CloudLoggerItem): Promise<void> {
-    if (!activeInstance.value) return
-    const selected = draftLevels[row.name]
-    const configuredLevel = selected === INHERIT_SENTINEL ? null : selected
-    applyingLogger.value = row.name
-    try {
-      const res = await updateCloudInstanceLogger(
-        activeInstance.value.serviceId,
-        activeInstance.value.instanceId,
-        { loggerName: row.name, configuredLevel }
-      )
-      if (res.applied) {
-        ElMessage.success(
-          configuredLevel
-            ? t('pages.cloud.overview.loggerApplied', {
-                name: res.loggerName,
-                level: res.configuredLevel || configuredLevel
-              })
-            : t('pages.cloud.overview.loggerInherited', { name: res.loggerName })
-        )
-        await loadLoggers()
-      }
-    } catch (err: unknown) {
-      ElMessage.error(
-        err instanceof Error ? err.message : t('pages.cloud.overview.loggerApplyFailed')
-      )
-    } finally {
-      applyingLogger.value = ''
-    }
+    if (canManageLoggers(row) && row.reachable && !stale.value) await open(row)
   }
 
   watch(isDark, () => {
@@ -1272,11 +1245,8 @@
     }
   )
 
-  onMounted(() => {
-    void loadOverview()
-  })
-
   onBeforeUnmount(() => {
+    outboxSeq++
     resizeObserver?.disconnect()
     resizeObserver = null
     heapChart?.dispose()

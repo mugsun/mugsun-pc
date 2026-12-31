@@ -91,9 +91,39 @@ const candidateToken = (c: { type: string; value: string }): string => {
   return c.value ? `${c.type}:${c.value}` : ''
 }
 
-const entriesToMap = (entries?: GMapEntry[]): Record<string, string> | undefined => {
+type MapField = 'inputMap' | 'outputMap'
+
+export const duplicateMapMessage = (node: GNode, field: MapField): string => {
+  const seen = new Map<string, number>()
+  const rows = node[field] ?? []
+  for (const [index, entry] of rows.entries()) {
+    const key = (entry.key || '').trim()
+    if (!key) continue
+    const first = seen.get(key)
+    if (first !== undefined) {
+      return $t('pages.system.flowGraph.errAiDuplicateKey', {
+        name: (node.name || '').trim() || $t('pages.system.flowGraph.typeAi'),
+        mapping: $t(
+          field === 'inputMap'
+            ? 'pages.system.flowGraph.aiInputMap'
+            : 'pages.system.flowGraph.aiOutputMap'
+        ),
+        key,
+        first,
+        row: index + 1
+      })
+    }
+    seen.set(key, index + 1)
+  }
+  return ''
+}
+
+const entriesToMap = (node: GNode, field: MapField): Record<string, string> | undefined => {
+  const entries = node[field]
+  const conflict = duplicateMapMessage(node, field)
+  if (conflict) throw new Error(conflict)
   if (!entries?.length) return undefined
-  const out: Record<string, string> = {}
+  const out: Record<string, string> = Object.create(null)
   for (const e of entries) {
     const k = (e.key || '').trim()
     if (!k) continue
@@ -124,8 +154,8 @@ export const toTree = (nodes: GNode[], i = 0): any => {
   } else if (n.type === 'ai') {
     out.aiFlowId = n.aiFlowId === '' || n.aiFlowId == null ? undefined : n.aiFlowId
     // inputMap 强制字段：始终带上（空对象 = 零注入）
-    out.inputMap = entriesToMap(n.inputMap) ?? {}
-    const outputMap = entriesToMap(n.outputMap)
+    out.inputMap = entriesToMap(n, 'inputMap') ?? {}
+    const outputMap = entriesToMap(n, 'outputMap')
     if (outputMap) out.outputMap = outputMap
     out.timeoutMs =
       n.timeoutMs == null || Number.isNaN(Number(n.timeoutMs)) ? 120000 : Number(n.timeoutMs)
@@ -166,6 +196,8 @@ export const validateTree = (nodes: GNode[]): string => {
       if (n.inputMap == null) {
         return $t('pages.system.flowGraph.errAiInputMap', { name: aiName })
       }
+      const conflict = duplicateMapMessage(n, 'inputMap') || duplicateMapMessage(n, 'outputMap')
+      if (conflict) return conflict
       for (const e of n.inputMap) {
         const k = (e.key || '').trim()
         if (!k && !(e.value || '').trim()) continue

@@ -168,16 +168,36 @@
       width="min(800px, 94vw)"
       :close-on-click-modal="false"
     >
-      <div class="opt-grid">
+      <div v-loading="!ready" class="opt-grid">
         <div
           ><div class="lab">{{ $t('aiForm.original') }}</div
           ><ElInput :model-value="optOrigin" type="textarea" :rows="12" readonly
         /></div>
         <div
           ><div class="lab">{{ $t('aiForm.optimized') }}</div
-          ><ElInput v-model="optResult" type="textarea" :rows="12"
+          ><ElInput
+            :disabled="!ready || adopting || conflict"
+            v-model="optResult"
+            type="textarea"
+            :rows="12"
         /></div>
       </div>
+      <ElAlert
+        v-if="conflict"
+        type="warning"
+        :closable="false"
+        :title="$t('reliability.promptConflict')"
+      />
+      <details v-if="changes?.length">
+        <summary>{{ $t('reliability.diff') }}</summary>
+        <div class="prompt-diff"
+          ><template v-for="(part, index) in changes" :key="index"
+            ><del v-if="part.removed">{{ part.value }}</del
+            ><ins v-else-if="part.added">{{ part.value }}</ins
+            ><span v-else>{{ part.value }}</span></template
+          ></div
+        >
+      </details>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="optVisible = false">{{
           $t('aiForm.close')
@@ -185,7 +205,8 @@
         <ElButton
           data-gate-action="edit"
           type="primary"
-          :disabled="!optResult"
+          :loading="adopting"
+          :disabled="!ready || !optResult.trim() || conflict"
           @click="adoptOptimize"
           >{{ $t('aiForm.adoptAndSave') }}</ElButton
         >
@@ -194,6 +215,7 @@
   </div>
 </template>
 <script setup lang="ts">
+  import { usePromptOptimization } from './usePromptOptimization'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance } from 'element-plus'
@@ -201,12 +223,7 @@
   import { computed, onMounted, reactive, ref, nextTick } from 'vue'
   import { useClipboard } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import {
-    fetchAiPromptPage,
-    fetchOptimizeAiPrompt,
-    fetchRemoveAiPrompt,
-    fetchSaveAiPrompt
-  } from '../../api'
+  import { fetchAiPromptPage, fetchRemoveAiPrompt, fetchSaveAiPrompt } from '../../api'
   defineOptions({ name: 'AiPrompt' })
   const { t } = useI18n()
   const formRef = ref<FormInstance>()
@@ -221,10 +238,17 @@
   const visible = ref(false)
   const saving = ref(false)
   const form = reactive<Record<string, any>>({})
-  const optVisible = ref(false)
-  const optOrigin = ref('')
-  const optResult = ref('')
-  const optRow = ref<any>(null)
+  const {
+    optVisible,
+    optOrigin,
+    optResult,
+    changes,
+    conflict,
+    ready,
+    adopting,
+    optimize,
+    adoptOptimize
+  } = usePromptOptimization(() => pageParams(), reload)
 
   const emptyText = computed(() =>
     searching.value ? t('aiPromptList.emptySearched') : t('aiPromptList.empty')
@@ -250,16 +274,17 @@
     pageNum.value = 1
     void reload()
   }
+  const pageParams = () => ({
+    pageNum: pageNum.value,
+    pageSize: pageSize.value,
+    name: keyword.value.trim() || undefined,
+    category: category.value || undefined
+  })
   async function reload() {
     loading.value = true
     searching.value = !!keyword.value.trim()
     try {
-      const res = await fetchAiPromptPage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: keyword.value.trim() || undefined,
-        category: category.value || undefined
-      })
+      const res = await fetchAiPromptPage(pageParams())
       records.value = res?.records ?? []
       total.value = res?.totalRow ?? res?.total ?? 0
     } finally {
@@ -283,28 +308,6 @@
       /* 失败提示由请求层展示，弹窗留着方便改完再存 */
     } finally {
       saving.value = false
-    }
-  }
-  async function optimize(row: any) {
-    optRow.value = row
-    optOrigin.value = row.content || ''
-    optResult.value = ''
-    optVisible.value = true
-    try {
-      const r = await fetchOptimizeAiPrompt({ id: row.id, content: row.content })
-      optResult.value = r?.content || r?.result || (typeof r === 'string' ? r : '')
-    } catch {
-      /* 失败提示由请求层展示 */
-    }
-  }
-  async function adoptOptimize() {
-    if (!optRow.value) return
-    try {
-      await fetchSaveAiPrompt({ id: optRow.value.id, content: optResult.value })
-      optVisible.value = false
-      await reload()
-    } catch {
-      /* 失败提示由请求层展示 */
     }
   }
   const { copy: writeClipboard } = useClipboard({ legacy: true })
@@ -347,7 +350,11 @@
 
   @media (width <= 640px) {
     .opt-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .opt-grid :deep(textarea) {
+      max-height: 23vh;
     }
   }
 
@@ -355,5 +362,20 @@
     margin-bottom: 6px;
     font-size: 13px;
     font-weight: 600;
+  }
+
+  .prompt-diff {
+    max-height: 30vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .prompt-diff del {
+    background: var(--el-color-danger-light-8);
+  }
+
+  .prompt-diff ins {
+    background: var(--el-color-success-light-8);
   }
 </style>

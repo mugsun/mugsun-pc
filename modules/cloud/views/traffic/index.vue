@@ -32,6 +32,18 @@
       </div>
     </div>
 
+    <ElAlert
+      v-if="stale && (lanes || routes)"
+      type="warning"
+      :closable="false"
+      show-icon
+      :title="$t('reliability.stale', { time: lastUpdated })"
+    >
+      <span>{{ loadError || $t('reliability.expired') }}</span>
+      <ElButton data-gate-action="query" :loading="loading" link @click="loadAll">{{
+        $t('pages.cloud.common.retry')
+      }}</ElButton>
+    </ElAlert>
     <ElSkeleton
       v-if="loading && !lanes && !routes"
       :rows="8"
@@ -329,7 +341,8 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, ref } from 'vue'
+  import { useCloudRefresh } from '../useCloudRefresh'
+  import { computed, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage } from 'element-plus'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
@@ -347,8 +360,6 @@
 
   const { t } = useI18n()
 
-  const loading = ref(false)
-  const loadError = ref('')
   const activeTab = ref<'lanes' | 'routes'>('lanes')
   const lanes = ref<CloudLanesOverview | null>(null)
   const routes = ref<CloudRoutesOverview | null>(null)
@@ -398,23 +409,23 @@
     ElMessage.success(t('pages.cloud.common.copied'))
   }
 
-  async function loadAll(): Promise<void> {
-    loading.value = true
-    loadError.value = ''
-    try {
-      const [lanesRes, routesRes] = await Promise.all([fetchCloudLanes(), fetchCloudRoutes()])
-      lanes.value = lanesRes
-      routes.value = routesRes
-    } catch (err: unknown) {
-      loadError.value = err instanceof Error ? err.message : t('pages.cloud.common.loadFailedDesc')
-    } finally {
-      loading.value = false
+  const {
+    loading,
+    loadError,
+    stale,
+    lastUpdated,
+    refresh: loadAll
+  } = useCloudRefresh(
+    () => Promise.allSettled([fetchCloudLanes(), fetchCloudRoutes()]),
+    ([left, right]) => {
+      if (left.status === 'rejected' && right.status === 'rejected') throw left.reason
+      if (left.status === 'fulfilled') lanes.value = left.value
+      if (right.status === 'fulfilled') routes.value = right.value
+      if (left.status === 'rejected') return t('reliability.lanesFailed')
+      if (right.status === 'rejected') return t('reliability.routesFailed')
+      return ''
     }
-  }
-
-  onMounted(() => {
-    void loadAll()
-  })
+  )
 </script>
 
 <style scoped lang="scss">

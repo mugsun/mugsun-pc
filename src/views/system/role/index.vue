@@ -85,7 +85,7 @@
 </template>
 
 <script setup lang="ts">
-  import { h, ref, nextTick, computed } from 'vue'
+  import { h, ref, nextTick, computed, watch, onDeactivated, onBeforeUnmount } from 'vue'
   import { useI18n } from 'vue-i18n'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
@@ -279,11 +279,32 @@
     selectedRows.value = rows || []
   }
 
+  let editSeq = 0
+  const closeEdit = () => {
+    editSeq++
+    dialogSaving.value = false
+    dialogVisible.value = false
+  }
+  watch(
+    dialogVisible,
+    (visible) => {
+      if (!visible) {
+        editSeq++
+        dialogSaving.value = false
+      }
+    },
+    { flush: 'sync' }
+  )
+  onDeactivated(closeEdit)
+  onBeforeUnmount(closeEdit)
+
   const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+    const seq = ++editSeq
+    dialogSaving.value = false
     dialogType.value = type
     currentData.value = row ? { ...row } : {}
     nextTick(() => {
-      dialogVisible.value = true
+      if (seq === editSeq) dialogVisible.value = true
     })
   }
 
@@ -332,16 +353,19 @@
   }
 
   const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+    if (!dialogVisible.value || dialogSaving.value || form.id !== currentData.value.id) return
+    const seq = editSeq
     dialogSaving.value = true
     try {
       await saveRole(form)
+      if (seq !== editSeq) return
       dialogVisible.value = false
       ElMessage.success(t('pages.system.role.saveSuccess'))
       await (dialogType.value === 'add' ? refreshCreate() : refreshUpdate())
     } catch {
       // 业务冲突或服务异常已由 HTTP 拦截器统一提示，保持弹窗开启不丢稿
     } finally {
-      dialogSaving.value = false
+      if (seq === editSeq) dialogSaving.value = false
     }
   }
 </script>

@@ -7,7 +7,15 @@
     align-center
     :close-on-click-modal="false"
   >
-    <div class="art-tree-panel">
+    <ElAlert v-if="failed" type="error" :closable="false" :title="$t('common.session.loadFailed')">
+      <ElButton data-gate-action="query" type="primary" link @click="retry">{{
+        $t('common.session.retry')
+      }}</ElButton>
+    </ElAlert>
+    <p v-if="changes.added || changes.removed" role="status">{{
+      $t('common.session.changes', changes)
+    }}</p>
+    <div v-if="!failed" class="art-tree-panel" :inert="!canSave">
       <div class="art-tree-panel__header perm-tree-header">
         <ElInput
           v-model="filterText"
@@ -40,6 +48,7 @@
       </div>
       <div v-loading="loading" class="art-tree-panel__body perm-tree-body">
         <ElTree
+          :key="generation"
           ref="treeRef"
           class="perm-tree"
           :data="menuTree"
@@ -62,7 +71,7 @@
         <ElButton
           data-gate-action="edit"
           type="primary"
-          :disabled="loading"
+          :disabled="!canSave"
           :loading="submitting"
           @click="handleSubmit"
           >{{ $t('pages.system.role.save') }}</ElButton
@@ -72,9 +81,152 @@
   </ElDialog>
 </template>
 
-<script setup lang="ts">
-  import { computed, nextTick, ref, watch } from 'vue'
+<script lang="ts">
+  import { shallowRef, onDeactivated, onBeforeUnmount, computed, nextTick, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { ElMessageBox } from 'element-plus'
+  import { useAsyncSession } from '@/hooks/core/useAsyncSession'
+
+  type GrantId = string | number
+
+  // 同一套集合审阅也用于角色的自定义部门，数字与字符串形式的同一 ID 只计一次。
+  export function useGrantReview(baseline: () => GrantId[], draft: () => GrantId[]) {
+    const { t } = useI18n()
+    const changes = computed(() => {
+      const before = new Set(baseline().map(String))
+      const after = new Set(draft().map(String))
+      return {
+        added: [...after].filter((id) => !before.has(id)).length,
+        removed: [...before].filter((id) => !after.has(id)).length
+      }
+    })
+    let pending: symbol | undefined
+    const cancelReview = () => {
+      if (!pending) return
+      pending = undefined
+      ElMessageBox.close()
+    }
+    onBeforeUnmount(cancelReview)
+    onDeactivated(cancelReview)
+    const review = async (name: string) => {
+      if (!baseline().length || draft().length) return true
+      const request = Symbol()
+      pending = request
+      try {
+        await ElMessageBox.confirm(
+          t('common.session.clearConfirm', { name, count: changes.value.removed }),
+          t('common.session.clearTitle'),
+          {
+            type: 'warning',
+            confirmButtonText: t('common.confirm'),
+            cancelButtonText: t('common.cancel')
+          }
+        )
+        return request === pending
+      } catch {
+        return false
+      } finally {
+        if (request === pending) pending = undefined
+      }
+    }
+    return { changes, review, cancelReview }
+  }
+
+  // 复用树及复选框的授权编辑逻辑。树的回显也是初始化的一部分，失败不能降级成空授权。
+  export function useGrantEditor<Option, Id extends GrantId = GrantId>(
+    load: (target: GrantId) => Promise<{ options: Option[]; checked: Id[] }>,
+    restore?: (ids: Id[]) => Id[]
+  ) {
+    const session = useAsyncSession<Id[], GrantId>()
+    const options = shallowRef<Option[]>([])
+    const checked = shallowRef<Id[]>([])
+    const saving = ref(false)
+    const loading = computed(() => session.status.value === 'loading')
+    const failed = computed(() => session.status.value === 'error')
+    const canSave = computed(() => session.status.value === 'ready' && !saving.value)
+    const { changes, review, cancelReview } = useGrantReview(
+      () => session.data.value ?? [],
+      () => checked.value
+    )
+    const close = () => {
+      session.reset()
+      cancelReview()
+      options.value = []
+      checked.value = []
+      saving.value = false
+    }
+    const open = (id: GrantId) => {
+      close()
+      return session.run(
+        id,
+        async (signal) => {
+          const value = await load(id)
+          if (
+            !Array.isArray(value.options) ||
+            !Array.isArray(value.checked) ||
+            !value.checked.every((key) => typeof key === 'string' || typeof key === 'number')
+          ) {
+            throw new Error('Invalid grant data')
+          }
+          if (signal.aborted) return []
+          options.value = value.options
+          if (restore) {
+            await nextTick()
+            if (signal.aborted) return []
+            const actual = new Set(restore(value.checked).map(String))
+            const expected = new Set(value.checked.map(String))
+            if (actual.size !== expected.size || [...expected].some((key) => !actual.has(key))) {
+              throw new Error('Incomplete grant tree')
+            }
+          }
+          return [...value.checked]
+        },
+        {
+          onSuccess: (ids) => {
+            checked.value = [...ids]
+          }
+        }
+      )
+    }
+    const retry = () => {
+      if (failed.value && session.targetKey.value != null) void open(session.targetKey.value)
+    }
+    const submit = async (name: string, write: (id: GrantId, ids: Id[]) => Promise<void>) => {
+      const id = session.targetKey.value
+      if (!canSave.value || id == null) return false
+      const seq = session.seq.value
+      const ids = [...checked.value]
+      saving.value = true
+      try {
+        if (!(await review(name)) || seq !== session.seq.value) return false
+        await write(id, ids)
+        return seq === session.seq.value
+      } catch {
+        // 保存失败保留草稿，允许修正或重试。
+        return false
+      } finally {
+        if (seq === session.seq.value) saving.value = false
+      }
+    }
+    onDeactivated(close)
+    return {
+      options,
+      checked,
+      loading,
+      failed,
+      canSave,
+      saving,
+      changes,
+      open,
+      retry,
+      close,
+      submit,
+      generation: session.seq
+    }
+  }
+</script>
+
+<script setup lang="ts">
   import { ElMessage } from 'element-plus'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { fetchMenuTree } from '@/api/system-manage'
@@ -93,11 +245,14 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
 
   const dialogVisible = computed({
     get: () => props.visible,
-    set: (value) => emit('update:visible', value)
+    set: (value) => {
+      if (!value) close()
+      emit('update:visible', value)
+    }
   })
 
   const dialogTitle = computed(() => {
@@ -108,20 +263,38 @@
   })
 
   const treeRef = ref<any>()
-  const menuTree = ref<any[]>([])
+  const {
+    options: menuTree,
+    checked,
+    loading,
+    failed,
+    canSave,
+    saving: submitting,
+    changes,
+    open,
+    retry,
+    close,
+    submit,
+    generation
+  } = useGrantEditor<Record<string, unknown>>(
+    async (id) => {
+      const [options, checked] = await Promise.all([fetchMenuTree(), fetchRoleMenuIds(id)])
+      return { options, checked }
+    },
+    (ids) => {
+      if (!treeRef.value) throw new Error('Missing menu tree')
+      treeRef.value.setCheckedKeys(ids, false)
+      return treeRef.value.getCheckedKeys(false)
+    }
+  )
   const filterText = ref('')
   const allExpanded = ref(true)
-  const checkedCount = ref(0)
-  const loading = ref(false)
-  const submitting = ref(false)
-  let loadSeq = 0
-
   const selectedCountText = computed(() =>
-    locale.value === 'en' ? `${checkedCount.value} selected` : `已选 ${checkedCount.value} 项`
+    t('common.session.selected', { count: checked.value.length })
   )
 
   const syncCheckedCount = (): void => {
-    checkedCount.value = treeRef.value?.getCheckedKeys(false)?.length ?? 0
+    if (canSave.value && treeRef.value) checked.value = treeRef.value.getCheckedKeys(false)
   }
 
   const filterNode = (value: string, data: Record<string, any>): boolean => {
@@ -137,30 +310,18 @@
   })
 
   watch(
-    () => props.visible,
-    async (visible) => {
-      if (visible && props.roleData?.id) {
-        const seq = ++loadSeq
-        filterText.value = ''
-        allExpanded.value = true
-        checkedCount.value = 0
-        loading.value = true
-        try {
-          const [tree, checkedIds] = await Promise.all([
-            fetchMenuTree().then((res) => res || []),
-            fetchRoleMenuIds(props.roleData.id).then((res) => res || [])
-          ])
-          if (seq !== loadSeq || !props.visible) return
-          menuTree.value = tree
-          await nextTick()
-          treeRef.value?.setCheckedKeys(checkedIds, false)
-          syncCheckedCount()
-        } finally {
-          if (seq === loadSeq) loading.value = false
-        }
-      }
-    }
+    () => (props.visible ? props.roleData?.id : null),
+    (id) => {
+      filterText.value = ''
+      allExpanded.value = true
+      if (id == null) close()
+      else void open(id)
+    },
+    { immediate: true, flush: 'sync' }
   )
+  onDeactivated(() => {
+    if (props.visible) dialogVisible.value = false
+  })
 
   const collectNodeIds = (nodes: any[], out: Array<number | string>): void => {
     for (const item of nodes || []) {
@@ -213,22 +374,19 @@
   }
 
   const handleSubmit = async () => {
-    if (!treeRef.value || !props.roleData?.id) return
-    const menuIds = treeRef.value.getCheckedKeys(false)
-    submitting.value = true
-    try {
-      await grantRole(props.roleData.id, menuIds)
+    if (!props.visible || !canSave.value || !treeRef.value) return
+    syncCheckedCount()
+    if (await submit(props.roleData?.roleName || String(props.roleData?.id), grantRole)) {
       ElMessage.success(t('pages.system.role.grantSuccess'))
       dialogVisible.value = false
       emit('success')
-    } finally {
-      submitting.value = false
     }
   }
 </script>
 
 <style scoped>
   .perm-tree-header {
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 
@@ -244,7 +402,7 @@
 
   .perm-tree-actions {
     display: inline-flex;
-    flex-shrink: 0;
+    flex-wrap: wrap;
     gap: 6px;
     align-items: center;
   }

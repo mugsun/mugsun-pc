@@ -28,18 +28,13 @@
         </div>
       </div>
 
-      <div
-        class="monitor-grid"
-        :class="{ 'is-empty': !loading && cards.length === 0 }"
-        v-loading="loading"
-      >
-        <ArtEmptyState
-          scene="empty-chart"
-          size="compact"
-          v-if="!loading && cards.length === 0"
-          class="monitor-empty"
-          :description="$t('pages.system.monitor.emptyData')"
-        />
+      <ElAlert
+        v-if="allFailed"
+        type="error"
+        :closable="false"
+        :title="t('pages.system.monitor.loadFailed')"
+      />
+      <div class="monitor-grid" v-loading="loading" aria-live="polite">
         <div
           v-for="card in cards"
           :key="card.title"
@@ -52,7 +47,7 @@
               <ArtSvgIcon :icon="card.icon" class="monitor-card-icon" />
             </span>
           </div>
-          <div class="monitor-card-value">{{ card.value }}</div>
+          <div class="monitor-card-value" :data-state="card.state">{{ card.value }}</div>
           <ElProgress
             v-if="card.percent !== undefined"
             class="monitor-card-progress"
@@ -106,8 +101,7 @@
 </template>
 
 <script setup lang="ts">
-  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { onDeactivated, onMounted, ref } from 'vue'
+  import { computed, onDeactivated, onMounted, ref, shallowRef } from 'vue'
   import { useClipboard } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
   import { fetchActuatorMetric, fetchDbDoc } from '@/api/system-manage'
@@ -118,7 +112,9 @@
   const { t } = useI18n()
   const { copy } = useClipboard({ legacy: true })
 
+  type MetricState = 'ok' | 'failed' | 'forbidden' | 'missing' | 'unavailable'
   interface MetricCard {
+    state: MetricState
     title: string
     value: string
     sub: string
@@ -139,97 +135,121 @@
       .filter(Boolean)
 
   const loading = ref(false)
-  const cards = ref<MetricCard[]>([])
+  type Reading = number | Exclude<MetricState, 'ok'>
+  type Result = PromiseSettledResult<unknown>
+  const results = shallowRef<Result[]>([])
+  const allFailed = computed(
+    () => results.value.length > 0 && results.value.every((result) => result.status === 'rejected')
+  )
 
   const docVisible = ref(false)
   const docLoading = ref(false)
   const dbDoc = ref('')
 
-  /** 指标 measurements 中取指定统计量（缺省第一个） */
-  const measure = (metric: any, statistic?: string): number => {
-    const list = metric?.measurements ?? []
-    const hit = statistic ? list.find((m: any) => m.statistic === statistic) : list[0]
-    return hit?.value ?? 0
+  const measure = (result: Result, statistic?: string): Reading => {
+    if (result.status === 'rejected') {
+      const code = result.reason?.code
+      if (code === 401 || code === 403) return 'forbidden'
+      if (code === 404 || code === 503) return 'unavailable'
+      return 'failed'
+    }
+    const list = (result.value as { measurements?: unknown } | null)?.measurements
+    if (!Array.isArray(list)) return 'missing'
+    const hit = statistic ? list.find((item) => item?.statistic === statistic) : list[0]
+    const value: unknown = hit?.value
+    if (typeof value !== 'number' || !Number.isFinite(value)) return 'missing'
+    // Actuator 可能用负值表示不支持该指标或没有上限。
+    return value < 0 ? 'unavailable' : value
   }
 
+  const display = (reading: Reading, format: (value: number) => string = String) =>
+    typeof reading === 'number' ? format(reading) : t(`pages.system.monitor.${reading}`)
+  const state = (reading: Reading): MetricState => (typeof reading === 'number' ? 'ok' : reading)
+  const mb = (n: number) => (n / 1048576).toFixed(0)
+
+  const cards = computed<MetricCard[]>(() => {
+    if (!results.value.length) return []
+    const [cores, usage, memory, limit, live, runtime, http] = results.value
+    const used = measure(memory)
+    const max = measure(limit)
+    const cpu = measure(usage)
+    const threads = measure(live)
+    const uptime = measure(runtime)
+    const count = measure(http, 'COUNT')
+    const total = measure(http, 'TOTAL_TIME')
+    const peak = measure(http, 'MAX')
+    return [
+      {
+        title: t('pages.system.monitor.jvmMemory'),
+        state: state(used),
+        value: display(used, (n) => `${mb(n)} MB`),
+        sub:
+          typeof max === 'number'
+            ? t('pages.system.monitor.jvmMemoryMax', { max: mb(max) })
+            : t('pages.system.monitor.limitStatus', { status: display(max) }),
+        icon: 'ri:server-line',
+        accent: 'var(--el-color-primary)',
+        percent:
+          typeof used === 'number' && typeof max === 'number' && max > 0
+            ? Math.min(100, Math.round((used / max) * 100))
+            : undefined
+      },
+      {
+        title: t('pages.system.monitor.processCpu'),
+        state: state(cpu),
+        value: display(cpu, (n) => percentLabel(n * 100)),
+        sub: t('pages.system.monitor.cpuCores', { count: display(measure(cores)) }),
+        icon: 'ri:cpu-line',
+        accent: 'var(--el-color-warning)',
+        percent:
+          typeof cpu === 'number' ? Math.min(100, Number((cpu * 100).toFixed(1))) : undefined,
+        format: percentLabel
+      },
+      {
+        title: t('pages.system.monitor.jvmThreads'),
+        state: state(threads),
+        value: display(threads),
+        sub: t('pages.system.monitor.activeThreads'),
+        icon: 'ri:dashboard-line',
+        accent: 'var(--el-color-primary)'
+      },
+      {
+        title: t('pages.system.monitor.uptime'),
+        state: state(uptime),
+        value: display(uptime, (n) => `${Math.floor(n / 3600)}h ${Math.floor((n % 3600) / 60)}m`),
+        sub: t('pages.system.monitor.uptimeSub'),
+        icon: 'ri:timer-line',
+        accent: 'var(--el-color-success)'
+      },
+      {
+        title: t('pages.system.monitor.httpRequests'),
+        state: state(count),
+        value: display(count),
+        sub: t('pages.system.monitor.timing', {
+          total: display(total, (n) => `${n.toFixed(1)}s`),
+          max: display(peak, (n) => `${n.toFixed(2)}s`)
+        }),
+        icon: 'ri:speed-line',
+        accent: 'var(--el-color-primary)'
+      }
+    ]
+  })
+
   const loadAll = async (): Promise<void> => {
+    if (loading.value) return
     loading.value = true
     try {
-      const results = await Promise.allSettled([
-        fetchActuatorMetric('system.cpu.count'),
-        fetchActuatorMetric('process.cpu.usage'),
-        fetchActuatorMetric('jvm.memory.used'),
-        fetchActuatorMetric('jvm.memory.max'),
-        fetchActuatorMetric('jvm.threads.live'),
-        fetchActuatorMetric('process.uptime'),
-        fetchActuatorMetric('http.server.requests')
-      ])
-      if (results.every((r) => r.status === 'rejected')) {
-        cards.value = []
-        ElMessage.error(t('pages.system.monitor.loadFailed'))
-        return
-      }
-      const val = (i: number) => (results[i].status === 'fulfilled' ? results[i].value : null)
-      const [cpuCount, cpuUsage, memUsed, memMax, threads, uptime, httpReq] = [
-        val(0),
-        val(1),
-        val(2),
-        val(3),
-        val(4),
-        val(5),
-        val(6)
-      ]
-      const used = measure(memUsed)
-      const max = measure(memMax)
-      const cpu = measure(cpuUsage)
-      const uptimeSec = measure(uptime)
-      const hours = Math.floor(uptimeSec / 3600)
-      const minutes = Math.floor((uptimeSec % 3600) / 60)
-      cards.value = [
-        {
-          title: t('pages.system.monitor.jvmMemory'),
-          value: `${(used / 1048576).toFixed(0)} MB`,
-          sub: t('pages.system.monitor.jvmMemoryMax', { max: (max / 1048576).toFixed(0) }),
-          icon: 'ri:server-line',
-          accent: 'var(--el-color-primary)',
-          percent: max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0
-        },
-        {
-          title: t('pages.system.monitor.processCpu'),
-          value: `${(cpu * 100).toFixed(1)}%`,
-          sub: t('pages.system.monitor.cpuCores', { count: measure(cpuCount) }),
-          icon: 'ri:cpu-line',
-          accent: 'var(--el-color-warning)',
-          percent: Math.min(100, Number((cpu * 100).toFixed(1))),
-          format: percentLabel
-        },
-        {
-          title: t('pages.system.monitor.jvmThreads'),
-          value: String(measure(threads)),
-          sub: t('pages.system.monitor.activeThreads'),
-          icon: 'ri:dashboard-line',
-          accent: '#2b5ae0'
-        },
-        {
-          title: t('pages.system.monitor.uptime'),
-          value: `${hours}h ${minutes}m`,
-          sub: t('pages.system.monitor.uptimeSub'),
-          icon: 'ri:timer-line',
-          accent: 'var(--el-color-success)'
-        },
-        {
-          title: t('pages.system.monitor.httpRequests'),
-          value: String(measure(httpReq, 'COUNT')),
-          sub: t('pages.system.monitor.httpRequestsSub', {
-            total: measure(httpReq, 'TOTAL_TIME').toFixed(1),
-            max: measure(httpReq, 'MAX').toFixed(2)
-          }),
-          icon: 'ri:speed-line',
-          accent: '#0284c7'
-        }
-      ]
-    } catch {
-      ElMessage.error(t('pages.system.monitor.loadFailed'))
+      results.value = await Promise.allSettled(
+        [
+          'system.cpu.count',
+          'process.cpu.usage',
+          'jvm.memory.used',
+          'jvm.memory.max',
+          'jvm.threads.live',
+          'process.uptime',
+          'http.server.requests'
+        ].map((name) => fetchActuatorMetric(name))
+      )
     } finally {
       loading.value = false
     }
@@ -333,15 +353,10 @@
     }
   }
 
-  .monitor-grid.is-empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .monitor-empty {
-    grid-column: 1 / -1;
-    margin: auto;
+  .monitor-card-value:not([data-state='ok']) {
+    font-size: 16px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
   }
 
   .monitor-card {
@@ -430,7 +445,7 @@
   }
 
   .monitor-card-sub-part {
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .monitor-docbar {

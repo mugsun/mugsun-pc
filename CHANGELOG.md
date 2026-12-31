@@ -4,8 +4,16 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 会话原语：新增 `useAsyncSession`、`useEntityEditSession`、`useDangerousActionPlan`
+- 领域会话：新增 AI/Track/GIS/Cloud 异步与草稿组合函数，扩充 171 项回归单测
+
 ### 修复
 
+- 异步一致：根治权限授权、审批、表单设计、在线表单、缓存清组、轨迹分页与 GIS 场景 8 项 P0
+- 通用底座：修复防抖悬空、ArtForm 丢 Date、删除翻页、列配置/语言乱序与图表零值/动画覆盖
+- 壳层专业域：修复续期分类、页签事务、工作台/监控/报表错态混淆、AI/Track/GIS/Cloud 竞态与 Cesium 裁剪
 - 会话隔离：引入会话代际 `sessionEpoch` 统一收敛登出/切号/并发 401/WS/密钥态
 - 权限导航：静态路由、动态菜单与工作台共用模块可用性守卫，修复空菜单与跨账号串态
 - 工作台降级：修正零未读红标、移除硬编码时区并消费 `logAvailable: false` 降级提示

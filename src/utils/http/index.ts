@@ -63,6 +63,7 @@ onSessionChange(() => {
   if (logoutTimer !== null) clearTimeout(logoutTimer)
   logoutTimer = null
   resetUnauthorizedError()
+  refreshNoticeUntil = 0
   closeDownloadLoading()
 })
 
@@ -270,7 +271,11 @@ axiosInstance.interceptors.response.use(
     } catch (retryError) {
       return Promise.reject(handleError(retryError as AxiosError<ErrorResponse>))
     }
-    if (error.response?.status === ApiStatus.unauthorized) {
+    // 续期自身的 HTTP 401 交给共享任务判定（包括令牌已轮换的旧响应）。
+    if (
+      error.response?.status === ApiStatus.unauthorized &&
+      error.config?.url !== '/api/auth/refresh'
+    ) {
       const config = error.config as ExtendedAxiosRequestConfig | undefined
       const traceId = extractTraceId(error.response?.headers, error.config?.headers)
       return retryAfterRefresh(config, undefined, traceId)
@@ -314,13 +319,31 @@ function canRefresh(config?: ExtendedAxiosRequestConfig): boolean {
   return !!useUserStore().refreshToken
 }
 
-// 每个会话独立合并并发刷新；旧请求的 finally 不能清除新会话的任务。
-let refreshTask: { epoch: number; promise: Promise<boolean> } | null = null
+type RefreshResult =
+  { status: 'renewed' | 'expired' | 'stale' } | { status: 'unavailable'; error: HttpError }
 
-function refreshAccessToken(epoch: number): Promise<boolean> {
+let refreshNoticeUntil = 0
+
+function refreshFailure(code?: number, cause?: HttpError): RefreshResult {
+  if (code === ApiStatus.unauthorized || code === ApiStatus.forbidden) return { status: 'expired' }
+  // 未收到有效的新凭据并不能证明登录已失效。保留会话，由下次操作重新尝试。
+  const network = cause?.isNetworkError
+  const error = new HttpError(
+    $t(network ? 'httpMsg.refreshOffline' : 'httpMsg.refreshUnavailable'),
+    cause?.code ?? (code && code >= 500 ? code : ApiStatus.serviceUnavailable),
+    { errorKind: network ? 'network' : 'http', timedOut: cause?.timedOut, traceId: cause?.traceId }
+  )
+  return { status: 'unavailable', error }
+}
+
+// 每个会话独立合并并发刷新；旧请求的 finally 不能清除新会话的任务。
+let refreshTask: { epoch: number; promise: Promise<RefreshResult> } | null = null
+
+function refreshAccessToken(epoch: number): Promise<RefreshResult> {
   if (refreshTask?.epoch === epoch) return refreshTask.promise
   const store = useUserStore()
   const presented = store.refreshToken
+  const stale = () => epoch !== sessionEpoch || presented !== store.refreshToken
   const promise = axiosInstance
     .post<BaseResponse<{ token?: string; refreshToken?: string }>>(
       '/api/auth/refresh',
@@ -331,13 +354,18 @@ function refreshAccessToken(epoch: number): Promise<boolean> {
         _sessionEpoch: epoch
       } as ExtendedAxiosRequestConfig
     )
-    .then(({ data: body }) => {
-      if (epoch !== sessionEpoch || presented !== store.refreshToken) return false
-      if (body?.code !== ApiStatus.success || !body.data?.token) return false
+    .then(({ data: body }): RefreshResult => {
+      if (stale()) return { status: 'stale' }
+      if (body?.code !== ApiStatus.success || !body.data?.token) return refreshFailure(body?.code)
       store.setToken(body.data.token, body.data.refreshToken || presented)
-      return true
+      refreshNoticeUntil = 0
+      return { status: 'renewed' }
     })
-    .catch(() => false)
+    .catch((cause: unknown): RefreshResult => {
+      if (stale()) return { status: 'stale' }
+      const error = cause instanceof HttpError ? cause : undefined
+      return refreshFailure(error?.code, error)
+    })
     .finally(() => {
       if (refreshTask?.epoch === epoch) refreshTask = null
     })
@@ -353,8 +381,23 @@ async function retryAfterRefresh(
 ): Promise<AxiosResponse> {
   const epoch = config?._sessionEpoch
   if (config && epoch === sessionEpoch && canRefresh(config)) {
-    const ok = await refreshAccessToken(epoch)
-    if (ok && epoch === sessionEpoch) {
+    const result = await refreshAccessToken(epoch)
+    if (result.status === 'stale' || epoch !== sessionEpoch) {
+      throw new HttpError($t('httpMsg.requestCancelled'), ApiStatus.unauthorized, {
+        canceled: true
+      })
+    }
+    if (result.status === 'unavailable') {
+      // 同一波请求只提示一次，不重放写入，也不触发跨窗口退出。
+      const { error } = result
+      if (!error.handled && Date.now() >= refreshNoticeUntil) {
+        refreshNoticeUntil = Date.now() + UNAUTHORIZED_DEBOUNCE_TIME
+        showError(error)
+      }
+      error.handled = true
+      throw error
+    }
+    if (result.status === 'renewed') {
       return axiosInstance.request({ ...config, _retried: true } as ExtendedAxiosRequestConfig)
     }
   }
@@ -440,7 +483,7 @@ async function request<T = any>(config: ExtendedAxiosRequestConfig): Promise<T> 
       if (isCancelError(error)) {
         return Promise.reject(error)
       }
-      if (error instanceof HttpError && error.code !== ApiStatus.unauthorized) {
+      if (error instanceof HttpError && !error.handled && error.code !== ApiStatus.unauthorized) {
         if (config.noAnswerYetMessage && error.noAnswerYet) {
           showNoAnswerYet(error, config.noAnswerYetMessage)
         } else {
@@ -550,7 +593,8 @@ async function download(config: DownloadConfig): Promise<void> {
     // 取消 / 401（已由响应拦截器提示并登出）不重复提示；其余失败统一弹一次。
     // 作为终态 UI 助手，失败已 toast，不再上抛（避免调用方未捕获的 unhandledrejection）
     const silent =
-      error instanceof HttpError && (error.canceled || error.code === ApiStatus.unauthorized)
+      error instanceof HttpError &&
+      (error.canceled || error.handled || error.code === ApiStatus.unauthorized)
     if (!silent) {
       const message =
         error instanceof HttpError
@@ -570,9 +614,26 @@ async function download(config: DownloadConfig): Promise<void> {
   }
 }
 
+// 允许 Store 接管特定 GET 的并发与结果共享。实际读取仍经过完整的会话、拦截和取消流程。
+type GetHandler = (load: () => Promise<unknown>, params: unknown) => Promise<unknown>
+const getHandlers = new Map<string, GetHandler>()
+
 /** API方法集合 */
 const api = {
+  bindGet(url: string, handler: GetHandler) {
+    getHandlers.set(url, handler)
+    return () => {
+      if (getHandlers.get(url) === handler) getHandlers.delete(url)
+    }
+  },
   get<T>(config: ExtendedAxiosRequestConfig) {
+    const handler = config.url && getHandlers.get(config.url)
+    if (handler) {
+      return handler(
+        () => request<T>({ ...config, method: 'GET', dedupe: false }),
+        config.params
+      ) as Promise<T>
+    }
     return request<T>({ ...config, method: 'GET' })
   },
   post<T>(config: ExtendedAxiosRequestConfig) {

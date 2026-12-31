@@ -42,6 +42,10 @@ import { router } from '@/router'
 import { LocationQueryRaw, Router } from 'vue-router'
 import { WorkTab } from '@/types'
 import { useCommon } from '@/hooks/core/useCommon'
+import { hasGlobalDirtyForm } from '@/hooks/core/useFormDirtyGuard'
+import { ElMessageBox } from 'element-plus'
+import { $t } from '@/locales'
+import { formatMenuTitle } from '@/utils/router'
 
 interface WorktabState {
   current: Partial<WorkTab>
@@ -86,29 +90,15 @@ export const useWorktabStore = defineStore(
       return !tab.fixedTab
     }
 
-    /**
-     * 安全的路由跳转
-     */
-    const safeRouterPush = (tab: Partial<WorkTab>): void => {
-      if (!tab.path) {
-        console.warn('尝试跳转到无效路径的标签页')
+    // beforeEach 也会调用 openTab。页签导航期间暂存目标，避免后续守卫取消时提前改动缓存。
+    let pendingNavigation: { path: string; tab?: WorkTab } | undefined
+    let operation: symbol | undefined
+
+    const openTab = (tab: WorkTab): void => {
+      if (pendingNavigation?.path === tab.path) {
+        pendingNavigation.tab = tab
         return
       }
-
-      try {
-        router.push({
-          path: tab.path,
-          query: tab.query as LocationQueryRaw
-        })
-      } catch (error) {
-        console.error('路由跳转失败:', error)
-      }
-    }
-
-    /**
-     * 打开或激活一个选项卡
-     */
-    const openTab = (tab: WorkTab): void => {
       if (!tab.path) {
         console.warn('尝试打开无效的标签页')
         return
@@ -173,165 +163,125 @@ export const useWorktabStore = defineStore(
       return insertIndex
     }
 
-    /**
-     * 关闭指定的选项卡
-     */
-    const removeTab = (path: string): void => {
-      const targetTab = getTab(path)
-      const targetIndex = findTabIndex(path)
-
-      if (targetIndex === -1) {
-        console.warn(`尝试关闭不存在的标签页: ${path}`)
-        return
+    const confirmDiscard = async (tabs: WorkTab[]): Promise<boolean> => {
+      if (!hasGlobalDirtyForm()) return true
+      // 全局守卫只提供脏态，列出本次受影响的页面，避免误称某个页面一定有编辑。
+      const pages = tabs.map((tab) => tab.customTitle || formatMenuTitle(tab.title) || tab.path)
+      try {
+        await ElMessageBox.confirm(
+          $t('worktab.discardPages', { pages: pages.join(', ') }),
+          $t('common.dirtyGuard.title'),
+          {
+            type: 'warning',
+            closeOnClickModal: false,
+            confirmButtonText: $t('common.dirtyGuard.discard'),
+            cancelButtonText: $t('common.dirtyGuard.keepEditing')
+          }
+        )
+        return true
+      } catch {
+        return false
       }
+    }
 
-      if (targetTab && !isTabClosable(targetTab)) {
-        console.warn(`尝试关闭固定标签页: ${path}`)
-        return
-      }
-
-      opened.value.splice(targetIndex, 1)
-
-      if (targetTab?.name) {
-        addKeepAliveExclude(targetTab)
-      }
-
-      const { homePath } = useCommon()
-
-      if (!hasOpenedTabs.value) {
-        if (path !== homePath.value) {
-          current.value = {}
-          safeRouterPush({ path: homePath.value })
+    const transact = async (
+      target: Partial<WorkTab>,
+      closing: WorkTab[] = [],
+      refresh = false
+    ): Promise<boolean> => {
+      if (operation || !target.path) return false
+      const id = Symbol()
+      operation = id
+      const from = router.currentRoute.value
+      const path = target.path
+      const active = getTab(from.path)
+      const leaving = path !== from.path
+      // 当前布局刷新会重建整个 RouterView，包含后台 KeepAlive 缓存。
+      const affected = refresh ? opened.value.filter((tab) => tab.keepAlive) : [...closing]
+      if (active && (leaving || refresh) && !affected.includes(active)) affected.push(active)
+      try {
+        if (affected.length && !(await confirmDiscard(affected))) return false
+        if (operation !== id || router.currentRoute.value !== from) return false
+        if (refresh) {
+          if (leaving) return false
+          useCommon().refresh()
+          return true
         }
-        return
-      }
-
-      if (current.value.path === path) {
-        const newIndex = targetIndex >= opened.value.length ? opened.value.length - 1 : targetIndex
-        current.value = opened.value[newIndex]
-        safeRouterPush(current.value)
-      }
-    }
-
-    /**
-     * 关闭左侧选项卡
-     */
-    const removeLeft = (path: string): void => {
-      const targetIndex = findTabIndex(path)
-
-      if (targetIndex === -1) {
-        console.warn(`尝试关闭左侧标签页，但目标标签页不存在: ${path}`)
-        return
-      }
-
-      const leftTabs = opened.value.slice(0, targetIndex)
-      const closableLeftTabs = leftTabs.filter(isTabClosable)
-
-      if (closableLeftTabs.length === 0) {
-        console.warn('左侧没有可关闭的标签页')
-        return
-      }
-
-      markTabsToRemove(closableLeftTabs)
-      opened.value = opened.value.filter(
-        (tab, index) => index >= targetIndex || !isTabClosable(tab)
-      )
-
-      const targetTab = getTab(path)
-      if (targetTab) {
-        current.value = targetTab
+        if (leaving) {
+          const location = { path, query: target.query }
+          const destination = router.resolve(location).fullPath
+          const pending: { path: string; tab?: WorkTab } = { path }
+          pendingNavigation = pending
+          const failure = await router.push(location)
+          if (failure || operation !== id || router.currentRoute.value.fullPath !== destination) {
+            return false
+          }
+          pendingNavigation = undefined
+          if (pending.tab) openTab(pending.tab)
+        }
+        // 不覆盖导航过程中新增的页签，也不按旧索引删除已被替换的页面。
+        const removed = closing.filter((tab) => getTab(tab.path) === tab && isTabClosable(tab))
+        markTabsToRemove(removed)
+        if (removed.length) opened.value = opened.value.filter((tab) => !removed.includes(tab))
+        current.value = getTab(path) ?? target
+        return true
+      } catch {
+        // 路由守卫抛错和返回 NavigationFailure 都不提交本次操作。
+        return false
+      } finally {
+        if (operation === id) {
+          operation = undefined
+          pendingNavigation = undefined
+        }
       }
     }
 
-    /**
-     * 关闭右侧选项卡
-     */
-    const removeRight = (path: string): void => {
-      const targetIndex = findTabIndex(path)
-
-      if (targetIndex === -1) {
-        console.warn(`尝试关闭右侧标签页，但目标标签页不存在: ${path}`)
-        return
-      }
-
-      const rightTabs = opened.value.slice(targetIndex + 1)
-      const closableRightTabs = rightTabs.filter(isTabClosable)
-
-      if (closableRightTabs.length === 0) {
-        console.warn('右侧没有可关闭的标签页')
-        return
-      }
-
-      markTabsToRemove(closableRightTabs)
-      opened.value = opened.value.filter(
-        (tab, index) => index <= targetIndex || !isTabClosable(tab)
-      )
-
-      const targetTab = getTab(path)
-      if (targetTab) {
-        current.value = targetTab
-      }
+    const navigateTab = (tab: WorkTab) => transact(tab)
+    const refreshTab = (path: string) => {
+      const tab = getTab(path)
+      return tab ? transact(tab, [], true) : Promise.resolve(false)
     }
 
-    /**
-     * 关闭其他选项卡
-     */
-    const removeOthers = (path: string): void => {
-      const targetTab = getTab(path)
+    type CloseMode = 'current' | 'left' | 'right' | 'others' | 'all'
 
-      if (!targetTab) {
-        console.warn(`尝试关闭其他标签页，但目标标签页不存在: ${path}`)
-        return
-      }
-
-      const otherTabs = opened.value.filter((tab) => tab.path !== path)
-      const closableTabs = otherTabs.filter(isTabClosable)
-
-      if (closableTabs.length === 0) {
-        console.warn('没有其他可关闭的标签页')
-        return
-      }
-
-      markTabsToRemove(closableTabs)
-      opened.value = opened.value.filter((tab) => tab.path === path || !isTabClosable(tab))
-      current.value = targetTab
-    }
-
-    /**
-     * 关闭所有可关闭的标签页
-     */
-    const removeAll = (): void => {
-      const { homePath } = useCommon()
-      const hasFixedTabs = opened.value.some((tab) => tab.fixedTab)
-
-      const closableTabs = opened.value.filter((tab) => {
+    const closeTabs = async (mode: CloseMode, path?: string): Promise<boolean> => {
+      const tabs = opened.value
+      const index = path ? findTabIndex(path) : -1
+      if (mode !== 'all' && index < 0) return false
+      const home = useCommon().homePath.value
+      const hasFixed = tabs.some((tab) => tab.fixedTab)
+      const closing = tabs.filter((tab, i) => {
         if (!isTabClosable(tab)) return false
-        // 有固定标签时所有非固定标签均可关闭，否则保留首页
-        return hasFixedTabs || tab.path !== homePath.value
+        switch (mode) {
+          case 'current':
+            return i === index
+          case 'left':
+            return i < index
+          case 'right':
+            return i > index
+          case 'others':
+            return i !== index
+          case 'all':
+            return hasFixed || tab.path !== home
+        }
       })
-
-      if (closableTabs.length === 0) {
-        console.warn('没有可关闭的标签页')
-        return
-      }
-
-      markTabsToRemove(closableTabs)
-      opened.value = opened.value.filter((tab) => {
-        return !isTabClosable(tab) || (!hasFixedTabs && tab.path === homePath.value)
-      })
-
-      if (!hasOpenedTabs.value) {
-        current.value = {}
-        safeRouterPush({ path: homePath.value })
-        return
-      }
-
-      const homeTab = opened.value.find((tab) => tab.path === homePath.value)
-      const targetTab = homeTab || opened.value[0]
-
-      current.value = targetTab
-      safeRouterPush(targetTab)
+      if (!closing.length) return false
+      const remaining = tabs.filter((tab) => !closing.includes(tab))
+      const active = remaining.find((tab) => tab.path === router.currentRoute.value.path)
+      let target = active
+      if (mode === 'all') target = remaining.find((tab) => tab.path === home) ?? remaining[0]
+      else if (mode === 'others') target = tabs[index]
+      else if (!target)
+        target = mode === 'current' ? (remaining[index] ?? remaining.at(-1)) : tabs[index]
+      if (!target && router.currentRoute.value.path === home) return false
+      return transact(target ?? { path: home }, closing)
     }
+
+    const removeTab = (path: string) => closeTabs('current', path)
+    const removeLeft = (path: string) => closeTabs('left', path)
+    const removeRight = (path: string) => closeTabs('right', path)
+    const removeOthers = (path: string) => closeTabs('others', path)
+    const removeAll = () => closeTabs('all')
 
     /**
      * 将指定选项卡添加到 keepAlive 排除列表中
@@ -368,6 +318,7 @@ export const useWorktabStore = defineStore(
      * 切换指定标签页的固定状态
      */
     const toggleFixedTab = (path: string): void => {
+      if (operation) return
       const targetIndex = findTabIndex(path)
 
       if (targetIndex === -1) {
@@ -443,6 +394,8 @@ export const useWorktabStore = defineStore(
      * 清空所有状态（用于登出等场景）
      */
     const clearAll = (): void => {
+      operation = undefined
+      pendingNavigation = undefined
       current.value = {}
       opened.value = []
       keepAliveExclude.value = []
@@ -500,6 +453,8 @@ export const useWorktabStore = defineStore(
 
       // 方法
       openTab,
+      navigateTab,
+      refreshTab,
       removeTab,
       removeLeft,
       removeRight,

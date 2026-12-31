@@ -205,7 +205,20 @@
       align-center
       :close-on-click-modal="false"
     >
-      <div class="art-tree-panel">
+      <ElAlert
+        v-if="failed"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" type="primary" link @click="retry">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
+      <p v-if="changes.added || changes.removed" role="status">{{
+        $t('common.session.changes', changes)
+      }}</p>
+      <div v-if="!failed" v-loading="grantLoading" class="art-tree-panel" :inert="!canGrant">
         <div class="art-tree-panel__header grant-panel-header">
           <ElInput
             v-model="grantFilter"
@@ -243,6 +256,7 @@
         </div>
         <div class="art-tree-panel__body grant-tree-body">
           <ElTree
+            :key="generation"
             ref="treeRef"
             class="grant-tree"
             :data="tree"
@@ -261,9 +275,14 @@
           <ElButton data-gate-ignore="shell" @click="grantVisible = false">{{
             $t('common.cancel')
           }}</ElButton>
-          <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="submitGrant">{{
-            $t('common.confirm')
-          }}</ElButton>
+          <ElButton
+            data-gate-action="edit"
+            type="primary"
+            :loading="granting"
+            :disabled="!canGrant"
+            @click="submitGrant"
+            >{{ $t('common.confirm') }}</ElButton
+          >
         </div>
       </template>
     </ElDialog>
@@ -271,8 +290,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useGrantEditor } from '@/views/system/role/modules/role-permission-dialog.vue'
   import type { FormInstance } from 'element-plus'
-  import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+  import { computed, nextTick, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -293,7 +313,7 @@
 
   defineOptions({ name: 'TopMenu' })
 
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
   const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
@@ -319,24 +339,57 @@
   const formRef = ref<FormInstance>()
   const form = reactive({ id: '', name: '', code: '', icon: '', path: '', sort: 0 })
   const grantVisible = ref(false)
-  const grantId = ref('')
   const grantName = ref('')
-  const tree = ref<any[]>([])
   const linkNodes = ref(false)
   const treeRef = ref<any>()
   const grantFilter = ref('')
   const grantAllExpanded = ref(true)
-  const grantCheckedCount = ref(0)
+  const {
+    options: tree,
+    checked,
+    loading: grantLoading,
+    failed,
+    saving: granting,
+    canSave: canGrant,
+    changes,
+    open,
+    retry,
+    close,
+    submit: writeGrant,
+    generation
+  } = useGrantEditor<Record<string, unknown>, string>(
+    async (id) => {
+      const { tree, checked } = await fetchTopMenuGrant(id)
+      return { options: tree, checked }
+    },
+    (ids) => {
+      if (!treeRef.value) throw new Error('Missing menu tree')
+      treeRef.value.setCheckedKeys(ids, false)
+      return treeRef.value.getCheckedKeys(false).map(String)
+    }
+  )
+  watch(
+    grantVisible,
+    (visible) => {
+      if (!visible) close()
+    },
+    { flush: 'sync' }
+  )
+  onDeactivated(() => {
+    grantVisible.value = false
+  })
   const grantTitle = computed(() => t('pages.system.topMenu.grantTitle', { name: grantName.value }))
   const grantCountText = computed(() =>
-    locale.value === 'en'
-      ? `${grantCheckedCount.value} selected`
-      : `已选 ${grantCheckedCount.value} 项`
+    t('common.session.selected', { count: checked.value.length })
   )
 
   const syncGrantCount = (): void => {
-    grantCheckedCount.value = treeRef.value?.getCheckedKeys(false)?.length ?? 0
+    if (!canGrant.value || !treeRef.value) return
+    const ids = treeRef.value.getCheckedKeys(false)
+    const half = linkNodes.value ? treeRef.value.getHalfCheckedKeys() : []
+    checked.value = [...ids, ...half].map(String)
   }
+  watch(linkNodes, syncGrantCount, { flush: 'post' })
 
   const filterGrantNode = (value: string, data: Record<string, any>): boolean => {
     const keyword = value.trim().toLowerCase()
@@ -436,23 +489,14 @@
     await topMenuStore.load()
   }
 
-  const openGrant = async (row: any) => {
-    grantId.value = String(row.id)
-    grantName.value = row.name
+  const openGrant = (row: { id?: string | number; name?: string }) => {
+    if (row.id == null || row.id === '') return
+    grantName.value = row.name || String(row.id)
     linkNodes.value = false
     grantFilter.value = ''
     grantAllExpanded.value = true
-    grantCheckedCount.value = 0
-    try {
-      const data = await fetchTopMenuGrant(grantId.value)
-      tree.value = data?.tree || []
-      grantVisible.value = true
-      await nextTick()
-      treeRef.value?.setCheckedKeys(data?.checked || [], false)
-      syncGrantCount()
-    } catch {
-      /* 失败提示由请求层展示 */
-    }
+    grantVisible.value = true
+    return open(String(row.id))
   }
 
   const collectIds = (nodes: any[], bucket: string[]) => {
@@ -484,21 +528,11 @@
   }
 
   const submitGrant = async () => {
-    const checked = (treeRef.value?.getCheckedKeys(false) || []).map((id: string | number) =>
-      String(id)
-    )
-    const half = linkNodes.value
-      ? (treeRef.value?.getHalfCheckedKeys() || []).map((id: string | number) => String(id))
-      : []
-    saving.value = true
-    try {
-      await fetchGrantTopMenu(grantId.value, [...checked, ...half])
+    if (!grantVisible.value || !canGrant.value || !treeRef.value) return
+    syncGrantCount()
+    if (await writeGrant(grantName.value, fetchGrantTopMenu)) {
       grantVisible.value = false
       await topMenuStore.load()
-    } catch {
-      /* 失败提示由请求层展示 */
-    } finally {
-      saving.value = false
     }
   }
 
@@ -522,6 +556,7 @@
   }
 
   .grant-panel-header {
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 

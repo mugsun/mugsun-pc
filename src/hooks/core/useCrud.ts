@@ -4,6 +4,7 @@ import { $t } from '@/locales'
 import { useTable } from './useTable'
 import type { DialogType } from '@/types'
 import type { ColumnOption } from '@/types/component'
+import { cloneFormValue } from '@/utils/form/deepClone'
 
 /**
  * useCrud — 页面级 CRUD 一体封装
@@ -89,68 +90,69 @@ export function useCrud<TApiFn extends (params: any) => Promise<any>>(
   const dialogVisible = ref(false)
   const dialogType = ref<DialogType>('add')
   const currentRow = ref<Record<string, any>>({})
+  let dialogSeq = 0
 
   const nameOf = (row: Record<string, any>): string =>
     rowName ? rowName(row) : (row?.name ?? row?.[`${label}Name`] ?? row?.[idKey] ?? '')
 
   /** 打开新增/编辑弹窗（编辑传入副本，避免直改列表行） */
   const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+    const openingSeq = ++dialogSeq
     dialogType.value = type
-    currentRow.value = row ? { ...row } : {}
+    currentRow.value = row ? cloneFormValue(row) : {}
     nextTick(() => {
-      dialogVisible.value = true
+      if (dialogSeq === openingSeq) dialogVisible.value = true
     })
   }
 
   /** 删除（确认 → removeApi → 删后页码自动回退） */
-  const handleDelete = (row: Record<string, any>): void => {
-    const executeRemove = async () => {
+  const handleDelete = async (row: Record<string, unknown>): Promise<void> => {
+    try {
+      if (dangerConfirm) {
+        const { confirmDangerAction } = await import('@/utils/ui/confirmDanger')
+        const confirmed = await confirmDangerAction({
+          title: dangerConfirm.title
+            ? dangerConfirm.title(row)
+            : $t('hooks.crud.deleteConfirmTitle', { label }),
+          description: dangerConfirm.description
+            ? dangerConfirm.description(row)
+            : $t('hooks.crud.deleteConfirmMessage', { label, name: nameOf(row) }),
+          expectedText: dangerConfirm.expectedText(row),
+          expectedLabel: dangerConfirm.expectedLabel,
+          confirmButtonText: dangerConfirm.confirmButtonText,
+          cancelButtonText: dangerConfirm.cancelButtonText
+        })
+        if (!confirmed) return
+      } else {
+        await ElMessageBox.confirm(
+          $t('hooks.crud.deleteConfirmMessage', { label, name: nameOf(row) }),
+          $t('hooks.crud.deleteConfirmTitle', { label }),
+          {
+            confirmButtonText: $t('common.confirm'),
+            cancelButtonText: $t('common.cancel'),
+            type: 'warning'
+          }
+        )
+      }
       if (!removeApi) return
       await removeApi(row[idKey])
       if (!serverSuccess) ElMessage.success($t('common.deleteSuccess'))
       await table.refreshRemove()
+    } catch {
+      // 取消无需提示，删除和刷新失败已由请求层提示。
     }
-
-    if (dangerConfirm) {
-      void import('@/utils/ui/confirmDanger')
-        .then(({ confirmDangerAction }) =>
-          confirmDangerAction({
-            title: dangerConfirm.title
-              ? dangerConfirm.title(row)
-              : $t('hooks.crud.deleteConfirmTitle', { label }),
-            description: dangerConfirm.description
-              ? dangerConfirm.description(row)
-              : $t('hooks.crud.deleteConfirmMessage', { label, name: nameOf(row) }),
-            expectedText: dangerConfirm.expectedText(row),
-            expectedLabel: dangerConfirm.expectedLabel,
-            confirmButtonText: dangerConfirm.confirmButtonText,
-            cancelButtonText: dangerConfirm.cancelButtonText
-          })
-        )
-        .then((confirmed) => (confirmed ? executeRemove() : undefined))
-      return
-    }
-
-    ElMessageBox.confirm(
-      $t('hooks.crud.deleteConfirmMessage', { label, name: nameOf(row) }),
-      $t('hooks.crud.deleteConfirmTitle', { label }),
-      {
-        confirmButtonText: $t('common.confirm'),
-        cancelButtonText: $t('common.cancel'),
-        type: 'warning'
-      }
-    ).then(executeRemove, () => {
-      // 取消时 ElMessageBox 以 'cancel' 拒绝；只吞确认框的拒绝，删除接口的错误仍交由请求层提示
-    })
   }
 
   /** 保存（新增回首页 / 编辑保持当前页） */
   const handleSubmit = async (form: Record<string, any>): Promise<void> => {
+    const submitSeq = dialogSeq
+    const submitType = dialogType.value
     if (saveApi) await saveApi(form)
+    if (submitSeq !== dialogSeq) return
     dialogVisible.value = false
     if (!saveApi) return
     ElMessage.success($t('common.saveSuccess'))
-    await (dialogType.value === 'add' ? table.refreshCreate() : table.refreshUpdate())
+    await (submitType === 'add' ? table.refreshCreate() : table.refreshUpdate())
   }
 
   return {

@@ -135,7 +135,7 @@
 
 <script setup lang="ts">
   import { computed, onMounted, ref, watch, nextTick, onUnmounted } from 'vue'
-  import { LocationQueryRaw, useRoute, useRouter } from 'vue-router'
+  import { useRoute, useRouter } from 'vue-router'
   import { useI18n } from 'vue-i18n'
   import { storeToRefs } from 'pinia'
   import { useResizeObserver } from '@vueuse/core'
@@ -145,7 +145,6 @@
   import { formatMenuTitle } from '@/utils/router'
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuItemType } from '../../others/art-menu-right/index.vue'
-  import { useCommon } from '@/hooks/core/useCommon'
   import { WorkTab } from '@/types'
 
   defineOptions({ name: 'ArtWorkTab' })
@@ -531,12 +530,7 @@
 
   // 标签页操作逻辑
   const useTabOperations = (adjustPositionAfterClose: () => void) => {
-    const clickTab = (item: WorkTab) => {
-      router.push({
-        path: item.path,
-        query: item.query as LocationQueryRaw
-      })
-    }
+    const clickTab = (item: WorkTab) => store.navigateTab(item)
 
     const focusTabAt = (index: number) => {
       const tabEls = tabsRef.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
@@ -564,7 +558,7 @@
       }
     }
 
-    const closeWorktab = (type: TabCloseType, tabPath: string) => {
+    const closeWorktab = async (type: TabCloseType, tabPath: string) => {
       const path = typeof tabPath === 'string' ? tabPath : route.path
 
       const closeActions = {
@@ -575,7 +569,7 @@
         all: () => store.removeAll()
       }
 
-      closeActions[type]?.()
+      if (!(await closeActions[type]?.())) return
 
       setTimeout(() => {
         adjustPositionAfterClose()
@@ -589,35 +583,20 @@
       e.stopPropagation()
     }
 
-    const handleSelect = (item: MenuItemType) => {
+    const handleSelect = async (item: MenuItemType) => {
       const { key } = item
 
       if (key === 'refresh') {
-        useCommon().refresh()
+        await store.refreshTab(clickedPath.value)
         return
       }
 
       if (key === 'fixed') {
-        useWorktabStore().toggleFixedTab(clickedPath.value)
+        store.toggleFixedTab(clickedPath.value)
         return
       }
 
-      const activeIndex = list.value.findIndex((tab) => tab.path === activeTab.value)
-      const clickedIndex = list.value.findIndex((tab) => tab.path === clickedPath.value)
-
-      const navigationRules = {
-        left: activeIndex < clickedIndex,
-        right: activeIndex > clickedIndex,
-        other: true
-      } as const
-
-      const shouldNavigate = navigationRules[key as keyof typeof navigationRules]
-
-      if (shouldNavigate) {
-        router.push(clickedPath.value)
-      }
-
-      closeWorktab(key as TabCloseType, clickedPath.value)
+      await closeWorktab(key as TabCloseType, clickedPath.value)
     }
 
     return {

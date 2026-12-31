@@ -29,6 +29,7 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWindowSize } from '@vueuse/core'
+import { hash } from 'ohash'
 import { useTableColumns } from './useTableColumns'
 import type { ColumnOption } from '@/types/component'
 import {
@@ -226,6 +227,7 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
   const error = ref<TableError | null>(null)
   const data = ref<TRecord[]>([])
   let abortController: AbortController | null = null
+  let requestSeq = 0
   let cacheCleanupTimer: NodeJS.Timeout | null = null
 
   const searchParams = reactive(
@@ -508,6 +510,11 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
     cacheUpdateTrigger.value++
   }
 
+  const startFetch = (params?: Partial<TParams>, useCache?: boolean) => {
+    const seq = ++requestSeq
+    return { seq, result: fetchData(params, useCache) }
+  }
+
   const fetchData = async (
     params?: Partial<TParams>,
     useCache = enableCache
@@ -649,7 +656,7 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
 
   const getData = async (params?: Partial<TParams>): Promise<ApiResponse<TRecord> | void> => {
     try {
-      return await fetchData(params)
+      return await startFetch(params).result
     } catch {
       return Promise.resolve()
     }
@@ -663,7 +670,7 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
     clearCache(CacheInvalidationStrategy.CLEAR_CURRENT, '搜索数据')
 
     try {
-      return await fetchData(params, false)
+      return await startFetch(params, false).result
     } catch {
       return Promise.resolve()
     }
@@ -699,8 +706,14 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
     }
   }
 
+  const invalidateRequest = () => {
+    requestSeq++
+    abortController?.abort()
+  }
+
   // 替换搜索参数：适用于表单查询，避免旧字段残留
   const replaceSearchParams = (params?: Partial<TParams>): void => {
+    invalidateRequest()
     const paramsRecord = searchParams as Record<string, unknown>
     const currentSize = pagination.size || ((paramsRecord[sizeKey] as number) ?? 10)
 
@@ -783,15 +796,32 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
 
   const refreshRemove = async (): Promise<void> => {
     const { current } = pagination
+    const params = searchParams as Record<string, unknown>
+    // 响应可能把当前页夹到新的末页，比较查询条件时排除页码。
+    const filters = () => hash({ ...params, [pageKey]: undefined })
+    const originalFilters = filters()
+    const isCurrent = (seq: number) => seq === requestSeq && filters() === originalFilters
 
     clearCache(CacheInvalidationStrategy.CLEAR_CURRENT, '删除数据')
-    await getData()
+    // 这里必须保留刷新失败，让调用方看到原始错误，也禁止在失败时错误回退页码。
+    const refresh = startFetch()
+    await refresh.result
+    if (!isCurrent(refresh.seq) || loadingState.value !== 'success') return
 
     // 当前页删空且非首页时自动回退到上一页
     if (data.value.length === 0 && current > 1) {
       pagination.current = current - 1
-      ;(searchParams as Record<string, unknown>)[pageKey] = current - 1
-      await getData()
+      params[pageKey] = current - 1
+      const fallback = startFetch()
+      try {
+        await fallback.result
+      } catch (reason) {
+        if (isCurrent(fallback.seq)) {
+          pagination.current = current
+          params[pageKey] = current
+        }
+        throw reason
+      }
     }
   }
 
@@ -807,9 +837,7 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
   }
 
   const cancelRequest = (): void => {
-    if (abortController) {
-      abortController.abort()
-    }
+    invalidateRequest()
     debouncedGetDataByPage.cancel()
   }
 

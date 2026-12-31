@@ -205,25 +205,43 @@ export const createSmartDebounce = <T extends (...args: any[]) => Promise<any>>(
   let timeoutId: NodeJS.Timeout | null = null
   let lastArgs: Parameters<T> | null = null
   let lastResolve: ((value: any) => void) | null = null
-  let lastReject: ((reason: any) => void) | null = null
+  let lastReject: ((reason: unknown) => void) | null = null
+  let activeReject: ((reason: unknown) => void) | null = null
+  let generation = 0
+
+  const cancelReason = () => new Error('请求已取消')
+  const rejectPending = () => {
+    const reject = lastReject || activeReject
+    reject?.(cancelReason())
+    lastResolve = null
+    lastReject = null
+    activeReject = null
+  }
 
   const debouncedFn = (...args: Parameters<T>): Promise<any> => {
+    rejectPending()
+    const mine = ++generation
     return new Promise((resolve, reject) => {
       if (timeoutId) clearTimeout(timeoutId)
       lastArgs = args
       lastResolve = resolve
       lastReject = reject
       timeoutId = setTimeout(async () => {
+        if (mine !== generation) return
+        timeoutId = null
+        const runResolve = lastResolve
+        const runReject = lastReject
+        lastArgs = null
+        lastResolve = null
+        lastReject = null
+        activeReject = runReject
         try {
           const result = await fn(...args)
-          resolve(result)
+          if (mine === generation) runResolve?.(result)
         } catch (error) {
-          reject(error)
+          if (mine === generation) runReject?.(error)
         } finally {
-          timeoutId = null
-          lastArgs = null
-          lastResolve = null
-          lastReject = null
+          if (mine === generation) activeReject = null
         }
       }, delay)
     })
@@ -231,22 +249,24 @@ export const createSmartDebounce = <T extends (...args: any[]) => Promise<any>>(
 
   debouncedFn.cancel = () => {
     if (timeoutId) clearTimeout(timeoutId)
+    generation += 1
+    rejectPending()
     timeoutId = null
     lastArgs = null
-    lastResolve = null
-    lastReject = null
   }
 
   debouncedFn.flush = async () => {
     if (timeoutId && lastArgs && lastResolve && lastReject) {
       clearTimeout(timeoutId)
-      timeoutId = null
+      const mine = ++generation
       const args = lastArgs
       const resolve = lastResolve
       const reject = lastReject
+      timeoutId = null
       lastArgs = null
       lastResolve = null
       lastReject = null
+      activeReject = reject
       try {
         const result = await fn(...args)
         resolve(result)
@@ -254,6 +274,8 @@ export const createSmartDebounce = <T extends (...args: any[]) => Promise<any>>(
       } catch (error) {
         reject(error)
         throw error
+      } finally {
+        if (mine === generation) activeReject = null
       }
     }
     return Promise.resolve()

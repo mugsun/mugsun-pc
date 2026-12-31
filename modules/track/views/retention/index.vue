@@ -92,10 +92,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { fetchTrackRetention } from '@/api/track'
   import { useI18n } from 'vue-i18n'
-  import { useActiveWatch, useTrackApp } from '@/views/track/shared/useTrackApp'
+  import { useTrackApp } from '@/views/track/shared/useTrackApp'
   import {
     ElButton,
     ElMessage,
@@ -124,7 +125,14 @@
     retained: Record<string, number>
   }
   const rows = ref<RetentionRow[]>([])
-  const loading = ref(false)
+  const retention = useTrackQuery(
+    () => appKey.value && JSON.stringify([appKey.value, days.value]),
+    () => {
+      rows.value = []
+      searched.value = false
+    }
+  )
+  const { loading } = retention
   /** 是否已发起过查询（区分「未查询」与「无新客数据」空态） */
   const searched = ref(false)
   /** 查询时刻的天数快照：网格列数随结果走，避免改天数未重查时列数与数据错位 */
@@ -185,36 +193,22 @@
       ElMessage.warning(t('pages.track.retention.needApp'))
       return
     }
-    loading.value = true
-    try {
-      const resp: any = await fetchTrackRetention({ appKey: appKey.value, days: days.value })
-      searched.value = true
-      rows.value = (resp?.rows ?? []).map((r: any) => ({
-        cohortDate: String(r.cohortDate ?? '').slice(0, 10),
-        cohortSize: Number(r.cohortSize ?? 0),
-        retained: (r.retained ?? {}) as Record<string, number>
-      }))
-      queryDays.value = Number(resp?.days ?? days.value)
-    } catch {
-      // 失败已由 HTTP 拦截器提示，不渲染虚假空态也不泄漏未捕获拒绝
-    } finally {
-      loading.value = false
-    }
+    const params = { appKey: appKey.value, days: days.value }
+    await retention.run(
+      () => fetchTrackRetention(params),
+      (resp) => {
+        searched.value = true
+        rows.value = (resp?.rows ?? []).map((r: Partial<RetentionRow>) => ({
+          cohortDate: String(r.cohortDate ?? '').slice(0, 10),
+          cohortSize: Number(r.cohortSize ?? 0),
+          retained: (r.retained ?? {}) as Record<string, number>
+        }))
+        queryDays.value = Number(resp?.days ?? days.value)
+      }
+    )
   }
 
-  // 应用/天数就绪或变化时自动查询（keepAlive 失活时不发后台无效请求，切回时同步）
-  useActiveWatch(
-    [appKey, days],
-    () => {
-      if (!appKey.value) {
-        searched.value = false
-        rows.value = []
-        return
-      }
-      void search()
-    },
-    { immediate: true }
-  )
+  retention.auto(search)
 </script>
 
 <style lang="scss" scoped>

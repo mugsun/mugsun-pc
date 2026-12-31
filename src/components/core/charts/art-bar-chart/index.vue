@@ -8,6 +8,7 @@
   import { getCssVar } from '@/utils/ui'
   import { graphic, type EChartsOption } from '@/plugins/echarts'
   import type { BarChartProps, BarDataItem } from '@/types/component/chart'
+  import { hasChartData, hasSeriesData } from '../chartData'
 
   defineOptions({ name: 'ArtBarChart' })
 
@@ -119,15 +120,12 @@
     checkEmpty: () => {
       if (Array.isArray(props.data) && typeof props.data[0] === 'number') {
         const singleData = props.data as number[]
-        return !singleData.length || singleData.every((val) => val === 0)
+        return !hasChartData(singleData)
       }
 
       if (Array.isArray(props.data) && typeof props.data[0] === 'object') {
         const multiData = props.data as BarDataItem[]
-        return (
-          !multiData.length ||
-          multiData.every((item) => !item.data?.length || item.data.every((val) => val === 0))
-        )
+        return !hasSeriesData(multiData)
       }
 
       return true

@@ -9,8 +9,8 @@
             v-model="tableId"
             filterable
             :placeholder="$t('pages.system.onlineForm.formPlaceholder')"
-            style="width: 220px"
-            @change="onSelect"
+            style="width: min(220px, 100%)"
+            :loading="catalog.status.value === 'loading'"
           >
             <ElOption
               v-for="f in forms"
@@ -59,20 +59,31 @@
               clearable
             />
           </template>
-          <ElButton data-gate-action="query" v-if="tableId" type="primary" plain @click="reload"
+          <ElButton
+            data-gate-action="query"
+            v-if="selected"
+            :disabled="!canOperate"
+            type="primary"
+            plain
+            @click="reload"
             ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
               $t('table.searchBar.search')
             }}</ElButton
           >
-          <ElButton data-gate-action="query" v-if="tableId" @click="resetQuery">{{
-            $t('table.searchBar.reset')
-          }}</ElButton>
+          <ElButton
+            data-gate-action="query"
+            v-if="selected"
+            :disabled="!canOperate"
+            @click="resetQuery"
+            >{{ $t('table.searchBar.reset') }}</ElButton
+          >
         </div>
-        <div v-if="tableId" class="art-page-toolbar__right">
+        <div v-if="selected" class="art-page-toolbar__right">
           <ElButton
             data-gate-action="create"
             v-perm="'sys:online:edit'"
             type="primary"
+            :disabled="!canOperate"
             @click="openAdd"
             ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
               $t('pages.system.onlineForm.add')
@@ -81,16 +92,37 @@
         </div>
       </div>
 
+      <ElAlert
+        v-if="catalog.status.value === 'error'"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" type="primary" link @click="loadCatalog">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
+      <ElAlert
+        v-if="table.status.value === 'error'"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" type="primary" link @click="retryTable">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
       <!-- 未选表单时无列可渲（只剩孤立「#」表头），以居中空态替代表格 -->
       <ArtEmptyState
         scene="empty-data"
-        v-if="!tableId"
+        v-else-if="!selected"
         class="online-empty"
         :description="$t('pages.system.onlineForm.emptyDesc')"
       />
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，分页器固定在壳外，防矮视口裁切 -->
+      <ElSkeleton v-else-if="loading" animated :rows="5" />
       <div v-else class="online-table-wrap">
-        <ElTable :data="rows" height="100%" v-loading="loading">
+        <ElTable :key="table.seq.value" :data="rows" height="100%">
           <template #empty>
             <ArtEmptyState
               :scene="searching ? 'empty-search' : 'empty-data'"
@@ -121,7 +153,7 @@
             <template #default="{ row }">{{ formatCell(row, col) }}</template>
           </ElTableColumn>
           <ElTableColumn
-            v-if="tableId"
+            v-if="tableReady"
             :label="$t('pages.system.onlineForm.colOperation')"
             width="168"
             :fixed="fixedRight"
@@ -133,6 +165,7 @@
                 link
                 type="primary"
                 size="small"
+                :disabled="!canOperate"
                 @click="openEdit(row)"
                 ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
                   $t('pages.system.onlineForm.edit')
@@ -144,6 +177,7 @@
                 link
                 type="danger"
                 size="small"
+                :disabled="!canOperate"
                 @click="remove(row)"
                 ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                   $t('pages.system.onlineForm.remove')
@@ -153,13 +187,15 @@
           </ElTableColumn>
         </ElTable>
       </div>
-      <div v-if="tableId && pagination.total > 0" class="online-pager">
+      <div v-if="tableReady && pagination.total > 0" class="online-pager">
         <ElPagination
           v-model:current-page="pagination.current"
           v-model:page-size="pagination.size"
           background
           :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
+          :disabled="!canOperate"
+          :layout="viewportWidth < 768 ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
+          :pager-count="viewportWidth < 768 ? 5 : 7"
           :total="pagination.total"
           @current-change="onPage"
           @size-change="onSizeChange"
@@ -169,15 +205,40 @@
       <ElDialog
         v-if="dialogVisible"
         v-model="dialogVisible"
-        :title="form.id ? $t('pages.system.onlineForm.edit') : $t('pages.system.onlineForm.add')"
+        :title="
+          editId != null ? $t('pages.system.onlineForm.edit') : $t('pages.system.onlineForm.add')
+        "
         width="min(560px, 94vw)"
         align-center
         destroy-on-close
         class="online-form-dialog"
-        @closed="dialogVisible = false"
         :close-on-click-modal="false"
       >
-        <ElForm ref="formRef" :model="form" :rules="formRules" :label-width="formLabelWidth">
+        <ElAlert
+          v-if="edit.status.value === 'error'"
+          type="error"
+          :closable="false"
+          :title="$t('common.session.loadFailed')"
+        >
+          <ElButton
+            v-perm="'sys:online:edit'"
+            data-gate-action="query"
+            type="primary"
+            link
+            @click="retryEdit"
+            >{{ $t('common.session.retry') }}</ElButton
+          >
+        </ElAlert>
+        <ElSkeleton v-else-if="edit.status.value === 'loading'" animated :rows="4" />
+        <ElForm
+          v-else-if="editReady"
+          :key="edit.seq.value"
+          :disabled="submitting"
+          ref="formRef"
+          :model="form"
+          :rules="formRules"
+          :label-width="formLabelWidth"
+        >
           <ElFormItem
             v-for="col in formColumns"
             :key="col.columnName"
@@ -238,9 +299,14 @@
           <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
             $t('common.cancel')
           }}</ElButton>
-          <ElButton data-gate-action="edit" type="primary" :loading="submitting" @click="submit">{{
-            $t('table.form.submit')
-          }}</ElButton>
+          <ElButton
+            data-gate-action="edit"
+            type="primary"
+            :loading="submitting"
+            :disabled="!editReady"
+            @click="submit"
+            >{{ $t('table.form.submit') }}</ElButton
+          >
         </template>
       </ElDialog>
     </ElCard>
@@ -249,7 +315,18 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { ref, reactive, computed, onMounted, onDeactivated } from 'vue'
+  import {
+    ref,
+    reactive,
+    computed,
+    onMounted,
+    onDeactivated,
+    onActivated,
+    watch,
+    onBeforeUnmount
+  } from 'vue'
+  import { useAsyncSession } from '@/hooks/core/useAsyncSession'
+  import { cloneFormValue } from '@/utils/form/deepClone'
   import { useWindowSize } from '@vueuse/core'
   import { ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
   import {
@@ -271,16 +348,35 @@
   const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const formLabelWidth = computed(() => (locale.value === 'en' ? '140px' : '110px'))
-  let selectSeq = 0
-  let loadSeq = 0
-
+  type Id = number | string
+  type Row = Record<string, unknown>
+  interface Column {
+    columnName: string
+    columnComment?: string
+    javaField?: string
+    dictType?: string
+    htmlType?: string
+    isQuery?: number
+    isList?: number
+    isEdit?: number
+    isRequired?: number
+  }
   const dictStore = useDictStore()
-
-  const forms = ref<any[]>([])
-  const tableId = ref<any>(null)
-  const columns = ref<any[]>([])
-  const rows = ref<any[]>([])
-  const loading = ref(false)
+  const catalog = useAsyncSession<Awaited<ReturnType<typeof fetchOnlineForms>>>()
+  const forms = computed(() => catalog.data.value ?? [])
+  const tableId = ref<Id | null>(null)
+  const selected = computed(() => tableId.value != null && tableId.value !== '')
+  const table = useAsyncSession<{ columns: Column[]; records: Row[]; total: number }, Id>()
+  const tableReady = computed(
+    () =>
+      selected.value && table.status.value === 'ready' && table.targetKey.value === tableId.value
+  )
+  const columns = computed(() => (tableReady.value ? (table.data.value?.columns ?? []) : []))
+  const rows = computed(() => (tableReady.value ? (table.data.value?.records ?? []) : []))
+  const loading = computed(() => table.status.value === 'loading')
+  const submitting = ref(false)
+  const removing = ref(false)
+  const canOperate = computed(() => tableReady.value && !submitting.value && !removing.value)
   const query = reactive<Record<string, any>>({})
   const pagination = reactive({ current: 1, size: 10, total: 0 })
   const dialogVisible = ref(false)
@@ -299,7 +395,7 @@
         r[col.columnName] = [
           {
             required: true,
-            message: `${label}不能为空`,
+            message: t('common.session.required', { name: label }),
             trigger: col.htmlType === 'select' || col.htmlType === 'datetime' ? 'change' : 'blur'
           }
         ]
@@ -344,106 +440,179 @@
     return String(v)
   }
 
-  const closeDialogs = (): void => {
-    dialogVisible.value = false
-    ElMessageBox.close()
-  }
-
-  // 切换表单：重取元数据（改配置即时生效、零发布）
-  const onSelect = async (): Promise<void> => {
-    const seq = ++selectSeq
-    try {
-      const meta = await fetchOnlineMeta(tableId.value)
-      if (seq !== selectSeq) return
-      columns.value = meta?.columns || []
-      // select 控件按元数据 dictType 拉取字典项（按需加载，store 并发去重）
-      const dictCodes = columns.value
-        .filter((c) => c.htmlType === 'select' && c.dictType)
-        .map((c) => c.dictType)
-      if (dictCodes.length) dictStore.ensure(dictCodes)
-      Object.keys(query).forEach((k) => delete query[k])
-      pagination.current = 1
-      await load()
-    } catch {
-      /* http 拦截器已弹错 */
-    }
-  }
-
-  const load = async (): Promise<void> => {
-    if (!tableId.value) return
-    const seq = ++loadSeq
-    loading.value = true
-    try {
-      const res: any = await fetchOnlineData(tableId.value, {
-        pageNum: pagination.current,
-        pageSize: pagination.size,
-        ...query
-      })
-      if (seq !== loadSeq) return
-      rows.value = res?.records || []
-      pagination.total = Number(res?.totalRow || 0)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      if (seq === loadSeq) loading.value = false
-    }
-  }
-
-  const reload = (): void => {
-    pagination.current = 1
-    load()
-  }
-  const resetQuery = (): void => {
-    Object.keys(query).forEach((k) => delete query[k])
-    pagination.current = 1
-    load()
-  }
-  const onPage = (p: number): void => {
-    pagination.current = p
-    load()
-  }
-  const onSizeChange = (): void => {
-    pagination.current = 1
-    load()
-  }
-
-  const openAdd = (): void => {
+  const edit = useAsyncSession<Row, Id>()
+  const editId = ref<Id>()
+  const editReady = computed(
+    () =>
+      dialogVisible.value &&
+      tableReady.value &&
+      edit.status.value === 'ready' &&
+      edit.targetKey.value === tableId.value
+  )
+  const resetEdit = () => {
+    edit.reset()
+    editId.value = undefined
     form.value = {}
+    submitting.value = false
+  }
+  watch(
+    dialogVisible,
+    (visible) => {
+      if (!visible) resetEdit()
+    },
+    { flush: 'sync' }
+  )
+
+  let confirming = false
+  const cancelActions = () => {
+    if (dialogVisible.value) dialogVisible.value = false
+    else resetEdit()
+    if (confirming) ElMessageBox.close()
+    confirming = false
+    removing.value = false
+  }
+  const clearQuery = () => Object.keys(query).forEach((key) => delete query[key])
+
+  // 一次代次同时拥有表、列、分页数据以及从该页发起的所有操作。
+  const load = async (refreshMeta = false) => {
+    const id = tableId.value
+    const cached = refreshMeta ? undefined : table.data.value?.columns
+    cancelActions()
+    pagination.total = 0
+    if (id == null || id === '') {
+      table.reset()
+      return
+    }
+    const params = { ...query, pageNum: pagination.current, pageSize: pagination.size }
+    // 同名动态查询字段不能替换接口中的表标识。
+    Reflect.deleteProperty(params, 'tableId')
+    await table.run(
+      id,
+      async (signal) => {
+        let fields = cached
+        if (!fields) {
+          const meta = await fetchOnlineMeta(id)
+          if (
+            signal.aborted ||
+            !Array.isArray(meta?.columns) ||
+            (meta.table?.id != null && String(meta.table.id) !== String(id))
+          ) {
+            throw new Error('Invalid table metadata')
+          }
+          fields = meta.columns
+        }
+        const page = await fetchOnlineData(id, params)
+        if (!Array.isArray(page?.records)) throw new Error('Invalid table page')
+        return { columns: fields, records: page.records, total: Number(page.totalRow ?? 0) }
+      },
+      {
+        onSuccess: (page) => {
+          pagination.total = page.total
+          const codes = page.columns.flatMap((c) =>
+            c.htmlType === 'select' && c.dictType ? [c.dictType] : []
+          )
+          if (codes.length) void dictStore.ensure(codes)
+        }
+      }
+    )
+  }
+  watch(
+    tableId,
+    () => {
+      clearQuery()
+      pagination.current = 1
+      void load(true)
+    },
+    { flush: 'sync' }
+  )
+  const retryTable = () => load(true)
+  const reload = () => {
+    if (!canOperate.value) return
+    pagination.current = 1
+    return load()
+  }
+  const resetQuery = () => {
+    if (!canOperate.value) return
+    clearQuery()
+    return reload()
+  }
+  const onPage = (page: number) => {
+    if (!canOperate.value) return
+    pagination.current = page
+    return load()
+  }
+  const onSizeChange = () => reload()
+
+  const openEditor = (rowId?: Id) => {
+    const id = tableId.value
+    if (id == null || !canOperate.value) return
+    resetEdit()
+    editId.value = rowId
     dialogVisible.value = true
+    return edit.run(
+      id,
+      async () => {
+        if (rowId == null) return {}
+        const record = await fetchOnlineDetail(id, rowId)
+        if (
+          !record ||
+          typeof record !== 'object' ||
+          Array.isArray(record) ||
+          record.id == null ||
+          String(record.id) !== String(rowId)
+        )
+          throw new Error('Invalid record')
+        return cloneFormValue(record)
+      },
+      {
+        onSuccess: (data) => {
+          form.value = data
+        }
+      }
+    )
+  }
+  const openAdd = () => openEditor()
+  const isCurrentRow = (row: Row): row is Row & { id: Id } =>
+    canOperate.value &&
+    rows.value.includes(row) &&
+    (typeof row.id === 'number' || typeof row.id === 'string')
+  const openEdit = (row: Row) => {
+    if (isCurrentRow(row)) return openEditor(row.id)
+  }
+  const retryEdit = () => {
+    if (dialogVisible.value && edit.status.value === 'error') return openEditor(editId.value)
   }
 
-  const openEdit = async (row: any): Promise<void> => {
-    try {
-      const d: any = await fetchOnlineDetail(tableId.value, row.id)
-      form.value = { ...d }
-      dialogVisible.value = true
-    } catch {
-      /* http 拦截器已弹错 */
-    }
-  }
-
-  const submitting = ref(false)
-
-  const submit = async (): Promise<void> => {
-    if (formRef.value) {
-      const ok = await formRef.value.validate().catch(() => false)
-      if (!ok) return
-    }
+  const submit = async () => {
+    const id = tableId.value
+    const seq = table.seq.value
+    const revision = edit.seq.value
+    const rowId = editId.value
+    const current = () => table.seq.value === seq && edit.seq.value === revision && editReady.value
+    if (id == null || !canOperate.value || !current() || !formRef.value) return
     submitting.value = true
     try {
-      await fetchOnlineSave(tableId.value, form.value)
-      dialogVisible.value = false
-      await load()
+      if (!(await formRef.value.validate()) || !current()) return
+      const payload = cloneFormValue(form.value)
+      if (rowId != null) payload.id = rowId
+      await fetchOnlineSave(id, payload)
+      if (current()) await load()
     } catch {
-      /* http 拦截器已弹错 */
+      // 校验或保存失败时保留当前草稿。
     } finally {
-      submitting.value = false
+      if (current()) submitting.value = false
     }
   }
 
-  const remove = async (row: any): Promise<void> => {
+  const remove = async (row: Row) => {
+    const id = tableId.value
+    if (id == null || !isCurrentRow(row) || dialogVisible.value) return
+    const seq = table.seq.value
+    const rowId = row.id
     const nameCol = listColumns.value[0]
     const name = nameCol ? row[nameCol.columnName] : ''
+    removing.value = true
+    confirming = true
     try {
       await ElMessageBox.confirm(
         name
@@ -452,30 +621,53 @@
         t('pages.system.onlineForm.removeTitle'),
         { type: 'warning' }
       )
+      if (seq !== table.seq.value || !tableReady.value) return
+      confirming = false
+      await fetchOnlineRemove(id, [rowId])
+      if (seq === table.seq.value) {
+        removing.value = false
+        await load()
+      }
     } catch {
-      return
-    }
-    try {
-      await fetchOnlineRemove(tableId.value, [row.id])
-      await load()
-    } catch {
-      /* http 拦截器已弹错 */
+      // 取消或请求失败，当前表不变。
+    } finally {
+      if (seq === table.seq.value) {
+        confirming = false
+        removing.value = false
+      }
     }
   }
 
-  onMounted(async () => {
-    try {
-      forms.value = (await fetchOnlineForms()) || []
-    } catch {
-      /* http 拦截器已弹错 */
-    }
+  const loadCatalog = () =>
+    catalog.run('forms', async () => {
+      const result = await fetchOnlineForms()
+      if (!Array.isArray(result)) throw new Error('Invalid forms')
+      return result
+    })
+  onMounted(loadCatalog)
+  onActivated(() => {
+    if (catalog.status.value === 'idle') void loadCatalog()
+    if (selected.value && table.status.value === 'idle') void load(true)
   })
-  onDeactivated(closeDialogs)
+  onDeactivated(() => {
+    cancelActions()
+    table.reset()
+    pagination.total = 0
+  })
+  onBeforeUnmount(cancelActions)
 </script>
 
 <style scoped>
   .online-toolbar {
     margin-bottom: 0;
+  }
+
+  @media (width <= 480px) {
+    .online-toolbar,
+    .online-toolbar .art-page-toolbar__left {
+      flex-wrap: wrap;
+      min-width: 0;
+    }
   }
 
   .online-label {

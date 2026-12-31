@@ -1,7 +1,16 @@
-import { existsSync, readFileSync } from 'node:fs'
+// @vitest-environment node
+import fs, { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { filterValidCells, filterValidPoints } from '@/modules/trackSpatial'
+
+// 在真实配置工厂上做矩阵测试，不读取开发机环境或拷贝文件。
+const build = vi.hoisted(() => ({
+  env: vi.fn(),
+  copy: vi.fn(() => ({ name: 'test-static-copy' }))
+}))
+vi.mock('vite', () => ({ defineConfig: (config: unknown) => config, loadEnv: build.env }))
+vi.mock('vite-plugin-static-copy', () => ({ viteStaticCopy: build.copy }))
 
 const root = resolve(__dirname, '../..')
 const read = (file: string) => readFileSync(resolve(root, file), 'utf8')
@@ -58,6 +67,45 @@ describe('可选模块与构建顺序', () => {
       track: track && hasTrack
     })
     expect(availableModules({ gisEnabled: false })).toMatchObject({ gis: false, track: false })
+  })
+
+  it.each([
+    [false, true, true, false],
+    [false, false, true, false],
+    [true, false, true, false],
+    [true, true, false, false],
+    [true, true, true, true]
+  ])('Cesium 资源矩阵：GIS=%s 目录=%s 引擎=%s', async (enabled, dir, engine, expected) => {
+    const { default: makeConfig } = await import('../../vite.config')
+    build.env.mockReturnValue({ VITE_ENABLE_GIS: String(enabled), VITE_BASE_URL: '/pc/' })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const exists = fs.existsSync
+    vi.spyOn(fs, 'existsSync').mockImplementation((path) => {
+      if (String(path).endsWith('/modules/gis')) return dir
+      if (String(path).endsWith('/Build/Cesium')) return engine
+      if (String(path).endsWith('/element-plus/es/components')) return false
+      return exists(path)
+    })
+    const config = makeConfig({ mode: 'test' })
+    const plugins = config.plugins?.flat() ?? []
+    const names = plugins.map((plugin) => (plugin && 'name' in plugin ? plugin.name : ''))
+    expect(names.includes('serve-cesium-static')).toBe(expected)
+    expect(names.includes('test-static-copy')).toBe(expected)
+    expect(build.copy).toHaveBeenCalledTimes(expected ? 1 : 0)
+    expect(config.define?.CESIUM_BASE_URL).toBe(
+      expected ? JSON.stringify('/pc/cesiumStatic/') : undefined
+    )
+    expect(config.optimizeDeps?.include?.filter((item) => item.includes('cesium'))).toEqual(
+      expected ? ['cesium', 'cesium > @cesium/engine > mersenne-twister'] : []
+    )
+    if (expected) {
+      expect(build.copy).toHaveBeenCalledWith({
+        targets: ['ThirdParty', 'Workers', 'Assets', 'Widgets'].map((name) => ({
+          src: expect.stringMatching(new RegExp('/Cesium/' + name + '$')),
+          dest: 'cesiumStatic'
+        }))
+      })
+    }
   })
 
   it.each(['build', 'build:gate'])(

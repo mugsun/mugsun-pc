@@ -31,7 +31,17 @@
             @row-click="onGroupSelect"
           >
             <template #empty>
-              <ArtEmptyState scene="empty-data" size="compact" :description="$t('common.noData')" />
+              <ArtEmptyState
+                size="compact"
+                :error="groupError"
+                :description="groupError ? $t('common.session.loadFailed') : $t('common.noData')"
+              >
+                <template v-if="groupError" #actions>
+                  <ElButton data-gate-action="query" @click="loadGroups">
+                    {{ $t('common.session.retry') }}
+                  </ElButton>
+                </template>
+              </ArtEmptyState>
             </template>
             <ElTableColumn
               prop="name"
@@ -73,7 +83,8 @@
               v-perm="'sys:cache:manage'"
               type="danger"
               plain
-              :disabled="!keys.length"
+              :disabled="!canClearGroup"
+              :loading="clearPlan.executing.value"
               @click="clearGroup"
               ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                 $t('pages.system.cache.clearGroupBtn')
@@ -85,6 +96,19 @@
           <ElTable v-loading="keyLoading" :data="keyRows" height="100%">
             <template #empty>
               <ArtEmptyState
+                v-if="keyError"
+                error
+                size="compact"
+                :description="$t('common.session.loadFailed')"
+              >
+                <template #actions>
+                  <ElButton data-gate-action="query" @click="onGroupSelect(selectedGroup)">
+                    {{ $t('common.session.retry') }}
+                  </ElButton>
+                </template>
+              </ArtEmptyState>
+              <ArtEmptyState
+                v-else
                 scene="empty-data"
                 size="compact"
                 :description="
@@ -119,6 +143,7 @@
                   link
                   type="danger"
                   size="small"
+                  :disabled="clearing"
                   @click="removeKey(row.key)"
                   ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                     $t('pages.system.cache.clearBtn')
@@ -138,10 +163,28 @@
       width="min(620px, 94vw)"
       align-center
       destroy-on-close
-      @closed="viewVisible = false"
       :close-on-click-modal="false"
     >
-      <ElDescriptions :column="1" border label-width="88px" class="cache-desc">
+      <ArtEmptyState
+        v-if="detailStatus === 'error'"
+        error
+        size="compact"
+        :description="$t('common.session.loadFailed')"
+      >
+        <template #actions>
+          <ElButton data-gate-action="query" @click="viewKey(detail.key)">
+            {{ $t('common.session.retry') }}
+          </ElButton>
+        </template>
+      </ArtEmptyState>
+      <ElDescriptions
+        v-else
+        v-loading="detailStatus === 'loading'"
+        :column="1"
+        border
+        label-width="88px"
+        class="cache-desc"
+      >
         <ElDescriptionsItem :label="$t('pages.system.cache.colKey')">
           <code class="cache-key">{{ detail.key }}</code>
         </ElDescriptionsItem>
@@ -152,7 +195,10 @@
           <span class="tabular-nums">{{ formatTtl(detail.ttl) }}</span>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.cache.detailValue')">
-          <div class="cache-code-block">
+          <span v-if="detailStatus === 'loading'">—</span>
+          <span v-else-if="detail.state === 'missing'">{{ $t('pages.system.cache.missing') }}</span>
+          <span v-else-if="detail.state === 'expired'">{{ $t('pages.system.cache.expired') }}</span>
+          <div v-else class="cache-code-block">
             <pre class="art-code-pre cache-value" :class="{ 'has-copy': !!formattedDetailValue }">{{
               formattedDetailValue || '—'
             }}</pre>
@@ -177,7 +223,9 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { computed, reactive, ref, onMounted, onDeactivated } from 'vue'
+  import { computed, ref, onMounted, onActivated, onDeactivated } from 'vue'
+  import { useAsyncSession } from '@/hooks/core/useAsyncSession'
+  import { useDangerousActionPlan } from '@/hooks/core/useDangerousActionPlan'
   import { useClipboard } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { fetchCacheGroups, fetchCacheKeys, fetchCacheValue, fetchRemoveCache } from '@/api/cache'
@@ -190,15 +238,53 @@
   const { t } = useI18n()
   const { copy } = useClipboard({ legacy: true })
 
-  const groupTableRef = ref<any>(null)
-  const groups = ref<any[]>([])
-  const groupLoading = ref(false)
-  const selectedGroup = ref<any>(null)
-  const keys = ref<string[]>([])
+  type Group = Awaited<ReturnType<typeof fetchCacheGroups>>[number]
+  const groupTableRef = ref<{ setCurrentRow: (group: Group) => void }>()
+  const groupSession = useAsyncSession<Group[]>()
+  const groups = computed(() => groupSession.data.value ?? [])
+  const groupLoading = computed(() => groupSession.status.value === 'loading')
+  const groupError = computed(() => groupSession.status.value === 'error')
+  const keySession = useAsyncSession<readonly string[]>()
+  const selectedGroup = computed(() =>
+    groups.value.find((group) => group.name === keySession.targetKey.value)
+  )
+  const keys = computed(() =>
+    keySession.status.value === 'ready' ? (keySession.data.value ?? []) : []
+  )
   const keyRows = computed(() => keys.value.map((key) => ({ key })))
-  const keyLoading = ref(false)
-  const viewVisible = ref(false)
-  const detail = reactive<any>({ key: '', type: '', ttl: '', value: '' })
+  const keyLoading = computed(() => keySession.status.value === 'loading')
+  const keyError = computed(() => keySession.status.value === 'error')
+  const clearPlan = useDangerousActionPlan<string[]>()
+  const clearing = ref(false)
+  const canClearGroup = computed(
+    () => !!selectedGroup.value && keys.value.length > 0 && !clearing.value
+  )
+
+  interface CacheDetail {
+    key: string
+    type: string
+    ttl: number | string | null
+    value: unknown
+    state: 'present' | 'missing' | 'expired'
+  }
+  const detailSession = useAsyncSession<CacheDetail>()
+  const detailStatus = detailSession.status
+  const viewVisible = computed({
+    get: () => detailStatus.value !== 'idle',
+    set: (open) => {
+      if (!open) detailSession.reset()
+    }
+  })
+  const detail = computed<CacheDetail>(
+    () =>
+      detailSession.data.value ?? {
+        key: detailSession.targetKey.value ?? '',
+        type: '',
+        ttl: null,
+        value: null,
+        state: 'missing'
+      }
+  )
 
   const formatTtl = (ttl: unknown): string => {
     const n = Number(ttl)
@@ -208,7 +294,7 @@
   }
 
   const formattedDetailValue = computed(() => {
-    const raw = detail.value
+    const raw = detail.value.value
     if (raw == null || raw === '') return ''
     if (typeof raw !== 'string') {
       try {
@@ -236,94 +322,124 @@
   }
 
   const loadGroups = async () => {
-    groupLoading.value = true
-    try {
-      groups.value = (await fetchCacheGroups()) || []
-      if (groups.value.length) {
-        const keep = selectedGroup.value
-          ? groups.value.find((g) => g.name === selectedGroup.value.name)
-          : null
-        onGroupSelect(keep || groups.value[0])
-      } else {
-        selectedGroup.value = null
-        keys.value = []
+    const previous = keySession.targetKey.value
+    keySession.reset()
+    detailSession.reset()
+    clearPlan.invalidate()
+    await groupSession.run('groups', fetchCacheGroups, {
+      onSuccess: (rows) => {
+        const row = rows?.find((group) => group.name === previous) ?? rows?.[0]
+        if (row) void onGroupSelect(row)
       }
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      groupLoading.value = false
-    }
+    })
   }
 
-  const onGroupSelect = (row: any) => {
-    if (!row) return
-    selectedGroup.value = row
+  const onGroupSelect = async (row?: Group) => {
+    if (!row || groupLoading.value) return
+    detailSession.reset()
+    clearPlan.invalidate()
     groupTableRef.value?.setCurrentRow(row)
-    loadKeys()
-  }
-
-  const loadKeys = async () => {
-    if (!selectedGroup.value) return
-    keyLoading.value = true
-    try {
-      keys.value = (await fetchCacheKeys(selectedGroup.value.name)) || []
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      keyLoading.value = false
-    }
+    const name = row.name
+    await keySession.run(name, async () => Object.freeze([...(await fetchCacheKeys(name))]))
   }
 
   const viewKey = async (key: string) => {
+    if (!keys.value.includes(key)) return
+    await detailSession.run(key, async (): Promise<CacheDetail> => {
+      const info: (Partial<CacheDetail> & { exists?: boolean; expired?: boolean }) | null =
+        await fetchCacheValue(key)
+      if (info?.key != null && info.key !== key) throw new Error('Cache key mismatch')
+      const expired = info?.expired === true || Number(info?.ttl) === -2
+      const missing =
+        !info ||
+        info.exists === false ||
+        info.type?.toLowerCase() === 'none' ||
+        (info.exists !== true && !info.type && info.ttl == null && info.value == null)
+      if (expired || missing) {
+        return { key, type: '', ttl: null, value: null, state: expired ? 'expired' : 'missing' }
+      }
+      return {
+        key,
+        type: info.type ?? '',
+        ttl: info.ttl ?? null,
+        value: info.value ?? null,
+        state: 'present'
+      }
+    })
+  }
+
+  const removeKey = async (key: string) => {
+    if (clearing.value || !keys.value.includes(key)) return
+    const seq = keySession.seq.value
+    clearing.value = true
     try {
-      const info = await fetchCacheValue(key)
-      Object.assign(detail, info || {})
-      viewVisible.value = true
+      await ElMessageBox.confirm(
+        t('pages.system.cache.clearKeyConfirm', { name: key }),
+        t('pages.system.cache.clearTitle'),
+        { type: 'warning' }
+      )
+      if (seq !== keySession.seq.value) return
+      await fetchRemoveCache([key])
+      if (seq !== keySession.seq.value) return
+      ElMessage.success(t('pages.system.cache.clearSuccess'))
+      await loadGroups()
     } catch {
-      /* http 拦截器已弹错 */
+      // 用户取消或请求层已提示错误
+    } finally {
+      clearing.value = false
     }
   }
 
-  const removeKey = (key: string) => {
-    ElMessageBox.confirm(
-      t('pages.system.cache.clearKeyConfirm', { name: key }),
-      t('pages.system.cache.clearTitle'),
-      { type: 'warning' }
-    )
-      .then(async () => {
-        await fetchRemoveCache([key])
-        ElMessage.success(t('pages.system.cache.clearSuccess'))
-        await loadGroups()
-      })
-      .catch(() => {})
-  }
-
   const clearGroup = async () => {
-    if (!selectedGroup.value) return
-    const groupName = String(selectedGroup.value.name)
-    const confirmed = await confirmDangerAction({
-      title: t('pages.system.cache.clearGroupTitle'),
-      description: t('pages.system.cache.clearGroupConfirm', {
-        name: groupName,
-        count: keys.value.length
-      }),
-      expectedText: groupName
-    })
-    if (!confirmed) return
+    if (!canClearGroup.value || !selectedGroup.value) return
+    const seq = keySession.seq.value
+    const name = selectedGroup.value.name
+    const all = keys.value
+    const batches: string[][] = []
+    for (let i = 0; i < all.length; i += 200) batches.push(all.slice(i, i + 200))
+    const plan = clearPlan.prepare({ targetLabel: name, items: batches })
+    const current = () =>
+      keySession.seq.value === seq && selectedGroup.value?.name === name && keys.value === all
+    clearing.value = true
     try {
-      const all = [...keys.value]
-      // 后端批量删除接口按 200 上限分片提交，避免单次大分组超限报错
-      for (let i = 0; i < all.length; i += 200) {
-        await fetchRemoveCache(all.slice(i, i + 200))
-      }
-      ElMessage.success(t('pages.system.cache.clearAllSuccess'))
-      await loadGroups()
-    } catch {
-      /* http 拦截器已弹错 */
+      const confirmed = await confirmDangerAction({
+        title: t('pages.system.cache.clearGroupTitle'),
+        description: t('pages.system.cache.clearGroupConfirm', { name, count: all.length }),
+        expectedText: name
+      })
+      if (!confirmed || !current() || clearPlan.snapshot.value !== plan) return
+      // 失败即停。已经发出的批次按实际响应计数，未发出的批次全部跳过。
+      let failed = false
+      const result = await clearPlan.execute(
+        async (batch) => {
+          try {
+            await fetchRemoveCache([...batch])
+          } catch (err) {
+            failed = true
+            throw err
+          }
+        },
+        { context: plan, skip: () => failed || !current() }
+      )
+      const summary = t('pages.system.cache.clearResult', {
+        name,
+        succeeded: result.succeeded.reduce((sum, batch) => sum + batch.length, 0),
+        failed: result.failed.reduce((sum, entry) => sum + entry.item.length, 0),
+        skipped: result.skipped.reduce((sum, batch) => sum + batch.length, 0)
+      })
+      if (result.failed.length || result.skipped.length) ElMessage.warning(summary)
+      else ElMessage.success(summary)
+      if (current()) await loadGroups()
+    } finally {
+      clearPlan.invalidate()
+      clearing.value = false
     }
   }
 
   onMounted(loadGroups)
+  onActivated(() => {
+    if (groupSession.stale.value) void loadGroups()
+  })
 
   onDeactivated(() => {
     viewVisible.value = false
@@ -342,7 +458,7 @@
       min-height: 0;
 
       @media (width <= 992px) {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         height: auto;
       }
     }

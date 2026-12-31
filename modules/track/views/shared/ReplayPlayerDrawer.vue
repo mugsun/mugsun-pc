@@ -84,6 +84,7 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, ref, watch, onBeforeUnmount } from 'vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { fetchTrackReplayData, fetchTrackReplayDetail, fetchTrackReplayEvents } from '@/api/track'
   import {
@@ -114,6 +115,7 @@
   interface Props {
     visible: boolean
     sessionId: string
+    appKey?: string
   }
 
   interface Emits {
@@ -247,6 +249,10 @@
   const destroyPlayer = (): void => {
     try {
       player?.pause?.()
+    } catch {
+      // 暂停失败时仍需卸载播放器
+    }
+    try {
       player?.$destroy?.()
     } catch {
       /* 播放器卸除失败无妨 */
@@ -258,6 +264,7 @@
 
   const mountSegment = async (index: number, gen: number): Promise<void> => {
     const seg = segments.value[index]
+    if (gen !== loadGen) return
     destroyPlayer()
     if (!seg) return
     activeSegmentIndex.value = index
@@ -268,7 +275,7 @@
     if (seg.errorMsg || seg.events.length === 0) return
 
     const { default: Player } = await import('rrweb-player')
-    if (gen !== loadGen || !playerRef.value) return
+    if (gen !== loadGen || index !== activeSegmentIndex.value || !playerRef.value) return
     // 播放器尺寸随抽屉内容宽自适应（纵向按 16:10 收口，超高会话滚动播放区由播放器内部处理）
     const width = playerRef.value.clientWidth || 880
     player = new Player({
@@ -292,8 +299,18 @@
   }
 
   /** 打开：拉 detail 块清单 → 按 segmentId 分组并逐 seq 拉块 → 分段独立拼接挂载播放器 */
+  let opened = false
+  let playing = ''
+  const identity = () =>
+    props.visible && props.sessionId ? JSON.stringify([props.appKey, props.sessionId]) : ''
   const onOpened = async (): Promise<void> => {
-    const gen = ++loadGen
+    if (!props.visible) return
+    opened = true
+    const key = identity()
+    if (!key || key === playing) return
+    resetPlayer()
+    playing = key
+    const gen = loadGen
     const sessionId = props.sessionId
     if (!sessionId) return
     loading.value = true
@@ -304,6 +321,10 @@
     try {
       const detail: any = await fetchTrackReplayDetail({ sessionId })
       if (gen !== loadGen) return
+      if (props.appKey && detail?.replay?.appKey && props.appKey !== detail.replay.appKey) {
+        errorMsg.value = t('pages.track.shared.loadFailed')
+        return
+      }
       meta.value = detail?.replay ?? null
       firstEventTs.value = detail?.replay?.firstEventTs ?? null
       lastEventTs.value = detail?.replay?.lastEventTs ?? null
@@ -411,7 +432,8 @@
   }
 
   /** 关闭：销毁播放器（iframe/计时器释放）+ 复位状态，下次打开重新拉取 */
-  const onClosed = (): void => {
+  const resetPlayer = (): void => {
+    playing = ''
     loadGen++
     destroyPlayer()
     loading.value = false
@@ -426,6 +448,21 @@
     firstEventTs.value = null
     lastEventTs.value = null
   }
+  const onClosed = () => {
+    if (props.visible) return
+    opened = false
+    resetPlayer()
+  }
+  watch(
+    identity,
+    (key) => {
+      if (!props.visible) onClosed()
+      else if (!key) resetPlayer()
+      else if (opened) void onOpened()
+    },
+    { flush: 'pre' }
+  )
+  onBeforeUnmount(resetPlayer)
 </script>
 
 <style lang="scss" scoped>

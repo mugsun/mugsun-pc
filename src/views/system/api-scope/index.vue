@@ -245,28 +245,54 @@
       align-center
       :close-on-click-modal="false"
     >
-      <p class="hint">{{ $t('pages.system.apiScope.grantHint') }}</p>
-      <ElCheckboxGroup v-if="roleOptions.length" v-model="checkedRoles" class="roles">
-        <ElCheckbox v-for="role in roleOptions" :key="role.id" :value="role.id">
-          {{ role.roleName }}（{{ role.roleCode }}）
-        </ElCheckbox>
-      </ElCheckboxGroup>
-      <p v-else class="hint">{{ $t('pages.system.apiScope.grantEmpty') }}</p>
+      <ElAlert
+        v-if="failed"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" type="primary" link @click="retry">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
+      <p v-if="changes.added || changes.removed" role="status">{{
+        $t('common.session.changes', changes)
+      }}</p>
+      <div v-if="!failed" v-loading="grantLoading">
+        <p class="hint">{{ $t('pages.system.apiScope.grantHint') }}</p>
+        <ElCheckboxGroup
+          v-if="roleOptions.length"
+          v-model="checkedRoles"
+          :disabled="!canGrant"
+          class="roles"
+        >
+          <ElCheckbox v-for="role in roleOptions" :key="role.id" :value="role.id">
+            {{ role.roleName }}（{{ role.roleCode }}）
+          </ElCheckbox>
+        </ElCheckboxGroup>
+        <p v-else-if="!grantLoading" class="hint">{{ $t('pages.system.apiScope.grantEmpty') }}</p>
+      </div>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="grantVisible = false">{{
           $t('common.cancel')
         }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="granting" @click="saveGrant">{{
-          $t('common.confirm')
-        }}</ElButton>
+        <ElButton
+          data-gate-action="edit"
+          type="primary"
+          :loading="granting"
+          :disabled="!canGrant"
+          @click="saveGrant"
+          >{{ $t('common.confirm') }}</ElButton
+        >
       </template>
     </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useGrantEditor } from '@/views/system/role/modules/role-permission-dialog.vue'
   import type { FormInstance } from 'element-plus'
-  import { computed, onDeactivated, onMounted, reactive, ref, nextTick } from 'vue'
+  import { computed, watch, onDeactivated, onMounted, reactive, ref, nextTick } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -292,17 +318,37 @@
   }))
   const loading = ref(true)
   const saving = ref(false)
-  const granting = ref(false)
   const rows = ref<any[]>([])
   const pageNum = ref(1)
   const pageSize = ref(10)
   const total = ref(0)
   const editVisible = ref(false)
   const grantVisible = ref(false)
-  const grantId = ref('')
   const grantName = ref('')
-  const roleOptions = ref<Array<{ id: string; roleName: string; roleCode: string }>>([])
-  const checkedRoles = ref<string[]>([])
+  type RoleOption = Awaited<ReturnType<typeof fetchApiScopeRoles>>['roles'][number]
+  const {
+    options: roleOptions,
+    checked: checkedRoles,
+    loading: grantLoading,
+    failed,
+    saving: granting,
+    canSave: canGrant,
+    changes,
+    open,
+    retry,
+    close,
+    submit: submitGrant
+  } = useGrantEditor<RoleOption, string>(async (id) => {
+    const { roles, checked } = await fetchApiScopeRoles(id)
+    return { options: roles, checked }
+  })
+  watch(
+    grantVisible,
+    (visible) => {
+      if (!visible) close()
+    },
+    { flush: 'sync' }
+  )
   const searchForm = ref({ name: '' })
   const formRef = ref<FormInstance>()
   const form = reactive({
@@ -392,30 +438,18 @@
     }
   }
 
-  async function openGrant(row: any) {
-    grantId.value = String(row.id)
-    grantName.value = row.scopeName
-    try {
-      const data = await fetchApiScopeRoles(row.id)
-      roleOptions.value = data?.roles || []
-      checkedRoles.value = data?.checked || []
-      grantVisible.value = true
-    } catch {
-      /* http 拦截器已弹错 */
-    }
+  function openGrant(row: { id?: string | number; scopeName?: string }) {
+    if (row.id == null || row.id === '') return
+    grantName.value = row.scopeName || String(row.id)
+    grantVisible.value = true
+    return open(row.id)
   }
 
   async function saveGrant() {
-    if (granting.value) return
-    granting.value = true
-    try {
-      await fetchGrantApiScope(grantId.value, checkedRoles.value)
+    if (!grantVisible.value) return
+    if (await submitGrant(grantName.value, (id, ids) => fetchGrantApiScope(String(id), ids))) {
       grantVisible.value = false
       await load()
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      granting.value = false
     }
   }
 

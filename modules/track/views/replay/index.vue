@@ -33,7 +33,11 @@
     </ElCard>
 
     <!-- 播放器抽屉（与错误详情共用组件） -->
-    <ReplayPlayerDrawer v-model:visible="playerVisible" :session-id="currentSessionId" />
+    <ReplayPlayerDrawer
+      v-model:visible="playerVisible"
+      :session-id="currentSessionId"
+      :app-key="currentAppKey"
+    />
   </div>
 </template>
 
@@ -236,8 +240,10 @@
   // ===== 播放器抽屉 =====
   const playerVisible = ref(false)
   const currentSessionId = ref('')
+  const currentAppKey = ref('')
 
   const play = (row: Record<string, any>): void => {
+    currentAppKey.value = String(row.appKey || appKey.value)
     currentSessionId.value = String(row.sessionId ?? '')
     playerVisible.value = true
   }
@@ -248,8 +254,11 @@
     const qApp = String(route.query.appKey || '').trim()
     if (qApp && qApp !== appKey.value) appKey.value = qApp
     const sid = String(route.query.sessionId || '').trim()
-    if (!sid) return
-    if (!hasPerm('sys:track-replay:view')) return
+    if (!sid || !hasPerm('sys:track-replay:view')) {
+      playerVisible.value = false
+      return
+    }
+    currentAppKey.value = qApp
     currentSessionId.value = sid
     playerVisible.value = true
   }

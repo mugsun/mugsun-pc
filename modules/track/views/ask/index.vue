@@ -66,6 +66,35 @@
         </div>
       </div>
 
+      <div v-if="executed" class="executed">
+        <span>{{ $t('reliability.executed', executed) }}</span>
+        <ElButton data-gate-ignore="shell" link @click="copy(executed.question)">{{
+          $t('reliability.copyQuestion')
+        }}</ElButton>
+        <ElButton
+          data-gate-action="query"
+          :disabled="loading"
+          link
+          @click="restoreQuestion(executed, !!errorText)"
+          >{{ errorText ? $t('common.session.retry') : $t('reliability.editQuestion') }}</ElButton
+        >
+        <ElDropdown @command="(item) => restoreQuestion(item)">
+          <ElButton data-gate-ignore="shell" :disabled="loading" link>{{
+            $t('reliability.recent')
+          }}</ElButton>
+          <template #dropdown>
+            <ElDropdownMenu>
+              <ElDropdownItem
+                v-for="(item, i) in recent.filter((r) => r.appKey === appKey)"
+                :key="i"
+                :command="item"
+              >
+                <span class="recent-question">{{ $t('reliability.executed', item) }}</span>
+              </ElDropdownItem>
+            </ElDropdownMenu>
+          </template>
+        </ElDropdown>
+      </div>
       <div v-loading="loading" class="track-ask-body">
         <ArtEmptyState
           scene="empty-chart"
@@ -256,8 +285,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, ref } from 'vue'
+  import { useClipboard } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
@@ -290,7 +321,6 @@
   const usingMock = isTrackAskMockEnabled()
 
   const question = ref('')
-  const loading = ref(false)
   const result = ref<TrackAskResult | null>(null)
   const errorText = ref('')
 
@@ -301,6 +331,7 @@
   ])
 
   const askSample = (q: string): void => {
+    if (loading.value) return
     question.value = q
     void submit()
   }
@@ -509,10 +540,25 @@
     }))
   )
 
-  watch(appKey, () => {
-    result.value = null
-    errorText.value = ''
-  })
+  type Question = { appKey: string; days: number; question: string }
+  const executed = ref<Question>()
+  const recent = ref<Question[]>([])
+  const { copy } = useClipboard({ legacy: true })
+  const askQuery = useTrackQuery(
+    () => JSON.stringify([appKey.value, canAsk.value]),
+    () => {
+      result.value = null
+      errorText.value = ''
+      executed.value = undefined
+    }
+  )
+  const { loading } = askQuery
+  function restoreQuestion(item: Question, retry = false) {
+    if (loading.value || item.appKey !== appKey.value) return
+    question.value = item.question
+    days.value = item.days
+    if (retry) void submit()
+  }
 
   const showUnsupported = computed(() =>
     isAskUnsupportedType(result.value?.resultType, result.value?.intent)
@@ -532,7 +578,7 @@
   })
 
   const submit = async (): Promise<void> => {
-    if (!canAsk.value) return
+    if (!canAsk.value || loading.value) return
     if (!appKey.value) {
       ElMessage.warning(t('pages.track.ask.needApp'))
       return
@@ -546,43 +592,50 @@
       ElMessage.warning(t('pages.track.ask.questionTooLong'))
       return
     }
-    loading.value = true
+    const params = Object.freeze({
+      appKey: appKey.value,
+      question: q,
+      days: Number(days.value) || 7
+    })
+    executed.value = params
+    recent.value = [
+      params,
+      ...recent.value.filter(
+        (item) => item.appKey !== params.appKey || item.question !== q || item.days !== params.days
+      )
+    ].slice(0, 6)
     errorText.value = ''
     result.value = null
-    try {
-      if (usingMock) {
-        const { buildTrackAskMock } = await import('../../ask-mock')
-        result.value = buildTrackAskMock({
-          appKey: appKey.value,
-          question: q,
-          days: Number(days.value) || 7
-        })
-        return
+    await askQuery.run(
+      async () => {
+        if (usingMock) {
+          const { buildTrackAskMock } = await import('../../ask-mock')
+          return buildTrackAskMock(params)
+        }
+        const data = await fetchTrackAsk(params)
+        return (data?.data ?? data) as TrackAskResult
+      },
+      (answer) => {
+        result.value = answer
+      },
+      (cause) => {
+        const err = cause as { message?: string; msg?: string; code?: number; status?: number }
+        errorText.value =
+          err?.message ||
+          err?.msg ||
+          (err?.code === 403 || err?.status === 403
+            ? t('pages.track.ask.noPerm')
+            : t('pages.track.ask.askFailed'))
       }
-      const data = await fetchTrackAsk({
-        appKey: appKey.value,
-        question: q,
-        days: Number(days.value) || 7
-      })
-      result.value = (data?.data ?? data) as TrackAskResult
-    } catch (err: any) {
-      const msg =
-        err?.message ||
-        err?.msg ||
-        (err?.code === 403 || err?.status === 403
-          ? t('pages.track.ask.noPerm')
-          : t('pages.track.ask.askFailed'))
-      errorText.value = String(msg)
-    } finally {
-      loading.value = false
-    }
+    )
   }
 
   /** 跳既有回放页，带 sessionId + appKey（回放页读 query 开抽屉） */
   const goReplay = (row: { sessionId?: string; appKey?: string }): void => {
     const sessionId = String(row.sessionId || '')
     if (!sessionId) return
-    const key = String(row.appKey || appKey.value || '')
+    const key = executed.value?.appKey
+    if (!key || (row.appKey && key !== row.appKey)) return
     void router.push({
       path: '/track/replay',
       query: { sessionId, ...(key ? { appKey: key } : {}) }
@@ -591,6 +644,21 @@
 </script>
 
 <style lang="scss" scoped>
+  .executed {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-height: 25vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .recent-question {
+    max-width: min(60vw, 420px);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   .track-ask-page {
     overflow-y: auto;
 

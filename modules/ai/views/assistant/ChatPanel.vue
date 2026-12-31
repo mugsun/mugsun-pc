@@ -102,7 +102,14 @@
         </div>
       </header>
 
-      <div ref="msgBoxRef" class="ai-chat-msgs" role="log" aria-live="polite" @click="onMsgsClick">
+      <div
+        v-loading="historyLoading"
+        ref="msgBoxRef"
+        class="ai-chat-msgs"
+        role="log"
+        aria-live="polite"
+        @click="onMsgsClick"
+      >
         <div v-for="msg in messages" :key="msg.uid" class="ai-msg" :class="msg.role">
           <div class="ai-msg__role">{{
             msg.role === 'user' ? $t('aiChat.me') : $t('aiChat.assistant')
@@ -164,6 +171,16 @@
             </div>
           </div>
         </div>
+        <ElAlert
+          v-if="historyError"
+          type="error"
+          :closable="false"
+          :title="$t('common.session.loadFailed')"
+        >
+          <ElButton data-gate-action="query" link @click="selectSession(activeSession)">{{
+            $t('common.session.retry')
+          }}</ElButton>
+        </ElAlert>
         <div v-if="!messages.length" class="ai-chat-welcome">
           <div class="ai-chat-welcome__inner">
             <ArtEmptyState
@@ -217,7 +234,7 @@
               type="primary"
               size="small"
               :loading="streaming"
-              :disabled="!input.trim()"
+              :disabled="!input.trim() || preparing || historyLoading"
               @click="send"
             >
               <ArtSvgIcon icon="ri:send-plane-line" class="mr-1" />
@@ -234,10 +251,11 @@
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
   import { displaySessionTitle, newSessionTitle } from './sessionTitle'
-  import { computed, nextTick, onMounted, ref, watch } from 'vue'
+  import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue'
   import { useClipboard, useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { handleCodeCopy, renderMarkdown } from './renderMarkdown'
+  import { useAiSession, type GenerationState } from './useAiSession'
   import { newTraceId } from '../shared/traceId'
   import {
     fetchAiChatRegenerate,
@@ -272,6 +290,7 @@
     requestId?: string
     refs?: Array<{ content?: string; score?: number; source?: string; segmentId?: string | number }>
     pending?: boolean
+    state?: GenerationState
     /** 出错前是否已收到过 SSE（提问/助手行多半已入库） */
     persisted?: boolean
     error?: string
@@ -297,16 +316,12 @@
   const knowledgeId = ref<string | number | null>(null)
   const knowledgeList = ref<any[]>([])
   const chatModels = ref<any[]>([])
-  const streaming = ref(false)
-  const requestId = ref('')
-  const abortCtrl = ref<AbortController | null>(null)
-  onBeforeUnmount(() => {
-    abortCtrl.value?.abort()
-    abortCtrl.value = null
-  })
+  const msgBoxRef = ref<HTMLElement | null>(null)
+  const { history, historyLoading, historyError, clear, current, generate, streaming, stopStream } =
+    useAiSession(activeId, messages, () => msgBoxRef.value, fetchAiChatStop, input)
+  const preparing = ref(false)
   const renamingId = ref<string | number | null>(null)
   const renameTitle = ref('')
-  const msgBoxRef = ref<HTMLElement | null>(null)
 
   const starterPrompts = computed(() => [
     { key: 'ex1', icon: 'ri:shield-keyhole-line', text: t('aiDrawer.ex1') },
@@ -316,7 +331,7 @@
   ])
 
   function useStarter(text: string) {
-    if (streaming.value || !text.trim()) return
+    if (streaming.value || historyLoading.value || preparing.value || !text.trim()) return
     input.value = text
     void send()
   }
@@ -382,41 +397,48 @@
 
   async function selectSession(s: any) {
     if (narrow.value) collapsed.value = true
+    if (streaming.value && activeId.value === s.id) return
     activeId.value = s.id
     activeSession.value = s
     modelId.value = s.modelId || modelId.value
-    const list = await fetchAiMessageList(s.id)
-    let lastQuestion = ''
-    messages.value = (list || []).map((m: any) => {
-      if (m.role === 'user') lastQuestion = m.content || ''
-      return {
-        id: m.id,
-        uid: nextUid(),
-        role: m.role,
-        content: m.content || '',
-        thinkContent: m.thinkContent,
-        modelName: m.modelName,
-        tokens: m.tokens,
-        durationMs: m.durationMs,
-        requestId: m.requestId,
-        question: m.role === 'assistant' ? lastQuestion : undefined
-      }
+    await history(s.id, async () => {
+      const list = await fetchAiMessageList(s.id)
+      let lastQuestion = ''
+      return (list || []).map((m: Omit<ChatMsg, 'uid'>) => {
+        if (m.role === 'user') lastQuestion = m.content || ''
+        return {
+          id: m.id,
+          uid: nextUid(),
+          role: m.role,
+          content: m.content || '',
+          thinkContent: m.thinkContent,
+          modelName: m.modelName,
+          tokens: m.tokens,
+          durationMs: m.durationMs,
+          requestId: m.requestId,
+          question: m.role === 'assistant' ? lastQuestion : undefined
+        }
+      })
     })
-    await scrollBottom()
   }
 
   async function createSession() {
+    const owns = current()
     const n = sessions.value.length + 1
     const row = await fetchSaveAiSession({
       title: newSessionTitle(n),
       source: 'assistant',
       modelId: modelId.value
     })
+    if (!owns()) return false
     await loadSessions(!row?.id)
     if (row?.id) {
+      if (!owns()) return false
       const found = sessions.value.find((x) => x.id === row.id) || row
       await selectSession(found)
+      return activeId.value === found.id && !historyLoading.value && !historyError.value
     }
+    return !!activeId.value
   }
 
   function startRename(s: any) {
@@ -452,6 +474,7 @@
         activeSession.value = null
         messages.value = []
       }
+      clear(s.id)
       await loadSessions()
     } catch {
       /* 失败提示由请求层展示 */
@@ -459,15 +482,16 @@
   }
 
   async function clearMessages() {
-    if (!activeId.value) return
+    const id = activeId.value
+    if (!id) return
     try {
       await ElMessageBox.confirm(t('aiChat.clearConfirm'), t('aiChat.confirmTitle'))
     } catch {
       return
     }
     try {
-      await fetchClearAiSession(activeId.value)
-      messages.value = []
+      await fetchClearAiSession(id)
+      clear(id)
     } catch {
       /* 失败提示由请求层展示 */
     }
@@ -492,7 +516,7 @@
     }
   }
 
-  function bindStreamHandlers(msg: ChatMsg, finish: () => void, started?: number) {
+  function bindStreamHandlers(msg: ChatMsg, started?: number) {
     return {
       onChunk: (c: string) => {
         msg.content += c
@@ -518,7 +542,6 @@
         try {
           const parsed = JSON.parse(data)
           if (parsed?.requestId) {
-            requestId.value = parsed.requestId
             msg.requestId = parsed.requestId
           }
           if (parsed?.messageId != null) msg.id = parsed.messageId
@@ -532,10 +555,8 @@
           if (mid != null) msg.id = mid as string | number
         }
         if (started != null) msg.durationMs = Date.now() - started
-        finish()
       },
       onError: (m: string) => {
-        finish()
         // 与抽屉一致：错误留在本条 ElAlert + 重试，不叠 toast
         msg.error = m || t('aiChat.genFailed')
       }
@@ -543,57 +564,52 @@
   }
 
   async function stream(assistant: ChatMsg) {
-    const msg = messages.value.find((m) => m.uid === assistant.uid) || assistant
-    streaming.value = true
-    requestId.value = newTraceId()
-    msg.requestId = requestId.value
-    const started = Date.now()
-    const finish = () => {
-      msg.pending = false
-      streaming.value = false
-      abortCtrl.value = null
-    }
-    abortCtrl.value = await fetchAiChatStream(
-      {
-        sessionId: activeId.value,
-        modelId: modelId.value,
-        knowledgeId: knowledgeId.value || undefined,
-        content: msg.question,
-        requestId: requestId.value
-      },
-      bindStreamHandlers(msg, finish, started)
-    )
+    await startAnswer(assistant)
   }
 
-  /** 重新生成回答：携带 sessionId + messageId，不重复写提问，SSE 格式与 stream 一致 */
   async function regenerate(assistant: ChatMsg, messageId: string | number) {
-    const msg = messages.value.find((m) => m.uid === assistant.uid) || assistant
-    streaming.value = true
-    requestId.value = newTraceId()
-    msg.requestId = requestId.value
-    const started = Date.now()
-    const finish = () => {
-      msg.pending = false
-      streaming.value = false
-      abortCtrl.value = null
+    await startAnswer(assistant, messageId)
+  }
+
+  async function startAnswer(assistant: ChatMsg, messageId?: string | number) {
+    const msg = messages.value.find((m) => m.uid === assistant.uid)
+    if (!msg || streaming.value || historyLoading.value) return
+    const requestId = toRef(msg, 'requestId')
+    const params = {
+      sessionId: activeId.value,
+      modelId: modelId.value,
+      knowledgeId: knowledgeId.value || undefined
     }
-    abortCtrl.value = await fetchAiChatRegenerate(
-      {
-        sessionId: activeId.value,
-        messageId,
-        modelId: modelId.value,
-        knowledgeId: knowledgeId.value || undefined,
-        requestId: requestId.value
+    await generate(
+      msg,
+      (handlers) => {
+        if (messageId == null) {
+          requestId.value = newTraceId()
+          return fetchAiChatStream(
+            { ...params, requestId: requestId.value, content: msg.question },
+            handlers
+          )
+        }
+        requestId.value = newTraceId()
+        return fetchAiChatRegenerate({ ...params, requestId: requestId.value, messageId }, handlers)
       },
-      bindStreamHandlers(msg, finish, started)
+      bindStreamHandlers(msg, Date.now())
     )
   }
 
   async function send() {
     const text = input.value.trim()
-    if (!text || streaming.value) return
-    if (!activeId.value) await createSession()
+    if (!text || streaming.value || preparing.value || historyLoading.value) return
     if (!activeId.value) {
+      preparing.value = true
+      if (
+        !(await createSession().finally(() => {
+          preparing.value = false
+        }))
+      )
+        return
+    }
+    if (!activeId.value || historyLoading.value) {
       ElMessage.warning(t('aiChat.createFirst'))
       return
     }
@@ -608,7 +624,7 @@
       question: text
     }
     messages.value.push(assistant)
-    await scrollBottom()
+    void scrollBottom()
     await stream(assistant)
   }
 
@@ -617,17 +633,11 @@
    * 校验阶段失败仍走 stream；只更新本条助手消息。
    */
   async function retry(msg: ChatMsg) {
-    if (streaming.value || !msg.question) return
+    if (streaming.value || historyLoading.value || preparing.value || !msg.question) return
     const target = messages.value.find((m) => m.uid === msg.uid)
     if (!target) return
-    target.content = ''
-    target.thinkContent = ''
-    target.refs = undefined
-    target.tokens = undefined
-    target.durationMs = undefined
-    target.error = undefined
-    target.pending = true
-
+    const owns = current()
+    preparing.value = true
     let list: any[] | null = null
     if (activeId.value && (target.id == null || target.persisted || target.requestId)) {
       try {
@@ -636,12 +646,21 @@
         list = null
       }
     }
+    preparing.value = false
+    if (!owns() || !messages.value.includes(target) || streaming.value) return
+    target.content = ''
+    target.thinkContent = ''
+    target.refs = undefined
+    target.tokens = undefined
+    target.durationMs = undefined
+    target.error = undefined
     const messageId = pickAssistantMessageId(target, list)
     await applyChatRetry(target, messageId, !!activeId.value, {
       regenerate: (id) => regenerate(target, id),
       stream: () => stream(target),
       onNeedRefresh: () => {
         target.pending = false
+        target.state = 'failed'
         target.error = t('aiChat.genFailed')
         ElMessage.warning(t('aiDrawer.retryNeedRefresh'))
       }
@@ -649,59 +668,37 @@
   }
 
   async function replayMessage(msg: ChatMsg) {
-    if (!msg.requestId || streaming.value) return
-    let failed = false
-    streaming.value = true
-    abortCtrl.value = await fetchAiChatReplay(msg.requestId, {
-      onChunk: (c) => {
-        if (c && !msg.content.includes(c)) msg.content += c
-      },
-      onThink: (chunk) => {
-        if (chunk && !(msg.thinkContent || '').includes(chunk)) {
-          msg.thinkContent = (msg.thinkContent || '') + chunk
+    const id = msg.requestId
+    if (!id || streaming.value || preparing.value || historyLoading.value) return
+    await generate(
+      msg,
+      (handlers) => fetchAiChatReplay(id, handlers),
+      {
+        onChunk: (c) => {
+          if (c && !msg.content.includes(c)) msg.content += c
+        },
+        onThink: (chunk) => {
+          if (chunk && !(msg.thinkContent || '').includes(chunk)) {
+            msg.thinkContent = (msg.thinkContent || '') + chunk
+          }
+        },
+        onError: (m) => {
+          ElMessage.error(m || t('aiChat.nothingToResume'))
+        },
+        onDone: (payload) => {
+          const text =
+            payload && typeof payload === 'object' && 'message' in payload
+              ? String((payload as { message?: unknown }).message || '')
+              : ''
+          ElMessage.success(text || t('aiChat.resumed'))
         }
       },
-      onError: (m) => {
-        failed = true
-        streaming.value = false
-        abortCtrl.value = null
-        ElMessage.error(m || t('aiChat.nothingToResume'))
-      },
-      onDone: (payload) => {
-        streaming.value = false
-        abortCtrl.value = null
-        if (failed) return
-        const text =
-          payload && typeof payload === 'object' && 'message' in payload
-            ? String((payload as { message?: unknown }).message || '')
-            : ''
-        ElMessage.success(text || t('aiChat.resumed'))
-      }
-    })
-  }
-
-  async function stopStream() {
-    abortCtrl.value?.abort()
-    abortCtrl.value = null
-    const id = requestId.value
-    streaming.value = false
-    if (!id) {
-      ElMessage.warning(t('aiChat.notStarted'))
-      return
-    }
-    try {
-      await fetchAiChatStop(id)
-    } catch {
-      /* 拦截器已经提示下一步 */
-    }
+      false
+    )
   }
 
   onMounted(async () => {
     await Promise.all([loadModels(), loadKnowledge(), loadSessions()])
-  })
-
-  watch(activeId, () => {
-    requestId.value = ''
   })
 </script>
 

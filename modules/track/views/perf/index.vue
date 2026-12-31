@@ -133,10 +133,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { fetchTrackVitals } from '@/api/track'
   import { useI18n } from 'vue-i18n'
-  import { useActiveWatch, useTrackApp } from '@/views/track/shared/useTrackApp'
+  import { useTrackApp } from '@/views/track/shared/useTrackApp'
   import {
     ElButton,
     ElInput,
@@ -204,7 +205,13 @@
   type RowLevel = Level | 'none'
 
   const rawVitals = ref<any[]>([])
-  const loading = ref(false)
+  const vitals = useTrackQuery(
+    () => appKey.value && JSON.stringify([appKey.value, days.value]),
+    () => {
+      rawVitals.value = []
+    }
+  )
+  const { loading } = vitals
 
   /** 原始值（CLS /1000 还原，其余取毫秒原值） */
   const rawValue = (meta: MetricMeta, v: any): number => {
@@ -281,16 +288,17 @@
 
   const loadVitals = async (): Promise<void> => {
     if (!appKey.value) return
-    loading.value = true
-    try {
-      const params: Record<string, any> = { appKey: appKey.value, days: days.value }
-      if (routePath.value) params.routePath = routePath.value
-      rawVitals.value = (await fetchTrackVitals(params)) ?? []
-    } catch {
-      /* HTTP 拦截器已提示 */
-    } finally {
-      loading.value = false
+    const params = {
+      appKey: appKey.value,
+      days: days.value,
+      routePath: routePath.value || undefined
     }
+    await vitals.run(
+      () => fetchTrackVitals(params),
+      (rows) => {
+        rawVitals.value = rows ?? []
+      }
+    )
   }
 
   const handleReset = async (): Promise<void> => {
@@ -298,7 +306,8 @@
     await loadVitals()
   }
 
-  useActiveWatch([appKey, days], () => void loadVitals(), { immediate: true })
+  watch(routePath, () => vitals.invalidate(), { flush: 'sync' })
+  vitals.auto(loadVitals)
 </script>
 
 <style lang="scss" scoped>

@@ -8,7 +8,27 @@
     :close-on-click-modal="false"
     :before-close="beforeClose"
   >
-    <ElForm ref="formRef" :model="formData" :rules="rules" :label-width="formLabelWidth">
+    <ElAlert
+      v-if="deptFailed"
+      type="error"
+      :closable="false"
+      :title="$t('common.session.loadFailed')"
+    >
+      <ElButton data-gate-action="query" type="primary" link @click="loadDepartments">{{
+        $t('common.session.retry')
+      }}</ElButton>
+    </ElAlert>
+    <p v-if="changes.added || changes.removed" role="status">{{
+      $t('common.session.changes', changes)
+    }}</p>
+    <ElForm
+      v-loading="deptLoading"
+      :disabled="!canEdit || saving || reviewing"
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      :label-width="formLabelWidth"
+    >
       <ElFormItem :label="$t('pages.system.role.fields.roleName')" prop="roleName">
         <ElInput
           v-model="formData.roleName"
@@ -76,6 +96,7 @@
           :data-gate-action="type === 'add' ? 'create' : 'edit'"
           type="primary"
           :loading="saving"
+          :disabled="!canEdit || reviewing"
           @click="handleSubmit"
           >{{ $t('table.form.submit') }}</ElButton
         >
@@ -85,6 +106,9 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, watch, ref, reactive, nextTick, onDeactivated } from 'vue'
+  import { useAsyncSession } from '@/hooks/core/useAsyncSession'
+  import { useGrantReview } from './role-permission-dialog.vue'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
   import { fetchDeptOptions } from '@/api/system-manage'
@@ -117,7 +141,11 @@
   })
 
   const formRef = ref<FormInstance>()
-  const deptTree = ref<any[]>([])
+  type Id = string | number
+  const departments = useAsyncSession<{ tree: Record<string, unknown>[]; ids: Id[] }, Id>()
+  const deptTree = computed(() => departments.data.value?.tree ?? [])
+  const reviewing = ref(false)
+  const originallyCustom = computed(() => props.type === 'edit' && props.roleData?.dataScope === 5)
 
   const formData = reactive({
     id: undefined as number | string | undefined,
@@ -172,53 +200,105 @@
     ]
   }))
 
-  const loadDeptTree = async () => {
-    if (!deptTree.value.length) {
-      deptTree.value = (await fetchDeptOptions()) || []
-    }
+  const needsDepartments = computed(() => originallyCustom.value || formData.dataScope === 5)
+  const deptLoading = computed(
+    () => needsDepartments.value && departments.status.value === 'loading'
+  )
+  const deptFailed = computed(() => needsDepartments.value && departments.status.value === 'error')
+  const canEdit = computed(
+    () =>
+      props.visible &&
+      (props.type === 'add' || (formData.id != null && formData.id === props.roleData?.id)) &&
+      (!needsDepartments.value || departments.status.value === 'ready')
+  )
+  const { changes, review, cancelReview } = useGrantReview(
+    () => departments.data.value?.ids ?? [],
+    () => (formData.dataScope === 5 ? formData.deptIds : [])
+  )
+
+  const loadDepartments = () => {
+    const id = formData.id
+    const original = originallyCustom.value
+    if (!props.visible || !needsDepartments.value || (original && id == null)) return
+    return departments.run(
+      id ?? 'add',
+      async () => {
+        const [tree, ids] = await Promise.all([
+          fetchDeptOptions(),
+          original && id != null ? fetchRoleDeptIds(id) : []
+        ])
+        if (
+          !Array.isArray(tree) ||
+          !Array.isArray(ids) ||
+          !ids.every((key) => typeof key === 'string' || typeof key === 'number')
+        ) {
+          throw new Error('Invalid department data')
+        }
+        return { tree, ids }
+      },
+      {
+        onSuccess: ({ ids }) => {
+          formData.deptIds = [...ids]
+          if (original) markClean()
+        }
+      }
+    )
   }
 
   watch(
-    () => [props.visible, props.roleData] as const,
-    async ([visible]) => {
-      if (visible) {
-        const src = props.roleData || {}
-        // 仅显式回填白名单字段，杜绝编辑切新增时残留 tenantId/createTime/updateTime/isDeleted/customSql 等元数据
-        formData.id = src.id
-        formData.roleName = typeof src.roleName === 'string' ? src.roleName : ''
-        formData.roleCode = typeof src.roleCode === 'string' ? src.roleCode : ''
-        formData.dataScope = typeof src.dataScope === 'number' ? src.dataScope : 1
-        formData.sort = typeof src.sort === 'number' ? src.sort : 0
-        formData.deptIds = []
-        markClean()
-        loadDeptTree()
-        // 编辑态且为自定义部门：回显已配置的可见部门
-        if (formData.id && formData.dataScope === 5) {
-          formData.deptIds = (await fetchRoleDeptIds(formData.id)) || []
-        }
-        nextTick(() => {
-          formRef.value?.clearValidate()
-          markClean()
-        })
-      }
+    [() => props.visible, () => props.type, () => props.roleData?.id],
+    ([visible]) => {
+      departments.reset()
+      cancelReview()
+      reviewing.value = false
+      formData.deptIds = []
+      if (!visible) return
+      const src = props.type === 'edit' ? (props.roleData ?? {}) : {}
+      formData.id = src.id
+      formData.roleName = typeof src.roleName === 'string' ? src.roleName : ''
+      formData.roleCode = typeof src.roleCode === 'string' ? src.roleCode : ''
+      formData.dataScope = typeof src.dataScope === 'number' ? src.dataScope : 1
+      formData.sort = typeof src.sort === 'number' ? src.sort : 0
+      markClean()
+      void loadDepartments()
+      nextTick(() => formRef.value?.clearValidate())
     },
     { immediate: true }
   )
+  watch(
+    () => formData.dataScope,
+    (scope) => {
+      if (scope === 5 && departments.status.value === 'idle') void loadDepartments()
+    }
+  )
+  onDeactivated(() => {
+    if (props.visible) dialogVisible.value = false
+  })
 
   const handleSubmit = async () => {
-    if (!formRef.value) return
-    await formRef.value.validate((valid) => {
-      if (valid) {
-        emit('submit', {
-          ...(formData.id !== undefined ? { id: formData.id } : {}),
-          roleName: formData.roleName.trim(),
-          roleCode: formData.roleCode.trim(),
-          dataScope: formData.dataScope,
-          deptIds: formData.dataScope === 5 ? [...formData.deptIds] : [],
-          sort: formData.sort ?? 0
-        })
-      }
-    })
+    if (!formRef.value || !canEdit.value || props.saving || reviewing.value) return
+    const seq = departments.seq.value
+    reviewing.value = true
+    try {
+      if (
+        !(await formRef.value.validate().catch(() => false)) ||
+        seq !== departments.seq.value ||
+        !canEdit.value
+      )
+        return
+      if (!(await review(formData.roleName)) || seq !== departments.seq.value || !canEdit.value)
+        return
+      emit('submit', {
+        ...(formData.id !== undefined ? { id: formData.id } : {}),
+        roleName: formData.roleName.trim(),
+        roleCode: formData.roleCode.trim(),
+        dataScope: formData.dataScope,
+        deptIds: formData.dataScope === 5 ? [...formData.deptIds] : [],
+        sort: formData.sort ?? 0
+      })
+    } finally {
+      if (seq === departments.seq.value) reviewing.value = false
+    }
   }
 
   defineExpose({ markClean })

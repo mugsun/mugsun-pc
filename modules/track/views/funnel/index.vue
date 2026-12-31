@@ -179,6 +179,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { fetchTrackEventDefPage, fetchTrackFunnel } from '@/api/track'
   import { useI18n } from 'vue-i18n'
@@ -221,29 +222,28 @@
 
   /** 事件名选项：事件定义分页全量名列表（去重），appKey 切换后重拉 */
   const eventOptions = ref<string[]>([])
-  const eventsLoading = ref(false)
-
-  const loadEventOptions = async (): Promise<void> => {
-    if (!appKey.value) {
+  const eventsQuery = useTrackQuery(
+    () => appKey.value,
+    () => {
       eventOptions.value = []
-      return
     }
-    eventsLoading.value = true
-    try {
-      const resp: any = await fetchTrackEventDefPage({
-        appKey: appKey.value,
-        pageNum: 1,
-        pageSize: 500
-      })
-      const names: string[] = (resp?.records ?? [])
-        .map((r: any) => String(r.eventName ?? ''))
-        .filter(Boolean)
-      eventOptions.value = [...new Set(names)]
-    } catch {
-      /* 选项加载失败不冒泡未捕获拒绝 */
-    } finally {
-      eventsLoading.value = false
-    }
+  )
+  const { loading: eventsLoading } = eventsQuery
+  const loadEventOptions = async (): Promise<void> => {
+    await eventsQuery.run(
+      () =>
+        fetchTrackEventDefPage({
+          appKey: appKey.value,
+          pageNum: 1,
+          pageSize: 500
+        }),
+      (resp) => {
+        const names: string[] = (resp?.records ?? [])
+          .map((r: { eventName?: string }) => String(r.eventName ?? ''))
+          .filter(Boolean)
+        eventOptions.value = [...new Set(names)]
+      }
+    )
   }
 
   const addStep = (): void => {
@@ -267,7 +267,14 @@
     count: number
   }
   const resultSteps = ref<FunnelResultStep[]>([])
-  const loading = ref(false)
+  const funnel = useTrackQuery(
+    () => JSON.stringify([appKey.value, days.value, windowHours.value, steps.value]),
+    () => {
+      searched.value = false
+      resultSteps.value = []
+    }
+  )
+  const { loading } = funnel
   /** 是否已发起过查询（区分「未查询」与「无转化数据」空态） */
   const searched = ref(false)
 
@@ -363,37 +370,26 @@
       ElMessage.warning(t('pages.track.funnel.stepNameDup'))
       return
     }
-    loading.value = true
-    try {
-      const resp: any = await fetchTrackFunnel({
-        appKey: appKey.value,
-        days: days.value,
-        windowHours: windowHours.value,
-        steps: names.join(',')
-      })
-      searched.value = true
-      resultSteps.value = (resp?.steps ?? []).map((s: any) => ({
-        eventName: String(s.eventName ?? ''),
-        count: Number(s.count ?? 0)
-      }))
-      await renderChart()
-    } catch {
-      // 失败已由 HTTP 拦截器提示，不渲染虚假「暂无转化数据」空态也不泄漏未捕获拒绝
-    } finally {
-      loading.value = false
-    }
+    await funnel.run(
+      () =>
+        fetchTrackFunnel({
+          appKey: appKey.value,
+          days: days.value,
+          windowHours: windowHours.value,
+          steps: names.join(',')
+        }),
+      async (resp) => {
+        searched.value = true
+        resultSteps.value = (resp?.steps ?? []).map((s: Partial<FunnelResultStep>) => ({
+          eventName: String(s.eventName ?? ''),
+          count: Number(s.count ?? 0)
+        }))
+        await renderChart()
+      }
+    )
   }
 
-  // 应用切换：旧应用的步骤选项与结果作废，重拉事件名列表并回到待查询空态
-  watch(
-    appKey,
-    () => {
-      searched.value = false
-      resultSteps.value = []
-      loadEventOptions()
-    },
-    { immediate: true }
-  )
+  eventsQuery.auto(loadEventOptions)
 </script>
 
 <style lang="scss" scoped>

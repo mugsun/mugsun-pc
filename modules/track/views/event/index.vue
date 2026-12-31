@@ -123,8 +123,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { computed, h, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
+  import { computed, h, nextTick, onDeactivated, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave } from 'vue-router'
@@ -281,7 +282,17 @@
   // ===== 事件趋势抽屉（days≤2 小时粒度 time=epochMs；days>2 天粒度 date） =====
   const trendVisible = ref(false)
   const trendEventName = ref('')
-  const trendLoading = ref(false)
+  const trend = useTrackQuery(
+    () => JSON.stringify([appKey.value, days.value, trendEventName.value, trendVisible.value]),
+    () => {
+      trendLabels.value = []
+      trendSeries.value = []
+    }
+  )
+  const { loading: trendLoading } = trend
+  watch([appKey, days], () => {
+    trendVisible.value = false
+  })
   const trendLabels = ref<string[]>([])
   const trendSeries = ref<LineDataItem[]>([])
 
@@ -375,69 +386,65 @@
   const showTrend = async (row: Record<string, any>): Promise<void> => {
     trendEventName.value = row.eventName
     trendVisible.value = true
-    trendLoading.value = true
-    try {
-      const rows =
-        (await fetchTrackTrend({
+    await trend.run(
+      () =>
+        fetchTrackTrend({
           appKey: appKey.value,
           days: days.value,
           dimType: 'event',
           dimKey: row.eventName
-        })) ?? []
-      const byDay = rows.some((r: any) => r.date !== undefined)
-      trendLabels.value = rows.map((r: any) =>
-        byDay ? String(r.date).slice(5) : fmtTrackClock(r.time)
-      )
-      trendSeries.value = [
-        {
-          name: t('pages.track.shared.count'),
-          data: rows.map((r: any) => Number(r.eventCount ?? 0)),
-          showAreaColor: true
-        },
-        {
-          name: t('pages.track.shared.sessionCount'),
-          data: rows.map((r: any) => Number(r.sessionCount ?? 0))
-        }
-      ]
-    } catch {
-      /* HTTP 拦截器已提示 */
-    } finally {
-      trendLoading.value = false
-      await nextTick()
-      renderTrendChart()
-    }
+        }),
+      (data) => {
+        const rows: { date?: string; time?: number; eventCount?: number; sessionCount?: number }[] =
+          data ?? []
+        const byDay = rows.some((r) => r.date !== undefined)
+        trendLabels.value = rows.map((r) =>
+          byDay ? String(r.date).slice(5) : fmtTrackClock(r.time)
+        )
+        trendSeries.value = [
+          {
+            name: t('pages.track.shared.count'),
+            data: rows.map((r) => Number(r.eventCount ?? 0)),
+            showAreaColor: true
+          },
+          {
+            name: t('pages.track.shared.sessionCount'),
+            data: rows.map((r) => Number(r.sessionCount ?? 0))
+          }
+        ]
+      }
+    )
+    await nextTick()
+    if (trendVisible.value && trendEventName.value === row.eventName) renderTrendChart()
   }
 
-  // ===== 实时事件流（5s 轮询，可暂停） =====
-  const realtimeList = ref<any[]>([])
-  const realtimeLoading = ref(false)
+  const realtimeList = ref<Record<string, string>[]>([])
   const realtimeLoaded = ref(false)
   const paused = ref(false)
+  const realtime = useTrackQuery(() => (paused.value ? '' : appKey.value))
+  const { loading: realtimeLoading } = realtime
+  watch(
+    appKey,
+    () => {
+      realtimeList.value = []
+      realtimeLoaded.value = false
+    },
+    { flush: 'sync' }
+  )
+  realtime.auto(
+    () =>
+      realtime.run(
+        () => fetchTrackEventRealtime({ appKey: appKey.value, limit: 20 }),
+        (rows) => {
+          realtimeList.value = rows ?? []
+          realtimeLoaded.value = true
+        }
+      ),
+    5000
+  )
 
-  const loadRealtime = async (): Promise<void> => {
-    if (!appKey.value) return
-    realtimeLoading.value = true
-    try {
-      realtimeList.value =
-        (await fetchTrackEventRealtime({ appKey: appKey.value, limit: 20 })) ?? []
-      realtimeLoaded.value = true
-    } catch {
-      /* 轮询网络波动不冒泡未捕获拒绝 */
-    } finally {
-      realtimeLoading.value = false
-    }
-  }
-
-  const { pause, resume } = useIntervalFn(loadRealtime, 5000)
-
-  const togglePause = (): void => {
+  const togglePause = () => {
     paused.value = !paused.value
-    if (paused.value) {
-      pause()
-    } else {
-      loadRealtime()
-      resume()
-    }
   }
 
   const shortId = (id?: string): string => (id ? `${id.slice(0, 8)}…` : '-')
@@ -448,20 +455,11 @@
 
   // keepAlive 页面切走暂停轮询，切回且未手动暂停时恢复并立即拉一次
   onDeactivated(() => {
-    pause()
     closeOverlays()
   })
   onBeforeRouteLeave(() => {
     closeOverlays()
   })
-  onActivated(() => {
-    if (!paused.value) {
-      loadRealtime()
-      resume()
-    }
-  })
-
-  useActiveWatch(appKey, () => void loadRealtime(), { immediate: true })
 </script>
 
 <style lang="scss" scoped>

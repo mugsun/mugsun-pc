@@ -298,6 +298,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtKpiIcon, { type KpiIconName } from '@/components/core/base/art-kpi-icon/index.vue'
   import {
@@ -569,25 +570,27 @@
   // ===== 当前在线（5s 轮询） =====
   const online = ref(0)
   const windowSeconds = ref(300)
-  const onlineLoading = ref(false)
   const onlineLoaded = ref(false)
-
-  const loadOnline = async (): Promise<void> => {
-    if (!appKey.value) return
-    onlineLoading.value = true
-    try {
-      const d = await fetchTrackOnline({ appKey: appKey.value })
-      online.value = d?.online ?? 0
-      windowSeconds.value = d?.windowSeconds ?? 300
-      onlineLoaded.value = true
-    } finally {
-      onlineLoading.value = false
+  const onlineQuery = useTrackQuery(
+    () => appKey.value,
+    () => {
+      online.value = 0
+      onlineLoaded.value = false
     }
-  }
-  // keepAlive 页面切走不销毁 scope，轮询随激活状态停走，避免后台空转
-  const { pause: pauseOnline, resume: resumeOnline } = useIntervalFn(loadOnline, 5000)
-  onDeactivated(pauseOnline)
-  onActivated(resumeOnline)
+  )
+  const { loading: onlineLoading } = onlineQuery
+  onlineQuery.auto(
+    () =>
+      onlineQuery.run(
+        () => fetchTrackOnline({ appKey: appKey.value }),
+        (data) => {
+          online.value = data?.online ?? 0
+          windowSeconds.value = data?.windowSeconds ?? 300
+          onlineLoaded.value = true
+        }
+      ),
+    5000
+  )
 
   // ===== 数据加载 =====
   const loading = ref(true)
@@ -603,6 +606,8 @@
   let loadAllSeq = 0
 
   const loadAll = async (): Promise<void> => {
+    const seq = ++loadAllSeq
+    if (!appKey.value) ++pagesSeq
     if (!appKey.value) {
       if (!appsLoading.value) {
         loading.value = false
@@ -610,7 +615,6 @@
       }
       return
     }
-    const seq = ++loadAllSeq
     loading.value = true
     try {
       const [ov, trendRows, , geo] = await Promise.all([
@@ -636,6 +640,8 @@
       regions.value = geo?.regions ?? []
       geoPoints.value = geo?.points ?? []
       geoCount.value = geo?.geoCount ?? 0
+    } catch {
+      // HTTP 拦截器已提示
     } finally {
       if (seq === loadAllSeq) {
         loading.value = false
@@ -653,7 +659,6 @@
     }
   })
   watch(pageRankType, loadPages)
-  watch(appKey, loadOnline, { immediate: true })
   watch(trendIsDark, () => {
     if (!loading.value) void nextTick(renderTrendChart)
   })

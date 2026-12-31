@@ -156,6 +156,9 @@
                 >×</ElButton
               >
             </div>
+            <p v-if="duplicateMapMessage(node, 'inputMap')" class="g-ai-conflict" role="alert">
+              {{ duplicateMapMessage(node, 'inputMap') }}
+            </p>
             <ElButton
               data-gate-action="edit"
               link
@@ -186,6 +189,9 @@
                 >×</ElButton
               >
             </div>
+            <p v-if="duplicateMapMessage(node, 'outputMap')" class="g-ai-conflict" role="alert">
+              {{ duplicateMapMessage(node, 'outputMap') }}
+            </p>
             <ElButton
               data-gate-action="edit"
               link
@@ -288,7 +294,7 @@
   import { inject, onMounted } from 'vue'
   import { useI18n } from 'vue-i18n'
   import GraphAdd from './GraphAdd.vue'
-  import { newNode, newBranch, type GNode } from './graph-model'
+  import { newNode, newBranch, duplicateMapMessage, type GNode } from './graph-model'
   import { flowAiAppsStore } from './flow-ai-apps'
 
   defineOptions({ name: 'GraphChain' })
@@ -509,6 +515,17 @@
   .g-rv-wide {
     flex: 1;
     min-width: 0;
+  }
+
+  .g-ai-conflict {
+    max-width: 100%;
+    padding: 8px;
+    margin: 4px 0;
+    font-size: 13px;
+    color: var(--el-text-color-primary);
+    overflow-wrap: anywhere;
+    background: var(--el-color-danger-light-9);
+    border-inline-start: 3px solid var(--el-color-danger);
   }
 
   .g-ai-tip {

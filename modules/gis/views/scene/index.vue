@@ -107,6 +107,7 @@
   import { useRouter, onBeforeRouteLeave } from 'vue-router'
   import { ElMessageBox } from 'element-plus'
   import { fetchGisScenePage, fetchGisStatus, fetchRemoveGisScene, type GisScene } from '@/api/gis'
+  import { useMapLifetime } from '@/gis/mapLifetime'
   import { bootLabMap, type LabMapBag } from '@/gis/labBoot'
   import { rememberedOrFirst } from '@/gis/preferProvider'
   import { paintSceneOnMap } from '@/gis/paintLayer'
@@ -126,6 +127,7 @@
   const keyword = ref('')
   const searching = ref(false)
   const selectedId = ref('')
+  const lifetime = useMapLifetime()
   let bag: LabMapBag | undefined
 
   const overlayHint = (row: GisScene): string => {
@@ -218,10 +220,14 @@
 
   onMounted(async () => {
     const status = await fetchGisStatus()
+    if (!lifetime.alive()) return
     const provider = rememberedOrFirst(status.providers)
     await nextTick()
+    if (!lifetime.alive()) return
     if (mapHost.value) {
-      bag = await bootLabMap(mapHost.value, provider)
+      const created = await lifetime.acquire(bootLabMap(mapHost.value, provider))
+      if (!created || !lifetime.alive()) return
+      bag = created
     }
     await load()
   })
@@ -240,7 +246,6 @@
 
   onBeforeUnmount(() => {
     ElMessageBox.close()
-    bag?.destroy()
     bag = undefined
   })
 </script>

@@ -341,10 +341,22 @@
     <ElDrawer
       v-model="detailVisible"
       :title="detailTitle"
+      @close="detailVisible = false"
       size="min(620px, 94vw)"
       :destroy-on-close="true"
     >
-      <div v-loading="detailLoading" class="fc-detail">
+      <ElAlert
+        v-if="detailFailed"
+        type="error"
+        :closable="false"
+        :title="invalidForm ? $t('common.session.invalidForm') : $t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" type="primary" link @click="retryDetail">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
+      <ElSkeleton v-else-if="detailLoading" animated :rows="6" />
+      <div v-else-if="detailReady" class="fc-detail" :key="detailSeq" :inert="submitting">
         <ElDivider content-position="left">{{
           $t('pages.system.flowCenter.progressDivider')
         }}</ElDivider>
@@ -355,6 +367,9 @@
         }}</ElDivider>
         <ApprovalForm
           v-if="form.schema"
+          :key="detailSeq"
+          :generation="detailSeq"
+          @invalid="onInvalidForm"
           ref="formRef"
           :schema="form.schema"
           :option-json="form.option"
@@ -489,7 +504,7 @@
         </ElTimeline>
       </div>
 
-      <template v-if="mode === 'todo'" #footer>
+      <template v-if="canHandle" #footer>
         <div class="fc-actions">
           <ElButton
             data-gate-action="edit"
@@ -503,12 +518,13 @@
             data-gate-action="delete"
             v-if="btn('reject')"
             type="warning"
+            :disabled="submitting"
             @click="openOp('reject')"
             ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
               $t('pages.system.flowCenter.reject')
             }}</ElButton
           >
-          <ElDropdown v-if="hasMore" @command="openOp">
+          <ElDropdown v-if="hasMore" :disabled="submitting" @command="openOp">
             <ElButton data-gate-ignore="shell"
               >{{ $t('pages.system.flowCenter.more') }}<ElIcon><ArrowDown /></ElIcon
             ></ElButton>
@@ -601,9 +617,14 @@
         <ElButton data-gate-ignore="shell" @click="opVisible = false">{{
           $t('common.cancel')
         }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="submitting" @click="submitOp">{{
-          $t('common.confirm')
-        }}</ElButton>
+        <ElButton
+          data-gate-action="edit"
+          type="primary"
+          :loading="submitting"
+          :disabled="!canHandle"
+          @click="submitOp"
+          >{{ $t('common.confirm') }}</ElButton
+        >
       </template>
     </ElDialog>
   </div>
@@ -611,7 +632,16 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { ref, reactive, computed, onMounted, onActivated, onDeactivated } from 'vue'
+  import {
+    ref,
+    shallowRef,
+    reactive,
+    computed,
+    watch,
+    onMounted,
+    onActivated,
+    onDeactivated
+  } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ArrowDown } from '@element-plus/icons-vue'
@@ -642,7 +672,8 @@
     fetchFlowBackNodes,
     fetchFlowTaskUserSelect
   } from '@/api/system-manage'
-  import { useUserSelectSearch } from '@/hooks'
+  import { useUserSelectSearch } from '@/hooks/core/useUserSelectSearch'
+  import { useAsyncSession } from '@/hooks/core/useAsyncSession'
   import { isNoAnswerYet } from '@/utils/http/error'
 
   defineOptions({ name: 'FlowCenter' })
@@ -653,7 +684,7 @@
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const opLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '80px'))
   let loadSeq = 0
-  let detailSeq = 0
+  let opSeq = 0
 
   const LOADERS: Record<string, () => Promise<any[]>> = {
     todo: fetchFlowMyTodo,
@@ -669,9 +700,81 @@
 
   // 详情抽屉
   const detailVisible = ref(false)
-  const detailLoading = ref(false)
-  const mode = ref<'todo' | 'view'>('view')
-  const current = ref<any>(null)
+  type Task = { instanceId: string | number; taskId: string | number; businessId?: string }
+  type Mode = 'todo' | 'view'
+  const mode = ref<Mode>('view')
+  const current = shallowRef<Readonly<Task>>()
+  const loadSnapshot = async (task: Readonly<Task>, action: Mode) => {
+    const todo = action === 'todo'
+    if (task.instanceId === '' || (todo && task.taskId === '')) throw new Error('Missing task')
+    const [progress, history, source, buttons, next] = await Promise.all([
+      fetchFlowProgress(task.instanceId),
+      fetchFlowHistory(task.instanceId),
+      todo ? fetchFlowTaskForm(task.taskId) : fetchFlowInstanceForm(task.instanceId),
+      todo ? fetchFlowTaskButtons(task.taskId) : [],
+      todo ? fetchFlowNextApprovers(task.taskId) : []
+    ])
+    if (
+      !source ||
+      typeof source !== 'object' ||
+      Array.isArray(source) ||
+      (source.taskId != null && todo && String(source.taskId) !== String(task.taskId)) ||
+      (source.instanceId != null && String(source.instanceId) !== String(task.instanceId)) ||
+      (source.hasForm == null && !('data' in source)) ||
+      (source.hasForm && (!source.schema || typeof source.schema !== 'string')) ||
+      ![progress, history, buttons, next].every(Array.isArray)
+    ) {
+      throw new Error('Incomplete task details')
+    }
+    return {
+      task,
+      action,
+      progress,
+      history,
+      buttons,
+      next,
+      form: {
+        schema: source.hasForm ? source.schema : '',
+        option: source.option ?? '',
+        data: source.data ?? {},
+        fieldPerms: source.fieldPerms ?? {}
+      }
+    }
+  }
+  const detail = useAsyncSession<Awaited<ReturnType<typeof loadSnapshot>>, string | number>()
+  const detailSeq = detail.seq
+  const detailLoading = computed(() => detail.status.value === 'loading')
+  const invalidForm = ref(false)
+  const detailFailed = computed(() => detail.status.value === 'error')
+  const detailReady = computed(
+    () =>
+      detailVisible.value &&
+      detail.status.value === 'ready' &&
+      detail.data.value?.task === current.value &&
+      detail.data.value?.action === mode.value
+  )
+  const progress = computed(() => detail.data.value?.progress ?? [])
+  const history = computed(() => detail.data.value?.history ?? [])
+  const nextApprovers = computed(() => detail.data.value?.next ?? [])
+  const buttonList = computed(() => detail.data.value?.buttons ?? [])
+  const form = computed(
+    () => detail.data.value?.form ?? { schema: '', option: '', data: {}, fieldPerms: {} }
+  )
+  const formRef = ref<InstanceType<typeof ApprovalForm>>()
+  const canHandle = computed(
+    () =>
+      detailReady.value &&
+      mode.value === 'todo' &&
+      current.value?.taskId === detail.targetKey.value &&
+      (!form.value.schema ||
+        (formRef.value?.ready && formRef.value.generation() === detailSeq.value))
+  )
+  const onInvalidForm = (seq?: number) => {
+    if (seq !== detailSeq.value) return
+    invalidForm.value = true
+    detail.status.value = 'error'
+    detail.data.value = null
+  }
   // 目标人员远程搜索（默认 50 条 + 关键字防抖查询）：候选人按当前打开的这条待办去取，办理人不需要用户管理的权限；
   // 打开动作弹窗时才请求，取不到时原因显示在选人框下方
   const {
@@ -683,22 +786,19 @@
     syncSelected
   } = useUserSelectSearch({
     immediate: false,
-    fetcher: (keyword) => fetchFlowTaskUserSelect(current.value?.taskId, keyword)
+    fetcher: (keyword) =>
+      current.value && canHandle.value && opKind.value === 'user'
+        ? fetchFlowTaskUserSelect(current.value.taskId, keyword)
+        : Promise.resolve([])
   })
-  const progress = ref<any[]>([])
-  const history = ref<any[]>([])
-  const nextApprovers = ref<any[]>([])
-  const buttonList = ref<string[]>([])
-  const form = reactive<Record<string, any>>({ schema: '', option: '', data: {}, fieldPerms: {} })
   const opinion = ref('')
-  const formRef = ref<any>(null)
   const submitting = ref(false)
 
   // 二级动作对话框
   const opVisible = ref(false)
   const opAction = ref('')
   const backNodes = ref<any[]>([])
-  const opForm = reactive<{ message: string; handlers: any[]; nodeCode: string }>({
+  const opForm = reactive<{ message: string; handlers: Array<string | number>; nodeCode: string }>({
     message: '',
     handlers: [],
     nodeCode: ''
@@ -750,95 +850,98 @@
     }
   }
 
-  const closeDialogs = (): void => {
-    detailSeq += 1
-    detailVisible.value = false
+  const resetOp = () => {
+    opSeq++
     opVisible.value = false
+    opAction.value = ''
+    backNodes.value = []
+    Object.assign(opForm, { message: '', handlers: [], nodeCode: '' })
+    syncSelected([])
+    users.value = []
+    // 取消上一轮尚未发出的防抖搜索，并使已发出的候选人请求过期。
+    void loadUsers()
+  }
+  const resetDetail = () => {
+    detail.reset()
+    invalidForm.value = false
+    current.value = undefined
+    opinion.value = ''
+    submitting.value = false
+    resetOp()
+  }
+  watch(
+    detailVisible,
+    (visible) => {
+      if (!visible) resetDetail()
+    },
+    { flush: 'sync' }
+  )
+  const closeDialogs = (): void => {
+    detailVisible.value = false
     ElMessageBox.close()
   }
 
-  const openDetail = async (row: any, m: 'todo' | 'view'): Promise<void> => {
-    const seq = ++detailSeq
-    opVisible.value = false
-    current.value = row
-    mode.value = m
-    opinion.value = ''
+  const openDetail = (row: Partial<Task>, action: Mode) => {
+    resetDetail()
+    const task = Object.freeze({
+      taskId: row.taskId ?? '',
+      instanceId: row.instanceId ?? '',
+      businessId: row.businessId
+    })
+    current.value = task
+    mode.value = action
     detailVisible.value = true
-    detailLoading.value = true
-    try {
-      const [prog, his] = await Promise.all([
-        fetchFlowProgress(row.instanceId),
-        fetchFlowHistory(row.instanceId)
-      ])
-      if (seq !== detailSeq) return
-      progress.value = prog || []
-      history.value = his || []
-      if (m === 'todo') {
-        const [f, buttons, next] = await Promise.all([
-          fetchFlowTaskForm(row.taskId),
-          fetchFlowTaskButtons(row.taskId),
-          fetchFlowNextApprovers(row.taskId)
-        ])
-        if (seq !== detailSeq) return
-        setForm(f)
-        buttonList.value = buttons || []
-        nextApprovers.value = next || []
-      } else {
-        const instForm = await fetchFlowInstanceForm(row.instanceId)
-        if (seq !== detailSeq) return
-        setForm(instForm)
-        buttonList.value = []
-        nextApprovers.value = []
-      }
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      if (seq === detailSeq) detailLoading.value = false
-    }
+    return detail.run(action === 'todo' ? task.taskId : task.instanceId, () =>
+      loadSnapshot(task, action)
+    )
   }
-
-  const setForm = (f: Record<string, any>): void => {
-    form.schema = f?.hasForm ? f.schema : ''
-    form.option = f?.option || ''
-    form.data = f?.data || {}
-    form.fieldPerms = f?.fieldPerms || {}
+  const retryDetail = () => {
+    if (detailFailed.value && current.value) void openDetail(current.value, mode.value)
   }
-
-  // ==================== 待办动作 ====================
 
   const doPass = async (): Promise<void> => {
-    if (submitting.value) return
-    let variable: Record<string, any> | undefined
-    if (form.schema && formRef.value) {
-      try {
-        await formRef.value.validate()
-      } catch {
-        ElMessage.warning(t('pages.system.flowCenter.msgFormIncomplete'))
-        return
-      }
-      variable = formRef.value.getFormData()
-    }
+    const task = current.value
+    if (!task || submitting.value || !canHandle.value || !btn('pass')) return
+    const seq = detailSeq.value
+    const editor = formRef.value
     submitting.value = true
     try {
-      await fetchFlowHandle(current.value.taskId, opinion.value, variable)
+      let variable: Record<string, unknown> | undefined
+      if (form.value.schema) {
+        if (!editor) return
+        try {
+          await editor.validate()
+          if (seq !== detailSeq.value || !canHandle.value || editor !== formRef.value) return
+          variable = editor.getFormData()
+        } catch {
+          if (seq === detailSeq.value)
+            ElMessage.warning(t('pages.system.flowCenter.msgFormIncomplete'))
+          return
+        }
+      }
+      await fetchFlowHandle(task.taskId, opinion.value, variable)
+      if (seq !== detailSeq.value) return
       ElMessage.success(t('pages.system.flowCenter.approved'))
       detailVisible.value = false
-      load()
+      void load()
     } catch (e) {
-      if (isNoAnswerYet(e)) {
-        // 服务端还没答复、多半还在处理（提示已经给过）：关掉窗口，免得留着表单让人再点一次
+      if (seq === detailSeq.value && isNoAnswerYet(e)) {
         detailVisible.value = false
-        load()
+        void load()
       }
     } finally {
-      submitting.value = false
+      if (seq === detailSeq.value) submitting.value = false
     }
   }
 
   const OP = computed<
     Record<
       string,
-      { title: string; kind: 'message' | 'node' | 'user'; run: (r: any) => Promise<any> }
+      {
+        title: string
+        kind: 'message' | 'node' | 'user'
+        run: (r: Readonly<Task>) => Promise<unknown>
+      }
     >
   >(() => ({
     reject: {
@@ -889,25 +992,37 @@
   const opKind = computed(() => OP.value[opAction.value]?.kind)
 
   const openOp = async (action: string): Promise<void> => {
+    const task = current.value
+    if (!task || !canHandle.value || submitting.value || !btn(action) || !OP.value[action]) return
+    resetOp()
+    const seq = opSeq
     opAction.value = action
-    opForm.message = ''
-    opForm.handlers = []
-    opForm.nodeCode = ''
-    // 无预填值：清空已选缓存，防上次对话框的选择残留进选项（有预填时改为 ensureUsers + syncSelected）
-    syncSelected([])
-    if (OP.value[action]?.kind === 'node') {
+    if (opKind.value === 'node') {
       try {
-        backNodes.value = (await fetchFlowBackNodes(current.value.instanceId)) || []
+        const nodes = await fetchFlowBackNodes(task.instanceId)
+        if (seq !== opSeq || !canHandle.value || submitting.value) return
+        backNodes.value = nodes ?? []
       } catch {
         return
       }
     }
-    if (OP.value[action]?.kind === 'user') void loadUsers()
+    if (opKind.value === 'user') void loadUsers()
     opVisible.value = true
   }
 
   const submitOp = async (): Promise<void> => {
-    if (submitting.value) return
+    const task = current.value
+    const seq = detailSeq.value
+    const operation = OP.value[opAction.value]
+    if (
+      !task ||
+      !opVisible.value ||
+      !canHandle.value ||
+      submitting.value ||
+      !operation ||
+      !btn(opAction.value)
+    )
+      return
     if (opKind.value === 'user' && !opForm.handlers.length) {
       ElMessage.warning(t('pages.system.flowCenter.selectUserWarn'))
       return
@@ -918,8 +1033,9 @@
     }
     submitting.value = true
     try {
-      await OP.value[opAction.value].run(current.value)
-      const serverToast = opKind.value === 'user'
+      await operation.run(task)
+      if (seq !== detailSeq.value) return
+      const serverToast = operation.kind === 'user'
       if (!serverToast) ElMessage.success(t('pages.system.flowCenter.msgSuccess'))
       opVisible.value = false
       detailVisible.value = false
@@ -927,7 +1043,7 @@
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      submitting.value = false
+      if (seq === detailSeq.value) submitting.value = false
     }
   }
 
@@ -995,7 +1111,7 @@
     { key: 'ai_error_msg', labelKey: 'pages.system.flowCenter.aiErrorMsg' }
   ]
   const aiWritebackVars = computed(() => {
-    const data = form.data || {}
+    const data = form.value.data
     return AI_VAR_KEYS.filter(
       (k) => data[k.key] !== undefined && data[k.key] !== null && data[k.key] !== ''
     ).map((k) => ({

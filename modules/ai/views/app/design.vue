@@ -10,19 +10,33 @@
           appTypeLabel(app.appType)
         }}</ElTag>
       </h3>
+      <ElTag v-if="dirty" type="warning">{{ $t('reliability.unsaved') }}</ElTag>
       <div class="toolbar-actions">
-        <ElButton data-gate-action="export" @click="exportDsl"
+        <ElButton data-gate-ignore="shell" :disabled="!ready || !past.length" @click="undo">{{
+          $t('reliability.undo')
+        }}</ElButton>
+        <ElButton data-gate-ignore="shell" :disabled="!ready || !future.length" @click="redo">{{
+          $t('reliability.redo')
+        }}</ElButton>
+        <ElButton data-gate-action="export" :disabled="!ready && !rawDsl" @click="exportDsl"
           ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
             $t('aiAppDesign.exportDsl')
           }}</ElButton
         >
-        <ElButton data-gate-action="edit" @click="share">{{ $t('aiAppDesign.share') }}</ElButton>
-        <ElButton data-gate-action="edit" :loading="running" @click="run">{{
+        <ElButton data-gate-action="edit" :disabled="!canSubmit" @click="share">{{
+          $t('aiAppDesign.share')
+        }}</ElButton>
+        <ElButton data-gate-action="edit" :loading="running" :disabled="!canSubmit" @click="run">{{
           $t('aiAppDesign.run')
         }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
-          $t('aiAppDesign.save')
-        }}</ElButton>
+        <ElButton
+          data-gate-action="edit"
+          type="primary"
+          :loading="saving"
+          :disabled="!canSubmit"
+          @click="save"
+          >{{ $t('aiAppDesign.save') }}</ElButton
+        >
       </div>
     </div>
     <ElAlert
@@ -34,8 +48,37 @@
       show-icon
     />
 
+    <ElAlert v-if="draft" type="warning" :closable="false" :title="$t('reliability.draft')">
+      <ElButton data-gate-ignore="shell" @click="recover(draft)">{{
+        $t('reliability.restore')
+      }}</ElButton>
+      <ElButton data-gate-ignore="shell" @click="discardDraft">{{
+        $t('reliability.discard')
+      }}</ElButton>
+    </ElAlert>
+    <ElAlert
+      v-if="loadFailed"
+      type="error"
+      :closable="false"
+      :title="$t('common.session.loadFailed')"
+    >
+      <ElButton data-gate-action="query" @click="load">{{ $t('common.session.retry') }}</ElButton>
+    </ElAlert>
+    <section v-else-if="!ready && rawDsl">
+      <ElAlert :title="$t('aiAppDesign.dslParseFailed')" type="warning" :closable="false" />
+      <ElInput
+        v-model="repairText"
+        type="textarea"
+        :rows="8"
+        :aria-label="$t('reliability.repair')"
+      />
+      <ElButton data-gate-ignore="shell" @click="recover(repairText)">{{
+        $t('reliability.repair')
+      }}</ElButton>
+    </section>
+    <ElSkeleton v-else-if="!ready" animated />
     <!-- 对话助手形态 -->
-    <div v-if="app?.appType === 'chat'" class="chat-mode">
+    <div v-else-if="app?.appType === 'chat'" class="chat-mode" :inert="!!draft">
       <ElForm :model="chat" label-width="auto" class="chat-form">
         <ElFormItem :label="$t('aiAppDesign.temperature')"
           ><ElSlider v-model="chat.temperature" :min="0" :max="2" :step="0.1" show-input
@@ -78,6 +121,7 @@
     <div
       v-else
       class="flow-layout"
+      :inert="!!draft"
       :class="{ 'is-props-collapsed': !showProps, 'is-narrow': isNarrow }"
     >
       <div v-if="isNarrow" class="flow-mobile-bar">
@@ -432,19 +476,12 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
-  import {
-    computed,
-    nextTick,
-    onBeforeUnmount,
-    onMounted,
-    reactive,
-    ref,
-    watch,
-    type Ref
-  } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
-  import { useRoute } from 'vue-router'
-  import { ElMessage } from 'element-plus'
+  import { useUserStore } from '@/store/modules/user'
+  import { useWorkflowDraft, validDsl } from './useWorkflowDraft'
+  import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+  import { ElMessage, ElMessageBox } from 'element-plus'
   import {
     VueFlow,
     Handle,
@@ -625,16 +662,17 @@
   const runResult = ref('')
   const controlOutputs = ref<ControlNodeOutput[]>([])
   const mockOn = isAiFlowControlMockEnabled()
-  const chat = reactive({
+  const chatConfig = (values: Record<string, unknown> = {}) => ({
     temperature: 0.7,
     maxTokens: 2000,
     topP: 1,
     frequencyPenalty: 0,
     systemPrompt: '',
     greeting: '',
-    presets: [] as string[]
+    presets: [] as string[],
+    ...values
   })
-
+  const chat = ref(chatConfig())
   const groups = computed(() => [
     {
       name: t('aiAppDesign.groupFlow'),
@@ -849,7 +887,7 @@
 
   function buildDsl(): string {
     if (app.value?.appType === 'chat') {
-      return JSON.stringify({ mode: 'chat', chat: { ...chat }, nodes: [], edges: [] })
+      return JSON.stringify({ mode: 'chat', chat: chat.value, nodes: [], edges: [] })
     }
     return JSON.stringify({
       nodes: nodes.value.map((n) => {
@@ -877,51 +915,139 @@
     })
   }
 
-  function loadDsl(raw?: string) {
-    if (!raw) return
+  function loadDsl(raw: string): boolean {
+    if (!validDsl(raw, app.value?.appType === 'chat')) return false
     try {
       const dsl = JSON.parse(raw)
       if (dsl.mode === 'chat' || app.value?.appType === 'chat') {
-        Object.assign(chat, dsl.chat || {})
-        return
+        chat.value = chatConfig(dsl.chat)
+        return true
       }
-      nodes.value = (dsl.nodes || []).map((n: any) => {
-        const type = n.data?.type || n.type
-        let data = {
-          ...withStoredLabel(type, n.data),
-          type
-        } as Record<string, any>
-        if (type === 'foreach' || type === 'parallel') {
-          data = normalizeControlData(type, data)
+      const nextNodes = (dsl.nodes || []).map(
+        (n: {
+          id: string
+          type: string
+          data?: Record<string, unknown> & { type?: string }
+          position?: { x: number; y: number }
+        }) => {
+          const type = n.data?.type || n.type
+          let data = {
+            ...withStoredLabel(type, n.data),
+            type
+          } as Record<string, unknown>
+          if (type === 'foreach' || type === 'parallel') {
+            data = normalizeControlData(type, data)
+          }
+          return {
+            id: n.id,
+            type: 'custom',
+            position: n.position || { x: 0, y: 0 },
+            data
+          }
         }
-        return {
-          id: n.id,
-          type: 'custom',
-          position: n.position || { x: 0, y: 0 },
-          data
-        }
-      })
+      )
       const eds = dsl.edges || dsl.connections || []
-      edges.value = eds.map((e: any, i: number) => ({
+      const nextEdges = eds.map((e: Pick<Edge, 'id' | 'source' | 'target'>, i: number) => ({
         id: e.id || `e_${i}`,
         source: e.source,
         target: e.target,
         markerEnd: MarkerType.ArrowClosed
       }))
+      selected.value = null
+      nodes.value = nextNodes
+      edges.value = nextEdges
+      return true
     } catch {
-      ElMessage.warning(t('aiAppDesign.dslParseFailed'))
+      return false
     }
   }
 
+  const rawDsl = ref('')
+  const repairText = ref('')
+  const loadFailed = ref(false)
+  const loadedAppId = ref<string>()
+  const user = useUserStore()
+  const {
+    ready,
+    dirty,
+    draft,
+    past,
+    future,
+    undo,
+    redo,
+    detach,
+    initialize,
+    markSaved,
+    restore,
+    discardDraft
+  } = useWorkflowDraft(buildDsl, loadDsl)
+  const canSubmit = computed(
+    () => ready.value && !draft.value && !!loadedAppId.value && loadedAppId.value === appId.value
+  )
+  function recover(text: string) {
+    if (!restore(text)) ElMessage.warning(t('aiAppDesign.dslParseFailed'))
+    else scheduleFitView(120)
+  }
+  async function confirmLeave() {
+    if (!dirty.value) return true
+    try {
+      await ElMessageBox.confirm(t('reliability.leave'), t('reliability.unsaved'), {
+        type: 'warning'
+      })
+      return true
+    } catch {
+      return false
+    }
+  }
+  onBeforeRouteLeave(confirmLeave)
+  onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || confirmLeave())
+  let loadSeq = 0
+  onBeforeUnmount(() => {
+    loadSeq++
+  })
+
   async function load() {
-    const d = await fetchAiAppDetail(appId.value)
-    app.value = d
-    loadDsl(d?.dsl || d?.dslJson)
+    const seq = ++loadSeq
+    const id = appId.value
+    detach()
+    loadedAppId.value = undefined
+    app.value = null
+    rawDsl.value = ''
+    repairText.value = ''
+    loadFailed.value = false
+    saving.value = false
+    try {
+      const d = await fetchAiAppDetail(id)
+      if (seq !== loadSeq || id !== appId.value) return
+      if (!d || (d.id != null && String(d.id) !== id)) {
+        loadFailed.value = true
+        return
+      }
+      app.value = d
+      selected.value = null
+      nodes.value = []
+      edges.value = []
+      chat.value = chatConfig()
+      rawDsl.value = d.dsl || d.dslJson || ''
+      repairText.value = rawDsl.value
+      const info = user.info as { userId?: string | number; tenantId?: string | number }
+      const key = JSON.stringify(['ai-workflow', info.tenantId, info.userId, id])
+      initialize(key, !rawDsl.value || loadDsl(rawDsl.value))
+      loadedAppId.value = id
+    } catch {
+      if (seq === loadSeq) {
+        detach()
+        loadFailed.value = true
+      }
+      return
+    }
     await nextTick()
     scheduleFitView(120)
   }
 
   async function save() {
+    if (!canSubmit.value || saving.value) return
+    const seq = loadSeq
     if (app.value?.appType !== 'chat') {
       const err = validateFlow()
       if (err) {
@@ -931,12 +1057,15 @@
     }
     saving.value = true
     try {
-      await fetchSaveAiAppDsl({ id: appId.value, dsl: buildDsl(), dslJson: buildDsl() })
+      const snapshot = buildDsl()
+      await fetchSaveAiAppDsl({ id: appId.value, dsl: snapshot, dslJson: snapshot })
+      if (seq !== loadSeq) return
+      markSaved(snapshot)
       ElMessage.success(t('aiAppDesign.saved'))
     } catch (e: any) {
       ElMessage.error(e?.message || t('aiAppDesign.saveFailed'))
     } finally {
-      saving.value = false
+      if (seq === loadSeq) saving.value = false
     }
   }
 
@@ -984,14 +1113,18 @@
   }
 
   function exportDsl() {
-    const blob = new Blob([buildDsl()], { type: 'application/json' })
+    const blob = new Blob([ready.value ? buildDsl() : rawDsl.value], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `ai-app-${appId.value}.json`
     a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 0)
   }
 
   onMounted(load)
+  watch(appId, () => {
+    if (appId.value) void load()
+  })
 </script>
 
 <style scoped>

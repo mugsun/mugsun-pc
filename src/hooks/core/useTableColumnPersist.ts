@@ -126,6 +126,8 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
   const debounce = options.debounce ?? 600
   // 加载 / 恢复期间抑制自动保存，避免回写刚拉取的配置
   let applying = false
+  let operationSeq = 0
+  let revision = 0
 
   /** 序列化当前列状态：顺序即数组序 */
   const serialize = (): PersistedColumn[] =>
@@ -141,18 +143,28 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
 
   /** 拉取后端配置并应用 */
   const load = async () => {
+    const mine = ++operationSeq
+    const revisionAtStart = revision
+    const columnsAtStart = JSON.stringify(serialize())
+    applying = true
+    let appliedRemote = false
     try {
-      const record: any = await fetchGetTableColumn(tableKey)
-      if (!record?.configJson) return
+      const record = await fetchGetTableColumn(tableKey)
+      if (mine !== operationSeq || !record?.configJson) return
       const saved = JSON.parse(record.configJson) as PersistedColumn[]
       if (!Array.isArray(saved) || !saved.length) return
-      applying = true
+      // 用户在请求期间已经调整过列时，迟到的旧配置不得覆盖本地操作。
+      if (revision !== revisionAtStart || JSON.stringify(serialize()) !== columnsAtStart) return
       setColumns(merge(saved))
+      appliedRemote = true
       await nextTick()
     } catch (e) {
       console.warn('[表格列配置] 加载失败', e)
     } finally {
-      applying = false
+      if (mine === operationSeq) {
+        applying = false
+        if (!appliedRemote && JSON.stringify(serialize()) !== columnsAtStart) save()
+      }
     }
   }
 
@@ -174,22 +186,44 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
   }
 
   // 列状态变化即保存（顺序 / 显隐 / 列宽）
-  watch(columnChecks, save, { deep: true })
+  watch(
+    columnChecks,
+    () => {
+      if (!applying) revision += 1
+      save()
+    },
+    { deep: true }
+  )
 
   // 卸载时兜底 flush 未决的防抖保存，避免改动后 debounce 窗内立即离开路由丢失最后一次
   onUnmounted(() => {
+    operationSeq++
     if (timer) flushSave()
   })
 
   /** 恢复默认：删后端记录成功后才回出厂默认列 */
   const resetToDefault = async () => {
+    const mine = ++operationSeq
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+    const revisionAtStart = revision
+    const columnsAtStart = JSON.stringify(serialize())
     applying = true
+    let resetApplied = false
     try {
       await fetchResetTableColumn(tableKey)
+      if (mine !== operationSeq) return
+      if (revision !== revisionAtStart || JSON.stringify(serialize()) !== columnsAtStart) return
       resetColumns()
+      resetApplied = true
       await nextTick()
     } finally {
-      applying = false
+      if (mine === operationSeq) {
+        applying = false
+        if (!resetApplied && JSON.stringify(serialize()) !== columnsAtStart) save()
+      }
     }
   }
 

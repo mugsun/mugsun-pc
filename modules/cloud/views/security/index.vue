@@ -16,6 +16,18 @@
       </div>
     </div>
 
+    <ElAlert
+      v-if="stale && security"
+      type="warning"
+      :closable="false"
+      show-icon
+      :title="$t('reliability.stale', { time: lastUpdated })"
+    >
+      <span>{{ loadError || $t('reliability.expired') }}</span>
+      <ElButton data-gate-action="query" :loading="loading" link @click="loadSecurity">{{
+        $t('pages.cloud.common.retry')
+      }}</ElButton>
+    </ElAlert>
     <ElSkeleton v-if="loading && !security" :rows="8" animated class="cloud-skeleton-card" />
 
     <ElCard v-else-if="loadError && !security" class="art-table-card" shadow="never">
@@ -312,7 +324,8 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, ref } from 'vue'
+  import { useCloudRefresh } from '../useCloudRefresh'
+  import { computed, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
@@ -329,8 +342,6 @@
 
   const { t } = useI18n()
 
-  const loading = ref(false)
-  const loadError = ref('')
   const security = ref<CloudSecurityOverview | null>(null)
   const ruleFilter = ref<'all' | 'exact' | 'prefix'>('all')
   const allowlistKeyword = ref('')
@@ -398,20 +409,14 @@
     })
   })
 
-  async function loadSecurity(): Promise<void> {
-    loading.value = true
-    loadError.value = ''
-    try {
-      security.value = await fetchCloudSecurity()
-    } catch (err: unknown) {
-      loadError.value = err instanceof Error ? err.message : t('pages.cloud.common.loadFailedDesc')
-    } finally {
-      loading.value = false
-    }
-  }
-
-  onMounted(() => {
-    void loadSecurity()
+  const {
+    loading,
+    loadError,
+    stale,
+    lastUpdated,
+    refresh: loadSecurity
+  } = useCloudRefresh(fetchCloudSecurity, (data) => {
+    security.value = data
   })
 </script>
 

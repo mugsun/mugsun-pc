@@ -7,7 +7,15 @@
     align-center
     :close-on-click-modal="false"
   >
-    <div v-loading="loading" class="art-tree-panel">
+    <ElAlert v-if="failed" type="error" :closable="false" :title="$t('common.session.loadFailed')">
+      <ElButton data-gate-action="query" type="primary" link @click="retry">{{
+        $t('common.session.retry')
+      }}</ElButton>
+    </ElAlert>
+    <p v-if="changes.added || changes.removed" role="status">{{
+      $t('common.session.changes', changes)
+    }}</p>
+    <div v-if="!failed" v-loading="loading" class="art-tree-panel" :inert="!canSave">
       <div class="art-tree-panel__header role-panel-header">
         <div class="role-panel-actions">
           <ElButton
@@ -31,7 +39,12 @@
         <span class="art-tree-panel__count">{{ selectedCountText }}</span>
       </div>
       <div class="art-tree-panel__body role-panel-body">
-        <ElCheckboxGroup v-if="roleOptions.length" v-model="checkedRoles" class="role-list">
+        <ElCheckboxGroup
+          v-if="roleOptions.length"
+          v-model="checkedRoles"
+          :disabled="!canSave"
+          class="role-list"
+        >
           <div
             v-for="opt in roleOptions"
             :key="opt.value"
@@ -41,7 +54,7 @@
             <ElCheckbox :value="opt.value" class="role-checkbox">{{ opt.label }}</ElCheckbox>
           </div>
         </ElCheckboxGroup>
-        <div v-else class="role-empty">{{ $t('common.noData') }}</div>
+        <div v-else-if="!loading" class="role-empty">{{ $t('common.noData') }}</div>
       </div>
     </div>
     <template #footer>
@@ -53,6 +66,7 @@
           data-gate-action="edit"
           type="primary"
           :loading="submitting"
+          :disabled="!canSave"
           @click="handleSubmit"
           >{{ $t('pages.system.user.save') }}</ElButton
         >
@@ -62,6 +76,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useGrantEditor } from '@/views/system/role/modules/role-permission-dialog.vue'
+  import { computed, watch, onDeactivated } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage } from 'element-plus'
   import { fetchRoleSelect } from '@/api/role'
@@ -80,17 +96,32 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
 
   const dialogVisible = computed({
     get: () => props.visible,
-    set: (value) => emit('update:visible', value)
+    set: (value) => {
+      if (!value) close()
+      emit('update:visible', value)
+    }
   })
 
-  const roleOptions = ref<Array<{ label: string; value: string }>>([])
-  const checkedRoles = ref<Array<string | number>>([])
-  const loading = ref(false)
-  const submitting = ref(false)
+  const {
+    options: roleOptions,
+    checked: checkedRoles,
+    loading,
+    failed,
+    saving: submitting,
+    canSave,
+    changes,
+    open,
+    retry,
+    close,
+    submit
+  } = useGrantEditor<Awaited<ReturnType<typeof fetchRoleSelect>>[number]>(async (id) => {
+    const [options, checked] = await Promise.all([fetchRoleSelect(), fetchUserRoleIds(id)])
+    return { options, checked }
+  })
 
   const dialogTitle = computed(() => {
     const u = props.userData?.username
@@ -98,9 +129,7 @@
   })
 
   const selectedCountText = computed(() =>
-    locale.value === 'en'
-      ? `${checkedRoles.value.length} selected`
-      : `已选 ${checkedRoles.value.length} 项`
+    t('common.session.selected', { count: checkedRoles.value.length })
   )
 
   const isRoleChecked = (val: string | number): boolean =>
@@ -115,37 +144,23 @@
   }
 
   watch(
-    () => props.visible,
-    async (visible) => {
-      if (visible && props.userData?.id) {
-        checkedRoles.value = []
-        loading.value = true
-        try {
-          const [roles, assigned] = await Promise.all([
-            fetchRoleSelect(),
-            fetchUserRoleIds(props.userData.id)
-          ])
-          roleOptions.value = roles || []
-          checkedRoles.value = assigned || []
-        } catch {
-          // HTTP 拦截器已提示错误
-        } finally {
-          loading.value = false
-        }
-      }
-    }
+    () => (props.visible ? props.userData?.id : null),
+    (id) => {
+      if (id == null) close()
+      else void open(id)
+    },
+    { immediate: true, flush: 'sync' }
   )
+  onDeactivated(() => {
+    if (props.visible) dialogVisible.value = false
+  })
 
-  const handleSubmit = async (): Promise<void> => {
-    if (!props.userData?.id) return
-    submitting.value = true
-    try {
-      await grantUser(props.userData.id, checkedRoles.value)
+  const handleSubmit = async () => {
+    if (!props.visible || !canSave.value) return
+    if (await submit(props.userData?.username || String(props.userData?.id), grantUser)) {
       ElMessage.success(t('pages.system.user.grantSuccess'))
       dialogVisible.value = false
       emit('success')
-    } finally {
-      submitting.value = false
     }
   }
 </script>

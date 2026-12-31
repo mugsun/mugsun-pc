@@ -1,5 +1,7 @@
 {
   "httpMsg": {
+    "refreshOffline": "网络中断或超时，未能续期。请保留当前页面，恢复连接后重试。",
+    "refreshUnavailable": "暂时无法续期，请保留当前页面，稍后重试。",
     "unauthorized": "未授权访问，请重新登录",
     "forbidden": "禁止访问该资源",
     "notFound": "请求的资源不存在",
@@ -122,6 +124,17 @@
     }
   },
   "common": {
+    "session": {
+      "loadFailed": "加载失败，请重试后再操作。",
+      "retry": "重试",
+      "changes": "新增 {added} 项，移除 {removed} 项",
+      "clearTitle": "确认清空授权",
+      "clearConfirm": "将移除「{name}」的全部 {count} 项授权。确定继续吗？",
+      "selected": "已选 {count} 项",
+      "invalidForm": "表单配置无法读取，请检查后重试。",
+      "required": "{name}不能为空",
+      "changed": "表单配置已更改，请重新打开后再保存。"
+    },
     "tips": "提示",
     "cancel": "取消",
     "confirm": "确定",
@@ -540,6 +553,7 @@
     "noUploadPerm": "没有上传权限（ai:kb-asset:upload）"
   },
   "worktab": {
+    "discardPages": "有未保存的修改。本次操作涉及「{pages}」，确认放弃修改并继续吗？",
     "btn": {
       "refresh": "刷新",
       "fixed": "固定",
@@ -1372,6 +1386,43 @@
       "copySuccess": "复制成功"
     }
   },
+  "reliability": {
+    "promptConflict": "提示词已更新或已移出当前列表，请刷新后重新优化。",
+    "diff": "查看原文改动",
+    "unsaved": "尚未保存",
+    "undo": "撤销",
+    "redo": "重做",
+    "draft": "此标签页有未保存的草稿。恢复后请核对内容再保存。",
+    "restore": "恢复草稿",
+    "discard": "丢弃草稿",
+    "leave": "工作流尚未保存，确定离开当前页面？",
+    "repair": "校验并恢复工作流",
+    "executed": "应用 {appKey} · 近 {days} 天 · {question}",
+    "copyQuestion": "复制问题",
+    "editQuestion": "回填问题和时间",
+    "recent": "最近问题",
+    "mapSource": "应用 {app} · 近 {days} 天 · 范围 {range} · {time} 更新",
+    "fullMap": "全部区域",
+    "network": "网络请求失败，请检查连接后重试。",
+    "basemap": "底图加载失败，请检查地图服务配置。",
+    "model": "三维模型加载失败，请检查模型数据。",
+    "stale": "数据可能已过期，上次完整刷新时间为 {time}。",
+    "noRefresh": "暂无记录",
+    "expired": "数据已超过有效期，请刷新。",
+    "forbidden": "当前账号无权查看云服务数据。",
+    "notEnabled": "未找到云服务接口。单机模式下请确认是否已启用云服务。",
+    "unavailable": "云服务暂时不可用。{reason}",
+    "lanesFailed": "泳道数据刷新失败，路由数据已更新。",
+    "routesFailed": "路由数据刷新失败，泳道数据已更新。",
+    "instanceChanged": "返回的实例与当前实例不符，请重新查询。",
+    "confirmLevel": "确定将服务 {serviceId} 的实例 {instanceId} 中 {name} 的配置级别从“{old}”改为“{level}”？",
+    "restoreTime": "日志级别恢复时间",
+    "manual": "手动恢复",
+    "restoreIn": "{minutes} 分钟后尝试恢复",
+    "restoreHint": " 本页将在 {minutes} 分钟后尝试恢复原配置。关闭、刷新或卸载页面会取消恢复，请保持页面打开。",
+    "restoreSkipped": "{name} 当前配置已变更或无法核对，已跳过恢复。",
+    "restoreFailed": "未能恢复 {name} 的日志级别，请手动检查。"
+  },
   "pages": {
     "outside": {
       "emptyLink": "暂未配置有效的外部嵌入页面地址",
@@ -1507,6 +1558,11 @@
     },
     "dashboard": {
       "console": {
+        "todoFailed": "待办加载失败",
+        "noticeFailed": "公告加载失败",
+        "showingPrevious": "仍显示上次加载的内容",
+        "updatedAt": "数据更新于 {time}",
+        "partialFailure": "总览或快捷入口未能更新，请点击刷新重试。",
         "greetingMorning": "早上好，{name}",
         "greetingForenoon": "上午好，{name}",
         "greetingAfternoon": "下午好，{name}",
@@ -2660,6 +2716,9 @@
         "keyListTitle": "{name} · 键（{count}）",
         "keyListEmpty": "键列表（请选择左侧缓存）",
         "clearGroupBtn": "清空该组",
+        "clearResult": "「{name}」清理结果：成功 {succeeded} 个，失败 {failed} 个，未处理 {skipped} 个。",
+        "missing": "缓存键不存在。",
+        "expired": "缓存键已过期。",
         "colKey": "键",
         "colOperation": "操作",
         "viewBtn": "查看",
@@ -2954,6 +3013,12 @@
         "handleDetail": "{user}（{time}）：{note}"
       },
       "monitor": {
+        "failed": "获取失败",
+        "unavailable": "暂不可用",
+        "forbidden": "无权查看",
+        "missing": "缺少数据",
+        "limitStatus": "上限 {status}",
+        "timing": "累计耗时 {total} / 单次最大 {max}",
         "title": "服务监控",
         "dbDoc": "数据库文档",
         "refresh": "刷新",
@@ -3168,6 +3233,13 @@
         "unbindSuccess": "已解绑"
       },
       "report": {
+        "nameTooLong": "报表名称不能超过 64 个字符",
+        "invalidConfig": "图表配置无效，请检查图表类型和数据集。",
+        "invalidDataset": "数据格式异常，无法绘图。",
+        "datasetFailed": "数据集加载失败",
+        "emptyDataset": "数据集暂无记录，请稍后再查看。",
+        "completeness": "已获取 {ready} / {total} 个图表的数据",
+        "updatedAt": "更新于 {time}",
         "createReport": "新建报表",
         "searchName": "按报表名称查找",
         "search": "查询",
@@ -3358,6 +3430,8 @@
         "none": "暂无已启用的生成方案，请先保存并启用方案以自动填充模块、包名与作者信息"
       },
       "gen": {
+        "tablePreview": "代码预览 · {name}",
+        "retryPreview": "预览失败，重试",
         "datasource": "数据源",
         "dsName": "名称",
         "dsDriver": "驱动",
@@ -3584,6 +3658,7 @@
         "msgDeployed": "流程已发布"
       },
       "flowGraph": {
+        "errAiDuplicateKey": "「{name}」的{mapping}中，第 {first} 行和第 {row} 行的键「{key}」重复，请修改或删除其中一行。",
         "designGraph": "图形设计流程",
         "refresh": "刷新",
         "flowCode": "流程编码",
@@ -4110,6 +4185,7 @@
       "sceneName": "场景名称",
       "sceneNamePlaceholder": "请输入场景名称",
       "sceneNameRequired": "请输入场景名称",
+      "webglFallback": "当前环境不支持三维渲染，已切回二维地图。",
       "selectScene": "选择场景",
       "basemap": "底图",
       "style": "样式",

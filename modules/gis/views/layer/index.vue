@@ -274,6 +274,7 @@
     ingestAny,
     type GisLayerRow
   } from '@/api/gis'
+  import { useMapLifetime } from '@/gis/mapLifetime'
   import { bootLabMap, type LabMapBag } from '@/gis/labBoot'
   import { rememberedOrFirst } from '@/gis/preferProvider'
   import { paintLayerOnMap } from '@/gis/paintLayer'
@@ -313,6 +314,7 @@
   /** 只有矢量/热力需要贴要素数据，栅格与三维切片填地址 */
   const isPayload = computed(() => !isRaster.value && !isTileset.value)
   const hostedTilesets = ref<string[]>([])
+  const lifetime = useMapLifetime()
   let bag: LabMapBag | undefined
 
   const kindText = (kind?: string): string => {
@@ -532,11 +534,15 @@
 
   onMounted(async () => {
     const status = await fetchGisStatus()
+    if (!lifetime.alive()) return
     hostedTilesets.value = status.tilesets ?? []
     const provider = rememberedOrFirst(status.providers)
     await nextTick()
+    if (!lifetime.alive()) return
     if (mapHost.value) {
-      bag = await bootLabMap(mapHost.value, provider)
+      const created = await lifetime.acquire(bootLabMap(mapHost.value, provider))
+      if (!created || !lifetime.alive()) return
+      bag = created
     }
     await load()
   })
@@ -558,7 +564,6 @@
 
   onBeforeUnmount(() => {
     closeOverlays()
-    bag?.destroy()
     bag = undefined
   })
 </script>

@@ -174,15 +174,37 @@
     <!-- 设计器 -->
     <ElDialog
       v-model="designerVisible"
-      :title="$t('pages.system.formDesigner.designerTitle', { name: current?.name || '' })"
+      :title="$t('pages.system.formDesigner.designerTitle', { name: designTarget?.name || '' })"
       fullscreen
       class="fd-designer-dialog"
       :destroy-on-close="true"
       :close-on-click-modal="false"
     >
-      <div class="fc-designer-scroll">
+      <ElAlert
+        v-if="design.status.value === 'error'"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" type="primary" link @click="retryDesign">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
+      <div
+        v-else
+        class="fc-designer-scroll"
+        v-loading="design.status.value === 'loading' || designSaving"
+        :inert="!designReady"
+      >
+        <ElAlert
+          v-if="designConflict"
+          type="warning"
+          :closable="false"
+          :title="$t('common.session.changed')"
+        />
         <FcDesigner
           v-if="designerVisible"
+          :key="design.seq.value"
           ref="designerRef"
           :config="designerConfig"
           class="fc-designer-inner"
@@ -197,6 +219,7 @@
           data-gate-action="edit"
           type="primary"
           :loading="designSaving"
+          :disabled="!designReady"
           @click="saveDesign"
           >{{ $t('pages.system.formDesigner.saveDesign') }}</ElButton
         >
@@ -206,33 +229,64 @@
     <!-- 填报（运行时渲染） -->
     <ElDialog
       v-model="fillVisible"
-      :title="$t('pages.system.formDesigner.fillTitle', { name: current?.name || '' })"
+      :title="$t('pages.system.formDesigner.fillTitle', { name: fillTarget?.name || '' })"
       width="min(720px, 94vw)"
       align-center
       class="form-fill-dialog"
       :destroy-on-close="true"
       :close-on-click-modal="false"
     >
-      <div v-if="fillEmpty" class="form-empty">{{ $t('pages.system.formDesigner.fillEmpty') }}</div>
-      <FormCreate
-        v-else-if="fillVisible"
-        v-model:api="fApi"
-        :rule="fillRule"
-        :option="fillOption"
-        @submit="onFillSubmit"
-      />
+      <ElAlert
+        v-if="fill.status.value === 'error'"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" type="primary" link @click="retryFill">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
+      <ElSkeleton v-else-if="fill.status.value === 'loading'" animated :rows="4" />
+      <template v-else-if="fillVisible && fill.data.value">
+        <div v-if="!fill.data.value.schema" class="form-empty">{{
+          $t('pages.system.formDesigner.fillEmpty')
+        }}</div>
+        <div v-else v-loading="fillSubmitting" :inert="fillSubmitting">
+          <FormCreate
+            :key="fill.seq.value"
+            :rule="fill.data.value.rule"
+            :option="fill.data.value.option"
+            @submit="fill.data.value.submit"
+          />
+        </div>
+      </template>
     </ElDialog>
 
     <!-- 填报记录 -->
     <ElDialog
       v-model="recordsVisible"
-      :title="$t('pages.system.formDesigner.recordsTitle', { name: current?.name || '' })"
+      :title="$t('pages.system.formDesigner.recordsTitle', { name: recordsTarget?.name || '' })"
       width="min(720px, 94vw)"
       align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElTable v-if="recordsVisible" v-loading="recordsLoading" :data="records" max-height="420">
+      <ElAlert
+        v-if="recordPage.status.value === 'error'"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" type="primary" link @click="loadRecords">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
+      <ElTable
+        v-else-if="recordsVisible"
+        v-loading="recordsLoading"
+        :data="records"
+        max-height="420"
+      >
         <template #empty>
           <span>{{ $t('pages.system.formDesigner.emptyRecords') }}</span>
         </template>
@@ -274,7 +328,19 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import {
+    computed,
+    nextTick,
+    onDeactivated,
+    onMounted,
+    onBeforeUnmount,
+    reactive,
+    ref,
+    shallowRef,
+    watch
+  } from 'vue'
+  import { useAsyncSession } from '@/hooks/core/useAsyncSession'
+  import { cloneFormValue } from '@/utils/form/deepClone'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -336,7 +402,6 @@
   const tableData = ref<any[]>([])
   const loading = ref(true)
   const keyword = ref('')
-  const current = ref<any>(null)
   const pagination = reactive({ current: 1, size: 20, total: 0 })
   const designerConfig = { showAi: false }
 
@@ -362,24 +427,122 @@
     ]
   }))
 
-  // 设计器
+  interface FormTarget {
+    id: string | number
+    name: string
+    formKey: string
+    status?: number
+    remark?: string
+  }
+  interface DesignerApi {
+    setRule(rule: unknown[]): void
+    setOption(option: Record<string, unknown>): void
+    getJson(): string
+    getOption(): Record<string, unknown>
+  }
+  const snapshot = ({ id = '', name = '', formKey = '', status, remark }: Partial<FormTarget>) =>
+    Object.freeze({ id, name, formKey, status, remark })
+
+  const readDefinition = async (target: FormTarget) => {
+    if (target.id === '' || !target.formKey) throw new Error('Missing form identity')
+    const detail = await fetchFormDetail(target.id)
+    if (
+      !target.formKey ||
+      !detail ||
+      typeof detail !== 'object' ||
+      Array.isArray(detail) ||
+      (detail.id != null && String(detail.id) !== String(target.id)) ||
+      (detail.formKey != null && detail.formKey !== target.formKey) ||
+      (!('formSchema' in detail) && detail.id == null && !detail.formKey)
+    ) {
+      throw new Error('Invalid form identity')
+    }
+    const schema: unknown = detail.formSchema ?? ''
+    const config: unknown = detail.formOption ?? ''
+    if (typeof schema !== 'string' || typeof config !== 'string')
+      throw new Error('Invalid definition')
+    return { target, schema, config }
+  }
+  const parseDefinition = async (target: FormTarget) => {
+    const source = await readDefinition(target)
+    const { schema, config } = source
+    const rule: unknown = schema ? formCreate.parseJson(schema) : []
+    const option: unknown = config ? JSON.parse(config) : {}
+    if (
+      !Array.isArray(rule) ||
+      (schema && !Array.isArray(JSON.parse(schema))) ||
+      !option ||
+      typeof option !== 'object' ||
+      Array.isArray(option)
+    )
+      throw new Error('Invalid form')
+    return { ...source, rule, option: option as Record<string, unknown> }
+  }
+  type Definition = Awaited<ReturnType<typeof parseDefinition>>
   const designerVisible = ref(false)
-  const designerRef = ref<any>()
+  const designerRef = shallowRef<DesignerApi>()
+  const designTarget = shallowRef<FormTarget>()
+  const design = useAsyncSession<Definition, FormTarget['id']>()
+  const designSaving = ref(false)
+  const designConflict = ref(false)
+  const designReady = computed(
+    () =>
+      designerVisible.value &&
+      design.status.value === 'ready' &&
+      design.data.value?.target === designTarget.value &&
+      !designSaving.value &&
+      !designConflict.value
+  )
 
-  // 填报
   const fillVisible = ref(false)
-  const fillEmpty = ref(false)
-  const fillRule = ref<any[]>([])
-  const fillOption = ref<Record<string, any>>({})
-  const fApi = ref<any>()
+  const fillTarget = shallowRef<FormTarget>()
+  const fillSubmitting = ref(false)
+  const fill = useAsyncSession<
+    Definition & { submit: (data: Record<string, unknown>) => Promise<void> },
+    FormTarget['id']
+  >()
 
-  // 记录
   const recordsVisible = ref(false)
-  const recordsLoading = ref(false)
-  const records = ref<any[]>([])
+  const recordsTarget = shallowRef<FormTarget>()
+  const recordPage = useAsyncSession<{ records: Record<string, unknown>[]; total: number }>()
+  const recordsLoading = computed(() => recordPage.status.value === 'loading')
+  const records = computed(() => recordPage.data.value?.records ?? [])
   const recordsPagination = reactive({ current: 1, size: 20, total: 0 })
 
+  watch(
+    designerVisible,
+    (visible) => {
+      if (visible) return
+      design.reset()
+      designTarget.value = undefined
+      designSaving.value = designConflict.value = false
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    fillVisible,
+    (visible) => {
+      if (visible) return
+      fill.reset()
+      fillTarget.value = undefined
+      fillSubmitting.value = false
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    recordsVisible,
+    (visible) => {
+      if (visible) return
+      recordPage.reset()
+      recordsTarget.value = undefined
+      recordsPagination.total = 0
+    },
+    { flush: 'sync' }
+  )
+  let createSeq = 0
+  let listSeq = 0
   const loadData = async (): Promise<void> => {
+    const seq = ++listSeq
     loading.value = true
     try {
       const resp = await fetchFormPage({
@@ -387,12 +550,13 @@
         pageSize: pagination.size,
         name: keyword.value.trim() || undefined
       })
+      if (seq !== listSeq) return
       tableData.value = resp?.records ?? []
       pagination.total = Number(resp?.totalRow ?? 0)
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      loading.value = false
+      if (seq === listSeq) loading.value = false
     }
   }
 
@@ -432,143 +596,157 @@
 
   const creating = ref(false)
 
+  watch(
+    createVisible,
+    () => {
+      createSeq++
+      creating.value = false
+    },
+    { flush: 'sync' }
+  )
+  onBeforeUnmount(() => {
+    createSeq++
+    listSeq++
+  })
   const submitCreate = async (): Promise<void> => {
-    if (!createRef.value || creating.value) return
-    await createRef.value.validate(async (valid) => {
-      if (!valid) return
-      creating.value = true
-      try {
-        await fetchSubmitForm({ ...createForm, status: 1 })
-        createVisible.value = false
-        pagination.current = 1
-        await loadData()
-        // 直接进入设计
-        const row = tableData.value.find((f) => f.formKey === createForm.formKey)
-        if (row) openDesigner(row)
-      } catch {
-        /* http 拦截器已弹错 */
-      } finally {
-        creating.value = false
-      }
+    if (!createVisible.value || !createRef.value || creating.value) return
+    const seq = createSeq
+    creating.value = true
+    try {
+      if (!(await createRef.value.validate()) || seq !== createSeq) return
+      const data = { ...createForm, status: 1 }
+      const key = createForm.formKey
+      await fetchSubmitForm(data)
+      if (seq !== createSeq) return
+      pagination.current = 1
+      await loadData()
+      if (seq !== createSeq) return
+      createVisible.value = false
+      const row = tableData.value.find((f) => f.formKey === key)
+      if (row) void openDesigner(row)
+    } catch {
+      // 校验和请求错误由表单与请求层展示。
+    } finally {
+      if (seq === createSeq) creating.value = false
+    }
+  }
+
+  const openDesigner = (row: Partial<FormTarget>) => {
+    createVisible.value = fillVisible.value = recordsVisible.value = false
+    const target = snapshot(row)
+    designTarget.value = target
+    designSaving.value = designConflict.value = false
+    designerVisible.value = true
+    return design.run(target.id, async (signal) => {
+      const definition = await parseDefinition(target)
+      await nextTick()
+      if (signal.aborted) return definition
+      const editor = designerRef.value
+      if (!editor) throw new Error('Missing designer')
+      if (definition.schema) editor.setRule(definition.rule)
+      if (definition.config) editor.setOption(definition.option)
+      return definition
     })
   }
-
-  const openDesigner = async (row: any): Promise<void> => {
-    createVisible.value = false
-    fillVisible.value = false
-    recordsVisible.value = false
-    current.value = row
-    try {
-      const detail = await fetchFormDetail(row.id)
-      designerVisible.value = true
-      await nextTick()
-      // 回显已有设计
-      if (detail?.formSchema) {
-        try {
-          designerRef.value?.setRule(formCreate.parseJson(detail.formSchema))
-          if (detail.formOption) designerRef.value?.setOption(JSON.parse(detail.formOption))
-        } catch (e) {
-          console.warn('表单设计回显失败', e)
-        }
-      }
-    } catch {
-      /* http 拦截器已弹错 */
-    }
+  const retryDesign = () => {
+    if (designTarget.value) void openDesigner(designTarget.value)
   }
-
-  const designSaving = ref(false)
 
   const saveDesign = async (): Promise<void> => {
-    if (!current.value || !designerRef.value || designSaving.value) return
+    const source = design.data.value
+    const editor = designerRef.value
+    if (!designReady.value || !source || !editor) return
+    const seq = design.seq.value
+    const { target } = source
     designSaving.value = true
     try {
-      const rule = designerRef.value.getJson() // 规则 JSON 字符串
-      const option = JSON.stringify(designerRef.value.getOption())
-      await fetchSubmitForm({
-        id: current.value.id,
-        name: current.value.name,
-        formKey: current.value.formKey,
-        formSchema: rule,
-        formOption: option,
-        status: current.value.status ?? 1,
-        remark: current.value.remark
-      })
+      const formSchema = editor.getJson()
+      const option = editor.getOption()
+      let validSchema = false
+      try {
+        validSchema = Array.isArray(JSON.parse(formSchema))
+      } catch {
+        // 设计器序列化失败时保留当前内容。
+      }
+      if (!validSchema || !option || typeof option !== 'object' || Array.isArray(option)) {
+        ElMessage.error(t('common.session.invalidForm'))
+        return
+      }
+      const formOption = JSON.stringify(option)
+      // 接口没有版本号，写入前用原始字符串比对，避免覆盖别处已更新的定义。
+      const latest = await readDefinition(target)
+      if (seq !== design.seq.value || editor !== designerRef.value) return
+      if (source.schema !== latest.schema || source.config !== latest.config) {
+        designConflict.value = true
+        return
+      }
+      await fetchSubmitForm({ ...target, formSchema, formOption, status: target.status ?? 1 })
+      if (seq !== design.seq.value) return
       designerVisible.value = false
-      loadData()
+      void loadData()
     } catch {
-      /* http 拦截器已弹错 */
+      // 保存失败保留设计器和草稿。
     } finally {
-      designSaving.value = false
+      if (seq === design.seq.value) designSaving.value = false
     }
   }
 
-  const fillSubmitting = ref(false)
-
-  const openFill = async (row: any): Promise<void> => {
-    createVisible.value = false
-    designerVisible.value = false
-    recordsVisible.value = false
-    current.value = row
-    try {
-      const detail = await fetchFormDetail(row.id)
-      if (!detail?.formSchema) {
-        fillEmpty.value = true
-        fillVisible.value = true
-        return
-      }
-      try {
-        fillRule.value = formCreate.parseJson(detail.formSchema)
-      } catch {
-        fillEmpty.value = true
-        fillVisible.value = true
-        ElMessage.warning(t('pages.system.formDesigner.fillEmpty'))
-        return
-      }
-      let opt: Record<string, any> = {}
-      if (detail.formOption) {
+  const openFill = (row: Partial<FormTarget>) => {
+    createVisible.value = designerVisible.value = recordsVisible.value = false
+    const target = snapshot(row)
+    fillTarget.value = target
+    fillVisible.value = true
+    fillSubmitting.value = false
+    return fill.run(target.id, async () => {
+      const seq = fill.seq.value
+      const definition = await parseDefinition(target)
+      definition.option.submitBtn ??= { show: true, innerText: t('table.form.submit') }
+      // 事件处理器随规则一起创建，旧组件晚到的 submit 无法使用新表单键。
+      const submit = async (data: Record<string, unknown>) => {
+        if (
+          !fillVisible.value ||
+          seq !== fill.seq.value ||
+          !definition.schema ||
+          fill.status.value !== 'ready' ||
+          fillTarget.value !== target ||
+          fillSubmitting.value
+        )
+          return
+        fillSubmitting.value = true
         try {
-          opt = JSON.parse(detail.formOption) || {}
+          await fetchSubmitFormData(target.formKey, cloneFormValue(data))
+          if (seq === fill.seq.value) fillVisible.value = false
         } catch {
-          opt = {}
+          // 失败后可再次提交当前草稿。
+        } finally {
+          if (seq === fill.seq.value) fillSubmitting.value = false
         }
       }
-      fillEmpty.value = false
-      opt.submitBtn = opt.submitBtn ?? { show: true, innerText: t('table.form.submit') }
-      fillOption.value = opt
-      fillVisible.value = true
-    } catch {
-      /* http 拦截器已弹错 */
-    }
+      return { ...definition, submit }
+    })
   }
-
-  const onFillSubmit = async (formData: Record<string, any>): Promise<void> => {
-    if (fillSubmitting.value) return
-    fillSubmitting.value = true
-    try {
-      await fetchSubmitFormData(current.value.formKey, formData)
-      fillVisible.value = false
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      fillSubmitting.value = false
-    }
+  const retryFill = () => {
+    if (fillTarget.value) void openFill(fillTarget.value)
   }
 
   const loadRecords = async (): Promise<void> => {
-    if (!current.value?.formKey) return
-    recordsLoading.value = true
-    try {
-      const resp = await fetchFormData(current.value.formKey, {
-        pageNum: recordsPagination.current,
-        pageSize: recordsPagination.size
-      })
-      records.value = resp?.records ?? []
-      recordsPagination.total = Number(resp?.totalRow ?? 0)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      recordsLoading.value = false
-    }
+    const target = recordsTarget.value
+    if (!recordsVisible.value || !target) return
+    const params = { pageNum: recordsPagination.current, pageSize: recordsPagination.size }
+    recordsPagination.total = 0
+    await recordPage.run(
+      target.formKey,
+      async () => {
+        const page = await fetchFormData(target.formKey, params)
+        if (!Array.isArray(page?.records)) throw new Error('Invalid records')
+        return { records: page.records, total: Number(page.totalRow ?? 0) }
+      },
+      {
+        onSuccess: (page) => {
+          recordsPagination.total = page.total
+        }
+      }
+    )
   }
 
   const handleRecordsSizeChange = (): void => {
@@ -576,11 +754,11 @@
     loadRecords()
   }
 
-  const openRecords = async (row: any): Promise<void> => {
+  const openRecords = async (row: FormTarget): Promise<void> => {
     createVisible.value = false
     designerVisible.value = false
     fillVisible.value = false
-    current.value = row
+    recordsTarget.value = snapshot(row)
     recordsPagination.current = 1
     recordsVisible.value = true
     await loadRecords()

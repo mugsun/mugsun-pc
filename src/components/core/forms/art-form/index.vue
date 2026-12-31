@@ -104,7 +104,7 @@
 <script setup lang="ts">
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { toRaw, type Component } from 'vue'
+  import { type Component } from 'vue'
   import {
     ElCascader,
     ElCheckbox,
@@ -124,6 +124,7 @@
     type FormInstance
   } from 'element-plus'
   import { calculateResponsiveSpan, type ResponsiveBreakpoint } from '@/utils/form/responsive'
+  import { cloneFormValue } from '@/utils/form/deepClone'
 
   defineOptions({ name: 'ArtForm' })
 
@@ -248,25 +249,7 @@
 
   // 保存组件初始化时的表单快照，用于 reset 时恢复默认值。
   const cloneModelValue = (value: Record<string, any> | undefined) => {
-    if (!value) return {}
-
-    const deepClone = (source: unknown): unknown => {
-      if (Array.isArray(source)) {
-        return source.map((item) => deepClone(item))
-      }
-
-      if (source && typeof source === 'object') {
-        const rawSource = toRaw(source)
-        return Object.keys(rawSource).reduce<Record<string, unknown>>((accumulator, key) => {
-          accumulator[key] = deepClone((rawSource as Record<string, unknown>)[key])
-          return accumulator
-        }, {})
-      }
-
-      return source
-    }
-
-    return deepClone(toRaw(value)) as Record<string, any>
+    return value ? cloneFormValue(value) : {}
   }
 
   initialModelValue.value = cloneModelValue(modelValue.value)
@@ -377,6 +360,10 @@
         .map((item) => sanitizeOutputValue(item))
         .filter((item) => item !== undefined)
       return sanitizedArray.length === 0 && options.removeEmptyArray ? undefined : sanitizedArray
+    }
+
+    if (value instanceof Date) {
+      return new Date(value.getTime())
     }
 
     if (value && typeof value === 'object') {

@@ -89,10 +89,21 @@
     <!-- 消息区 -->
     <main
       class="ai-dchat__main"
+      v-loading="historyLoading"
       tabindex="0"
       :aria-label="$t('aiDrawer.messages')"
       @click="onMainClick"
     >
+      <ElAlert
+        v-if="historyError"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" link @click="selectSession(activeSession)">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
       <div v-if="!messages.length" class="ai-dchat__welcome">
         <Welcome
           variant="borderless"
@@ -222,155 +233,158 @@
 
     <!-- 输入卡片 -->
     <div ref="composerRef" class="ai-dchat__composer" @keydown.capture="onComposerTab">
-      <XSender
-        ref="senderRef"
-        class="ai-dchat__sender"
-        :placeholder="$t('aiDrawer.placeholder')"
-        :auto-focus="true"
-        :disabled="false"
-        submit-type="enter"
-        :custom-style="senderStyle"
-        @change="onSenderChange"
-        @submit="onSubmit"
-      >
-        <template #action-list><span /></template>
-        <template #footer>
-          <div class="ai-dchat__toolbar">
-            <div class="ai-dchat__chips">
-              <template v-if="!narrow">
-                <ElDropdown
-                  trigger="click"
-                  placement="top-start"
-                  max-height="280px"
-                  popper-class="ai-dchat-chip-menu"
-                  @command="pickModel"
-                >
-                  <button type="button" class="ai-dchat__chip" :aria-label="$t('aiDrawer.model')">
-                    <ElTooltip :content="modelLabel" placement="top" :show-after="300">
-                      <span class="ai-dchat__chip-text">{{ modelLabel }}</span>
-                    </ElTooltip>
-                    <ElIcon :size="12"><ArrowDown /></ElIcon>
-                  </button>
-                  <template #dropdown>
-                    <ElDropdownMenu>
-                      <ElDropdownItem
+      <KeepAlive :max="12">
+        <XSender
+          :key="activeId ?? 'new'"
+          ref="senderRef"
+          class="ai-dchat__sender"
+          :placeholder="$t('aiDrawer.placeholder')"
+          :auto-focus="true"
+          :disabled="false"
+          submit-type="enter"
+          :custom-style="senderStyle"
+          @change="onSenderChange"
+          @submit="onSubmit"
+        >
+          <template #action-list><span /></template>
+          <template #footer>
+            <div class="ai-dchat__toolbar">
+              <div class="ai-dchat__chips">
+                <template v-if="!narrow">
+                  <ElDropdown
+                    trigger="click"
+                    placement="top-start"
+                    max-height="280px"
+                    popper-class="ai-dchat-chip-menu"
+                    @command="pickModel"
+                  >
+                    <button type="button" class="ai-dchat__chip" :aria-label="$t('aiDrawer.model')">
+                      <ElTooltip :content="modelLabel" placement="top" :show-after="300">
+                        <span class="ai-dchat__chip-text">{{ modelLabel }}</span>
+                      </ElTooltip>
+                      <ElIcon :size="12"><ArrowDown /></ElIcon>
+                    </button>
+                    <template #dropdown>
+                      <ElDropdownMenu>
+                        <ElDropdownItem
+                          v-for="m in chatModels"
+                          :key="m.id"
+                          :command="m.id"
+                          :class="{ 'is-active': m.id === modelId }"
+                          >{{ m.modelName }}</ElDropdownItem
+                        >
+                        <ElDropdownItem v-if="!chatModels.length" disabled>{{
+                          $t('aiDrawer.noModel')
+                        }}</ElDropdownItem>
+                      </ElDropdownMenu>
+                    </template>
+                  </ElDropdown>
+                  <ElDropdown
+                    trigger="click"
+                    placement="top-start"
+                    max-height="280px"
+                    popper-class="ai-dchat-chip-menu"
+                    @command="pickKnowledge"
+                  >
+                    <button
+                      type="button"
+                      class="ai-dchat__chip"
+                      :class="{ 'is-placeholder': !knowledgeId }"
+                      :aria-label="$t('aiDrawer.knowledge')"
+                    >
+                      <ElTooltip :content="knowledgeLabel" placement="top" :show-after="300">
+                        <span class="ai-dchat__chip-text">{{ knowledgeLabel }}</span>
+                      </ElTooltip>
+                      <ElIcon :size="12"><ArrowDown /></ElIcon>
+                    </button>
+                    <template #dropdown>
+                      <ElDropdownMenu>
+                        <ElDropdownItem :command="NONE">{{
+                          $t('aiDrawer.noKnowledge')
+                        }}</ElDropdownItem>
+                        <ElDropdownItem
+                          v-for="k in knowledgeList"
+                          :key="k.id"
+                          :command="k.id"
+                          :class="{ 'is-active': k.id === knowledgeId }"
+                          >{{ k.name }}</ElDropdownItem
+                        >
+                      </ElDropdownMenu>
+                    </template>
+                  </ElDropdown>
+                </template>
+                <ElPopover v-else trigger="click" placement="top-start" :width="260">
+                  <template #reference>
+                    <ElButton
+                      data-gate-action="edit"
+                      text
+                      class="ai-dchat__icon-btn"
+                      :aria-label="$t('aiDrawer.settings')"
+                    >
+                      <ElIcon :size="16"><Setting /></ElIcon>
+                    </ElButton>
+                  </template>
+                  <div class="ai-dchat__settings">
+                    <label>{{ $t('aiDrawer.model') }}</label>
+                    <ElSelect
+                      :model-value="modelId ?? undefined"
+                      :placeholder="$t('aiDrawer.selectModel')"
+                      :teleported="false"
+                      @change="pickModel"
+                    >
+                      <ElOption
                         v-for="m in chatModels"
                         :key="m.id"
-                        :command="m.id"
-                        :class="{ 'is-active': m.id === modelId }"
-                        >{{ m.modelName }}</ElDropdownItem
-                      >
-                      <ElDropdownItem v-if="!chatModels.length" disabled>{{
-                        $t('aiDrawer.noModel')
-                      }}</ElDropdownItem>
-                    </ElDropdownMenu>
-                  </template>
-                </ElDropdown>
-                <ElDropdown
-                  trigger="click"
-                  placement="top-start"
-                  max-height="280px"
-                  popper-class="ai-dchat-chip-menu"
-                  @command="pickKnowledge"
+                        :label="m.modelName"
+                        :value="m.id"
+                      />
+                    </ElSelect>
+                    <label>{{ $t('aiDrawer.knowledge') }}</label>
+                    <ElSelect
+                      :model-value="knowledgeId ?? NONE"
+                      :teleported="false"
+                      @change="pickKnowledge"
+                    >
+                      <ElOption :label="$t('aiDrawer.noKnowledge')" :value="NONE" />
+                      <ElOption
+                        v-for="k in knowledgeList"
+                        :key="k.id"
+                        :label="k.name"
+                        :value="k.id"
+                      />
+                    </ElSelect>
+                  </div>
+                </ElPopover>
+              </div>
+              <div class="ai-dchat__actions">
+                <ElTooltip
+                  :content="streaming ? $t('aiDrawer.stop') : $t('aiDrawer.send')"
+                  placement="top"
                 >
                   <button
                     type="button"
-                    class="ai-dchat__chip"
-                    :class="{ 'is-placeholder': !knowledgeId }"
-                    :aria-label="$t('aiDrawer.knowledge')"
+                    class="ai-dchat__send"
+                    :class="{ 'is-stop': streaming }"
+                    :disabled="!streaming && (senderEmpty || historyLoading || preparing)"
+                    :aria-label="streaming ? $t('aiDrawer.stop') : $t('aiDrawer.send')"
+                    @click="streaming ? stopStream() : onSubmit()"
                   >
-                    <ElTooltip :content="knowledgeLabel" placement="top" :show-after="300">
-                      <span class="ai-dchat__chip-text">{{ knowledgeLabel }}</span>
-                    </ElTooltip>
-                    <ElIcon :size="12"><ArrowDown /></ElIcon>
+                    <span v-if="streaming" class="ai-dchat__stop-square" />
+                    <ElIcon v-else :size="16"><Top /></ElIcon>
                   </button>
-                  <template #dropdown>
-                    <ElDropdownMenu>
-                      <ElDropdownItem :command="NONE">{{
-                        $t('aiDrawer.noKnowledge')
-                      }}</ElDropdownItem>
-                      <ElDropdownItem
-                        v-for="k in knowledgeList"
-                        :key="k.id"
-                        :command="k.id"
-                        :class="{ 'is-active': k.id === knowledgeId }"
-                        >{{ k.name }}</ElDropdownItem
-                      >
-                    </ElDropdownMenu>
-                  </template>
-                </ElDropdown>
-              </template>
-              <ElPopover v-else trigger="click" placement="top-start" :width="260">
-                <template #reference>
-                  <ElButton
-                    data-gate-action="edit"
-                    text
-                    class="ai-dchat__icon-btn"
-                    :aria-label="$t('aiDrawer.settings')"
-                  >
-                    <ElIcon :size="16"><Setting /></ElIcon>
-                  </ElButton>
-                </template>
-                <div class="ai-dchat__settings">
-                  <label>{{ $t('aiDrawer.model') }}</label>
-                  <ElSelect
-                    :model-value="modelId ?? undefined"
-                    :placeholder="$t('aiDrawer.selectModel')"
-                    :teleported="false"
-                    @change="pickModel"
-                  >
-                    <ElOption
-                      v-for="m in chatModels"
-                      :key="m.id"
-                      :label="m.modelName"
-                      :value="m.id"
-                    />
-                  </ElSelect>
-                  <label>{{ $t('aiDrawer.knowledge') }}</label>
-                  <ElSelect
-                    :model-value="knowledgeId ?? NONE"
-                    :teleported="false"
-                    @change="pickKnowledge"
-                  >
-                    <ElOption :label="$t('aiDrawer.noKnowledge')" :value="NONE" />
-                    <ElOption
-                      v-for="k in knowledgeList"
-                      :key="k.id"
-                      :label="k.name"
-                      :value="k.id"
-                    />
-                  </ElSelect>
-                </div>
-              </ElPopover>
+                </ElTooltip>
+              </div>
             </div>
-            <div class="ai-dchat__actions">
-              <ElTooltip
-                :content="streaming ? $t('aiDrawer.stop') : $t('aiDrawer.send')"
-                placement="top"
-              >
-                <button
-                  type="button"
-                  class="ai-dchat__send"
-                  :class="{ 'is-stop': streaming }"
-                  :disabled="!streaming && senderEmpty"
-                  :aria-label="streaming ? $t('aiDrawer.stop') : $t('aiDrawer.send')"
-                  @click="streaming ? stopStream() : onSubmit()"
-                >
-                  <span v-if="streaming" class="ai-dchat__stop-square" />
-                  <ElIcon v-else :size="16"><Top /></ElIcon>
-                </button>
-              </ElTooltip>
-            </div>
-          </div>
-        </template>
-      </XSender>
+          </template>
+        </XSender>
+      </KeepAlive>
       <div class="ai-dchat__disclaimer">{{ $t('aiDrawer.disclaimer') }}</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { computed, nextTick, onMounted, ref, watch } from 'vue'
+  import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useClipboard, useElementSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -390,6 +404,7 @@
   import { hasPerm } from '@/utils/permission'
   import { handleCodeCopy, renderMarkdown } from '../renderMarkdown'
   import { displaySessionTitle, newSessionTitle } from '../sessionTitle'
+  import { useAiSession, type GenerationState } from '../useAiSession'
   import { newTraceId } from '../../shared/traceId'
   import AiDrawerCloseButton from './AiDrawerCloseButton.vue'
   import { SESSION_GROUP_ORDER, sessionGroupOf } from './drawerLayout'
@@ -425,6 +440,7 @@
     requestId?: string
     refs?: Array<{ content?: string; score?: number; source?: string }>
     pending?: boolean
+    state?: GenerationState
     /** 出错前后端是否已写入这次提问（收到过 SSE 事件） */
     persisted?: boolean
     error?: string
@@ -455,9 +471,14 @@
   const knowledgeList = ref<any[]>([])
   const modelId = ref<string | number | null>(null)
   const knowledgeId = ref<string | number | null>(null)
-  const streaming = ref(false)
-  const requestId = ref('')
-  const abortCtrl = ref<AbortController | null>(null)
+  const { history, historyLoading, historyError, clear, current, generate, streaming, stopStream } =
+    useAiSession(
+      activeId,
+      messages,
+      () => rootRef.value?.querySelector<HTMLElement>('.elx-bubble-list__list'),
+      fetchAiChatStop
+    )
+  const preparing = ref(false)
   const senderRef = ref<any>(null)
   const senderEmpty = ref(true)
   const historyOpen = ref(false)
@@ -551,24 +572,27 @@
   }
 
   async function selectSession(s: any) {
+    if (streaming.value && activeId.value === s.id) return
     activeId.value = s.id
     activeSession.value = s
     modelId.value = s.modelId || modelId.value
-    const list = await fetchAiMessageList(s.id)
-    let lastQuestion = ''
-    messages.value = (list || []).map((m: any) => {
-      if (m.role === 'user') lastQuestion = m.content || ''
-      return {
-        id: m.id,
-        uid: nextUid(),
-        role: m.role,
-        content: m.content || '',
-        thinkContent: m.thinkContent,
-        modelName: m.modelName,
-        tokens: m.tokens,
-        requestId: m.requestId,
-        question: m.role === 'assistant' ? lastQuestion : undefined
-      }
+    await history(s.id, async () => {
+      const list = await fetchAiMessageList(s.id)
+      let lastQuestion = ''
+      return (list || []).map((m: Omit<ChatMsg, 'uid'>) => {
+        if (m.role === 'user') lastQuestion = m.content || ''
+        return {
+          id: m.id,
+          uid: nextUid(),
+          role: m.role,
+          content: m.content || '',
+          thinkContent: m.thinkContent,
+          modelName: m.modelName,
+          tokens: m.tokens,
+          requestId: m.requestId,
+          question: m.role === 'assistant' ? lastQuestion : undefined
+        }
+      })
     })
   }
 
@@ -582,12 +606,14 @@
 
   async function ensureSession(): Promise<boolean> {
     if (activeId.value) return true
+    const owns = current()
     const row = await fetchSaveAiSession({
       title: newSessionTitle(sessions.value.length + 1),
       source: 'assistant',
       modelId: modelId.value
     })
     await loadSessions(false)
+    if (!owns()) return false
     const found = sessions.value.find((x) => x.id === row?.id) || row
     if (!found?.id) return false
     activeId.value = found.id
@@ -624,7 +650,7 @@
         return
       }
       await fetchClearAiSession(s.id)
-      if (s.id === activeId.value) messages.value = []
+      clear(s.id)
     } else if (command === 'delete') {
       try {
         await ElMessageBox.confirm(
@@ -638,6 +664,7 @@
       await fetchRemoveAiSession(s.id)
       sessions.value = sessions.value.filter((x) => x.id !== s.id)
       if (s.id === activeId.value) newChat()
+      clear(s.id)
     }
   }
 
@@ -659,13 +686,14 @@
   }
 
   // —— 输入 ——
+  watch(activeId, () => nextTick(onSenderChange), { flush: 'post' })
   function onSenderChange() {
     const v = senderRef.value?.getModelValue?.()
     senderEmpty.value = !v?.text?.trim()
   }
 
   function onSubmit() {
-    if (streaming.value) return
+    if (streaming.value || preparing.value || historyLoading.value) return
     const text = String(senderRef.value?.getModelValue?.()?.text || '').trim()
     if (!text) return
     senderRef.value?.onClear?.()
@@ -679,9 +707,18 @@
 
   // —— 发送 / 流式 ——
   async function ask(text: string) {
-    if (!(await ensureSession())) {
-      ElMessage.warning(t('aiChat.createFirst'))
-      return
+    if (streaming.value || preparing.value || historyLoading.value) return
+    if (!activeId.value) {
+      preparing.value = true
+      const ready = await ensureSession()
+        .catch(() => false)
+        .finally(() => {
+          preparing.value = false
+        })
+      if (!ready || historyLoading.value) {
+        ElMessage.warning(t('aiChat.createFirst'))
+        return
+      }
     }
     messages.value.push({ uid: nextUid(), role: 'user', content: text })
     const assistant: ChatMsg = {
@@ -701,16 +738,11 @@
    * 校验阶段就失败（未入库）仍走 stream。
    */
   async function retry(msg: ChatMsg) {
-    if (streaming.value || !msg.question) return
+    if (streaming.value || historyLoading.value || preparing.value || !msg.question) return
     const target = messages.value.find((m) => m.uid === msg.uid)
     if (!target) return
-    target.content = ''
-    target.thinkContent = ''
-    target.refs = undefined
-    target.tokens = undefined
-    target.error = undefined
-    target.pending = true
-
+    const owns = current()
+    preparing.value = true
     let list: any[] | null = null
     if (activeId.value && (target.id == null || target.persisted || target.requestId)) {
       try {
@@ -719,19 +751,27 @@
         list = null
       }
     }
+    preparing.value = false
+    if (!owns() || !messages.value.includes(target) || streaming.value) return
+    target.content = ''
+    target.thinkContent = ''
+    target.refs = undefined
+    target.tokens = undefined
+    target.error = undefined
     const messageId = pickAssistantMessageId(target, list)
     await applyChatRetry(target, messageId, !!activeId.value, {
       regenerate: (id) => regenerate(target, id),
       stream: () => stream(target),
       onNeedRefresh: () => {
         target.pending = false
+        target.state = 'failed'
         target.error = t('aiChat.genFailed')
         ElMessage.warning(t('aiDrawer.retryNeedRefresh'))
       }
     })
   }
 
-  function bindStreamHandlers(msg: ChatMsg, finish: () => void) {
+  function bindStreamHandlers(msg: ChatMsg) {
     return {
       onChunk: (c: string) => {
         msg.content += c
@@ -753,7 +793,6 @@
         try {
           const j = JSON.parse(data)
           if (j?.requestId) {
-            requestId.value = j.requestId
             msg.requestId = j.requestId
           }
           if (j?.messageId != null) msg.id = j.messageId
@@ -766,10 +805,8 @@
           const mid = (payload as { messageId?: unknown }).messageId
           if (mid != null) msg.id = mid as string | number
         }
-        finish()
       },
       onError: (m: string) => {
-        finish()
         // 错误留在这条消息里，带重试；不只弹 toast
         msg.error = m || t('aiChat.genFailed')
       }
@@ -777,63 +814,37 @@
   }
 
   async function stream(assistant: ChatMsg) {
-    // 拿到响应式代理，后续写入才会触发更新
-    const msg = messages.value.find((m) => m.uid === assistant.uid) || assistant
-    streaming.value = true
-    requestId.value = newTraceId()
-    msg.requestId = requestId.value
-    const finish = () => {
-      msg.pending = false
-      streaming.value = false
-      abortCtrl.value = null
-    }
-    abortCtrl.value = await fetchAiChatStream(
-      {
-        sessionId: activeId.value,
-        modelId: modelId.value,
-        knowledgeId: knowledgeId.value || undefined,
-        content: msg.question,
-        requestId: requestId.value
-      },
-      bindStreamHandlers(msg, finish)
-    )
+    await startAnswer(assistant)
   }
 
-  /** 重新生成回答：携带 sessionId + messageId，不重复写提问，SSE 格式与 stream 一致 */
   async function regenerate(assistant: ChatMsg, messageId: string | number) {
-    const msg = messages.value.find((m) => m.uid === assistant.uid) || assistant
-    streaming.value = true
-    requestId.value = newTraceId()
-    msg.requestId = requestId.value
-    const finish = () => {
-      msg.pending = false
-      streaming.value = false
-      abortCtrl.value = null
-    }
-    abortCtrl.value = await fetchAiChatRegenerate(
-      {
-        sessionId: activeId.value,
-        messageId,
-        modelId: modelId.value,
-        knowledgeId: knowledgeId.value || undefined,
-        requestId: requestId.value
-      },
-      bindStreamHandlers(msg, finish)
-    )
+    await startAnswer(assistant, messageId)
   }
 
-  async function stopStream() {
-    abortCtrl.value?.abort()
-    abortCtrl.value = null
-    const last = [...messages.value].reverse().find((m) => m.pending)
-    if (last) last.pending = false
-    streaming.value = false
-    if (!requestId.value) return
-    try {
-      await fetchAiChatStop(requestId.value)
-    } catch {
-      /* 拦截器已经提示 */
+  async function startAnswer(assistant: ChatMsg, messageId?: string | number) {
+    const msg = messages.value.find((m) => m.uid === assistant.uid)
+    if (!msg || streaming.value || historyLoading.value) return
+    const requestId = toRef(msg, 'requestId')
+    const params = {
+      sessionId: activeId.value,
+      modelId: modelId.value,
+      knowledgeId: knowledgeId.value || undefined
     }
+    await generate(
+      msg,
+      (handlers) => {
+        if (messageId == null) {
+          requestId.value = newTraceId()
+          return fetchAiChatStream(
+            { ...params, requestId: requestId.value, content: msg.question },
+            handlers
+          )
+        }
+        requestId.value = newTraceId()
+        return fetchAiChatRegenerate({ ...params, requestId: requestId.value, messageId }, handlers)
+      },
+      bindStreamHandlers(msg)
+    )
   }
 
   // —— 复制 ——
@@ -851,10 +862,6 @@
   function onMainClick(e: MouseEvent) {
     void handleCodeCopy(e, copy, t('aiDrawer.copy'), t('aiDrawer.copied'))
   }
-
-  watch(activeId, () => {
-    requestId.value = ''
-  })
 
   /**
    * XSender 的编辑区会吞掉 Tab（焦点出不去）。在捕获阶段接管：

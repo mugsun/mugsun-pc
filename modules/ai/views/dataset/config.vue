@@ -18,21 +18,43 @@
           data-gate-action="edit"
           type="primary"
           :loading="saving"
+          :disabled="initializing || loadingSchema || schemaFailed"
           @click="saveTables"
           >{{ $t('aiDatasetConfig.saveTables') }}</ElButton
         >
       </div>
+      <ElAlert
+        v-if="initFailed"
+        :closable="false"
+        type="error"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" link @click="initializeTables">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
       <ElTabs v-model="tab">
         <ElTabPane :label="$t('aiDatasetConfig.tabTables')" name="tables">
-          <ElForm ref="tableFormRef" :model="tableForm" :rules="tableFormRules" label-width="auto">
-            <ElFormItem :label="$t('aiDatasetConfig.datasource')" prop="datasourceId">
+          <ElForm ref="tableFormRef" :model="tableForm" label-width="auto">
+            <ElFormItem
+              :label="$t('aiDatasetConfig.datasource')"
+              prop="datasourceId"
+              required
+              :error="
+                sourceRequired && !tableForm.datasourceId
+                  ? t('aiDatasetConfig.datasourceRequired')
+                  : ''
+              "
+            >
               <ElSelect
                 v-model="tableForm.datasourceId"
                 filterable
                 clearable
                 :placeholder="$t('aiDatasetConfig.tablePlaceholder')"
                 style="width: min(360px, 100%)"
-                @change="loadSchema"
+                :disabled="initializing || saving"
+                :validate-event="false"
+                @change="changeSource"
               >
                 <ElOption
                   v-for="item in datasources"
@@ -43,7 +65,19 @@
               </ElSelect>
             </ElFormItem>
           </ElForm>
+          <ElAlert
+            v-if="schemaFailed"
+            type="error"
+            :closable="false"
+            :title="$t('common.session.loadFailed')"
+          >
+            <ElButton data-gate-action="query" link @click="loadSchema()">{{
+              $t('common.session.retry')
+            }}</ElButton>
+          </ElAlert>
           <ElTransfer
+            v-loading="loadingSchema"
+            :key="tableForm.datasourceId"
             v-model="selectedTables"
             class="ai-dataset-transfer"
             :data="tableOptions"
@@ -54,6 +88,7 @@
             <ElFormItem :label="$t('aiDatasetConfig.semantics')">
               <ElInput
                 v-model="bizDesc"
+                :disabled="initializing || loadingSchema || schemaFailed"
                 type="textarea"
                 :rows="4"
                 :placeholder="$t('aiDatasetConfig.semanticsPlaceholder')"
@@ -107,20 +142,14 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
-  import { computed, h, onMounted, reactive, ref } from 'vue'
+  import { useDatasetSchema } from './useDatasetSchema'
+  import { computed, h, onMounted, reactive, ref, toRef } from 'vue'
   import AiNotFound from '../shared/AiNotFound.vue'
   import { useRoute } from 'vue-router'
-  import {
-    ElButton,
-    ElMessage,
-    ElMessageBox,
-    type FormInstance,
-    type FormRules
-  } from 'element-plus'
+  import { ElButton, ElMessageBox, type FormInstance } from 'element-plus'
   import {
     fetchAiDatasetDetail,
     fetchAiDatasourcePage,
-    fetchAiDatasourceTables,
     fetchAiTerminologyPage,
     fetchDatasetTables,
     fetchRemoveAiTerminology,
@@ -141,21 +170,26 @@
   )
   const tab = ref('tables')
   const saving = ref(false)
-  const selectedTables = ref<string[]>([])
-  const tableOptions = ref<{ key: string; label: string }[]>([])
+  const initializing = ref(true)
+  const initFailed = ref(false)
   const datasources = ref<any[]>([])
   const tableFormRef = ref<FormInstance>()
   const tableForm = reactive({ datasourceId: '' })
-  const tableFormRules = computed<FormRules>(() => ({
-    datasourceId: [
-      {
-        required: true,
-        message: t('aiDatasetConfig.datasourceRequired'),
-        trigger: 'change'
-      }
-    ]
-  }))
-  const bizDesc = ref('')
+  const sourceRequired = ref(false)
+  function changeSource() {
+    sourceRequired.value = !tableForm.datasourceId
+    tableFormRef.value?.clearValidate('datasourceId')
+    void loadSchema()
+  }
+  const {
+    selectedTables,
+    tableOptions,
+    bizDesc,
+    loadingSchema,
+    schemaFailed,
+    canSave,
+    loadSchema
+  } = useDatasetSchema(toRef(tableForm, 'datasourceId'))
   const termLoading = ref(false)
   const terms = ref<any[]>([])
   const termVisible = ref(false)
@@ -205,44 +239,22 @@
     const res = await fetchAiDatasourcePage({ pageNum: 1, pageSize: 100 })
     datasources.value = res?.records ?? []
   }
-  async function loadSchema() {
-    tableOptions.value = []
-    if (!tableForm.datasourceId) return
-    try {
-      const schema: any = await fetchAiDatasourceTables(tableForm.datasourceId)
-      const tables = Array.isArray(schema) ? schema : schema?.tables || []
-      tableOptions.value = (tables as any[]).map((t) => ({
-        key: typeof t === 'string' ? t : t.name || t.tableName,
-        label:
-          typeof t === 'string'
-            ? t
-            : t.comment
-              ? `${t.name || t.tableName}（${t.comment}）`
-              : t.name || t.tableName
-      }))
-    } catch {
-      tableOptions.value = []
-    }
-  }
   async function load() {
     const cfg = await fetchDatasetTables(datasetId.value)
-    selectedTables.value = cfg?.tables || cfg?.selected || []
-    bizDesc.value = cfg?.bizDesc || ''
-    tableForm.datasourceId = cfg?.datasourceId ? String(cfg.datasourceId) : ''
-    await loadSchema()
+    tableForm.datasourceId = cfg?.datasourceId != null ? String(cfg.datasourceId) : ''
+    await loadSchema({ tables: cfg?.tables || cfg?.selected || [], bizDesc: cfg?.bizDesc || '' })
+    initializing.value = false
   }
   async function saveTables() {
-    const valid = await tableFormRef.value?.validate().catch(() => false)
-    if (!valid || !tableForm.datasourceId) {
-      ElMessage.warning(t('aiDatasetConfig.datasourceRequired'))
-      return
-    }
+    sourceRequired.value = !tableForm.datasourceId
+    if (sourceRequired.value) return
+    if (!canSave.value || saving.value || initializing.value) return
     saving.value = true
     try {
       await fetchSaveDatasetTables({
         id: datasetId.value,
         datasourceId: tableForm.datasourceId,
-        tables: selectedTables.value,
+        tables: [...selectedTables.value],
         bizDesc: bizDesc.value
       })
     } finally {
@@ -304,10 +316,22 @@
       notFound.value = true
       return
     }
-    await loadDatasources()
-    await load()
-    await loadTerms()
+    await initializeTables()
   })
+  async function initializeTables() {
+    initializing.value = true
+    initFailed.value = false
+    try {
+      await loadDatasources()
+      await load()
+    } catch {
+      initFailed.value = true
+      return
+    }
+    await loadTerms().catch(() => {
+      /* 请求层提示术语加载失败 */
+    })
+  }
 </script>
 <style scoped>
   .hd {

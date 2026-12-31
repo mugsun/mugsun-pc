@@ -135,9 +135,6 @@
     }
   }
 
-  document.addEventListener('touchstart', onTouchStart)
-  document.addEventListener('touchmove', onTouchMove, { passive: false })
-
   const getNumericWidth = (): number => {
     if (typeof props.width === 'string') {
       return dragVerify.value?.offsetWidth || 260
