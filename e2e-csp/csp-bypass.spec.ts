@@ -348,24 +348,23 @@ test('7. 回放 iframe：录制→播放，DOM/进度前进，无 enforce', asyn
     timeout: 20_000
   })
 
-  const progress = page.locator('.rr-progress__step').first()
-  await expect(progress).toBeVisible({ timeout: 10_000 })
-  // autoPlay：进度离开 0% 即证明时间轴在走（CSP 下播放器可运行）
+  const slider = drawer.locator('.control-row input[type="range"]').first()
+  await expect(slider).toBeVisible({ timeout: 10_000 })
+  // autoPlay：进度离开 0 即证明时间轴在走（CSP 下播放器可运行）
   await expect
-    .poll(async () => progress.evaluate((el) => parseFloat((el as HTMLElement).style.width) || 0), {
+    .poll(async () => Number(await slider.inputValue()) || 0, {
       timeout: 20_000,
       message: 'autoPlay 后进度应 > 0'
     })
     .toBeGreaterThan(0)
-  // 尽力 seek；点进度条不改 width 时不挡（以 >0 为准）
-  const widthBefore = await progress.evaluate((el) => (el as HTMLElement).style.width || '')
-  const bar = page.locator('.rr-progress').first()
-  const box = await bar.boundingBox()
-  if (box) {
-    await page.mouse.click(box.x + box.width * 0.72, box.y + box.height / 2)
+  // 尽力 seek：将时间轴滑块拖到 72% 位置
+  const widthBefore = await slider.inputValue()
+  const maxVal = Number(await slider.getAttribute('max')) || 0
+  if (maxVal > 0) {
+    await slider.fill(String(Math.round(maxVal * 0.72)))
     await page.waitForTimeout(800)
   }
-  const widthAfter = await progress.evaluate((el) => (el as HTMLElement).style.width || '')
+  const widthAfter = await slider.inputValue()
   bypassResult.replayProgress = { widthBefore, widthAfter }
 
   const v = await drain(page)
