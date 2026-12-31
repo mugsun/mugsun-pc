@@ -1491,7 +1491,15 @@
         "gmEncryptFailed": "Password SM2 encryption failed. Refresh the page and retry (plaintext login is blocked)",
         "smsSubTitle": "Sign in with your phone number and SMS code",
         "smsMetaHint": "Quick sign-in with your bound phone number",
-        "modeTablistLabel": "Sign-in method"
+        "modeTablistLabel": "Sign-in method",
+        "demoBadge": "Read-Only Demo",
+        "demoFillBtn": "Fill demo account",
+        "demoAccountLabel": "Demo admin account: ",
+        "demoPasswordLabel": "Password: ",
+        "demoNote": "Full-module read-only access; writes, uploads, AI, and OpenAPI routes are double-blocked at app and DB layers.",
+        "demoBannerText": "Public read-only demo (writes, uploads, and AI are blocked). Want the full experience?",
+        "demoBannerLink": "Run locally in 3 commands →",
+        "demoBannerClose": "Dismiss read-only notice"
       },
       "leftView": {
         "stageAlt": "Enterprise platform architectural visual stage"

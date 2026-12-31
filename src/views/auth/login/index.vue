@@ -18,7 +18,7 @@
 
             <div v-if="isDemoMode" class="demo-account-box">
               <div class="demo-account-head">
-                <span class="demo-account-badge">只读演示站</span>
+                <span class="demo-account-badge">{{ $t('pages.auth.login.demoBadge') }}</span>
                 <ElButton
                   v-if="demoUsername || demoPassword"
                   class="demo-account-fill"
@@ -28,17 +28,18 @@
                   size="small"
                   @click="fillDemoAccount"
                 >
-                  一键填入访客账号
+                  {{ $t('pages.auth.login.demoFillBtn') }}
                 </ElButton>
               </div>
               <p v-if="demoUsername || demoPassword" class="demo-account-creds">
-                访客账号：<code>{{ demoUsername }}</code>
+                {{ $t('pages.auth.login.demoAccountLabel') }}<code>{{ demoUsername }}</code>
                 <span v-if="demoPassword">
-                  · 密码：<code>{{ demoPassword }}</code></span
+                  · {{ $t('pages.auth.login.demoPasswordLabel')
+                  }}<code>{{ demoPassword }}</code></span
                 >
               </p>
               <p class="demo-account-note">
-                所有增删改、上传、AI 与开放接口均已拦截（应用层 + 数据库只读双层保护）。
+                {{ $t('pages.auth.login.demoNote') }}
               </p>
             </div>
 
@@ -369,6 +370,7 @@
   } from '@/hooks/core/useCaptchaGate'
   import { sessionEpoch } from '@/utils/sessionEpoch'
   import { classifyCaptchaError } from '@/utils/captcha'
+  import { getDemoConfig } from '@/utils/sys/demo'
   import {
     ElNotification,
     ElMessage,
@@ -428,10 +430,11 @@
     }
   }
 
-  // 公网只读演示站（仅 VITE_DEMO_MODE === 'true' 时启用，正常生产构建完全无副作用）
-  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
-  const demoUsername = isDemoMode ? (import.meta.env.VITE_DEMO_USERNAME || '').trim() : ''
-  const demoPassword = isDemoMode ? import.meta.env.VITE_DEMO_PASSWORD || '' : ''
+  // 公网只读演示站（优先读运行时 window.__MUGSUN_DEMO__，回退构建期 VITE_DEMO_*）
+  const demoConfig = getDemoConfig()
+  const isDemoMode = demoConfig.enabled
+  const demoUsername = demoConfig.username
+  const demoPassword = demoConfig.password
   const fillDemoAccount = () => {
     loginType.value = 'account'
     if (demoUsername) formData.username = demoUsername

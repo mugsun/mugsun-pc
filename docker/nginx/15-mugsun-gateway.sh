@@ -136,3 +136,28 @@ csp_out=/etc/nginx/conf.d/csp-headers.inc
   fi
 } > "$csp_out"
 echo "15-mugsun-gateway.sh: CSP mode: $csp_mode, report-uri: ${csp_report_uri:-<none>}"
+
+# ---- 运行时公开演示配置（不写入 /usr/share/nginx/html，避免非 root uid 101 无写权限） ----
+demo_mode=${MUGSUN_DEMO_MODE:-false}
+case "$demo_mode" in
+  true|false) ;;
+  *) die "MUGSUN_DEMO_MODE 只能是 true 或 false：$demo_mode" ;;
+esac
+demo_user=
+demo_pass=
+demo_out=/etc/nginx/conf.d/demo-config.js
+if [ "$demo_mode" = true ]; then
+  demo_user=${MUGSUN_DEMO_USERNAME:-}
+  demo_pass=${MUGSUN_DEMO_PASSWORD:-}
+  for kv in "MUGSUN_DEMO_USERNAME=$demo_user" "MUGSUN_DEMO_PASSWORD=$demo_pass"; do
+    k=${kv%%=*}
+    v=${kv#*=}
+    case "$v" in
+      *[!A-Za-z0-9._@!#\$%^\&*\(\)+=-]*) die "$k 含非法字符（仅允许安全可打印 ASCII 字符）" ;;
+    esac
+  done
+  printf 'window.__MUGSUN_DEMO__={"enabled":true,"username":"%s","password":"%s"};\n' "$demo_user" "$demo_pass" > "$demo_out"
+else
+  printf 'window.__MUGSUN_DEMO__=null;\n' > "$demo_out"
+fi
+echo "15-mugsun-gateway.sh: demo mode: $demo_mode (username: ${demo_user:-<none>})"

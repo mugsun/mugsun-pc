@@ -66,3 +66,11 @@ interface ImportMetaEnv {
   /** 公网只读演示站访客口令（仅 VITE_DEMO_MODE='true' 时生效） */
   readonly VITE_DEMO_PASSWORD?: string
 }
+
+interface Window {
+  __MUGSUN_DEMO__?: {
+    enabled?: boolean
+    username?: string
+    password?: string
+  } | null
+}

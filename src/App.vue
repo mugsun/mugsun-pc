@@ -9,20 +9,20 @@
   >
     <div v-if="showDemoBanner" class="ms-demo-banner" role="status">
       <span class="ms-demo-banner__text">
-        当前为公网只读演示站（写入 / 上传 / AI 接口已拦截）。想体验完整功能？
+        {{ $t('pages.auth.login.demoBannerText') }}
         <a
           class="ms-demo-banner__link"
           href="https://mugsun.com/guide/getting-started"
           target="_blank"
           rel="noopener noreferrer"
         >
-          三条命令本地运行 →
+          {{ $t('pages.auth.login.demoBannerLink') }}
         </a>
       </span>
       <button
         type="button"
         class="ms-demo-banner__close"
-        aria-label="关闭只读提示"
+        :aria-label="$t('pages.auth.login.demoBannerClose')"
         @click="dismissDemoBanner"
       >
         ×
@@ -44,6 +44,7 @@
   import { initializeTheme } from './hooks/core/useTheme'
   import { installElementPlusA11yObserver } from './utils/sys/a11y'
   import { startVersionCheck, stopVersionCheck } from './utils/sys/version-check'
+  import { getDemoConfig } from './utils/sys/demo'
 
   const ArtNetworkBanner = defineAsyncComponent(
     () => import('./components/core/layouts/art-network-banner/index.vue')
@@ -55,7 +56,7 @@
   const userStore = useUserStore()
   const { language } = storeToRefs(userStore)
 
-  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+  const { enabled: isDemoMode } = getDemoConfig()
   const demoBannerDismissed = ref(false)
   const showDemoBanner = computed(() => isDemoMode && !demoBannerDismissed.value)
   const dismissDemoBanner = () => {

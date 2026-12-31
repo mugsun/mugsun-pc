@@ -17,6 +17,7 @@ import {
   type TrackSetupOptions
 } from './plugins/track'
 import { enableAi, enableTrack } from '@/modules/flags'
+import { getDemoConfig } from './utils/sys/demo'
 
 const trackPluginMods = import.meta.glob<{
   setupTrack: (app: ReturnType<typeof createApp>, options?: TrackSetupOptions) => void
@@ -43,7 +44,7 @@ async function bootstrap() {
 
   initRouter(app)
 
-  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+  const { enabled: isDemoMode } = getDemoConfig()
   if (enableTrack && !isDemoMode) {
     const loaders = Object.values(trackPluginMods)
     if (loaders[0]) {

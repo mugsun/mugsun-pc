@@ -69,6 +69,14 @@ server {
     try_files $uri =404;
   }
 
+  # 运行时公开演示配置（由 15-mugsun-gateway.sh 按 MUGSUN_DEMO_* 生成，永不缓存）
+  location = /demo-config.js {
+    include /etc/nginx/conf.d/security-headers.inc;
+    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    default_type application/javascript;
+    alias /etc/nginx/conf.d/demo-config.js;
+  }
+
   # 入口页永不缓存，保证发版即生效
   location = /index.html {
     include /etc/nginx/conf.d/security-headers.inc;
