@@ -50,14 +50,63 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol v-if="form.grantType === 'authorization_code'" :xs="24" :md="12">
+            <ElCol v-if="form.grantType === 'authorization_code'" :span="24">
+              <ElFormItem label="PKCE">
+                <div class="pkce-block">
+                  <div class="pkce-tools">
+                    <ElButton
+                      data-gate-action="query"
+                      :loading="generating"
+                      :disabled="authorizing || tokenLoading"
+                      @click="preparePkce"
+                    >
+                      <ArtSvgIcon icon="ri:key-2-line" class="btn-icon" />
+                      {{ t('c6LogsSec.pkce.generate') }}
+                    </ElButton>
+                    <span>{{ t('c6LogsSec.pkce.hint') }}</span>
+                  </div>
+                  <ElAlert v-if="pkceError" type="error" :title="pkceError" :closable="false" />
+                  <template v-if="pkce">
+                    <label for="pkce-verifier">{{ t('c6LogsSec.pkce.verifier') }}</label>
+                    <ElInput id="pkce-verifier" :model-value="pkce.verifier" readonly>
+                      <template #append>
+                        <ElButton
+                          data-gate-action="query"
+                          :aria-label="t('common.copy') + ' code_verifier'"
+                          @click="copyOutput(pkce.verifier)"
+                        >
+                          <ArtSvgIcon icon="ri:file-copy-line" />
+                        </ElButton>
+                      </template>
+                    </ElInput>
+                    <label for="pkce-challenge">{{ t('c6LogsSec.pkce.challenge') }}</label>
+                    <ElInput id="pkce-challenge" :model-value="pkce.challenge" readonly>
+                      <template #append>
+                        <ElButton
+                          data-gate-action="query"
+                          :aria-label="t('common.copy') + ' code_challenge'"
+                          @click="copyOutput(pkce.challenge)"
+                        >
+                          <ArtSvgIcon icon="ri:file-copy-line" />
+                        </ElButton>
+                      </template>
+                    </ElInput>
+                  </template>
+                </div>
+              </ElFormItem>
+            </ElCol>
+            <ElCol v-if="form.grantType === 'authorization_code'" :span="24">
               <ElFormItem :label="$t('pages.system.oauthDebug.codeLabel')">
                 <ElInput
                   v-model="form.code"
                   :placeholder="$t('pages.system.oauthDebug.codePlaceholder')"
                 >
                   <template #append>
-                    <ElButton data-gate-action="edit" @click="doAuthorize" :loading="authorizing"
+                    <ElButton
+                      data-gate-action="edit"
+                      @click="doAuthorize"
+                      :loading="authorizing"
+                      :disabled="generating || tokenLoading"
                       ><ArtSvgIcon icon="ri:external-link-line" class="btn-icon" />{{
                         $t('pages.system.oauthDebug.browserAuth')
                       }}</ElButton
@@ -73,6 +122,7 @@
                   type="primary"
                   @click="doToken"
                   :loading="tokenLoading"
+                  :disabled="authorizing || generating"
                   ><ArtSvgIcon icon="ri:key-2-line" class="btn-icon" />{{
                     $t('pages.system.oauthDebug.getToken')
                   }}</ElButton
@@ -181,6 +231,12 @@
   import { useI18n } from 'vue-i18n'
   import { useRoute } from 'vue-router'
   import { ElMessage } from 'element-plus'
+  import {
+    generatePkceCodeVerifier,
+    generatePkcePair,
+    isValidPkceVerifier,
+    type PkcePair
+  } from './pkceHelper'
   import { buildOpenApiSignHeaders } from '@/utils/open-api-sign'
 
   defineOptions({ name: 'OauthDebug' })
@@ -222,44 +278,114 @@
   /** 本页 URL 作 redirect_uri，授权后带 code 回跳此页 */
   const selfRedirect = (): string => `${window.location.origin}/#/open-platform/oauth-debug`
 
-  /** 授权后回跳带回 code / error，兼容 :key="route.path" 同路径 query 变更复用实例 */
-  const applyCallbackQuery = (): void => {
-    const code = typeof route.query.code === 'string' ? route.query.code : ''
-    const error = typeof route.query.error === 'string' ? route.query.error : ''
-    if (code) {
-      form.grantType = 'authorization_code'
+  const pkce = ref<PkcePair>()
+  const pkceError = ref('')
+  const generating = ref(false)
+  const pendingKey = 'oauth-debug.pkce'
+
+  async function preparePkce() {
+    if (generating.value) return
+    generating.value = true
+    pkceError.value = ''
+    try {
+      pkce.value = await generatePkcePair()
+      form.code = ''
+    } catch {
+      pkce.value = undefined
+      pkceError.value = t('c6LogsSec.pkce.unavailable')
+    } finally {
+      generating.value = false
+    }
+  }
+
+  // 仅跨本标签页的一次授权跳转保留校验值，不存客户端密钥或访问令牌。
+  function applyCallbackQuery() {
+    const { code, error, state } = route.query
+    if (!code && !error) return
+    form.grantType = 'authorization_code'
+    form.code = ''
+    pkce.value = undefined
+    try {
+      const pending = JSON.parse(sessionStorage.getItem(pendingKey) || 'null') as {
+        pair: PkcePair
+        state: string
+        clientId: string
+        scope: string
+        expires: number
+      } | null
+      if (
+        !pending ||
+        typeof state !== 'string' ||
+        state !== pending.state ||
+        !(pending.expires > Date.now()) ||
+        !isValidPkceVerifier(pending.pair.verifier) ||
+        pending.pair.method !== 'S256'
+      ) {
+        pkceError.value = t('c6LogsSec.pkce.expired')
+        return
+      }
+      sessionStorage.removeItem(pendingKey)
+      pkceError.value = ''
+      form.clientId = pending.clientId
+      form.scope = pending.scope
+      if (error || typeof code !== 'string') {
+        ElMessage.warning(t('pages.system.oauthDebug.msgAccessDenied'))
+        return
+      }
+      pkce.value = pending.pair
       form.code = code
       ElMessage.success(t('pages.system.oauthDebug.msgCodeFromCallback'))
-    } else if (error) {
-      ElMessage.warning(t('pages.system.oauthDebug.msgAccessDenied'))
+    } catch {
+      pkceError.value = t('c6LogsSec.pkce.expired')
     }
   }
 
   onMounted(applyCallbackQuery)
-
   watch(
-    () => [route.query.code, route.query.error],
+    () => [route.query.code, route.query.error, route.query.state],
     () => {
       if (route.name !== 'OauthDebug' && !route.path.endsWith('/oauth-debug')) return
       applyCallbackQuery()
     }
   )
 
-  /** 跳转标准授权端点 → 同意页 → 回跳本页（浏览器授权码流） */
-  const doAuthorize = (): void => {
-    if (!form.clientId) {
+  async function doAuthorize() {
+    if (authorizing.value || generating.value) return
+    if (!form.clientId.trim()) {
       ElMessage.warning(t('pages.system.oauthDebug.msgClientIdRequired'))
       return
     }
     authorizing.value = true
-    const params = new URLSearchParams({
-      response_type: 'code',
-      client_id: form.clientId,
-      redirect_uri: selfRedirect(),
-      scope: form.scope || '',
-      state: 'debug'
-    })
-    window.location.href = `/api/oauth2/authorize?${params.toString()}`
+    try {
+      if (!pkce.value || form.code) await preparePkce()
+      const pair = pkce.value
+      if (!pair) return
+      const state = generatePkceCodeVerifier()
+      const params = new URLSearchParams({
+        response_type: 'code',
+        client_id: form.clientId,
+        redirect_uri: selfRedirect(),
+        scope: form.scope,
+        state,
+        code_challenge: pair.challenge,
+        code_challenge_method: pair.method
+      })
+      sessionStorage.setItem(
+        pendingKey,
+        JSON.stringify({
+          state,
+          pair,
+          clientId: form.clientId,
+          scope: form.scope,
+          expires: Date.now() + 10 * 60_000
+        })
+      )
+      window.location.href = '/api/oauth2/authorize?' + params.toString()
+    } catch {
+      pkceError.value = t('c6LogsSec.pkce.unavailable')
+    } finally {
+      authorizing.value = false
+    }
   }
 
   /** 换取访问令牌（form 入参 + 标准原始 JSON 响应） */
@@ -281,7 +407,12 @@
         scope: form.scope || ''
       })
       if (form.grantType === 'authorization_code') {
+        if (!form.code.trim()) {
+          ElMessage.warning(t('pages.system.oauthDebug.codePlaceholder'))
+          return
+        }
         body.set('code', form.code)
+        if (pkce.value) body.set('code_verifier', pkce.value.verifier)
         body.set('redirect_uri', selfRedirect())
       }
       const resp = await fetch('/api/oauth2/token', {
@@ -293,6 +424,10 @@
       tokenResult.value = pretty(data)
       if (resp.status === 200 && data?.access_token) {
         token.value = data.access_token
+        if (body.has('code')) {
+          form.code = ''
+          pkce.value = undefined
+        }
         ElMessage.success(t('pages.system.oauthDebug.msgTokenSuccess'))
       } else {
         token.value = ''
@@ -359,6 +494,37 @@
 
   .oauth-debug-form {
     max-width: 860px;
+  }
+
+  .pkce-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    width: 100%;
+    color: var(--el-text-color-regular);
+  }
+
+  .pkce-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  @media (width <= 480px) {
+    .oauth-debug-form :deep(.el-form-item) {
+      display: block;
+    }
+
+    .oauth-debug-form :deep(.el-form-item__label) {
+      justify-content: flex-start;
+    }
+
+    .oauth-debug-form :deep(.el-form-item__content) {
+      margin-left: 0 !important;
+    }
   }
 
   .oauth-token-tip {

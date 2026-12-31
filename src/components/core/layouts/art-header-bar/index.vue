@@ -235,7 +235,7 @@
           data-testid="theme-toggle"
           :aria-label="$t('topBar.actions.switchTheme')"
           :title="$t('topBar.actions.switchTheme')"
-          @click="themeAnimation"
+          @click="toggleTheme"
           :icon="isDark ? 'ri:sun-fill' : 'ri:moon-line'"
         />
 
@@ -255,8 +255,8 @@
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
-  import { useFullscreen, useWindowSize } from '@vueuse/core'
-  import { LanguageEnum, MenuTypeEnum } from '@/enums/appEnum'
+  import { useFullscreen, useMediaQuery, useWindowSize } from '@vueuse/core'
+  import { LanguageEnum, MenuTypeEnum, SystemThemeEnum } from '@/enums/appEnum'
   import { useSettingStore } from '@/store/modules/setting'
   import { useUserStore } from '@/store/modules/user'
   import { useMenuStore } from '@/store/modules/menu'
@@ -266,6 +266,7 @@
   import { switchAppLanguage } from '@/locales/switchLocale'
   import { mittBus } from '@/utils/sys'
   import { themeAnimation } from '@/utils/ui/animation'
+  import { useTheme } from '@/hooks/core/useTheme'
   import { useCommon } from '@/hooks/core/useCommon'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import ArtUserMenu from './widget/ArtUserMenu.vue'
@@ -284,6 +285,14 @@
   const settingStore = useSettingStore()
   const userStore = useUserStore()
   const menuStore = useMenuStore()
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+
+  const toggleTheme = (event: MouseEvent) => {
+    if (!reducedMotion.value) return themeAnimation(event)
+    // 跳过视图过渡，保留相同的主题切换和持久化逻辑。
+    const { LIGHT, DARK } = SystemThemeEnum
+    useTheme().switchThemeStyles(settingStore.systemThemeType === LIGHT ? DARK : LIGHT)
+  }
 
   // 顶部栏功能配置
   const {
@@ -710,6 +719,15 @@
   /* Breathing animation for chat dot */
   .breathing-dot {
     animation: breathing 1.5s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .header-search-trigger,
+    .breathing-dot,
+    :deep(.art-svg-icon) {
+      transition: none !important;
+      animation: none !important;
+    }
   }
 
   /* iPad breakpoint adjustments */

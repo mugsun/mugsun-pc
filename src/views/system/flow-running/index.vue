@@ -87,7 +87,7 @@
                 v-perm="'sys:flow:running:active'"
                 link
                 type="warning"
-                @click="suspend(row)"
+                @click="suspend(row as FlowTask)"
                 ><ArtSvgIcon icon="ri:time-line" class="btn-icon" />{{
                   $t('pages.system.flowRunning.suspend')
                 }}</ElButton
@@ -98,7 +98,7 @@
                 v-perm="'sys:flow:running:active'"
                 link
                 type="primary"
-                @click="resume(row)"
+                @click="resume(row as FlowTask)"
                 ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
                   $t('pages.system.flowRunning.resume')
                 }}</ElButton
@@ -108,7 +108,7 @@
                 v-perm="'sys:flow:running:terminate'"
                 link
                 type="danger"
-                @click="openStop(row)"
+                @click="openStop(row as FlowTask)"
                 ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
                   $t('pages.system.flowRunning.terminate')
                 }}</ElButton
@@ -150,6 +150,7 @@
 </template>
 
 <script setup lang="ts">
+  import type { FlowTask } from '@/api/system-manage'
   import { computed, onDeactivated, onMounted, reactive, ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -171,7 +172,7 @@
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const instanceId = ref('')
   const flowCode = ref('')
-  const rows = ref<any[]>([])
+  const rows = ref<FlowTask[]>([])
   const loading = ref(false)
   const visible = ref(false)
   const saving = ref(false)
@@ -210,7 +211,7 @@
     load()
   }
 
-  async function suspend(row: any) {
+  async function suspend(row: FlowTask) {
     try {
       await fetchSuspendRunningFlow(String(row.instanceId))
       ElMessage.success(t('pages.system.flowRunning.suspendedOk'))
@@ -220,7 +221,7 @@
     }
   }
 
-  async function resume(row: any) {
+  async function resume(row: FlowTask) {
     try {
       await fetchResumeRunningFlow(String(row.instanceId))
       ElMessage.success(t('pages.system.flowRunning.resumed'))
@@ -230,7 +231,7 @@
     }
   }
 
-  function openStop(row: any) {
+  function openStop(row: FlowTask) {
     currentId.value = String(row.instanceId)
     form.reason = ''
     visible.value = true

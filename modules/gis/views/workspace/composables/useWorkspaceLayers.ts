@@ -1,4 +1,5 @@
 import { useI18n } from 'vue-i18n'
+import { nextLayerVisibility, type LayerSolo } from '@/gis/layerVisibility'
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type Map from 'ol/Map'
@@ -18,6 +19,7 @@ import {
   type OverlayEntry
 } from '@/gis/olOverlay'
 import type { GisOverlayRef, GisProviderCode, GisSketchFeature, OverlayKind } from '@/gis/types'
+import { normalizeTilesetOptions } from '@/gis/tilesetOptions'
 import { parseTilesetSpec } from '@/gis/raster'
 import type { TilesetRow, PreparedOverlays, WorkspaceMap } from './useWorkspaceMap'
 import type { useCesiumViewer } from './useCesiumViewer'
@@ -55,17 +57,42 @@ export function useWorkspaceLayers(
    */
   const tileFriendlyProvider = (provider: GisProviderCode) =>
     provider !== 'amap' && provider !== 'baidu'
+  const soloId = ref<string>()
+  let solo: LayerSolo | undefined
   const syncOverlayRows = (): void => {
-    overlayRows.value = runtime.overlays?.list() ?? []
+    const rows = runtime.overlays?.list() ?? []
+    if (solo) {
+      const active = solo.id
+      const before = new globalThis.Map(solo.before)
+      const keepSolo = rows.some((row) => row.id === active)
+      for (const row of rows) {
+        if (!before.has(row.id)) before.set(row.id, row.visible)
+        const visible = keepSolo ? row.id === active : (before.get(row.id) ?? row.visible)
+        if (row.visible !== visible) runtime.overlays?.setVisible(row.id, visible)
+        row.visible = visible
+      }
+      solo = keepSolo ? { id: active, before } : undefined
+      soloId.value = solo?.id
+    }
+    overlayRows.value = rows
   }
 
-  const setOverlayVisible = (id: string, visible: boolean): void => {
-    runtime.overlays?.setVisible(id, visible)
-    const row = overlayRows.value.find((item) => item.id === id)
-    if (row) {
+  function changeVisibility(action: Parameters<typeof nextLayerVisibility>[1]) {
+    const next = nextLayerVisibility(overlayRows.value, action, solo)
+    solo = next.solo
+    soloId.value = solo?.id
+    for (const row of overlayRows.value) {
+      const visible = next.visibility.get(row.id)
+      if (visible === undefined || row.visible === visible) continue
+      runtime.overlays?.setVisible(row.id, visible)
       row.visible = visible
     }
+    void refreshCesiumSketch()
   }
+
+  const toggleSolo = (id: string) => changeVisibility({ solo: id })
+  const setAllVisible = (visible: boolean) => changeVisibility({ all: visible })
+  const setOverlayVisible = (id: string, visible: boolean) => changeVisibility({ id, visible })
 
   const setOverlayOpacity = (id: string, raw: number | number[]): void => {
     const pct = Number(Array.isArray(raw) ? raw[0] : raw)
@@ -161,7 +188,14 @@ export function useWorkspaceLayers(
       if (row.kind === '3dtiles') {
         const spec = parseTilesetSpec(parsed)
         if (!spec) throw new Error('Invalid tileset')
-        tilesets.push({ id: `ts-${layerId}`, layerId, name, visible, spec })
+        tilesets.push({
+          id: `ts-${layerId}`,
+          layerId,
+          name,
+          visible,
+          spec,
+          ...normalizeTilesetOptions(item, spec.heightOffset)
+        })
       } else if (row.kind === 'xyz' || row.kind === 'wms') {
         const raster = parseRasterSpec(parsed)
         if (!raster) throw new Error('Invalid raster')
@@ -193,7 +227,15 @@ export function useWorkspaceLayers(
     }
   }
 
-  const replaceOverlays = (target: OlOverlayHandle, layers: PreparedOverlays) => {
+  const replaceOverlays = (
+    target: OlOverlayHandle,
+    layers: PreparedOverlays,
+    preserveSolo = false
+  ) => {
+    if (!preserveSolo) {
+      solo = undefined
+      soloId.value = undefined
+    }
     runtime.overlays?.destroy()
     runtime.overlays = target
     tilesetRows.value = layers.tilesets
@@ -210,7 +252,7 @@ export function useWorkspaceLayers(
     try {
       const layers = await prepareOverlays(refs, baseProvider.value, current)
       if (!current() || !layers || !runtime.olMap) return false
-      replaceOverlays(createOverlays(layers, runtime.olMap), layers)
+      replaceOverlays(createOverlays(layers, runtime.olMap), layers, true)
       void refreshCesiumSketch()
       void syncCesiumTilesets()
       return true
@@ -233,6 +275,7 @@ export function useWorkspaceLayers(
       runtime.overlays?.fit(`ov-${row.id}`)
       return
     }
+    if (solo) toggleSolo(solo.id)
     const applied = await applyOverlays([
       ...currentOverlayRefs(),
       {
@@ -247,6 +290,7 @@ export function useWorkspaceLayers(
   }
 
   const dropOverlay = (id: string): void => {
+    if (id === solo?.id) toggleSolo(id)
     if (id === TRACK_HEAT_ID) {
       trackHeatOn.value = false
     }
@@ -273,7 +317,7 @@ export function useWorkspaceLayers(
       exist.spec = spec
       return
     }
-    tilesetRows.value.push({ id, layerId, name, visible, spec })
+    tilesetRows.value.push({ id, layerId, name, visible, spec, ...normalizeTilesetOptions(spec) })
   }
 
   const addTilesetLayer = async (row: GisLayerRow): Promise<void> => {
@@ -349,6 +393,9 @@ export function useWorkspaceLayers(
     addOverlay,
     dropOverlay,
     setOverlayVisible,
+    setAllVisible,
+    toggleSolo,
+    soloId,
     setOverlayOpacity,
     fitOverlay,
     overlayKindOf,

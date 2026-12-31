@@ -40,6 +40,21 @@
           <span v-if="targetDateText" class="calc-target">{{ targetDateText }}</span>
         </div>
       </div>
+      <section class="year-summary" aria-live="polite" :aria-busy="statsLoading">
+        <strong>{{ t('c6JobOss.holiday.year', { year: statsYear }) }}</strong>
+        <div v-if="statsFailed" role="alert">
+          {{ t('common.session.loadFailed') }}
+          <ElButton data-gate-action="query" link type="primary" @click="loadStats">{{
+            t('common.session.retry')
+          }}</ElButton>
+        </div>
+        <dl v-else>
+          <div v-for="item in metrics" :key="item.key">
+            <dt>{{ t(item.label) }}</dt>
+            <dd class="tabular-nums">{{ statsLoading ? '…' : stats[item.key] }}</dd>
+          </div>
+        </dl>
+      </section>
     </ElCard>
 
     <ElCard class="art-table-card holiday-list-card">
@@ -47,7 +62,7 @@
         :loading="loading"
         layout="refresh,size,fullscreen,settings"
         class="holiday-header"
-        @refresh="loadPage()"
+        @refresh="refreshCalendar()"
       >
         <template #left>
           <ElSelect
@@ -148,7 +163,7 @@
             show-overflow-tooltip
           />
           <ElTableColumn :label="$t('pages.system.holiday.colType')" width="156" align="center">
-            <template #default="{ row }">
+            <template v-slot:default="{ row }">
               <ElTag :type="row.dayType === 'HOLIDAY' ? 'danger' : 'warning'" class="nowrap-tag">
                 {{
                   row.dayType === 'HOLIDAY'
@@ -164,20 +179,20 @@
             min-width="160"
             show-overflow-tooltip
           >
-            <template #default="{ row }">{{ row.remark || '-' }}</template>
+            <template v-slot:default="{ row }">{{ row.remark || '-' }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.holiday.colOperation')"
             width="168"
             :fixed="narrow ? false : 'right'"
           >
-            <template #default="{ row }">
+            <template v-slot:default="{ row }">
               <ElButton
                 data-gate-action="edit"
                 v-perm="'sys:holiday:save'"
                 link
                 type="primary"
-                @click="openEdit(row)"
+                @click="openEdit(row as HolidayRow)"
                 ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
                   $t('common.edit')
                 }}</ElButton
@@ -187,7 +202,7 @@
                 v-perm="'sys:holiday:remove'"
                 link
                 type="danger"
-                @click="removeRow(row)"
+                @click="removeRow(row as HolidayRow)"
                 ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                   $t('common.delete')
                 }}</ElButton
@@ -222,10 +237,22 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="formRules" label-width="auto">
-        <ElFormItem :label="$t('pages.system.holiday.colDate')" prop="holidayDate">
+      <ElForm
+        ref="formRef"
+        :model="form"
+        :rules="formRules"
+        :disabled="saving"
+        :label-position="narrow ? 'top' : 'right'"
+        label-width="auto"
+      >
+        <ElFormItem
+          :label="$t('pages.system.holiday.colDate')"
+          prop="holidayDate"
+          :error="dateError"
+        >
           <ElDatePicker
             v-model="form.holidayDate"
+            @change="checkLocalDate"
             type="date"
             value-format="YYYY-MM-DD"
             style="width: 100%"
@@ -270,8 +297,8 @@
 <script setup lang="ts">
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import type { FormInstance, FormRules } from 'element-plus'
-  import { ElMessageBox } from 'element-plus'
-  import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { computed, nextTick, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -285,8 +312,11 @@
     fetchInitHolidayYear,
     fetchRemoveHoliday,
     fetchSaveHoliday,
+    type HolidayRow,
     type HolidayDayInfo
   } from '@/api/holiday'
+
+  import { hasHolidayConflict, holidayStats, readHolidayYear } from './holidayStats'
 
   defineOptions({ name: 'Holiday' })
 
@@ -305,19 +335,53 @@
   const dialogVisible = ref(false)
   const formRef = ref<FormInstance>()
 
-  const rows = ref<any[]>([])
+  const rows = ref<HolidayRow[]>([])
   const presetYears = ref<number[]>([2025, 2026])
   const yearOptions = computed(() => {
-    const base = new Set<number>([2025, 2026, 2027, 2028, ...presetYears.value])
+    const base = new Set<number>([
+      new Date().getFullYear(),
+      2025,
+      2026,
+      2027,
+      2028,
+      ...presetYears.value
+    ])
     return Array.from(base).sort((a, b) => b - a)
   })
 
   const page = reactive({ pageNum: 1, pageSize: 20, total: 0 })
   const search = reactive<{ year: number | undefined; dayType: string; name: string }>({
-    year: 2026,
+    year: new Date().getFullYear(),
     dayType: '',
     name: ''
   })
+
+  const statsYear = computed(() => search.year || new Date().getFullYear())
+  const yearRows = ref<HolidayRow[]>([])
+  const statsLoading = ref(true)
+  const statsFailed = ref(false)
+  const stats = computed(() => holidayStats(yearRows.value, statsYear.value))
+  const metrics = [
+    { key: 'holidays', label: 'pages.system.holiday.typeHoliday' },
+    { key: 'workdays', label: 'pages.system.holiday.typeAdjusted' },
+    { key: 'total', label: 'c6JobOss.holiday.total' }
+  ] as const
+  let statsRequest = 0
+  async function loadStats() {
+    const request = ++statsRequest
+    statsLoading.value = true
+    statsFailed.value = false
+    yearRows.value = []
+    try {
+      const result = await readHolidayYear(statsYear.value, fetchHolidayPage)
+      if (request === statsRequest) yearRows.value = result
+    } catch {
+      if (request === statsRequest) statsFailed.value = true
+    } finally {
+      if (request === statsRequest) statsLoading.value = false
+    }
+  }
+  watch(statsYear, loadStats, { immediate: true, flush: 'sync' })
 
   const checkDate = ref('2026-10-01')
   const offsetDays = ref(3)
@@ -337,9 +401,17 @@
     id: undefined as number | string | undefined,
     holidayDate: '',
     holidayName: '',
-    dayType: 'HOLIDAY',
+    dayType: 'HOLIDAY' as HolidayRow['dayType'],
     remark: ''
   })
+
+  const dateError = ref('')
+  const conflictText = (date: string) => t('c6JobOss.holiday.duplicate', { date })
+  function checkLocalDate() {
+    dateError.value = hasHolidayConflict(yearRows.value, form.holidayDate, form.id)
+      ? conflictText(form.holidayDate)
+      : ''
+  }
 
   const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
     enabled: dialogVisible
@@ -392,7 +464,9 @@
     }
   }
 
+  let listRequest = 0
   const loadPage = async (pageNum?: number): Promise<void> => {
+    const request = ++listRequest
     if (typeof pageNum === 'number') page.pageNum = pageNum
     loading.value = true
     try {
@@ -403,14 +477,17 @@
         dayType: search.dayType || undefined,
         name: search.name || undefined
       })
+      if (request !== listRequest) return
       rows.value = resp?.records ?? []
       page.total = Number(resp?.totalRow ?? resp?.total ?? 0)
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      loading.value = false
+      if (request === listRequest) loading.value = false
     }
   }
+
+  const refreshCalendar = () => Promise.all([loadPage(), loadStats()])
 
   const runCheck = async (): Promise<void> => {
     if (!checkDate.value) return
@@ -448,11 +525,19 @@
   }
 
   const importYear = async (year: number): Promise<void> => {
-    if (importing.value) return
+    if (importing.value || saving.value) return
     importing.value = true
     try {
+      // 预设端点只接收整年，无法逐日试算或跳过冲突。
+      const existing = await readHolidayYear(year, fetchHolidayPage)
+      if (existing.length) {
+        ElMessage.warning(t('c6JobOss.holiday.occupied', { year, count: existing.length }))
+        return
+      }
       await fetchInitHolidayYear(year)
+      const sameYear = statsYear.value === year
       search.year = year
+      if (sameYear) await loadStats()
       await loadPage(1)
       await runCheckAndOffset()
     } catch {
@@ -462,7 +547,9 @@
     }
   }
 
-  const openEdit = (row?: any): void => {
+  const openEdit = (row?: HolidayRow): void => {
+    if (saving.value || importing.value) return
+    dateError.value = ''
     form.id = row?.id
     form.holidayDate = row?.holidayDate ?? ''
     form.holidayName = row?.holidayName ?? ''
@@ -474,11 +561,21 @@
   }
 
   const saveRow = async (): Promise<void> => {
-    if (saving.value) return
-    const valid = await formRef.value?.validate().catch(() => false)
-    if (!valid) return
+    if (saving.value || importing.value || !dialogVisible.value) return
     saving.value = true
+    dateError.value = ''
     try {
+      const valid = await formRef.value?.validate().catch(() => false)
+      if (!valid || !dialogVisible.value) return
+      const date = form.holidayDate
+      const year = Number(date.slice(0, 4))
+      const existing = await readHolidayYear(year, fetchHolidayPage).catch(() => null)
+      if (!dialogVisible.value || form.holidayDate !== date) return
+      if (!existing || hasHolidayConflict(existing, date, form.id)) {
+        dateError.value = existing ? conflictText(date) : t('c6JobOss.holiday.checkFailed')
+        ElMessage.warning(dateError.value)
+        return
+      }
       await fetchSaveHoliday({
         id: form.id,
         holidayDate: form.holidayDate,
@@ -487,7 +584,7 @@
         remark: form.remark.trim()
       })
       dialogVisible.value = false
-      await loadPage()
+      await refreshCalendar()
       await runCheckAndOffset()
     } catch {
       /* http 拦截器已弹错 */
@@ -496,7 +593,7 @@
     }
   }
 
-  const removeRow = (row: any): void => {
+  const removeRow = (row: HolidayRow): void => {
     ElMessageBox.confirm(
       t('pages.system.holiday.deleteConfirm', {
         date: row.holidayDate,
@@ -511,7 +608,7 @@
     )
       .then(async () => {
         await fetchRemoveHoliday([row.id])
-        await loadPage()
+        await refreshCalendar()
         await runCheckAndOffset()
       })
       .catch(() => {})
@@ -531,6 +628,43 @@
 </script>
 
 <style scoped>
+  .year-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    align-items: center;
+    padding-top: 12px;
+    margin-top: 12px;
+    color: var(--el-text-color-primary);
+    border-top: 1px solid var(--el-border-color-lighter);
+  }
+
+  .year-summary dl {
+    display: grid;
+    flex: 1 1 280px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+  }
+
+  .year-summary dt {
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+    overflow-wrap: anywhere;
+  }
+
+  .year-summary dd {
+    margin: 4px 0 0;
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .holiday-page :deep(.el-form-item__error) {
+    position: static;
+    width: 100%;
+    line-height: 1.4;
+  }
+
   .holiday-page {
     display: flex;
     flex-direction: column;
@@ -641,6 +775,14 @@
   }
 
   @media (width <= 640px) {
+    .holiday-page {
+      overflow-y: auto;
+    }
+
+    .holiday-list-card {
+      flex: 1 0 480px;
+    }
+
     .calc-date,
     .calc-offset,
     .holiday-year-select,

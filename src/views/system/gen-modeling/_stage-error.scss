@@ -1,0 +1,13 @@
+.stage-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  margin: 8px 0;
+  color: var(--el-text-color-primary);
+  overflow-wrap: anywhere;
+  background: var(--el-color-danger-light-9);
+  border-inline-start: 3px solid var(--el-color-danger);
+}

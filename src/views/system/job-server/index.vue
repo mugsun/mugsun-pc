@@ -33,13 +33,18 @@
               <ElButton
                 data-gate-action="create"
                 v-perm="'sys:job-server:save'"
+                :disabled="busy"
                 type="primary"
                 @click="openCreate"
                 ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
                   $t('pages.system.jobServer.create')
                 }}</ElButton
               >
-              <ElButton data-gate-action="edit" v-perm="'sys:job-server:sync'" @click="syncAll"
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:job-server:sync'"
+                :disabled="busy"
+                @click="syncAll"
                 ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                   $t('pages.system.jobServer.syncAll')
                 }}</ElButton
@@ -48,7 +53,7 @@
                 data-gate-action="delete"
                 v-perm="'sys:job-server:remove'"
                 type="danger"
-                :disabled="!selected.length"
+                :disabled="busy || !selected.length"
                 plain
                 @click="removeSelected"
                 ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
@@ -90,6 +95,7 @@
               <ElButton
                 data-gate-action="edit"
                 v-perm="'sys:job-server:sync'"
+                :disabled="busy"
                 link
                 type="primary"
                 @click="syncOne(row)"
@@ -100,6 +106,7 @@
               <ElButton
                 data-gate-action="edit"
                 v-perm="'sys:job-server:save'"
+                :disabled="busy"
                 link
                 type="primary"
                 @click="openEdit(row)"
@@ -120,13 +127,23 @@
     <ElDialog
       v-model="visible"
       :before-close="beforeClose"
+      :show-close="!saving"
+      :close-on-press-escape="!saving"
       :title="form.id ? $t('pages.system.jobServer.edit') : $t('pages.system.jobServer.create')"
       width="min(480px, 94vw)"
       align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto" autocomplete="off">
+      <ElForm
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="auto"
+        :label-position="narrow ? 'top' : 'right'"
+        :disabled="saving"
+        autocomplete="off"
+      >
         <ElFormItem :label="$t('pages.system.jobServer.name')" prop="serverName">
           <ElInput
             v-model="form.serverName"
@@ -168,9 +185,15 @@
             :placeholder="$t('pages.system.jobServer.remarkPlaceholder')"
           />
         </ElFormItem>
+        <ElAlert
+          v-if="saveFailed"
+          type="error"
+          :closable="false"
+          :title="t('c6JobOss.job.saveFailed')"
+        />
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="submit">{{
@@ -186,11 +209,14 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import { computed, onDeactivated, reactive, ref, watch } from 'vue'
+  import { computed, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
-  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { ElMessage } from 'element-plus'
+  import { confirmDangerAction, type ConfirmDangerOptions } from '@/utils/ui/confirmDanger'
+  import { isSafeUrl } from '../attach/filePreflight'
   import {
+    type JobServer,
     fetchJobServerPage,
     fetchRemoveJobServer,
     fetchSaveJobServer,
@@ -210,6 +236,10 @@
   const name = ref('')
   const visible = ref(false)
   const saving = ref(false)
+  const saveFailed = ref(false)
+  const acting = ref(false)
+  const busy = computed(() => acting.value || saving.value)
+  let generation = 0
   const formRef = ref<FormInstance>()
   const form = reactive({
     id: '' as string,
@@ -373,6 +403,8 @@
     })
 
   function openCreate() {
+    if (busy.value) return
+    saveFailed.value = false
     Object.assign(form, {
       id: '',
       serverName: '',
@@ -385,7 +417,9 @@
     visible.value = true
   }
 
-  function openEdit(row: any) {
+  function openEdit(row: JobServer) {
+    if (busy.value || row.id == null) return
+    saveFailed.value = false
     Object.assign(form, {
       id: String(row.id),
       serverName: row.serverName,
@@ -399,75 +433,109 @@
   }
 
   async function submit() {
-    if (!formRef.value || saving.value) return
-    await formRef.value.validate(async (valid) => {
-      if (!valid) return
-      saving.value = true
-      try {
-        const result = await fetchSaveJobServer({ ...form, id: form.id || undefined })
-        visible.value = false
-        if (result?.synced) ElMessage.success(t('pages.system.jobServer.savedSynced'))
-        else ElMessage.warning(result?.message || t('pages.system.jobServer.failed'))
-        await (!form.id ? refreshCreate() : refreshUpdate())
-      } catch {
-        /* http 拦截器已弹错 */
-      } finally {
-        saving.value = false
-      }
+    if (!formRef.value || !visible.value || busy.value) return
+    saving.value = true
+    saveFailed.value = false
+    const current = generation
+    try {
+      const valid = await formRef.value.validate().catch(() => false)
+      if (!valid || current !== generation || !visible.value) return
+      const id = form.id || undefined
+      const result = await fetchSaveJobServer({ ...form, id })
+      if (current !== generation) return
+      markClean()
+      visible.value = false
+      if (result?.synced) ElMessage.success(t('pages.system.jobServer.savedSynced'))
+      else ElMessage.warning(result?.message || t('pages.system.jobServer.failed'))
+      await (id ? refreshUpdate() : refreshCreate())
+    } catch {
+      if (current === generation) saveFailed.value = true
+    } finally {
+      saving.value = false
+    }
+  }
+
+  async function confirmOperation(options: ConfirmDangerOptions, execute: () => Promise<void>) {
+    if (busy.value) return
+    acting.value = true
+    const current = generation
+    try {
+      const confirmed = await confirmDangerAction({
+        ...options,
+        cancelButtonText: t('common.cancel')
+      })
+      if (confirmed && current === generation) await execute()
+    } catch {
+      /* 请求层提示错误，保留列表和选择 */
+    } finally {
+      acting.value = false
+    }
+  }
+
+  function syncOne(row: JobServer) {
+    if (row.id == null || !String(row.id).trim()) return
+    const id = String(row.id)
+    const name = row.serverName?.trim() || id
+    return syncServers(
+      {
+        title: t('pages.system.jobServer.sync'),
+        description: t('c6JobOss.job.syncOne', { name }),
+        expectedText: name
+      },
+      id
+    )
+  }
+
+  function syncAll() {
+    const title = t('pages.system.jobServer.syncAll')
+    return syncServers({
+      title,
+      description: t('c6JobOss.job.syncAll'),
+      expectedText: title
     })
   }
 
-  function showSync(result?: { fail: number; message: string }) {
-    if (result && result.fail > 0) ElMessage.warning(result.message)
-    else ElMessage.success(result?.message || t('pages.system.jobServer.synced'))
-  }
-
-  async function syncOne(row: any) {
-    try {
-      const result = await fetchSyncJobServer(String(row.id))
-      showSync(result)
+  function syncServers(options: ConfirmDangerOptions, id?: string) {
+    return confirmOperation({ ...options, confirmButtonText: options.title }, async () => {
+      const result = id ? await fetchSyncJobServer(id) : await fetchSyncJobServer()
+      if (result?.fail > 0) ElMessage.warning(result.message || t('pages.system.jobServer.failed'))
+      else ElMessage.success(result?.message || t('pages.system.jobServer.synced'))
       await refreshData()
-    } catch {
-      /* http 拦截器已弹错 */
-    }
+    })
   }
 
-  async function syncAll() {
-    try {
-      const result = await fetchSyncJobServer()
-      showSync(result)
-      await refreshData()
-    } catch {
-      /* http 拦截器已弹错 */
-    }
-  }
-
-  function openUrl(row: any) {
-    const url = String(row.serverUrl || '')
-    if (url.startsWith('http://') || url.startsWith('https://'))
-      window.open(url, '_blank', 'noopener,noreferrer')
-  }
-
-  async function removeIds(ids: string[]) {
-    try {
-      await ElMessageBox.confirm(
-        t('pages.system.jobServer.removeConfirm', { count: ids.length }),
-        t('pages.system.jobServer.removeTitle'),
-        { type: 'warning' }
-      )
-    } catch {
+  function openUrl(row: JobServer) {
+    const url = row.serverUrl?.trim()
+    if (!url || !/^https?:\/\//i.test(url) || !isSafeUrl(url)) {
+      ElMessage.warning(t('c6JobOss.url.unsafe'))
       return
     }
-    try {
-      await fetchRemoveJobServer(ids)
-    } catch {
-      return
-    }
-    await refreshRemove()
+    window.open(url, '_blank', 'noopener,noreferrer')
   }
 
-  function removeOne(row: any) {
-    removeIds([String(row.id)])
+  function removeIds(ids: string[], name?: string) {
+    if (!ids.length || ids.some((id) => !id.trim())) return
+    const title = t('pages.system.jobServer.removeTitle')
+    const description = name
+      ? t('c6JobOss.job.removeOne', { name })
+      : t('pages.system.jobServer.removeConfirm', { count: ids.length })
+    return confirmOperation(
+      {
+        title,
+        description,
+        expectedText: name || String(ids.length),
+        confirmButtonText: t('pages.system.jobServer.remove')
+      },
+      async () => {
+        await fetchRemoveJobServer(ids)
+        await refreshRemove()
+      }
+    )
+  }
+
+  function removeOne(row: JobServer) {
+    if (row.id == null) return
+    return removeIds([String(row.id)], row.serverName?.trim() || String(row.id))
   }
 
   function getServerMoreItems(): ButtonMoreItem[] {
@@ -481,6 +549,7 @@
     if (hasPerm('sys:job-server:remove')) {
       items.push({
         key: 'remove',
+        disabled: busy.value,
         label: t('pages.system.jobServer.remove'),
         icon: 'ri:delete-bin-line',
         color: 'var(--el-color-danger)'
@@ -489,7 +558,7 @@
     return items
   }
 
-  function handleServerMore(item: ButtonMoreItem, row: any) {
+  function handleServerMore(item: ButtonMoreItem, row: JobServer) {
     if (item.key === 'open') openUrl(row)
     else if (item.key === 'remove') removeOne(row)
   }
@@ -499,12 +568,18 @@
       ElMessage.warning(t('pages.system.jobServer.selectDelete'))
       return
     }
-    removeIds(selected.value.map((row) => String(row.id)))
+    const ids = selected.value.map(({ id }) =>
+      typeof id === 'number' || typeof id === 'string' ? String(id) : ''
+    )
+    return removeIds(ids)
   }
 
-  onDeactivated(() => {
+  const invalidate = () => {
+    generation++
     visible.value = false
-  })
+  }
+  onDeactivated(invalidate)
+  onBeforeUnmount(invalidate)
 </script>
 
 <style scoped>
@@ -537,7 +612,7 @@
 
   .js-row-ops {
     display: inline-flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 6px;
     align-items: center;
     white-space: nowrap;
@@ -553,8 +628,14 @@
     overflow-y: auto;
   }
 
+  .job-server-page :deep(.el-form-item__error) {
+    position: static;
+    width: 100%;
+    line-height: 1.4;
+  }
+
   .name-input {
-    width: 220px;
+    width: min(220px, 100%);
   }
 
   .art-table-card :deep(.el-alert) {

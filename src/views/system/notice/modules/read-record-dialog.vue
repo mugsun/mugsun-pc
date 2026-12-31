@@ -66,12 +66,15 @@
 </template>
 
 <script setup lang="ts">
-  import { fetchNoticeReadPage } from '@/api/system-manage'
+  import { fetchNoticeReadPage, type fetchNoticePage } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
+
+  type Notice = Awaited<ReturnType<typeof fetchNoticePage>>['records'][number]
+  type ReadRecord = Awaited<ReturnType<typeof fetchNoticeReadPage>>['records'][number]
 
   interface Props {
     visible: boolean
-    notice?: Record<string, any>
+    notice?: Partial<Pick<Notice, 'id' | 'viewUv' | 'viewPv'>>
   }
   const props = defineProps<Props>()
   const emit = defineEmits<{ (e: 'update:visible', value: boolean): void }>()
@@ -81,32 +84,71 @@
     set: (v) => emit('update:visible', v)
   })
 
-  const records = ref<any[]>([])
+  const records = ref<ReadRecord[]>([])
   const loading = ref(false)
   const pageNum = ref(1)
   const pageSize = ref(10)
   const total = ref(0)
+  let requestSeq = 0
 
   const loadRecords = async () => {
-    if (!props.notice?.id) return
+    const noticeId = props.notice?.id
+    if (!props.visible || noticeId == null) return
+    const page = pageNum.value
+    const seq = ++requestSeq
     loading.value = true
     try {
-      const resp: any = await fetchNoticeReadPage({
-        noticeId: props.notice.id,
-        pageNum: pageNum.value,
+      const resp = await fetchNoticeReadPage({
+        noticeId,
+        pageNum: page,
         pageSize: pageSize.value
       })
-      records.value = resp?.records ?? []
-      total.value = resp?.totalRow ?? 0
+      if (seq === requestSeq && props.visible && props.notice?.id === noticeId) {
+        records.value = resp?.records ?? []
+        total.value = resp?.totalRow ?? 0
+      }
+    } catch {
+      if (seq === requestSeq && props.visible && props.notice?.id === noticeId) {
+        records.value = []
+        total.value = 0
+      }
     } finally {
-      loading.value = false
+      if (seq === requestSeq && props.visible && props.notice?.id === noticeId) {
+        loading.value = false
+      }
     }
   }
 
   const onOpen = () => {
     pageNum.value = 1
+    records.value = []
+    total.value = 0
     loadRecords()
   }
+
+  watch(
+    [() => props.visible, () => props.notice?.id],
+    ([visible, noticeId], previous) => {
+      if (visible && previous?.[0] && noticeId !== previous[1]) {
+        pageNum.value = 1
+        records.value = []
+        total.value = 0
+        void loadRecords()
+        return
+      }
+      if (!visible) {
+        requestSeq++
+        loading.value = false
+        records.value = []
+        total.value = 0
+      }
+    },
+    { flush: 'sync' }
+  )
+
+  onBeforeUnmount(() => {
+    requestSeq++
+  })
 </script>
 
 <style lang="scss" scoped>

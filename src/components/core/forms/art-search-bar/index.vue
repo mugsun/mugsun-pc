@@ -2,13 +2,20 @@
 <!-- 支持常用表单组件、自定义组件、插槽、校验、隐藏表单项 -->
 <!-- 写法同 ElementPlus 官方文档组件，把属性写在 props 里面就可以了 -->
 <template>
-  <section class="art-search-bar art-card-xs" :class="{ 'is-expanded': isExpanded }">
+  <section
+    class="art-search-bar art-card-xs"
+    :class="{ 'is-expanded': isExpanded }"
+    @keydown.capture="rememberOpenPopup"
+    @keydown="handleKeydown"
+    @compositionstart="composing = true"
+    @compositionend="composing = false"
+  >
     <ElForm
       ref="formRef"
       :model="modelValue"
       :label-position="labelPosition"
       v-bind="{ ...$attrs }"
-      @submit.prevent="handleSearch"
+      @submit.prevent
     >
       <ElRow :gutter="gutter">
         <ElCol
@@ -33,35 +40,32 @@
                 :is="getComponent(item)"
                 :model-value="getFieldValue(item.key)"
                 @update:model-value="setFieldValue(item.key, $event)"
-                @keyup.enter="
-                  (!item.type || item.type === 'input' || item.type === 'number') && handleSearch()
-                "
                 v-bind="getProps(item)"
               >
                 <!-- 下拉选择 -->
-                <template v-if="item.type === 'select' && getProps(item)?.options">
+                <template v-if="item.type === 'select'">
                   <ElOption
-                    v-for="option in getProps(item).options"
+                    v-for="(option, index) in getSelectOptions(item)"
                     v-bind="option"
-                    :key="option.value"
+                    :key="typeof option.value === 'object' ? index : String(option.value)"
                   />
                 </template>
 
                 <!-- 复选框组 -->
-                <template v-if="item.type === 'checkboxgroup' && getProps(item)?.options">
+                <template v-if="item.type === 'checkboxgroup'">
                   <ElCheckbox
-                    v-for="option in getProps(item).options"
+                    v-for="option in getOptions(item)"
                     v-bind="option"
-                    :key="option.value"
+                    :key="String(option.value)"
                   />
                 </template>
 
                 <!-- 单选框组 -->
-                <template v-if="item.type === 'radiogroup' && getProps(item)?.options">
+                <template v-if="item.type === 'radiogroup'">
                   <ElRadio
-                    v-for="option in getProps(item).options"
+                    v-for="option in getOptions(item)"
                     v-bind="option"
-                    :key="option.value"
+                    :key="String(option.value)"
                   />
                 </template>
 
@@ -97,15 +101,17 @@
                 {{ t('table.searchBar.search') }}
               </ElButton>
             </div>
-            <div v-if="shouldShowExpandToggle" class="filter-toggle" @click="toggleExpand">
+            <button
+              v-if="shouldShowExpandToggle"
+              type="button"
+              class="filter-toggle"
+              data-gate-ignore="shell"
+              :aria-expanded="isExpanded"
+              @click="toggleExpand"
+            >
               <span>{{ expandToggleText }}</span>
-              <div class="icon-wrapper">
-                <ElIcon>
-                  <ArrowUpBold v-if="isExpanded" />
-                  <ArrowDownBold v-else />
-                </ElIcon>
-              </div>
-            </div>
+              <ArtSvgIcon icon="ri:arrow-down-s-line" class="icon-wrapper" aria-hidden="true" />
+            </button>
           </div>
         </ElCol>
       </ElRow>
@@ -116,14 +122,21 @@
       role="region"
       :aria-label="activeFiltersLabel"
     >
-      <span class="active-filter-chips__label">{{ activeFiltersLabel }}</span>
+      <span class="active-filter-chips__label">
+        {{ t('table.searchBar.activeFilters') }}
+        <span class="active-filter-count">{{ activeFilterCount }}</span>
+      </span>
       <span v-for="chip in activeChips" :key="chip.key" class="filter-chip">
-        <span class="filter-chip__key">{{ chip.label }}:</span>
-        <span class="filter-chip__value">{{ chip.displayValue }}</span>
+        <span class="filter-chip__key" :title="chip.label">{{ chip.label }}</span>
+        <span v-if="chip.displayValue" class="filter-chip__value" :title="chip.displayValue">
+          {{ chip.displayValue }}
+        </span>
         <button
           type="button"
           class="filter-chip__close"
-          :aria-label="`${removeFilterLabel} ${chip.label}`"
+          data-gate-action="query"
+          :aria-label="t('c6CoreUi.searchBar.remove', { label: chip.label })"
+          :disabled="disabledSearch"
           @click="removeChip(chip.key)"
         >
           <ArtSvgIcon icon="ri:close-line" />
@@ -137,18 +150,17 @@
         class="active-filter-chips__clear"
         @click="handleReset"
       >
-        {{ clearAllLabel }}
+        {{ t('table.searchBar.clearAll') }}
       </ElButton>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-  import { ArrowUpBold, ArrowDownBold } from '@element-plus/icons-vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { type Component } from 'vue'
+  import type { Component, VNode, VNodeChild } from 'vue'
   import {
     ElCascader,
     ElCheckbox,
@@ -168,7 +180,18 @@
     type FormInstance
   } from 'element-plus'
   import { calculateResponsiveSpan, type ResponsiveBreakpoint } from '@/utils/form/responsive'
-  import { cloneFormValue } from '@/utils/form/deepClone'
+  import {
+    buildFilterChips,
+    clearFilterField,
+    countActiveFilters,
+    defaultSanitizeOptions,
+    hasOpenSearchPopup,
+    restoreSearchDefaults,
+    sanitizeSearchOutput,
+    shouldIgnoreSearchKey,
+    type SanitizeOutputOptions,
+    type SearchModel
+  } from './searchBarUtils'
 
   defineOptions({ name: 'ArtSearchBar' })
 
@@ -194,16 +217,7 @@
   }
 
   const { width } = useWindowSize()
-  const { t, te } = useI18n()
-  const activeFiltersLabel = computed(() =>
-    te('table.searchBar.activeFilters') ? t('table.searchBar.activeFilters') : '已选筛选'
-  )
-  const clearAllLabel = computed(() =>
-    te('table.searchBar.clearAll') ? t('table.searchBar.clearAll') : '清空全部'
-  )
-  const removeFilterLabel = computed(() =>
-    te('table.searchBar.removeFilter') ? t('table.searchBar.removeFilter') : '移除筛选'
-  )
+  const { t, locale } = useI18n()
   const isMobile = computed(() => width.value < 500)
 
   const formInstance = useTemplateRef<FormInstance>('formRef')
@@ -225,11 +239,11 @@
     /** 表单项占据的列宽，基于24格栅格系统 */
     span?: number
     /** 选项数据，用于 select、checkbox-group、radio-group 等 */
-    options?: Record<string, any>
+    options?: readonly unknown[] | Record<string, unknown>
     /** 传递给表单项组件的属性 */
-    props?: Record<string, any>
+    props?: Record<string, unknown>
     /** 表单项的插槽配置 */
-    slots?: Record<string, (() => any) | undefined>
+    slots?: Record<string, (() => VNodeChild) | undefined>
     /** 表单项的占位符文本 */
     placeholder?: string
     /** 更多属性配置请参考 ElementPlus 官方文档 */
@@ -265,21 +279,6 @@
     sanitizeOutput?: Partial<SanitizeOutputOptions>
   }
 
-  interface SanitizeOutputOptions {
-    /** 移除空字符串 */
-    removeEmptyString: boolean
-    /** 移除空数组 */
-    removeEmptyArray: boolean
-    /** 移除清洗后为空的对象 */
-    removeEmptyObject: boolean
-    /** 移除空富文本占位内容，如 <p><br></p> */
-    removeEmptyRichText: boolean
-    /** 保留数字 0 这类有效筛选值 */
-    keepZero: boolean
-    /** 保留 false 这类有效筛选值 */
-    keepFalse: boolean
-  }
-
   const props = withDefaults(defineProps<SearchBarProps>(), {
     items: () => [],
     span: 6,
@@ -298,54 +297,53 @@
 
   interface SearchBarEmits {
     reset: []
-    search: [Record<string, any>]
+    search: [SearchModel]
   }
 
   const emit = defineEmits<SearchBarEmits>()
 
-  const modelValue = defineModel<Record<string, any>>({ default: () => ({}) })
-  const initialModelValue = ref<Record<string, any>>({})
-
-  // 保存组件初始化时的表单快照，用于 reset 时恢复默认筛选条件。
-  const cloneModelValue = (value: Record<string, any> | undefined) => {
-    return value ? cloneFormValue(value) : {}
-  }
-
-  initialModelValue.value = cloneModelValue(modelValue.value)
-
-  /**
-   * 是否展开状态
-   */
+  const modelValue = defineModel<SearchModel>({ default: () => ({}) })
+  const initialModelValue = restoreSearchDefaults(modelValue.value)
   const isExpanded = ref(props.defaultExpanded)
+  const composing = ref(false)
 
   const rootProps = ['label', 'labelWidth', 'key', 'type', 'hidden', 'span', 'slots']
-  // 搜索参数默认更激进地去掉空值，减少无效 query 参数。
-  const sanitizeOutputOptions = computed<SanitizeOutputOptions>(() => ({
-    removeEmptyString: true,
-    removeEmptyArray: true,
-    removeEmptyObject: true,
-    removeEmptyRichText: true,
-    keepZero: true,
-    keepFalse: true,
-    ...props.sanitizeOutput
-  }))
-
-  const getProps = (item: SearchFormItem) => {
+  const getProps = (item: SearchFormItem): Record<string, unknown> => {
     if (item.props) return item.props
-    const props = { ...item }
-    rootProps.forEach((key) => delete (props as Record<string, any>)[key])
-    return props
+    const fields: Record<string, unknown> = { ...item }
+    rootProps.forEach((key) => delete fields[key])
+    return fields
   }
 
-  const getSlots = (item: SearchFormItem) => {
-    if (!item.slots) return {}
-    const validSlots: Record<string, () => any> = {}
-    Object.entries(item.slots).forEach(([key, slotFn]) => {
-      if (slotFn) {
-        validSlots[key] = slotFn
-      }
+  interface FieldOption<Value = string | number | boolean> {
+    value: Value
+    label?: string | number
+    disabled?: boolean
+  }
+
+  // ElSelect 支持通过 value-key 绑定对象，而单选与复选组使用标量选项。
+  type SelectOption = FieldOption<FieldOption['value'] | object>
+  const getSelectOptions = (item: SearchFormItem): SelectOption[] => {
+    const options = item.props?.options ?? item.options
+    if (!Array.isArray(options)) return []
+    return options.filter((entry: unknown): entry is SelectOption => {
+      if (!entry || typeof entry !== 'object' || !('value' in entry)) return false
+      return (
+        entry.value != null &&
+        ['string', 'number', 'boolean', 'object'].includes(typeof entry.value)
+      )
     })
-    return validSlots
+  }
+
+  const getOptions = (item: SearchFormItem): FieldOption[] =>
+    getSelectOptions(item).filter((entry): entry is FieldOption => typeof entry.value !== 'object')
+
+  const getSlots = (item: SearchFormItem) => {
+    const slots: Record<string, () => VNodeChild> = {}
+    for (const [key, slot] of Object.entries(item.slots ?? {})) {
+      if (slot) slots[key] = slot
+    }
+    return slots
   }
 
   /**
@@ -374,77 +372,8 @@
     modelValue.value[key] = normalizedValue
   }
 
-  const isRichTextEmpty = (value: string) => {
-    if (/<(img|video|audio|iframe|embed|object)\b/i.test(value)) {
-      return false
-    }
-
-    // 去掉编辑器常见占位标签后再判断是否还有实际内容。
-    return (
-      value
-        .replace(/&nbsp;/gi, '')
-        .replace(/<br\s*\/?>/gi, '')
-        .replace(/<[^>]*>/g, '')
-        .trim() === ''
-    )
-  }
-
-  // 搜索时按配置清洗空值，但保留 0 和 false 这类有效筛选条件。
-  const sanitizeOutputValue = (value: unknown): unknown => {
-    const options = sanitizeOutputOptions.value
-
-    if (Array.isArray(value)) {
-      const sanitizedArray = value
-        .map((item) => sanitizeOutputValue(item))
-        .filter((item) => item !== undefined)
-      return sanitizedArray.length === 0 && options.removeEmptyArray ? undefined : sanitizedArray
-    }
-
-    if (value instanceof Date) {
-      return new Date(value.getTime())
-    }
-
-    if (value && typeof value === 'object') {
-      const rawValue = toRaw(value)
-      const sanitizedObject = Object.entries(rawValue).reduce<Record<string, unknown>>(
-        (accumulator, [key, item]) => {
-          const sanitizedItem = sanitizeOutputValue(item)
-          if (sanitizedItem !== undefined) {
-            accumulator[key] = sanitizedItem
-          }
-          return accumulator
-        },
-        {}
-      )
-      return Object.keys(sanitizedObject).length === 0 && options.removeEmptyObject
-        ? undefined
-        : sanitizedObject
-    }
-
-    if (typeof value === 'string') {
-      if (options.removeEmptyString && value.trim() === '') {
-        return undefined
-      }
-      if (options.removeEmptyRichText && isRichTextEmpty(value)) {
-        return undefined
-      }
-      return value
-    }
-
-    if (value === 0) {
-      return options.keepZero ? value : undefined
-    }
-
-    if (value === false) {
-      return options.keepFalse ? value : undefined
-    }
-
-    return value ?? undefined
-  }
-
-  const getSanitizedOutput = () => {
-    return (sanitizeOutputValue(cloneModelValue(modelValue.value)) || {}) as Record<string, any>
-  }
+  const getSanitizedOutput = () =>
+    sanitizeSearchOutput(modelValue.value, { ...defaultSanitizeOptions, ...props.sanitizeOutput })
 
   const getComponent = (item: SearchFormItem) => {
     if (item.render) {
@@ -484,89 +413,44 @@
     return isExpanded.value ? t('table.searchBar.collapse') : t('table.searchBar.expand')
   })
 
-  interface FilterChip {
-    key: string
-    label: string
-    displayValue: string
-  }
-
-  const findTreeLabel = (
-    nodes: unknown,
-    target: unknown,
-    valueKey = 'value',
-    labelKey = 'label',
-    childrenKey = 'children'
-  ): string | undefined => {
-    if (!Array.isArray(nodes)) return undefined
-    for (const node of nodes) {
-      if (!node || typeof node !== 'object') continue
-      const rec = node as Record<string, unknown>
-      if (String(rec[valueKey]) === String(target)) {
-        return rec[labelKey] != null ? String(rec[labelKey]) : undefined
-      }
-      if (Array.isArray(rec[childrenKey])) {
-        const nested = findTreeLabel(rec[childrenKey], target, valueKey, labelKey, childrenKey)
-        if (nested !== undefined) return nested
-      }
-    }
-    return undefined
-  }
-
-  const formatChipValue = (item: SearchFormItem, value: unknown): string => {
-    const itemProps = getProps(item) as Record<string, any>
-    const resolveSingle = (single: unknown): string => {
-      if (Array.isArray(itemProps?.options)) {
-        const matched = itemProps.options.find(
-          (opt: Record<string, unknown>) => opt && String(opt.value) === String(single)
-        )
-        if (matched?.label != null) return String(matched.label)
-      }
-      if (item.type === 'treeselect' && Array.isArray(itemProps?.data)) {
-        const treeCfg = (itemProps.props || {}) as Record<string, string>
-        const found = findTreeLabel(
-          itemProps.data,
-          single,
-          treeCfg.value || 'value',
-          treeCfg.label || 'label',
-          treeCfg.children || 'children'
-        )
-        if (found !== undefined) return found
-      }
-      return String(single)
-    }
-
-    if (Array.isArray(value)) {
-      if (item.type === 'daterange' || item.type === 'datetimerange') {
-        return value.map((v) => String(v)).join(' ~ ')
-      }
-      return value.map(resolveSingle).join(', ')
-    }
-    return resolveSingle(value)
-  }
-
-  const activeChips = computed<FilterChip[]>(() => {
-    const result: FilterChip[] = []
-    for (const item of props.items) {
-      if (item.hidden) continue
-      const sanitized = sanitizeOutputValue(modelValue.value[item.key])
-      if (sanitized === undefined) continue
-      const itemLabel = typeof item.label === 'string' ? item.label : item.key
-      result.push({
-        key: item.key,
-        label: itemLabel,
-        displayValue: formatChipValue(item, sanitized)
-      })
-    }
-    return result
-  })
-
+  const activeChips = computed(() =>
+    buildFilterChips(props.items, getSanitizedOutput(), locale.value)
+  )
+  const activeFilterCount = computed(() => countActiveFilters(activeChips.value))
+  const activeFiltersLabel = computed(() =>
+    t('c6CoreUi.searchBar.count', { count: activeFilterCount.value })
+  )
   const showActiveChips = computed(
-    () => shouldShowExpandToggle.value && !isExpanded.value && activeChips.value.length > 0
+    () => !props.isExpand && !isExpanded.value && activeFilterCount.value > 0
   )
 
   const removeChip = (key: string) => {
-    delete modelValue.value[key]
-    if (!props.disabledSearch) handleSearch()
+    if (props.disabledSearch) return
+    const next = clearFilterField(modelValue.value, key)
+    modelValue.value = next
+    // 父组件的 v-model 在下一次渲染回传，当前这次查询直接使用新值。
+    emit(
+      'search',
+      sanitizeSearchOutput(next, { ...defaultSanitizeOptions, ...props.sanitizeOutput })
+    )
+  }
+
+  // 捕获时记录弹层状态，防止子组件先关闭下拉框，冒泡时同一按键又触发搜索或重置。
+  const popupKeys = new WeakSet<KeyboardEvent>()
+  const rememberOpenPopup = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return
+    if (event.currentTarget instanceof Element && hasOpenSearchPopup(event.currentTarget)) {
+      popupKeys.add(event)
+    }
+  }
+
+  const handleKeydown = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return
+    if (composing.value || shouldIgnoreSearchKey(event, popupKeys.has(event))) return
+    if (event.key === 'Enter' ? !props.showSearch || props.disabledSearch : !props.showReset) return
+    event.preventDefault()
+    if (event.key === 'Enter') handleSearch()
+    else handleReset()
   }
 
   /**
@@ -597,7 +481,7 @@
     Object.keys(modelValue.value).forEach((key) => {
       delete modelValue.value[key]
     })
-    Object.assign(modelValue.value, cloneModelValue(initialModelValue.value))
+    Object.assign(modelValue.value, restoreSearchDefaults(initialModelValue))
 
     emit('reset')
   }
@@ -607,12 +491,13 @@
    */
   const handleSearch = () => {
     // 对外只抛出清洗后的查询参数，避免接口收到空数组/空字符串。
-    emit('search', getSanitizedOutput())
+    if (!props.disabledSearch) emit('search', getSanitizedOutput())
   }
 
   defineExpose({
     ref: formInstance,
-    validate: (...args: any[]) => formInstance.value?.validate(...args),
+    validate: (...args: Parameters<FormInstance['validate']>) =>
+      formInstance.value?.validate(...args),
     reset: handleReset,
     // 允许外部在手动组装请求前直接读取清洗后的参数。
     getOutput: getSanitizedOutput
@@ -675,10 +560,20 @@
         line-height: 1;
         color: var(--art-primary-text, var(--theme-color));
         cursor: pointer;
+        background: transparent;
+        border: 0;
         border-radius: var(--art-radius-sm, 6px);
         transition:
           background-color 0.15s ease,
           color 0.15s ease;
+
+        &[aria-expanded='true'] .icon-wrapper {
+          transform: rotate(180deg);
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--el-color-primary);
+        }
 
         &:hover {
           color: var(--el-color-primary);
@@ -730,11 +625,23 @@
     }
   }
 
+  .active-filter-count {
+    display: inline-block;
+    min-width: 20px;
+    padding: 0 5px;
+    font-weight: 600;
+    line-height: 20px;
+    color: var(--el-color-primary);
+    text-align: center;
+    background-color: var(--el-color-primary-light-9);
+    border-radius: 10px;
+  }
+
   .filter-chip {
     display: inline-flex;
     gap: 4px;
     align-items: center;
-    max-width: 240px;
+    max-width: min(100%, 280px);
     height: 24px;
     padding: 0 4px 0 8px;
     color: var(--art-gray-800);
@@ -743,8 +650,11 @@
     border-radius: 999px;
 
     &__key {
-      flex-shrink: 0;
+      max-width: 55%;
+      overflow: hidden;
+      text-overflow: ellipsis;
       color: var(--art-gray-500);
+      white-space: nowrap;
     }
 
     &__value {

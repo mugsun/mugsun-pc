@@ -51,7 +51,7 @@
     align-items: center;
     padding: 8px 14px;
     font-size: 13px;
-    color: #fff;
+    color: var(--el-color-white);
     border-radius: 16px;
   }
 

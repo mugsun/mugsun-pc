@@ -88,10 +88,12 @@
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
 
+  import type { DeptForm } from '../deptTreeUtils'
+
   interface Props {
     visible: boolean
     type: string
-    deptData?: Record<string, any>
+    deptData?: DeptForm
     deptOptions?: Array<{ label: string; value: string }>
     leaderOptions?: Array<{ label: string; value: string }>
     /** 父级保存进行中（防重复提交） */
@@ -100,7 +102,7 @@
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: DeptForm): void
   }
 
   const props = defineProps<Props>()
@@ -115,7 +117,7 @@
 
   const formRef = ref<FormInstance>()
 
-  const formData = reactive<Record<string, any>>({
+  const formData = reactive<DeptForm>({
     id: undefined,
     parentId: 0,
     deptName: '',

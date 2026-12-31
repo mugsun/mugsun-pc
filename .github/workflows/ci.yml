@@ -66,6 +66,9 @@ jobs:
       - name: Check dist has no unexpected new Function / eval
         run: scripts/ci/check-dist-no-eval.sh
 
+      - name: Check production asset budgets
+        run: scripts/ci/check-dist-budget.sh
+
       - name: Verify generated declarations
         run: test -s src/types/import/auto-imports.d.ts && test -s src/types/import/components.d.ts
 
@@ -81,6 +84,9 @@ jobs:
       # 单测（vitest，jsdom）：tests/unit/**/*.test.ts
       - name: Unit tests (vitest)
         run: pnpm test
+
+      - name: Check optional module pruning
+        run: scripts/ci/check-module-pruning.sh
 
   ui-check:
     name: UI self-check

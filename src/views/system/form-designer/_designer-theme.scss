@@ -1,0 +1,438 @@
+/* 暗黑模式 @form-create/designer 完整深色覆盖：杜绝亮白画布与浅灰字渗漏 */
+html.dark .fc-designer-scroll {
+  background-color: var(--el-bg-color-page);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+
+  :deep(._fc-designer),
+  :deep(.fc-designer) {
+    --fc-tool-border-color: color-mix(in srgb, var(--el-color-primary) 55%, transparent);
+
+    color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color-page);
+  }
+
+  :deep(._fc-l),
+  :deep(._fc-m),
+  :deep(._fc-r),
+  :deep(._fc-l-menu) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color);
+    border-color: var(--el-border-color-light);
+  }
+
+  :deep(._fc-l-menu) {
+    border-top-color: var(--el-border-color-light);
+    border-right-color: var(--el-border-color-light);
+  }
+
+  :deep(._fc-l-menu-form) {
+    border-bottom-color: var(--el-border-color-light);
+  }
+
+  :deep(._fc-l-menu-item) {
+    color: var(--el-text-color-secondary);
+
+    &:hover,
+    &.active {
+      color: var(--el-color-primary);
+    }
+  }
+
+  :deep(._fc-l-tabs),
+  :deep(._fc-r ._fc-r-tabs) {
+    background-color: var(--el-bg-color);
+    border-bottom-color: var(--el-border-color-light);
+  }
+
+  :deep(._fc-l-tab),
+  :deep(._fc-r ._fc-r-tab) {
+    color: var(--el-text-color-secondary);
+
+    &.active {
+      color: var(--el-color-primary);
+      border-bottom-color: var(--el-color-primary);
+    }
+  }
+
+  :deep(._fc-l-group) {
+    background-color: var(--el-bg-color);
+    border-color: var(--el-border-color-light);
+    border-radius: 6px;
+  }
+
+  :deep(._fc-l-title) {
+    color: var(--el-text-color-primary);
+  }
+
+  :deep(._fc-l-item) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color);
+
+    &:hover {
+      color: var(--el-color-white);
+      background-color: color-mix(in srgb, var(--el-color-primary) 72%, var(--el-color-black));
+    }
+  }
+
+  :deep(._fc-m .form-create ._fc-l-item) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-fill-color-light);
+    border-color: var(--el-border-color-dark);
+  }
+
+  :deep(._fc-l-label) {
+    color: var(--el-text-color-primary);
+  }
+
+  :deep(._fc-l-info) {
+    color: var(--el-text-color-secondary);
+  }
+
+  :deep(._fc-l-close),
+  :deep(._fc-r-close),
+  :deep(._fc-l-open),
+  :deep(._fc-r-open) {
+    color: var(--el-text-color-secondary);
+    background-color: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-light);
+  }
+
+  :deep(._fc-m-tools) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color);
+    border-color: var(--el-border-color-light);
+
+    .line {
+      background-color: var(--el-border-color);
+    }
+
+    ._fd-m-extend {
+      color: var(--el-text-color-primary);
+      background-color: var(--el-fill-color-light);
+      border-color: var(--el-border-color);
+    }
+
+    .el-button--danger.is-plain {
+      color: var(--el-color-danger);
+      background-color: color-mix(in srgb, var(--el-color-danger) 16%, transparent);
+      border-color: color-mix(in srgb, var(--el-color-danger) 45%, transparent);
+
+      &:hover,
+      &:focus-visible {
+        color: var(--el-color-white);
+        background-color: color-mix(in srgb, var(--el-color-danger) 72%, var(--el-color-black));
+        border-color: color-mix(in srgb, var(--el-color-danger) 72%, var(--el-color-black));
+      }
+    }
+  }
+
+  :deep(._fc-m-tools-l .fc-icon) {
+    color: var(--el-text-color-regular);
+
+    &.active {
+      color: var(--el-color-primary);
+    }
+
+    &.disabled {
+      color: var(--el-text-color-placeholder);
+    }
+  }
+
+  :deep(._fc-m-con) {
+    background-color: var(--el-bg-color-page);
+  }
+
+  :deep(._fc-m-con > a[href*='form-create.com']) {
+    filter: brightness(0.32);
+  }
+
+  :deep(._fc-m-drag),
+  :deep(.draggable-drag),
+  :deep(._fd-draggable-drag.drag-holder) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color);
+  }
+
+  :deep(._fd-tableFormColumn-drag.drag-holder),
+  :deep(._fd-elTabPane-drag.drag-holder),
+  :deep(._fd-group-drag.drag-holder),
+  :deep(._fd-subForm-drag.drag-holder),
+  :deep(._fd-elCard-drag.drag-holder),
+  :deep(._fd-elCollapseItem-drag.drag-holder) {
+    background-color: var(--el-fill-color-light);
+  }
+
+  :deep(._fd-draggable-drag.drag-holder::after),
+  :deep(._fc-child-empty::after) {
+    color: var(--el-text-color-placeholder);
+  }
+
+  :deep(._fc-m-input-handle) {
+    background-color: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-light);
+    box-shadow: var(--el-box-shadow-light);
+  }
+
+  :deep(._fc-r .el-tabs__nav-wrap::after) {
+    background-color: var(--el-border-color-light);
+  }
+
+  :deep(._fc-l .el-tree) {
+    color: var(--el-text-color-primary);
+    background-color: transparent;
+  }
+
+  :deep(._fc-tree-node.active),
+  :deep(._fc-tree-node.active .icon-more) {
+    color: var(--art-primary-text, var(--el-color-primary));
+  }
+
+  :deep(._fc-l .el-tree-node.is-current > .el-tree-node__content) {
+    color: var(--art-primary-text, var(--el-color-primary));
+    background-color: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+    border-radius: 4px;
+  }
+
+  :deep(._fc-l .el-tree-node__content:hover) {
+    background-color: var(--el-fill-color-light);
+  }
+
+  :deep(._fd-struct .el-button) {
+    color: var(--art-primary-text, var(--el-color-primary));
+    background-color: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+    border-color: color-mix(in srgb, var(--el-color-primary) 48%, transparent);
+
+    &:hover,
+    &:focus-visible {
+      color: var(--el-text-color-primary);
+      background-color: color-mix(in srgb, var(--el-color-primary) 24%, transparent);
+      border-color: var(--art-primary-text, var(--el-color-primary));
+    }
+  }
+
+  :deep(._fc-r-title),
+  :deep(._fc-r .el-form-item__label),
+  :deep(._fc-m-drag .el-form-item__label),
+  :deep(._fc-l .el-tree-node__label),
+  :deep(._fc-l .el-tree-node__content > .el-tree-node__expand-icon),
+  :deep(._fd-tree-node__expand),
+  :deep(._fd-ci-label),
+  :deep(._fc-json-preview),
+  :deep(._fd-ai-name) {
+    color: var(--el-text-color-primary);
+  }
+
+  :deep(._fc-r-tools-close),
+  :deep(._fc-r-name-input .el-input-group__append),
+  :deep(._fd-config-item),
+  :deep(.fc-configured),
+  :deep(._fd-ai-welcome) {
+    color: var(--el-text-color-secondary);
+  }
+
+  :deep(._fc-r-sub > ._fd-config-item > ._fd-ci-head::before) {
+    background-color: var(--el-text-color-secondary);
+  }
+
+  :deep(._fd-ci-append),
+  :deep(._fd-validate-title > div > span) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-fill-color-light);
+  }
+
+  :deep(._fd-validate-item) {
+    border-bottom-color: var(--el-border-color-light);
+  }
+
+  :deep(._fd-table-form) {
+    background-color: var(--el-bg-color);
+    border-color: var(--el-border-color-light);
+  }
+
+  :deep(._fd-tf-title),
+  :deep(._fc-table-form tr > th),
+  :deep(._fc-table-form td) {
+    border-color: var(--el-border-color-light);
+  }
+
+  :deep(._fd-ai-panel),
+  :deep(._fd-ai-header) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color);
+    border-bottom-color: var(--el-border-color-light);
+  }
+
+  :deep(._fd-ai-content) {
+    background-color: var(--el-bg-color);
+  }
+
+  :deep(._fd-ai-welcome h3),
+  :deep(._fd-ai-suggestions-header span) {
+    color: var(--el-text-color-primary);
+  }
+
+  :deep(._fd-ai-welcome p),
+  :deep(._fd-ai-refresh-btn),
+  :deep(._fd-ai-action-btn) {
+    color: var(--el-text-color-secondary);
+  }
+
+  :deep(._fd-ai-refresh-btn:hover),
+  :deep(._fd-ai-action-btn:hover) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-fill-color-light);
+  }
+
+  :deep(._fd-ai-welcome-icon) {
+    background-color: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 16px;
+  }
+
+  :deep(._fd-ai-suggestion-item) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-fill-color-light);
+    border-color: var(--el-border-color-light);
+
+    &:hover {
+      background-color: var(--el-fill-color-dark);
+      border-color: var(--el-color-primary);
+    }
+  }
+
+  :deep(._fd-ai-input) {
+    background-color: var(--el-bg-color);
+    border-top: 1px solid var(--el-border-color-light);
+  }
+
+  :deep(._fd-ai-input-container) {
+    background-color: var(--el-fill-color-light);
+    border-color: var(--el-border-color);
+  }
+
+  :deep(._fd-ai-input-field) {
+    color: var(--el-text-color-primary);
+
+    &::placeholder {
+      color: var(--el-text-color-secondary);
+    }
+  }
+
+  :deep(.CodeMirror),
+  :deep(.CodeMirror.cm-s-default) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color-page);
+  }
+
+  :deep(.CodeMirror-scroll) {
+    color: var(--el-text-color-primary);
+    caret-color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color-page);
+  }
+
+  :deep(.CodeMirror-scrollbar-filler),
+  :deep(.CodeMirror-gutter-filler) {
+    background-color: var(--el-bg-color-page);
+  }
+
+  :deep(.CodeMirror-gutters) {
+    background-color: var(--el-bg-color);
+    border-right-color: var(--el-border-color-light);
+  }
+
+  :deep(.CodeMirror-linenumber) {
+    color: var(--el-text-color-placeholder);
+  }
+
+  :deep(.CodeMirror-cursor) {
+    border-left-color: var(--el-text-color-primary);
+  }
+
+  :deep(.CodeMirror-activeline-background) {
+    background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  }
+
+  :deep(.CodeMirror-selected) {
+    background: color-mix(in srgb, var(--el-color-primary) 28%, transparent);
+  }
+
+  :deep(.cm-s-default .cm-property),
+  :deep(.cm-s-default .cm-attribute) {
+    color: var(--art-primary-text, var(--el-color-primary));
+  }
+
+  :deep(.cm-s-default .cm-string),
+  :deep(.cm-s-default .cm-string-2) {
+    color: color-mix(in srgb, var(--el-color-primary) 36%, var(--el-color-white));
+  }
+
+  :deep(.cm-s-default .cm-atom),
+  :deep(.cm-s-default .cm-number) {
+    color: var(--el-color-warning);
+  }
+
+  :deep(.cm-s-default .cm-keyword),
+  :deep(.cm-s-default .cm-builtin) {
+    color: var(--el-color-danger);
+  }
+
+  :deep(.cm-s-default .cm-def),
+  :deep(.cm-s-default .cm-variable-2),
+  :deep(.cm-s-default .cm-type),
+  :deep(.cm-s-default .cm-variable-3) {
+    color: var(--el-color-success);
+  }
+
+  :deep(.cm-s-default .cm-comment) {
+    color: var(--el-text-color-secondary);
+  }
+
+  :deep(.cm-s-default .cm-bracket),
+  :deep(.cm-s-default .cm-operator) {
+    color: var(--el-text-color-regular);
+  }
+
+  :deep(.el-input__wrapper),
+  :deep(.el-textarea__inner),
+  :deep(.el-select__wrapper) {
+    color: var(--el-text-color-primary);
+    background-color: var(--el-fill-color-light);
+    box-shadow: 0 0 0 1px var(--el-border-color) inset;
+  }
+
+  :deep(.el-input__inner) {
+    color: var(--el-text-color-primary);
+  }
+
+  :deep(.el-input.is-disabled .el-input__wrapper) {
+    background-color: var(--el-fill-color-lighter);
+    box-shadow: 0 0 0 1px var(--el-border-color) inset;
+  }
+
+  :deep(.el-input.is-disabled .el-input__inner) {
+    color: var(--el-text-color-regular);
+    -webkit-text-fill-color: var(--el-text-color-regular);
+  }
+
+  :deep(.el-input-number__decrease),
+  :deep(.el-input-number__increase) {
+    color: var(--el-text-color-regular);
+    background-color: var(--el-bg-color);
+    border-color: var(--el-border-color);
+  }
+
+  :deep(.el-radio__label),
+  :deep(.el-checkbox__label) {
+    color: var(--el-text-color-regular);
+  }
+
+  :deep(.el-divider__text) {
+    color: var(--el-text-color-secondary);
+    background-color: var(--el-bg-color);
+  }
+
+  :deep(.el-divider--horizontal) {
+    border-top-color: var(--el-border-color-light);
+  }
+}

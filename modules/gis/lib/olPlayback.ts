@@ -1,3 +1,4 @@
+import { getGisThemePalette, subscribeGisThemeChange } from './gisThemeColors'
 import Feature from 'ol/Feature'
 import LineString from 'ol/geom/LineString'
 import Point from 'ol/geom/Point'
@@ -49,6 +50,7 @@ export function attachOlPlayback(
   const lineFeat = new Feature({ geometry: path })
   const trailFeat = new Feature({ geometry: trail })
   const source = new VectorSource({ features: [lineFeat, trailFeat, mover] })
+  let theme = getGisThemePalette()
   const layer = new VectorLayer({
     className: 'gis-ol-playback',
     zIndex: 40,
@@ -58,22 +60,26 @@ export function attachOlPlayback(
         return new Style({
           image: new CircleStyle({
             radius: 8,
-            fill: new Fill({ color: '#2563eb' }),
-            stroke: new Stroke({ color: '#fff', width: 2 })
+            fill: new Fill({ color: theme.primary }),
+            stroke: new Stroke({ color: theme.background, width: 2 })
           })
         })
       }
       if (feat === trailFeat) {
         return new Style({
-          stroke: new Stroke({ color: '#f97316', width: 5, lineCap: 'round' })
+          stroke: new Stroke({ color: theme.warning, width: 5, lineCap: 'round' })
         })
       }
       return new Style({
-        stroke: new Stroke({ color: '#64748b', width: 3, lineDash: [8, 8] })
+        stroke: new Stroke({ color: theme.info, width: 3, lineDash: [8, 8] })
       })
     }
   })
   map.addLayer(layer)
+  const unsubscribe = subscribeGisThemeChange((next) => {
+    theme = next
+    layer.changed()
+  })
 
   let speed = 1
   let playing = false
@@ -176,7 +182,9 @@ export function attachOlPlayback(
       if (raf) {
         cancelAnimationFrame(raf)
       }
+      unsubscribe()
       map.removeLayer(layer)
+      layer.dispose()
       source.clear()
     }
   }

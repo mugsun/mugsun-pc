@@ -159,7 +159,8 @@
   const narrow = computed(() => winWidth.value <= 768)
   const messageStore = useMessageStore()
   const viewVisible = ref(false)
-  const current = reactive<any>({ title: '', content: '', sendTime: '' })
+  type MessageRow = NonNullable<Awaited<ReturnType<typeof fetchMyMessagePage>>['records']>[number]
+  const current = reactive({ title: '', content: '', sendTime: '' })
   const keyword = ref('')
   const readFilter = ref<number | undefined>(undefined)
   const readingAll = ref(false)
@@ -286,10 +287,12 @@
     return resetSearchParams()
   }
 
-  const view = async (row: any) => {
-    Object.assign(current, { title: row.title, content: row.content, sendTime: row.sendTime })
+  const view = async (row: MessageRow) => {
+    current.title = row.title ?? ''
+    current.content = row.content ?? ''
+    current.sendTime = row.sendTime ?? ''
     viewVisible.value = true
-    if (row.isRead === 0) {
+    if (row.isRead === 0 && row.messageId != null) {
       try {
         await fetchReadMessage(row.messageId)
         row.isRead = 1
@@ -314,9 +317,15 @@
     }
   }
 
-  const removeRows = async (list: any[]) => {
+  const removeRows = async (list: CrudRow[]) => {
+    const ids = list.map((row) => row.id)
+    if (
+      !ids.length ||
+      !ids.every((id): id is MessageRow['id'] => typeof id === 'string' || typeof id === 'number')
+    )
+      return
     try {
-      await fetchRemoveMyMessage(list.map((row) => row.id))
+      await fetchRemoveMyMessage(ids)
       messageStore.refreshUnread()
       await refreshRemove()
     } catch {
@@ -324,7 +333,7 @@
     }
   }
 
-  const removeOne = (row: any) => {
+  const removeOne = (row: MessageRow) => {
     ElMessageBox.confirm(
       t('pages.system.message.deleteConfirm', { title: row.title || '' }),
       t('pages.system.message.deleteBtn'),

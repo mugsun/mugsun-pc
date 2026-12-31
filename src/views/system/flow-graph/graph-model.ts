@@ -144,10 +144,25 @@ const OUTPUT_TARGET_OK = (k: string): boolean =>
   /^ai_ext_[A-Za-z0-9_]+$/.test(k)
 
 // 节点数组 → 后端递归 DTO（childNode 单链 + branches[].childNode）
-export const toTree = (nodes: GNode[], i = 0): any => {
+export interface GraphTreeNode {
+  type: GNode['type']
+  name: string
+  childNode: GraphTreeNode | null
+  candidates?: string[]
+  nodeRatio?: string
+  aiFlowId?: GNode['aiFlowId']
+  inputMap?: Record<string, string>
+  outputMap?: Record<string, string>
+  timeoutMs?: number
+  onFailure?: string
+  branches?: Array<
+    Pick<GBranch, 'name' | 'logic' | 'conditions'> & { childNode: GraphTreeNode | null }
+  >
+}
+export const toTree = (nodes: readonly GNode[], i = 0): GraphTreeNode | null => {
   if (i >= nodes.length) return null
   const n = nodes[i]
-  const out: any = { type: n.type, name: n.name, childNode: toTree(nodes, i + 1) }
+  const out: GraphTreeNode = { type: n.type, name: n.name, childNode: toTree(nodes, i + 1) }
   if (n.type === 'approval') {
     out.candidates = n.candidates.map(candidateToken).filter(Boolean)
     out.nodeRatio = n.nodeRatio

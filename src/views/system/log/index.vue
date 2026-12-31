@@ -22,6 +22,15 @@
               $t('pages.system.log.verifyBtn')
             }}</ElButton
           >
+          <LogWorkbenchActions
+            v-model="searchForm.timeRange"
+            filename="log"
+            permission="sys:oper-log:list"
+            :columns="columns"
+            :rows="data as CrudRow[]"
+            :loading="loading"
+            @apply="handleSearch(searchForm)"
+          />
         </template>
       </ArtTableHeader>
 
@@ -100,9 +109,11 @@
             <code class="log-inline-code">{{ current.ip || '—' }}</code>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.log.fieldDuration')">
-            <span class="tabular-nums">{{
-              current.duration != null ? `${current.duration} ms` : '—'
-            }}</span>
+            <ElTag size="small" class="tabular-nums" :type="gradeLatency(current.duration).type">
+              {{
+                gradeLatency(current.duration).level === 'unknown' ? '—' : current.duration + ' ms'
+              }}
+            </ElTag>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.log.status')">
             <ElTag :type="current.status === 1 ? 'success' : 'danger'" size="small">
@@ -141,6 +152,8 @@
     rangeQuery,
     readLogRange
   } from './shared/useLogPage'
+  import LogWorkbenchActions from './shared/LogWorkbenchActions.vue'
+  import { gradeLatency } from './shared/logWorkbenchUtils'
   import LogPayloadViewer from './shared/LogPayloadViewer.vue'
   import { fetchOperLogPage, fetchOperLogVerify } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
@@ -293,7 +306,13 @@
         label: t('pages.system.log.colDuration'),
         width: 96,
         align: 'right',
-        className: 'tabular-nums'
+        className: 'tabular-nums',
+        formatter: (row: LogDetail) => {
+          const grade = gradeLatency(row.duration)
+          return h(ElTag, { type: grade.type, size: 'small' }, () =>
+            grade.level === 'unknown' ? '—' : String(row.duration)
+          )
+        }
       },
       {
         prop: 'status',

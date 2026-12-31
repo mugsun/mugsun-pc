@@ -137,3 +137,9 @@ export function diffFormSchema(baseline: FormSnapshot, draft: FormSnapshot): Sch
     counts: { added: added.length, modified: modified.length, removed: removed.length }
   }
 }
+
+export const diffGroups = [
+  { key: 'added', mark: '+', type: 'success' },
+  { key: 'modified', mark: '~', type: 'warning' },
+  { key: 'removed', mark: '−', type: 'danger' }
+] as const

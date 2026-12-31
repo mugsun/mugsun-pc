@@ -15,17 +15,30 @@
               <ElTag type="info" size="small" class="online-hint">{{
                 $t('pages.system.online.redisHint')
               }}</ElTag>
-              <ElButton
-                data-gate-action="edit"
-                v-if="staleCount > 0"
-                v-perm="'sys:session:kickout'"
-                type="warning"
-                plain
-                :loading="cleaning"
-                @click="cleanupStale"
-              >
-                {{ $t('pages.system.online.cleanupStaleBtn', { count: staleCount }) }}
-              </ElButton>
+              <div v-perm="'sys:session:kickout'" class="online-actions">
+                <ElButton
+                  data-gate-action="delete"
+                  type="danger"
+                  plain
+                  :disabled="!selectedSessions.length || loading || cleaning"
+                  :loading="kicking"
+                  @click="kickout(selectedSessions)"
+                >
+                  <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />
+                  {{ t('c6LogsSec.online.batch', { count: selectedSessions.length }) }}
+                </ElButton>
+                <ElButton
+                  data-gate-action="edit"
+                  v-if="staleCount > 0"
+                  :disabled="kicking"
+                  type="warning"
+                  plain
+                  :loading="cleaning"
+                  @click="cleanupStale"
+                >
+                  {{ $t('pages.system.online.cleanupStaleBtn', { count: staleCount }) }}
+                </ElButton>
+              </div>
               <ElButton
                 class="sm:!hidden"
                 data-gate-action="query"
@@ -49,6 +62,7 @@
           :show-table-header="false"
           :error-message="error?.message"
           @retry="refreshData"
+          @selection-change="handleSelectionChange"
         >
           <template #username="{ row }">
             <span>{{ row.username }}</span>
@@ -64,7 +78,11 @@
               link
               type="danger"
               size="small"
-              @click="kickout(row)"
+              :disabled="kicking || cleaning || loading || !canSelect(row)"
+              :title="
+                isCurrentUserSession(row, currentUser) ? t('c6LogsSec.online.self') : undefined
+              "
+              @click="kickout([row])"
               ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                 $t('pages.system.online.kickoutBtn')
               }}</ElButton
@@ -87,10 +105,18 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import { computed, onActivated, onDeactivated, ref } from 'vue'
+  import { computed, onActivated, onBeforeUnmount, onDeactivated, ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { fetchOnlineList, fetchKickoutOnline, fetchCleanupStaleOnline } from '@/api/system-manage'
+  import { useUserStore } from '@/store/modules/user'
+  import { confirmDangerAction } from '@/utils/ui/confirmDanger'
+  import { evaluateForceLogoutSelection, isCurrentUserSession } from './onlineSessionGuard'
+  import {
+    type OnlineSession,
+    fetchOnlineList,
+    fetchKickoutOnline,
+    fetchCleanupStaleOnline
+  } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
   import { useI18n } from 'vue-i18n'
 
@@ -101,6 +127,17 @@
   const narrow = computed(() => viewportWidth.value <= 768)
 
   const cleaning = ref(false)
+  const kicking = ref(false)
+  const user = useUserStore()
+  const currentUser = computed(() => ({
+    userId: user.info?.userId,
+    userName: user.info?.userName,
+    accessToken: user.accessToken
+  }))
+  const canSelect = (row: OnlineSession) =>
+    row.loginId != null &&
+    String(row.loginId).trim() !== '' &&
+    !isCurrentUserSession(row, currentUser.value)
 
   const staleCount = computed(() =>
     Array.isArray(tableData.value)
@@ -114,6 +151,9 @@
     error,
     columns,
     columnChecks,
+    selectedRows,
+    handleSelectionChange,
+    clearSelection,
     refreshData
   } = useCrud({
     listApi: fetchOnlineList,
@@ -121,10 +161,11 @@
     persistKey: 'sys:online',
     shortcuts: true,
     columnsFactory: () => [
+      { type: 'selection', width: 40, fixed: narrow.value ? false : 'left', selectable: canSelect },
       {
         type: 'index',
         label: t('pages.system.online.colIndex'),
-        width: 56,
+        width: 48,
         fixed: narrow.value ? false : 'left'
       },
       {
@@ -179,25 +220,66 @@
     ]
   })
 
-  const displayName = (row: any): string =>
-    row.stale ? String(row.loginId || row.username || '') : row.nickname || row.username || ''
+  const selectedSessions = computed(() => {
+    const selected = new Set(selectedRows.value)
+    return tableData.value.filter((row) => selected.has(row))
+  })
 
-  const kickout = (row: any): void => {
-    ElMessageBox.confirm(
-      t('pages.system.online.kickoutConfirm', { name: displayName(row) }),
-      t('pages.system.online.kickoutBtn'),
-      { type: 'warning' }
+  let generation = 0
+  async function kickout(rows: readonly OnlineSession[]) {
+    if (kicking.value || cleaning.value || loading.value) return
+    const identity = currentUser.value
+    const { kickable, blockedSelf, summary, canProceed } = evaluateForceLogoutSelection(
+      rows,
+      identity
     )
-      .then(async () => {
-        await fetchKickoutOnline({
-          loginId: row.loginId,
-          deviceType: row.deviceType,
-          tokenMask: row.tokenMask
-        })
-        ElMessage.success(t('pages.system.online.kickoutSuccess'))
-        refreshData()
+    if (blockedSelf.length) ElMessage.warning(t('c6LogsSec.online.self'))
+    if (
+      !canProceed ||
+      !kickable.every(canSelect) ||
+      (!identity.userName && identity.userId == null)
+    ) {
+      if (kickable.length) ElMessage.warning(t('c6LogsSec.online.unavailable'))
+      return
+    }
+
+    const mine = generation
+    const targets = kickable.map(({ loginId, deviceType, tokenMask }) => ({
+      loginId: String(loginId),
+      deviceType,
+      tokenMask
+    }))
+    const action = t('pages.system.online.kickoutBtn')
+    kicking.value = true
+    try {
+      const confirmed = await confirmDangerAction({
+        title: action,
+        description: t('c6LogsSec.online.confirm', { count: targets.length, targets: summary }),
+        expectedText:
+          targets.length === 1
+            ? kickable[0].username || targets[0].loginId
+            : String(targets.length),
+        confirmButtonText: action
       })
-      .catch(() => {})
+      if (!confirmed || mine !== generation) return
+
+      let failed = 0
+      for (const target of targets) {
+        if (mine !== generation || identity !== currentUser.value) return
+        try {
+          await fetchKickoutOnline(target)
+        } catch {
+          failed++
+        }
+      }
+      if (mine !== generation || identity !== currentUser.value) return
+      if (failed) ElMessage.warning(t('c6LogsSec.online.failed', { failed, total: targets.length }))
+      else ElMessage.success(t('pages.system.online.kickoutSuccess'))
+      clearSelection()
+      await refreshData()
+    } finally {
+      kicking.value = false
+    }
   }
 
   const cleanupStale = (): void => {
@@ -228,9 +310,13 @@
     refreshData()
   })
 
-  onDeactivated(() => {
+  function invalidate() {
+    generation++
+    clearSelection()
     ElMessageBox.close()
-  })
+  }
+  onBeforeUnmount(invalidate)
+  onDeactivated(invalidate)
 </script>
 
 <style scoped>

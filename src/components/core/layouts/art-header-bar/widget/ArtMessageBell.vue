@@ -77,8 +77,9 @@
 
   const router = useRouter()
   const messageStore = useMessageStore()
-  const popoverRef = ref()
-  const list = ref<any[]>([])
+  type RecentMessage = Awaited<ReturnType<typeof fetchMsgRecent>>[number]
+  const popoverRef = ref<{ hide: () => void }>()
+  const list = ref<RecentMessage[]>([])
 
   const bellAriaLabel = computed(() =>
     messageStore.unreadCount > 0
@@ -97,8 +98,8 @@
   }
 
   // 点开消息：标已读并刷新角标，跳转我的消息看全文
-  const openMessage = async (m: any) => {
-    if (m.isRead === 0) {
+  const openMessage = async (m: RecentMessage) => {
+    if (m.isRead === 0 && m.messageId != null) {
       await fetchReadMessage(m.messageId)
       m.isRead = 1
       messageStore.refreshUnread()

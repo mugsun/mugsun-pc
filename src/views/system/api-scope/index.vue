@@ -254,6 +254,8 @@
 
   defineOptions({ name: 'ApiScope' })
 
+  type ApiScopeRow = Awaited<ReturnType<typeof fetchApiScopePage>>['records'][number]
+
   const { t } = useI18n()
   const saving = ref(false)
   const editOpen = ref(false)
@@ -415,7 +417,7 @@
 
   const load = refreshData
 
-  function openEdit(row?: any) {
+  function openEdit(row?: ApiScopeRow) {
     form.id = row?.id ?? ''
     form.scopeName = row?.scopeName ?? ''
     form.resourceCode = row?.resourceCode ?? ''
@@ -466,7 +468,7 @@
     }
   }
 
-  async function removeRow(row: any) {
+  async function removeRow(row: ApiScopeRow) {
     try {
       await ElMessageBox.confirm(
         t('pages.system.apiScope.deleteConfirm', { name: row.scopeName }),

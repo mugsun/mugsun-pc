@@ -1,3 +1,5 @@
+import type { EventsKey } from 'ol/events'
+import { unByKey } from 'ol/Observable'
 import type { WorkspaceMap } from './useWorkspaceMap'
 import { useI18n } from 'vue-i18n'
 import { nextTick, ref } from 'vue'
@@ -41,8 +43,10 @@ export function useOpenLayers(
   const { applyCesiumBackdrop } = viewer
   const { applyOverlays } = layers
   const cursorText = ref('')
-  let pointerKey: unknown
-  let clickKey: unknown
+  let pointerKey: EventsKey | undefined
+  let clickKey: EventsKey | undefined
+  let olGeneration = 0
+  let reverseSeq = 0
 
   const bindPointer = (): void => {
     if (!runtime.olMap || !runtime.olApi || pointerKey) return
@@ -76,28 +80,58 @@ export function useOpenLayers(
       if (tool.value !== 'pan') return
       const wgs = runtime.olApi.pointerWgs84(runtime.olMap, evt.pixel, baseProvider.value)
       if (!wgs) return
+      const seq = ++reverseSeq
+      const generation = runtime.loadGeneration
+      const current = () => seq === reverseSeq && generation === runtime.loadGeneration
       void fetchGisReverse(wgs[0], wgs[1], baseProvider.value)
         .then((rev) => {
+          if (!current()) return
           placeText.value = [rev.address, rev.poi].filter(Boolean).join(' · ')
         })
         .catch(() => {
-          placeText.value = ''
+          if (current()) placeText.value = ''
         })
     })
   }
 
+  // Reuse only the imported modules, so activation can restore keyboard handling synchronously.
+  let engines:
+    | {
+        engine: typeof import('@/gis/olMap')
+        sketchApi: typeof import('@/gis/olSketch')
+      }
+    | undefined
   const ensureOl = async (): Promise<void> => {
     const host = olHost.value
-    if (runtime.olMap || !host || !lifetime.alive()) return
+    if (runtime.olMap || !host || !runtime.workspaceActive || !lifetime.alive()) return
+    const generation = olGeneration
     const [engine, sketchApi] = await Promise.all([
       import('@/gis/olMap'),
       import('@/gis/olSketch'),
       import('ol/ol.css')
     ])
-    if (!lifetime.alive() || host !== olHost.value || runtime.olMap) return
+    if (
+      !runtime.workspaceActive ||
+      generation !== olGeneration ||
+      !lifetime.alive() ||
+      host !== olHost.value ||
+      runtime.olMap
+    )
+      return
+    engines = { engine, sketchApi }
+    mountOl()
+  }
+
+  function mountOl() {
+    const host = olHost.value
+    if (!engines || !host || runtime.olMap || !runtime.workspaceActive || !lifetime.alive()) return
+    const { engine, sketchApi } = engines
     runtime.olApi = engine
     runtime.olMap = runtime.olApi.createOlMap(host, DEFAULT_SCENE.view2d, baseProvider.value)
-    runtime.sketch = sketchApi.attachOlSketch(runtime.olMap)
+    runtime.sketch = sketchApi.attachOlSketch(runtime.olMap, () => lastProvider.value)
+    runtime.sketch.onDraftChange?.((draft) => {
+      workspace.sketchDraft.value = draft
+    })
     runtime.overlays = attachOlOverlays(runtime.olMap)
     runtime.overview = attachOverview(runtime.olMap)
     runtime.sketch.onChange(syncSketchState)
@@ -154,23 +188,40 @@ export function useOpenLayers(
   }
 
   const bootMap = async (): Promise<void> => {
+    const generation = olGeneration
     pickDefaultProvider()
     await nextTick()
+    if (generation !== olGeneration) return
     await ensureOl()
-    applyBasemap()
   }
 
-  function disposeOl() {
-    runtime.overlays?.destroy()
-    runtime.overlays = undefined
+  function disposeOl(suspend = false) {
+    ++olGeneration
+    ++reverseSeq
+    if (pointerKey) unByKey(pointerKey)
+    if (clickKey) unByKey(clickKey)
+    pointerKey = clickKey = undefined
+    cursorText.value = ''
+    mapReady.value = false
+    if (runtime.olMap) runtime.overlays?.destroy()
+    // Keep the inert interface for observers while cached. destroy drops its map and slots.
+    if (!suspend) {
+      runtime.overlays = undefined
+      engines = undefined
+    }
     runtime.overview?.destroy()
     runtime.overview = undefined
     runtime.sketch?.destroy()
     runtime.sketch = undefined
-    runtime.olMap?.setTarget(undefined)
-    runtime.olMap?.dispose?.()
+    if (runtime.olMap && runtime.olApi && 'disposeOlMap' in runtime.olApi) {
+      runtime.olApi.disposeOlMap(runtime.olMap)
+    } else {
+      runtime.olMap?.setTarget(undefined)
+      runtime.olMap?.dispose?.()
+    }
     runtime.olMap = undefined
+    runtime.olApi = undefined
   }
 
-  return { cursorText, bootMap, onBasemapChange, disposeOl }
+  return { cursorText, bootMap, mountOl, onBasemapChange, disposeOl }
 }

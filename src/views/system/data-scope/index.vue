@@ -252,6 +252,8 @@
 
   defineOptions({ name: 'DataScope' })
 
+  type DataScopeRow = Awaited<ReturnType<typeof fetchDataScopePage>>['records'][number]
+
   const { t, locale } = useI18n()
   const formLabelWidth = computed(() => (locale.value === 'en' ? '114px' : '84px'))
   const saving = ref(false)
@@ -421,7 +423,7 @@
     return resetSearchParams()
   }
 
-  function openEdit(row?: any) {
+  function openEdit(row?: DataScopeRow) {
     form.id = row?.id ?? ''
     form.scopeName = row?.scopeName ?? ''
     form.resourceCode = row?.resourceCode ?? ''
@@ -465,7 +467,7 @@
     }
   }
 
-  async function removeRow(row: any) {
+  async function removeRow(row: DataScopeRow) {
     try {
       await ElMessageBox.confirm(
         t('pages.system.dataScope.deleteConfirm', { name: row.scopeName }),

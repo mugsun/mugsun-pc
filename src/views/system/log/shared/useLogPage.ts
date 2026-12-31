@@ -1,5 +1,6 @@
 import { computed, watch, onBeforeUnmount, onDeactivated, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { LOG_TIME_PRESETS, logPresetDates } from './logWorkbenchUtils'
 import './logRange.scss'
 
 type LogId = string | number
@@ -50,12 +51,9 @@ export function useLogPage<T extends LogRow>(load?: (id: LogId) => Promise<T>) {
       startPlaceholder: t('pages.system.log.startTime'),
       endPlaceholder: t('pages.system.log.endTime'),
       clearable: true,
-      shortcuts: [15, 60, 1440, 10080].map((minutes, i) => ({
-        text: t('pages.system.logShared.' + ['last15m', 'lastHour', 'lastDay', 'lastWeek'][i]),
-        value: () => {
-          const now = Date.now()
-          return [new Date(now - minutes * 60000), new Date(now)]
-        }
+      shortcuts: LOG_TIME_PRESETS.map((preset) => ({
+        text: t('c6LogsSec.logs.' + preset),
+        value: () => logPresetDates(preset)
       }))
     }
   }))

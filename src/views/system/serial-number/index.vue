@@ -109,7 +109,12 @@
       />
     </ElCard>
 
-    <ElDrawer v-model="recordVisible" :title="recordTitle" size="min(420px, 94vw)">
+    <ElDrawer
+      v-model="recordVisible"
+      :title="recordTitle"
+      size="min(420px, 94vw)"
+      @closed="clearRecords"
+    >
       <ElTable :data="records" :empty-text="$t('pages.system.serialNumber.recordEmpty')">
         <ElTableColumn
           prop="recordDate"
@@ -123,7 +128,7 @@
           align="right"
           class-name="tabular-nums"
         >
-          <template #default="{ row }">{{ row.count ?? row.genCount ?? 0 }}</template>
+          <template v-slot:default="{ row }">{{ row.count ?? row.genCount ?? 0 }}</template>
         </ElTableColumn>
         <ElTableColumn
           prop="lastNumber"
@@ -155,11 +160,15 @@
     fetchSerialNumberPage,
     fetchSerialNumberRecords
   } from '@/api/system-manage'
+  import type { SerialRow, SerialRecord, SerialRule } from './serialPreview'
+  import { useWindowSize } from '@vueuse/core'
   import SerialNumberDialog from './modules/serial-number-dialog.vue'
 
   defineOptions({ name: 'SerialNumber' })
 
   const { t } = useI18n()
+  const { width } = useWindowSize()
+  const narrow = computed(() => width.value <= 768)
 
   const moreActionItems = computed<ButtonMoreItem[]>(() => {
     const items: ButtonMoreItem[] = []
@@ -181,7 +190,7 @@
     return items
   })
 
-  const handleMoreAction = (item: ButtonMoreItem, row: any) => {
+  const handleMoreAction = (item: ButtonMoreItem, row: SerialRow) => {
     if (item.key === 'records') void openRecords(row)
     else if (item.key === 'delete') void deleteRow(row)
   }
@@ -191,10 +200,11 @@
   const dialogType = ref<'add' | 'edit'>('add')
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
-  const currentData = ref<Record<string, any>>({})
+  const currentData = ref<SerialRule>({})
   const recordVisible = ref(false)
   const recordTitle = ref('')
-  const records = ref<any[]>([])
+  const records = ref<SerialRecord[]>([])
+  let recordsSeq = 0
 
   const emptyText = computed(() =>
     filtering.value
@@ -210,13 +220,13 @@
   }
 
   const columnsFactory = (): ColumnOption[] => [
-    { type: 'selection', width: 48, fixed: 'left' },
+    { type: 'selection', width: 48, fixed: narrow.value ? false : 'left' },
     {
       prop: 'code',
       label: t('pages.system.serialNumber.colCode'),
       minWidth: 148,
       className: 'font-mono-code',
-      fixed: 'left',
+      fixed: narrow.value ? false : 'left',
       showOverflowTooltip: true
     },
     {
@@ -251,7 +261,7 @@
       prop: 'operation',
       label: t('pages.system.serialNumber.colOperation'),
       width: 212,
-      fixed: 'right',
+      fixed: narrow.value ? false : 'right',
       useSlot: true
     }
   ]
@@ -315,13 +325,14 @@
     selectedRows.value = rows
   }
 
-  const showDialog = (type: 'add' | 'edit', row?: any) => {
+  const showDialog = (type: 'add' | 'edit', row?: SerialRow) => {
     dialogType.value = type
     currentData.value = row ? { ...row } : {}
     dialogVisible.value = true
   }
 
-  const handleDialogSubmit = async (form: Record<string, any>) => {
+  const handleDialogSubmit = async (form: SerialRule) => {
+    if (dialogSaving.value) return
     dialogSaving.value = true
     try {
       await fetchSaveSerialNumber(form)
@@ -334,7 +345,7 @@
     }
   }
 
-  const deleteRow = async (row: any) => {
+  const deleteRow = async (row: SerialRow) => {
     try {
       await ElMessageBox.confirm(
         t('pages.system.serialNumber.deleteConfirm', { name: row.businessName }),
@@ -374,7 +385,8 @@
     }
   }
 
-  const generate = async (row: any) => {
+  const generate = async (row: SerialRow) => {
+    if (!row.code) return
     let value: string
     try {
       const res = await ElMessageBox.prompt(
@@ -404,10 +416,15 @@
     }
   }
 
-  const openRecords = async (row: any) => {
-    recordTitle.value = `${t('pages.system.serialNumber.recordTitle')} · ${row.code}`
+  const openRecords = async (row: SerialRow) => {
+    if (!row.code) return
+    records.value = []
+    recordVisible.value = false
+    const seq = ++recordsSeq
     try {
       const res = await fetchSerialNumberRecords({ pageNum: 1, pageSize: 20, code: row.code })
+      if (seq !== recordsSeq) return
+      recordTitle.value = `${t('pages.system.serialNumber.recordTitle')} · ${row.code}`
       records.value = res?.records || []
       recordVisible.value = true
     } catch {
@@ -415,9 +432,26 @@
     }
   }
 
+  const clearRecords = () => {
+    recordsSeq++
+    recordVisible.value = false
+    records.value = []
+  }
+
+  watch(
+    recordVisible,
+    (visible) => {
+      if (!visible) {
+        recordsSeq++
+        records.value = []
+      }
+    },
+    { flush: 'sync' }
+  )
+
   onDeactivated(() => {
     dialogVisible.value = false
-    recordVisible.value = false
+    clearRecords()
   })
 </script>
 

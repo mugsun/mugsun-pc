@@ -13,11 +13,8 @@
 
   :deep(.custom-height.el-input .el-input__wrapper.is-focus) {
     box-shadow:
-      0 0 0 1px var(--el-color-primary, #2b5ae0) inset,
-      0 0 0 3px rgb(43 90 224 / 14%);
-    box-shadow:
-      0 0 0 1px var(--el-color-primary, #2b5ae0) inset,
-      0 0 0 3px color-mix(in srgb, var(--el-color-primary, #2b5ae0) 14%, transparent);
+      0 0 0 1px var(--el-color-primary) inset,
+      var(--art-focus-ring);
   }
 
   :deep(.custom-height.el-input .el-input__prefix) {
@@ -50,38 +47,26 @@
     color: var(--art-gray-600);
   }
 
-  /* 「第三方登录」分隔线文字底色与右侧背景一致（亮 #fff / 暗 #0e1118 无缝融合） */
+  /* 「第三方登录」分隔线文字底色与右侧背景一致 */
   :deep(.social-login .el-divider__text) {
     font-size: 12px;
     color: var(--art-gray-500);
-    background-color: #fff;
+    background-color: var(--el-bg-color);
   }
 }
 
 .dark .auth-right-wrap {
-  :deep(.custom-height.el-input .el-input__wrapper) {
-    background-color: #141824;
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 10%) inset;
-  }
-
-  :deep(.custom-height.el-input .el-input__wrapper.is-focus) {
-    box-shadow:
-      0 0 0 1px var(--el-color-primary, #3b69e6) inset,
-      0 0 0 3px rgb(59 105 230 / 22%);
-    box-shadow:
-      0 0 0 1px var(--el-color-primary, #3b69e6) inset,
-      0 0 0 3px color-mix(in srgb, var(--el-color-primary, #3b69e6) 22%, transparent);
-  }
-
-  :deep(.social-login .el-divider__text) {
-    background-color: #0e1118;
+  :deep(.custom-height.el-input .el-input__wrapper:not(.is-focus)) {
+    background-color: var(--el-bg-color-overlay);
+    box-shadow: 0 0 0 1px var(--el-border-color) inset;
   }
 }
 
-.dark .auth-shell--center .auth-right-wrap {
-  :deep(.social-login .el-divider__text) {
-    background-color: #111622;
-  }
+/* Allow translated validation text to wrap without covering the next control. */
+.auth-right-wrap :deep(.el-form-item.is-error .el-form-item__error) {
+  position: static;
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* 矮视口：压缩 Element Plus 子组件间距使表单一屏可达 */

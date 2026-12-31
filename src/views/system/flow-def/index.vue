@@ -113,7 +113,11 @@
             :fixed="fixedRight"
           >
             <template #default="{ row }">
-              <ElButton data-gate-action="edit" link type="primary" @click="start(row as any)"
+              <ElButton
+                data-gate-action="edit"
+                link
+                type="primary"
+                @click="start(row as FlowDefinition)"
                 ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
                   $t('pages.system.flowDef.start')
                 }}</ElButton
@@ -136,64 +140,16 @@
       :close-on-click-modal="false"
     >
       <ElForm ref="designFormRef" :model="design" :label-width="designLabelWidth">
-        <ElRow :gutter="16">
-          <ElCol :xs="24" :sm="12">
-            <ElFormItem
-              :label="$t('pages.system.flowDef.flowCode')"
-              prop="flowCode"
-              :error="
-                checked && publishReport.issues.some((item) => item.code === 'codeInvalid')
-                  ? defText('codeInvalid')
-                  : ''
-              "
-              :rules="[
-                {
-                  required: true,
-                  whitespace: true,
-                  message: t('pages.system.flowDef.flowCodeRequired'),
-                  trigger: 'blur'
-                }
-              ]"
-            >
-              <ElInput
-                v-model="design.flowCode"
-                :placeholder="$t('pages.system.flowDef.flowCodePlaceholder')"
-              />
-            </ElFormItem>
-          </ElCol>
-          <ElCol :xs="24" :sm="12">
-            <ElFormItem
-              :label="$t('pages.system.flowDef.flowName')"
-              prop="flowName"
-              :rules="[
-                {
-                  required: true,
-                  whitespace: true,
-                  message: t('pages.system.flowDef.flowNameRequired'),
-                  trigger: 'blur'
-                }
-              ]"
-            >
-              <ElInput
-                v-model="design.flowName"
-                :placeholder="$t('pages.system.flowDef.flowNamePlaceholder')"
-              />
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="24">
-            <ElFormItem :label="$t('pages.system.flowDef.bindForm')">
-              <ElSelect
-                v-model="design.formKey"
-                clearable
-                filterable
-                :placeholder="$t('pages.system.flowDef.bindFormPlaceholder')"
-                style="width: 100%"
-                @change="onFormChange"
-              >
-                <ElOption v-for="f in forms" :key="f.value" :label="f.label" :value="f.value" />
-              </ElSelect>
-            </ElFormItem>
-          </ElCol>
+        <FlowDefinitionFields
+          v-model:flow-code="design.flowCode"
+          v-model:flow-name="design.flowName"
+          v-model:form-key="design.formKey"
+          :forms="forms"
+          :invalid-code="
+            checked && publishReport.issues.some((item) => item.code === 'codeInvalid')
+          "
+          @form-change="onFormChange"
+        >
           <ElCol :span="24">
             <ElFormItem :label="$t('pages.system.flowDef.approvalNodes')">
               <ElButton data-gate-action="edit" type="primary" @click="addNode"
@@ -203,125 +159,48 @@
               >
             </ElFormItem>
           </ElCol>
-        </ElRow>
+        </FlowDefinitionFields>
       </ElForm>
 
-      <section v-if="checked" class="flow-check" aria-live="polite">
-        <strong>{{ defText(publishReport.valid ? 'ready' : 'blocked') }}</strong>
-        <ul v-if="publishReport.issues.length">
-          <li
-            v-for="issue in publishReport.issues"
-            :key="issue.code + String(issue.nodeIndex) + String(issue.candidateIndex)"
-          >
-            <ElTag size="small" :type="issue.severity === 'error' ? 'danger' : 'warning'">{{
-              defText(issue.severity)
-            }}</ElTag>
-            <span v-if="issue.nodeIndex != null"
-              >{{ defText('node') }} {{ issue.nodeIndex + 1 }} ·
-            </span>
-            <span v-if="issue.candidateIndex != null"
-              >{{ defText('candidateRow') }} {{ issue.candidateIndex + 1 }} ·
-            </span>
-            {{
-              defText(issue.code, {
-                row: issue.candidateIndex == null ? '' : issue.candidateIndex + 1
-              })
-            }}
-          </li>
-        </ul>
-      </section>
-      <!-- 可视化流程图 -->
-      <div class="flow-diagram">
-        <div class="flow-node flow-node--start">{{ $t('pages.system.flowDef.startNode') }}</div>
-        <template v-for="(node, idx) in design.nodes" :key="idx">
-          <ArtSvgIcon class="flow-arrow" icon="ri:arrow-right-line" />
-          <div
-            class="flow-node flow-node--task"
-            :class="{ 'is-invalid': checked && nodeErrors(idx).length }"
-          >
-            <ElInput
-              v-model="node.name"
-              :placeholder="$t('pages.system.flowDef.nodeNamePlaceholder')"
-              class="node-input"
-            />
-            <div v-for="(c, ci) in node.candidates" :key="ci" class="cand-row">
-              <ElSelect v-model="c.type" class="cand-type" @change="c.value = ''">
-                <ElOption :label="$t('pages.system.flowDef.role')" value="role" />
-                <ElOption :label="$t('pages.system.flowDef.dept')" value="dept" />
-                <ElOption :label="$t('pages.system.flowDef.specifiedUser')" value="user" />
-                <ElOption :label="$t('pages.system.flowDef.initiator')" value="initiator" />
-                <ElOption :label="$t('pages.system.flowDef.deptLeader')" value="deptLeader" />
-              </ElSelect>
-              <ElSelect
-                v-if="c.type === 'role'"
-                v-model="c.value"
-                :placeholder="$t('pages.system.flowDef.role')"
-                class="cand-val"
-              >
-                <ElOption v-for="r in roles" :key="r.value" :label="r.label" :value="r.value" />
-              </ElSelect>
-              <ElSelect
-                v-else-if="c.type === 'dept'"
-                v-model="c.value"
-                :placeholder="$t('pages.system.flowDef.dept')"
-                class="cand-val"
-              >
-                <ElOption v-for="d in depts" :key="d.value" :label="d.label" :value="d.value" />
-              </ElSelect>
-              <ElSelect
-                v-else-if="c.type === 'user'"
-                v-model="c.value"
-                filterable
-                remote
-                :remote-method="searchUsers"
-                :loading="userSearching"
-                :placeholder="$t('pages.system.flowDef.userSearchPlaceholder')"
-                class="cand-val"
-              >
-                <ElOption v-for="u in users" :key="u.value" :label="u.label" :value="u.value" />
-              </ElSelect>
-              <ElButton
-                data-gate-action="delete"
-                v-if="node.candidates.length > 1"
-                link
-                type="danger"
-                @click="node.candidates.splice(ci, 1)"
-                >×</ElButton
-              >
-            </div>
-            <template v-if="checked">
-              <span
-                v-for="item in nodeErrors(idx)"
-                :key="item.code + String(item.candidateIndex)"
-                class="flow-node-error"
-              >
-                <template v-if="item.candidateIndex != null">
-                  {{ defText('candidateRow') }} {{ item.candidateIndex + 1 }} ·
-                </template>
-                {{ defText(item.code) }}
-              </span>
-            </template>
-            <div class="node-ops">
-              <ElButton data-gate-action="edit" link type="primary" @click="addCandidate(node)">{{
-                $t('pages.system.flowDef.addCandidate')
-              }}</ElButton>
-              <ElButton
-                data-gate-action="edit"
-                v-if="design.formKey"
-                link
-                type="warning"
-                @click="openPerms(node)"
-                >{{ $t('pages.system.flowDef.fieldPerms') }}</ElButton
-              >
-              <ElButton data-gate-action="delete" link type="danger" @click="removeNode(idx)">{{
-                $t('pages.system.flowDef.delete')
-              }}</ElButton>
-            </div>
-          </div>
+      <FlowPublishCheck v-if="checked" :publish-report="publishReport" />
+      <FlowNodeEditor
+        v-model="design.nodes"
+        :roles="roles"
+        :depts="depts"
+        :users="users"
+        :search-users="searchUsers"
+        :user-searching="userSearching"
+        :checked="checked"
+        :issues="publishReport.issues"
+      >
+        <template #candidateAction="{ node, ci }">
+          <ElButton
+            data-gate-action="delete"
+            v-if="node.candidates.length > 1"
+            link
+            type="danger"
+            @click="node.candidates.splice(ci, 1)"
+            :aria-label="t('c6LowcodeSlim.flow.removeCandidate')"
+            ><ArtSvgIcon icon="ri:close-line"
+          /></ElButton>
         </template>
-        <ArtSvgIcon class="flow-arrow" icon="ri:arrow-right-line" />
-        <div class="flow-node flow-node--end">{{ $t('pages.system.flowDef.endNode') }}</div>
-      </div>
+        <template #nodeActions="{ node, idx }">
+          <ElButton data-gate-action="edit" link type="primary" @click="addCandidate(node)">{{
+            $t('pages.system.flowDef.addCandidate')
+          }}</ElButton>
+          <ElButton
+            data-gate-action="edit"
+            v-if="design.formKey"
+            link
+            type="warning"
+            @click="openPerms(node)"
+            >{{ $t('pages.system.flowDef.fieldPerms') }}</ElButton
+          >
+          <ElButton data-gate-action="delete" link type="danger" @click="removeNode(idx)">{{
+            $t('pages.system.flowDef.delete')
+          }}</ElButton>
+        </template>
+      </FlowNodeEditor>
 
       <template #footer>
         <ElButton data-gate-action="query" @click="runPrePublishCheck">{{
@@ -351,43 +230,11 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElAlert
-        type="info"
-        :closable="false"
-        :title="$t('pages.system.flowDef.fieldPermsTip')"
-        style="margin-bottom: 12px"
+      <FlowFieldPermissions
+        :fields="fields"
+        :perm-draft="permDraft"
+        @change="(field, value) => (permDraft[field] = value)"
       />
-      <ElTable :data="fields" max-height="360">
-        <ElTableColumn
-          prop="title"
-          :label="$t('pages.system.flowDef.field')"
-          min-width="140"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          prop="field"
-          :label="$t('pages.system.flowDef.fieldKey')"
-          min-width="140"
-          class-name="font-mono-code"
-          show-overflow-tooltip
-        />
-        <ElTableColumn :label="$t('pages.system.flowDef.perm')" width="140">
-          <template #default="{ row }">
-            <ElSelect v-model="permDraft[row.field]" size="small" style="width: 100%">
-              <ElOption :label="$t('pages.system.flowDef.writable')" value="WRITE" />
-              <ElOption :label="$t('pages.system.flowDef.readonly')" value="READ" />
-              <ElOption :label="$t('pages.system.flowDef.hidden')" value="NONE" />
-            </ElSelect>
-          </template>
-        </ElTableColumn>
-        <template #empty>
-          <ArtEmptyState
-            scene="empty-flow"
-            size="compact"
-            :description="$t('pages.system.flowDef.noFields')"
-          />
-        </template>
-      </ElTable>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="cancelPerms">{{ $t('common.cancel') }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" @click="savePerms">{{
@@ -408,44 +255,14 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm :label-width="designLabelWidth">
-        <ElFormItem :label="$t('pages.system.flowDef.businessId')" required>
-          <ElInput
-            v-model="startBusinessId"
-            :placeholder="$t('pages.system.flowDef.businessId')"
-            style="width: 100%"
-          />
-        </ElFormItem>
-        <template v-if="startCtx.flowCode === 'leave'">
-          <ElFormItem :label="$t('pages.system.flowDef.leaveStart')" required>
-            <ElDatePicker
-              v-model="leaveForm.startTime"
-              type="datetime"
-              value-format="YYYY-MM-DD HH:mm:ss"
-              :placeholder="$t('pages.system.flowDef.leaveStart')"
-              style="width: 100%"
-            />
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.flowDef.leaveEnd')" required>
-            <ElDatePicker
-              v-model="leaveForm.endTime"
-              type="datetime"
-              value-format="YYYY-MM-DD HH:mm:ss"
-              :placeholder="$t('pages.system.flowDef.leaveEnd')"
-              style="width: 100%"
-            />
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.flowDef.leaveReason')" required>
-            <ElInput
-              v-model="leaveForm.reason"
-              type="textarea"
-              maxlength="500"
-              show-word-limit
-              :placeholder="$t('pages.system.flowDef.leaveReasonPlaceholder')"
-            />
-          </ElFormItem>
-        </template>
-      </ElForm>
+      <FlowStartFields
+        v-model:business-id="startBusinessId"
+        v-model:start-time="leaveForm.startTime"
+        v-model:end-time="leaveForm.endTime"
+        v-model:reason="leaveForm.reason"
+        :design-label-width="designLabelWidth"
+        :leave="startCtx.flowCode === 'leave'"
+      />
       <ApprovalForm
         v-if="startForm.schema"
         ref="startFormRef"
@@ -464,6 +281,12 @@
 
 <script setup lang="ts">
   import { onActivated, onBeforeUnmount } from 'vue'
+  import FlowDefinitionFields from './components/FlowDefinitionFields.vue'
+  import FlowNodeEditor from './components/FlowNodeEditor.vue'
+  import FlowPublishCheck from './components/FlowPublishCheck.vue'
+  import FlowFieldPermissions from './components/FlowFieldPermissions.vue'
+  import FlowStartFields from './components/FlowStartFields.vue'
+  import { collectFormFields, type DesignNode, type FormField } from './design'
   import type { FlowDefinition } from '@/api/system-manage'
   import {
     candidateToken,
@@ -485,12 +308,11 @@
     fetchLeaveStart,
     fetchFlowStartBy,
     fetchFlowStartForm,
-    fetchFlowDesign,
-    fetchDeptSelect
+    fetchFlowDesign
   } from '@/api/system-manage'
   import { useUserSelectSearch } from '@/hooks'
-  import { fetchRoleCodeSelect } from '@/api/role'
-  import { fetchFormPage, fetchFormByKey } from '@/api/form'
+  import { useFlowDesignOptions } from './composables/useFlowDesignOptions'
+  import { fetchFormByKey } from '@/api/form'
   import { ElMessage } from 'element-plus'
   import { formatTableTime } from '@/utils/date'
   import { isNoAnswerYet } from '@/utils/http/error'
@@ -502,16 +324,6 @@
   const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const designLabelWidth = computed(() => (locale.value === 'en' ? '124px' : '90px'))
-
-  interface Candidate {
-    type: string
-    value: string
-  }
-  interface DesignNode {
-    name: string
-    candidates: Candidate[]
-    fieldPerms: Record<string, string>
-  }
 
   const tableData = ref<FlowDefinition[]>([])
   const keyword = ref('')
@@ -525,8 +337,7 @@
     t(`c5LowcodeFlow.flowDef.${key}`, params ?? {})
   const loadFailed = ref(false)
   const loading = ref(true)
-  const roles = ref<any[]>([])
-  const depts = ref<any[]>([])
+  const { roles, depts, forms, loadOptions, invalidateOptions } = useFlowDesignOptions()
   // 「指定用户」候选人远程搜索：成千账号场景不下全量（默认 50 条 + 关键字防抖查询）
   const {
     userOptions: users,
@@ -535,7 +346,6 @@
     syncSelected,
     ensureUsers
   } = useUserSelectSearch()
-  const forms = ref<Array<{ label: string; value: string }>>([])
 
   const designerVisible = ref(false)
   const deploying = ref(false)
@@ -546,8 +356,6 @@
     nodes: DesignNode[]
   }>({ flowCode: '', flowName: '', formKey: '', nodes: [] })
 
-  // 各节点的 user 候选人（单选字符串）共享一个选项缓存：把全部 user 候选人 id 作为已选集合同步，
-  // 防某节点远程搜索刷新选项后，其他节点已选标签退化为裸 id
   const { markClean: markDesignerClean, beforeClose: beforeDesignerClose } = useFormDirtyGuard(
     () => design,
     {
@@ -560,6 +368,7 @@
       designerVisible.value = false
     })
 
+  // 同步全部已选用户，防止某一节点搜索后其他节点只显示用户编号。
   const userCandidateIds = computed(() =>
     design.nodes.flatMap((n) =>
       n.candidates.filter((c) => c.type === 'user' && c.value !== '').map((c) => c.value)
@@ -569,7 +378,7 @@
 
   // 字段权限
   const permsVisible = ref(false)
-  const fields = ref<Array<{ field: string; title: string }>>([])
+  const fields = ref<FormField[]>([])
   const permDraft = reactive<Record<string, string>>({})
   const { markClean: markPermsClean, beforeClose: beforePermsClose } = useFormDirtyGuard(
     () => permDraft,
@@ -619,7 +428,6 @@
     }
   )
   let loadSeq = 0
-  let optionsSeq = 0
   let startSeq = 0
   let permSeq = 0
   let designerSeq = 0
@@ -676,20 +484,6 @@
     }
   }
 
-  const loadOptions = async () => {
-    const seq = ++optionsSeq
-    const [r, d, p] = await Promise.allSettled([
-      fetchRoleCodeSelect(),
-      fetchDeptSelect(),
-      fetchFormPage({ pageNum: 1, pageSize: 100 })
-    ])
-    if (!active || seq !== optionsSeq) return
-    if (r.status === 'fulfilled') roles.value = r.value || []
-    if (d.status === 'fulfilled') depts.value = d.value || []
-    if (p.status === 'fulfilled') {
-      forms.value = (p.value?.records || []).map((f: any) => ({ label: f.name, value: f.formKey }))
-    }
-  }
   const refresh = () => {
     void loadData()
     void loadOptions()
@@ -766,7 +560,7 @@
           reason: leaveForm.reason.trim()
         })
       } else {
-        let variable: Record<string, any> | undefined
+        let variable: Record<string, unknown> | undefined
         if (startForm.schema) {
           if (!startFormRef.value) return
           try {
@@ -835,21 +629,12 @@
     design.nodes.forEach((n) => (n.fieldPerms = {}))
   }
 
-  // 解析 form-create schema 的字段列表（field + title）
-  const parseFields = (schema: string): Array<{ field: string; title: string }> => {
-    const list: Array<{ field: string; title: string }> = []
-    const walk = (rules: any[]): void => {
-      rules.forEach((r) => {
-        if (r?.field) list.push({ field: r.field, title: r.title || r.field })
-        if (Array.isArray(r?.children)) walk(r.children)
-      })
-    }
+  const parseFields = (schema: string): FormField[] => {
     try {
-      walk(formCreate.parseJson(schema))
+      return collectFormFields(formCreate.parseJson(schema))
     } catch {
-      /* 忽略解析异常 */
+      return []
     }
-    return list
   }
 
   const openPerms = async (node: DesignNode): Promise<void> => {
@@ -885,10 +670,7 @@
 
   const checked = ref(false)
   const publishReport = computed(() => validateFlowDefForPublish(design, tableData.value))
-  const nodeErrors = (index: number) =>
-    publishReport.value.issues.filter(
-      (issue) => issue.nodeIndex === index && issue.severity === 'error'
-    )
+
   const runPrePublishCheck = () => {
     checked.value = true
     return publishReport.value
@@ -926,7 +708,7 @@
 
   const invalidate = () => {
     active = false
-    optionsSeq++
+    invalidateOptions()
     loadSeq++
     startSeq++
     permSeq++
@@ -944,185 +726,9 @@
   onBeforeUnmount(invalidate)
 </script>
 
-<style scoped>
-  .flow-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .flow-search {
-    width: min(260px, 100%);
-  }
-
-  .flow-check {
-    max-height: 24vh;
-    padding: 12px;
-    margin-bottom: 12px;
-    overflow: auto;
-    color: var(--el-text-color-primary);
-    background: var(--el-fill-color-light);
-    border-radius: 8px;
-  }
-
-  .flow-designer-dialog :deep(.el-form-item__error) {
-    position: static;
-    width: 100%;
-    line-height: 1.4;
-  }
-
-  .flow-check ul {
-    padding: 0;
-    margin: 0;
-    list-style: none;
-  }
-
-  .flow-check li {
-    margin-top: 8px;
-  }
-
-  .flow-node.flow-node--task.is-invalid {
-    outline: 1px solid var(--el-color-danger);
-    outline-offset: 2px;
-    border-color: var(--el-color-danger);
-  }
-
-  .flow-node-error {
-    max-width: 248px;
-    font-size: 13px;
-    color: var(--el-color-danger);
-  }
-
-  .flow-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-
-  .flow-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .flow-diagram {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 8px;
-    align-items: center;
-    padding: 20px 16px;
-    margin-top: 8px;
-    background: var(--art-surface-subtle);
-    border: 1px solid var(--default-border);
-    border-radius: 8px;
-  }
-
-  .flow-node {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    align-items: center;
-    justify-content: center;
-    min-width: 84px;
-    padding: 10px 14px;
-    color: #fff;
-    border-radius: 8px;
-  }
-
-  .flow-node--start {
-    font-weight: 500;
-    background: var(--el-color-success);
-    border-radius: 18px;
-  }
-
-  .flow-node--end {
-    font-weight: 500;
-    background: var(--el-color-info);
-    border-radius: 18px;
-  }
-
-  .flow-node--task {
-    align-items: stretch;
-    min-width: 248px;
-    padding: 12px;
-    color: var(--art-gray-900);
-    background: var(--default-box-color);
-    border: 1px solid var(--default-border);
-    border-top: 3px solid var(--el-color-primary);
-    box-shadow: var(--art-shadow-xs);
-  }
-
-  .node-input {
-    width: 100%;
-  }
-
-  .flow-node--task :deep(.el-button--primary.is-link) {
-    color: var(--art-primary-text, var(--el-color-primary));
-  }
-
-  .cand-row {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
-
-  .cand-type {
-    flex-shrink: 0;
-    width: 104px;
-  }
-
-  .cand-val {
-    flex: 1;
-    min-width: 120px;
-  }
-
-  .node-ops {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    justify-content: flex-end;
-    padding-top: 4px;
-    margin-top: 2px;
-    border-top: 1px solid var(--default-border);
-  }
-
-  .node-ops :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .flow-arrow {
-    font-size: 20px;
-    color: var(--el-text-color-secondary);
-  }
-
-  /* 表格自由增长：卡片体改 flex 列布局 + 表格壳 flex:1 定高，
-     表格 height="100%" 内部滚动，防矮视口下行被 .el-card__body 裁切不可达 */
-  .art-table-card :deep(.el-card__body) {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .flow-table-wrap {
-    flex: 1;
-    min-height: 0;
-  }
+<style lang="scss" scoped>
+  @use './flow-list';
 </style>
-
-<!-- 设计器弹窗内容 teleport 到 body，节点数不定：非 scoped 类限定滚动（同 track-app-dialog 范式），防矮视口截断 -->
-<style>
-  .flow-designer-dialog .el-dialog__footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-end;
-  }
-
-  .flow-designer-dialog .el-dialog__footer .el-button + .el-button {
-    margin-left: 0;
-  }
-
-  .flow-designer-dialog .el-dialog__body {
-    max-height: 72vh;
-    overflow-y: auto;
-  }
+<style lang="scss">
+  @use './flow-dialog';
 </style>

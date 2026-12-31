@@ -1,0 +1,15 @@
+.flow-designer-dialog .el-dialog__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.flow-designer-dialog .el-dialog__footer .el-button + .el-button {
+  margin-left: 0;
+}
+
+.flow-designer-dialog .el-dialog__body {
+  max-height: 72vh;
+  overflow-y: auto;
+}

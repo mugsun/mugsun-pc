@@ -202,6 +202,7 @@
 </template>
 
 <script setup lang="ts">
+  import type { GenDatasource } from '@/api/system-manage'
   import type { ColumnOption } from '@/types/component'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
@@ -401,7 +402,7 @@
     visible.value = true
   }
 
-  function openEdit(row: any) {
+  function openEdit(row: GenDatasource) {
     Object.assign(form, {
       id: String(row.id),
       dsName: row.dsName,
@@ -433,7 +434,7 @@
     })
   }
 
-  async function testOne(row: any) {
+  async function testOne(row: GenDatasource) {
     try {
       const result = await fetchTestGenDatasource(String(row.id))
       if (result?.connected)
@@ -460,7 +461,7 @@
     await refreshRemove()
   }
 
-  function removeOne(row: any) {
+  function removeOne(row: GenDatasource) {
     void removeIds([String(row.id)], String(row.dsName || row.id))
   }
 

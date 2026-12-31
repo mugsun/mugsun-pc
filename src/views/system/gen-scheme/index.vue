@@ -205,6 +205,7 @@
 </template>
 
 <script setup lang="ts">
+  import type { GenScheme } from '@/api/system-manage'
   import type { ColumnOption } from '@/types/component'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
@@ -400,7 +401,7 @@
     visible.value = true
   }
 
-  function openEdit(row: any) {
+  function openEdit(row: GenScheme) {
     Object.assign(form, {
       id: String(row.id),
       schemeName: row.schemeName,
@@ -437,7 +438,7 @@
     })
   }
 
-  async function enableOne(row: any) {
+  async function enableOne(row: GenScheme) {
     try {
       await fetchEnableGenScheme(String(row.id))
       ElMessage.success(t('pages.system.genScheme.enabledDone', { name: row.schemeName }))
@@ -465,7 +466,7 @@
     await refreshRemove()
   }
 
-  function removeOne(row: any) {
+  function removeOne(row: GenScheme) {
     removeIds([String(row.id)])
   }
 

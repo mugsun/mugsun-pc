@@ -16,6 +16,7 @@
             data-gate-action="import"
             type="primary"
             :loading="uploading"
+            :title="t('c6JobOss.upload.limit', { limit: formatSize(MAX_UPLOAD_BYTES) })"
             @click="triggerUpload"
             v-ripple
             ><ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
@@ -26,7 +27,7 @@
             data-gate-action="delete"
             v-perm="'sys:file:remove'"
             type="danger"
-            :disabled="!selectedRows.length"
+            :disabled="removing || !selectedRows.length"
             plain
             @click="deleteSelected"
             v-ripple
@@ -61,13 +62,44 @@
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       >
+        <template #preview="{ row }">
+          <div class="preview-actions">
+            <ElImage
+              v-if="thumbnails.has(row.id)"
+              :src="thumbnails.get(row.id)"
+              :preview-src-list="previewSrcList(row)"
+              :alt="row.name || row.filename"
+              fit="cover"
+              preview-teleported
+              class="thumbnail"
+            />
+            <ElButton
+              data-gate-action="query"
+              link
+              type="primary"
+              :title="t('c6JobOss.preview.open')"
+              :aria-label="t('c6JobOss.preview.open') + ' ' + (row.name || row.filename || '')"
+              @click="previewRow = row"
+            >
+              <ArtSvgIcon icon="ri:eye-line" />
+            </ElButton>
+          </div>
+        </template>
       </ArtTable>
     </ElCard>
+    <AttachPreviewDrawer
+      v-if="previewRow"
+      :key="previewRow.id"
+      :row="previewRow"
+      :thumbnail="thumbnails.get(previewRow.id)"
+      @close="previewRow = undefined"
+      @download="download"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { computed, h, ref, watch, onBeforeUnmount } from 'vue'
+  import { computed, reactive, ref, watch, onActivated, onBeforeUnmount, onDeactivated } from 'vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import { fetchAttachPage } from '@/api/attach'
@@ -79,18 +111,31 @@
   } from '@/api/system-manage'
   import request from '@/utils/http'
   import { formatTableTime } from '@/utils/date'
-  import { ElButton, ElImage, ElMessageBox, ElMessage } from 'element-plus'
+  import { ElMessageBox, ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { renderAttachRowActions } from './row-actions'
+  import { useWindowSize } from '@vueuse/core'
+  import AttachPreviewDrawer from './modules/attach-preview-drawer.vue'
+  import {
+    preflightFile,
+    formatFileSize as formatSize,
+    isSafeUrl,
+    MAX_UPLOAD_BYTES
+  } from './filePreflight'
+  import {
+    attachmentKind,
+    imageObjectUrl,
+    readPreview,
+    streamPath,
+    type AttachmentRow
+  } from './previewFile'
 
   defineOptions({ name: 'Attach' })
 
-  type AttachmentRow = CrudRow & { previewUrl?: string; fileSize: number; createTime?: string }
-
-  const { t } = useI18n()
-
-  /** 支持缩略图预览的图片扩展名 */
-  const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']
+  const { t, locale } = useI18n()
+  const { width } = useWindowSize()
+  const narrow = computed(() => width.value <= 768)
+  const previewRow = ref<AttachmentRow>()
 
   // ===== 查询栏 =====
   const searchForm = ref({
@@ -114,60 +159,68 @@
 
   const uploadInput = ref<HTMLInputElement>()
   const tableRef = ref<{ elTableRef?: { clearSelection: () => void } }>()
-  const selectedRows = ref<any[]>([])
+  const selectedRows = ref<AttachmentRow[]>([])
   const uploading = ref(false)
   /** 是否命中两段式直传（云存储平台），决定进度条可见性 */
   const directUploading = ref(false)
   const uploadPercent = ref(0)
 
-  const isImage = (row: any): boolean =>
-    !!row.ext && IMAGE_EXTS.includes(String(row.ext).toLowerCase())
+  // 临时地址只来自当前页的鉴权图片响应，不信任接口中同名的字段。
+  const thumbnails = reactive(new Map<AttachmentRow['id'], string>())
+  const previewSrcList = (row: AttachmentRow) => {
+    const src = thumbnails.get(row.id)
+    return src ? [src] : []
+  }
+  let previewController: AbortController | undefined
+  let isActive = true
+  let activatedOnce = false
 
-  // ===== 图片预览（私有附件经 download-stream 鉴权链取字节 → objectURL） =====
-  const previewObjectUrls = new Set<string>()
+  function clearPreviews() {
+    previewRow.value = undefined
+    previewController?.abort()
+    thumbnails.forEach((url) => URL.revokeObjectURL(url))
+    thumbnails.clear()
+  }
 
-  let previewRevision = 0
-  const loadPreviews = (rows: AttachmentRow[]): void => {
-    const revision = ++previewRevision
-    // 换页/刷新即回收上一批 objectURL，防内存泄漏
-    previewObjectUrls.forEach((url) => URL.revokeObjectURL(url))
-    previewObjectUrls.clear()
-    ;(rows || []).forEach(async (row) => {
-      // 平台已下线的历史附件（downloadable=false）跳过预览，不制造 404 噪音（下载入口仍在，点击会如实报错）
-      if (!isImage(row) || row.previewUrl || row.downloadable === false) return
-      try {
-        const blob = await request.request<Blob>({
-          url: `/api/system/file/download-stream/${row.id}`,
-          responseType: 'blob',
-          skipEnvelope: true,
-          transformResponse: [(d) => d],
-          showErrorMessage: false
-        })
-        // 鉴权失败时后端回 JSON 错误信封而非图片字节，此类 blob 不生成预览
-        if (revision !== previewRevision) return
-        if (blob instanceof Blob && blob.type.startsWith('image/')) {
-          const url = URL.createObjectURL(blob)
-          previewObjectUrls.add(url)
-          row.previewUrl = url
+  function loadPreviews(rows: AttachmentRow[]) {
+    if (!isActive) return
+    clearPreviews()
+    previewController = new AbortController()
+    const { signal } = previewController
+    const queue = rows.filter(
+      (row) => row.downloadable !== false && attachmentKind(row) === 'image'
+    )
+    // 防止大分页同时发起大量图片请求。
+    async function loadNext() {
+      while (queue.length && !signal.aborted && isActive) {
+        const row = queue.shift()
+        if (!row) return
+        try {
+          const blob = await readPreview(row, signal)
+          if (isActive && !signal.aborted && !thumbnails.has(row.id))
+            thumbnails.set(row.id, imageObjectUrl(blob))
+        } catch {
+          /* 缩略图失败时仍允许在抽屉中重试或下载 */
         }
-      } catch {
-        /* 预览失败静默（下载入口仍在） */
       }
-    })
+    }
+    const concurrency = Math.min(queue.length, 3)
+    for (let i = 0; i < concurrency; i++) void loadNext()
   }
 
   onBeforeUnmount(() => {
-    previewRevision++
-    previewObjectUrls.forEach((url) => URL.revokeObjectURL(url))
-    previewObjectUrls.clear()
+    isActive = false
+    clearPreviews()
   })
-
-  const formatSize = (size: number): string => {
-    if (!size) return '-'
-    if (size < 1024) return size + ' B'
-    if (size < 1048576) return (size / 1024).toFixed(1) + ' KB'
-    return (size / 1048576).toFixed(1) + ' MB'
-  }
+  onDeactivated(() => {
+    isActive = false
+    clearPreviews()
+  })
+  onActivated(() => {
+    isActive = true
+    if (activatedOnce) loadPreviews(data.value)
+    activatedOnce = true
+  })
 
   const {
     columns,
@@ -206,25 +259,19 @@
     shortcuts: true,
     apiParams: { pageNum: 1, pageSize: 20 },
     columnsFactory: () => [
-      { type: 'selection', width: 44, fixed: 'left' },
-      { type: 'index', width: 56, fixed: 'left', label: t('pages.system.attach.colIndex') },
+      { type: 'selection', width: 44, fixed: narrow.value ? false : 'left' },
+      {
+        type: 'index',
+        width: 56,
+        fixed: narrow.value ? false : 'left',
+        label: t('pages.system.attach.colIndex')
+      },
       {
         prop: 'preview',
         label: t('pages.system.attach.colPreview'),
-        width: 72,
-        fixed: 'left',
-        showOverflowTooltip: false,
-        // 图片附件缩略图（el-image 点击放大预览）；非图片/未加载完成显示占位
-        formatter: (row: AttachmentRow) =>
-          row.previewUrl
-            ? h(ElImage, {
-                src: row.previewUrl,
-                previewSrcList: [row.previewUrl],
-                fit: 'cover',
-                previewTeleported: true,
-                style: 'width:44px;height:44px;border-radius:4px;display:block'
-              })
-            : h('span', { style: 'color:var(--el-text-color-secondary)' }, '—')
+        width: 92,
+        fixed: narrow.value ? false : 'left',
+        useSlot: true
       },
       {
         prop: 'name',
@@ -236,7 +283,8 @@
         prop: 'ext',
         label: t('pages.system.attach.extLabel'),
         width: 72,
-        className: 'font-mono-code'
+        className: 'font-mono-code',
+        showOverflowTooltip: true
       },
       {
         prop: 'fileSize',
@@ -263,8 +311,8 @@
       {
         prop: 'operation',
         label: t('pages.system.attach.colOperation'),
-        width: 148,
-        fixed: 'right',
+        width: 176,
+        fixed: narrow.value ? false : 'right',
         formatter: (row: AttachmentRow) =>
           renderAttachRowActions(row, { t, onDownload: download, onDelete: deleteRow })
       }
@@ -279,10 +327,12 @@
   )
 
   // 数据到位后懒加载图片缩略图（每页图片数量有限，逐条取流）
-  watch(data, (rows) => loadPreviews(rows as AttachmentRow[]))
+  watch(data, (rows) => {
+    if (isActive) loadPreviews(rows)
+  })
 
   // ===== 查询栏联动 =====
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
+  const handleSearch = async (params: { filename?: string; ext?: string }): Promise<void> => {
     // 替换全部查询参数（防旧条件残留），回到第一页
     replaceSearchParams({ ...params, pageNum: 1, pageSize: pagination.size || 20 })
     await fetchData()
@@ -302,8 +352,10 @@
       : t('pages.system.attach.emptyList')
   )
 
-  const onSelectionChange = (rows: any[]): void => {
-    selectedRows.value = rows || []
+  const onSelectionChange = (rows: CrudRow[]): void => {
+    selectedRows.value = rows.filter(
+      (row): row is AttachmentRow => typeof row.id === 'string' || typeof row.id === 'number'
+    )
   }
 
   const triggerUpload = (): void => {
@@ -317,13 +369,13 @@
       xhr.open('PUT', url)
       Object.entries(headers || {}).forEach(([key, value]) => xhr.setRequestHeader(key, value))
       xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) uploadPercent.value = Math.round((e.loaded / e.total) * 100)
+        if (e.lengthComputable && e.total > 0)
+          uploadPercent.value = Math.round((e.loaded / e.total) * 100)
       }
       xhr.onload = () =>
-        xhr.status >= 200 && xhr.status < 300
-          ? resolve()
-          : reject(new Error(`直传失败 HTTP ${xhr.status}`))
-      xhr.onerror = () => reject(new Error('直传网络错误'))
+        xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(String(xhr.status)))
+      xhr.timeout = 120_000
+      xhr.onabort = xhr.ontimeout = xhr.onerror = () => reject(new Error())
       xhr.send(file)
     })
 
@@ -332,11 +384,17 @@
    * supported=false（本地存储不支持预签名）回退既有 multipart 上传。
    */
   const handleUpload = async (event: Event): Promise<void> => {
-    const input = event.target as HTMLInputElement
+    const input = event.target
+    if (!(input instanceof HTMLInputElement)) return
     const file = input.files?.[0]
-    if (!file) return
-    if (file.size === 0) {
-      ElMessage.warning(t('pages.system.attach.emptyFile'))
+    if (!file || uploading.value) return
+    const result = preflightFile(
+      file,
+      MAX_UPLOAD_BYTES,
+      locale.value.startsWith('zh') ? 'zh' : 'en'
+    )
+    if (!result.ok) {
+      ElMessage.warning(result.reason)
       input.value = ''
       return
     }
@@ -349,7 +407,11 @@
         fileSize: file.size,
         accessLevel: 'private'
       })
-      if (sign?.supported && sign.uploadUrl && sign.ticket) {
+      if (sign?.supported) {
+        if (!isSafeUrl(sign.uploadUrl) || !sign.ticket) {
+          ElMessage.error(t('pages.system.attach.directUploadFailed'))
+          return
+        }
         directUploading.value = true
         try {
           await putToCloud(sign.uploadUrl, sign.headers || {}, file)
@@ -363,7 +425,7 @@
         await fetchUploadFile(file)
       }
       ElMessage.success(t('pages.system.attach.uploadSuccess'))
-      refreshCreate()
+      await refreshCreate()
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -373,61 +435,74 @@
     }
   }
 
-  const download = (row: any): Promise<void> =>
+  const download = (row: AttachmentRow): Promise<void> =>
     // 授权流式下载：统一走 request.download（带 token + 真实文件名 + 失败 toast）
     request
       .download({
-        url: `/api/system/file/download-stream/${row.id}`,
+        url: streamPath(row),
         filename: row.name || row.filename
       })
       .catch(() => {})
 
-  const deleteRow = (row: any): void => {
-    ElMessageBox.confirm(
-      t('pages.system.attach.deleteConfirm', { name: row.name }),
-      t('pages.system.attach.deleteTitle'),
-      {
+  const removing = ref(false)
+  const remove = async (ids: AttachmentRow['id'] | AttachmentRow['id'][], message: string) => {
+    if (removing.value) return
+    removing.value = true
+    try {
+      await ElMessageBox.confirm(message, t('pages.system.attach.deleteTitle'), {
         confirmButtonText: t('common.confirm'),
         cancelButtonText: t('common.cancel'),
         type: 'warning'
-      }
-    )
-      .then(async () => {
-        await fetchRemoveAttach(row.id)
-        ElMessage.success(t('pages.system.attach.deleteSuccess'))
-        selectedRows.value = []
-        tableRef.value?.elTableRef?.clearSelection()
-        await refreshRemove()
       })
-      .catch(() => {})
+      await fetchRemoveAttach(ids)
+      ElMessage.success(t('pages.system.attach.deleteSuccess'))
+      selectedRows.value = []
+      tableRef.value?.elTableRef?.clearSelection()
+      await refreshRemove()
+    } catch {
+      /* 用户取消或接口失败 */
+    } finally {
+      removing.value = false
+    }
   }
 
-  const deleteSelected = (): void => {
-    if (!selectedRows.value.length) {
+  const deleteRow = (row: AttachmentRow) =>
+    remove(row.id, t('pages.system.attach.deleteConfirm', { name: row.name || row.filename }))
+
+  const deleteSelected = () => {
+    const ids = selectedRows.value.map((row) => row.id)
+    if (!ids.length) {
       ElMessage.warning(t('pages.system.attach.deleteEmpty'))
       return
     }
-    ElMessageBox.confirm(
-      t('pages.system.attach.deleteBatchConfirm', { count: selectedRows.value.length }),
-      t('pages.system.attach.deleteTitle'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
-    )
-      .then(async () => {
-        await fetchRemoveAttach(selectedRows.value.map((row) => row.id))
-        ElMessage.success(t('pages.system.attach.deleteSuccess'))
-        selectedRows.value = []
-        tableRef.value?.elTableRef?.clearSelection()
-        await refreshRemove()
-      })
-      .catch(() => {})
+    return remove(ids, t('pages.system.attach.deleteBatchConfirm', { count: ids.length }))
   }
 </script>
 
 <style scoped>
+  .thumbnail {
+    width: 36px;
+    height: 36px;
+    border-radius: 4px;
+  }
+
+  .preview-actions :deep(.el-button) {
+    min-width: 24px;
+    min-height: 32px;
+  }
+
+  .preview-actions,
+  :deep(.attach-row-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  :deep(.attach-row-actions .el-button + .el-button) {
+    margin-left: 0;
+  }
+
   .attach-progress {
     flex: 1;
     max-width: 320px;

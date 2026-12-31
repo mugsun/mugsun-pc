@@ -52,7 +52,32 @@
         @selection-change="onSelectionChange"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
-      />
+      >
+        <template #paramValue="{ row }">
+          <div v-if="isSensitiveParam(row)" class="param-secret rr-block" data-track-mask>
+            <span>{{
+              row.paramValue
+                ? maskParamValue(row, revealedId === row.id)
+                : t('pages.system.param.hiddenValue')
+            }}</span>
+            <ElButton
+              v-if="row.paramValue"
+              data-gate-action="toggle"
+              link
+              type="primary"
+              :aria-pressed="revealedId === row.id"
+              @click.stop="revealedId = revealedId === row.id ? undefined : row.id"
+            >
+              <ArtSvgIcon
+                :icon="revealedId === row.id ? 'ri:lock-line' : 'ri:eye-line'"
+                class="btn-icon"
+              />
+              {{ t(revealedId === row.id ? 'c6JobOss.param.hide' : 'c6JobOss.param.show') }}
+            </ElButton>
+          </div>
+          <span v-else class="param-text" :title="row.paramValue">{{ row.paramValue || '—' }}</span>
+        </template>
+      </ArtTable>
 
       <ParamDialog
         v-model:visible="dialogVisible"
@@ -67,7 +92,9 @@
 
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { h, ref, watch } from 'vue'
+  import { computed, h, onDeactivated, ref, watch } from 'vue'
+  import { useWindowSize } from '@vueuse/core'
+  import { isSensitiveParam, maskParamValue, type ParamForm, type ParamRow } from './paramGuard'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
@@ -84,8 +111,15 @@
   const dialogSaving = ref(false)
 
   // ===== 查询栏 =====
-  const tableRef = ref()
-  const selectedRows = ref<any[]>([])
+  const tableRef = ref<{ elTableRef?: { clearSelection: () => void } }>()
+  const revealedId = ref<ParamRow['id']>()
+  const { width } = useWindowSize()
+  const narrow = computed(() => width.value <= 768)
+  const conceal = () => {
+    revealedId.value = undefined
+  }
+  onDeactivated(conceal)
+  const selectedRows = ref<ParamRow[]>([])
   const searchForm = ref({
     paramName: '',
     paramKey: '',
@@ -120,13 +154,18 @@
   )
 
   const columnsFactory = (): ColumnOption[] => [
-    { type: 'selection', width: 48, fixed: 'left' },
-    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+    { type: 'selection', width: 48, fixed: narrow.value ? false : 'left' },
+    {
+      type: 'index',
+      width: 64,
+      fixed: narrow.value ? false : 'left',
+      label: t('table.column.index')
+    },
     {
       prop: 'paramName',
       label: t('pages.system.param.fields.paramName'),
       minWidth: 160,
-      fixed: 'left',
+      fixed: narrow.value ? false : 'left',
       showOverflowTooltip: true
     },
     {
@@ -140,9 +179,8 @@
       prop: 'paramValue',
       label: t('pages.system.param.fields.paramValue'),
       minWidth: 180,
-      showOverflowTooltip: true,
-      formatter: (row: any) =>
-        row.sensitive ? t('pages.system.param.hiddenValue') : row.paramValue || '—'
+      showOverflowTooltip: false,
+      useSlot: true
     },
     {
       prop: 'remark',
@@ -154,9 +192,9 @@
       prop: 'operation',
       label: t('pages.system.param.fields.operation'),
       width: 168,
-      fixed: 'right',
+      fixed: narrow.value ? false : 'right',
       // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
-      formatter: (row: any) =>
+      formatter: (row: ParamRow) =>
         h('div', [
           hasPerm('sys:param:save')
             ? h(
@@ -229,6 +267,7 @@
     rowName: (row) => row.paramName
   })
 
+  watch([data, loading, dialogVisible], conceal, { flush: 'sync' })
   watch(
     () => [searchParams.paramName, searchParams.paramKey, searchParams.paramValue],
     () => {
@@ -242,7 +281,9 @@
   )
 
   // ===== 查询栏联动 =====
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
+  const handleSearch = async (
+    params: Pick<ParamForm, 'paramName' | 'paramKey' | 'paramValue'>
+  ): Promise<void> => {
     // 替换全部查询参数（防旧条件残留），回到第一页
     replaceSearchParams({ ...params, pageNum: 1, pageSize: pagination.size || 20 })
     await fetchData()
@@ -257,7 +298,8 @@
     await resetSearchParams()
   }
 
-  const onDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const onDialogSubmit = async (form: ParamForm): Promise<void> => {
+    if (dialogSaving.value) return
     dialogSaving.value = true
     try {
       await fetchSaveParam(form)
@@ -271,11 +313,13 @@
     }
   }
 
-  const onSelectionChange = (rows: any[]): void => {
-    selectedRows.value = rows
+  const onSelectionChange = (rows: CrudRow[]): void => {
+    selectedRows.value = rows.filter(
+      (row): row is ParamRow => typeof row.id === 'number' || typeof row.id === 'string'
+    )
   }
 
-  const deleteRow = (row: any): void => {
+  const deleteRow = (row: ParamRow): void => {
     ElMessageBox.confirm(
       t('pages.system.param.deleteConfirm', { name: row.paramName }),
       t('pages.system.param.label'),
@@ -321,9 +365,19 @@
 </script>
 
 <style scoped>
-  .param-toolbar {
+  .param-secret {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 12px;
+    align-items: center;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .param-text {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

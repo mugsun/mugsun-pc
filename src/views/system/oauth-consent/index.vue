@@ -114,8 +114,9 @@
     }
     try {
       info.value = await fetchOauthAuthorizeInfo({ client_id: clientId, scope })
-    } catch (e: any) {
-      errorMsg.value = e?.message || t('pages.system.oauthConsent.invalidClient')
+    } catch (e: unknown) {
+      errorMsg.value =
+        (e instanceof Error && e.message) || t('pages.system.oauthConsent.invalidClient')
     } finally {
       loading.value = false
     }
@@ -145,8 +146,8 @@
         issuedCode.value = resp.code
         ElMessage.success(t('pages.system.oauthConsent.msgSuccess'))
       }
-    } catch (e: any) {
-      ElMessage.error(e?.message || t('pages.system.oauthConsent.msgFailed'))
+    } catch (e: unknown) {
+      ElMessage.error((e instanceof Error && e.message) || t('pages.system.oauthConsent.msgFailed'))
     } finally {
       submitting.value = false
     }
@@ -181,7 +182,7 @@
     min-height: 100dvh;
     padding: 24px;
     overflow-x: hidden;
-    background-color: #f7f9fc;
+    background-color: var(--el-bg-color-page);
   }
 
   .consent-brand {
@@ -204,10 +205,6 @@
       inset 0 1px 0 rgb(255 255 255 / 90%);
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
-  }
-
-  .dark .oauth-consent {
-    background-color: #0b0f19;
   }
 
   .dark .consent-card {

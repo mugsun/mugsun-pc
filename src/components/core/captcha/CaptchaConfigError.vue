@@ -11,7 +11,11 @@
       data-test="captcha-config-error"
       :data-scene="scene"
     >
-      <ElIcon class="captcha-config-error__icon" aria-hidden="true"><WarningFilled /></ElIcon>
+      <ArtSvgIcon
+        icon="ri:error-warning-line"
+        class="captcha-config-error__icon"
+        aria-hidden="true"
+      />
       <div class="captcha-config-error__body">
         <p class="captcha-config-error__text" data-test="captcha-config-error-text">
           {{ gate.errorLead.value
@@ -38,7 +42,7 @@
 </template>
 
 <script setup lang="ts">
-  import { WarningFilled } from '@element-plus/icons-vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { CaptchaGate } from '@/hooks/core/useCaptchaGate'
 
   defineOptions({ name: 'CaptchaConfigError' })

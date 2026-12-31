@@ -1,0 +1,168 @@
+@use './stage-error';
+
+.modeling-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.modeling-composer {
+  flex-shrink: 0;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--el-fill-color-light) 55%, var(--default-box-color));
+  border: 1px solid var(--default-border);
+  border-radius: 10px;
+}
+
+.modeling-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.modeling-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.modeling-tip {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--art-gray-500);
+}
+
+@media (width <= 768px) {
+  .modeling-actions .modeling-tip {
+    flex-basis: 100%;
+  }
+}
+
+.modeling-empty-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: 24px;
+  margin-top: 16px;
+  background: color-mix(in srgb, var(--el-fill-color-light) 35%, transparent);
+  border: 1px dashed var(--default-border);
+  border-radius: 10px;
+}
+
+.candidate-box {
+  padding: 16px;
+  margin-top: 16px;
+  background: var(--default-box-color);
+  border: 1px solid var(--default-border);
+  border-radius: 10px;
+}
+
+.candidate-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.candidate-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+  border-radius: 8px;
+}
+
+.candidate-form {
+  flex: 1;
+  min-width: 0;
+}
+
+.candidate-form :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.candidate-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.candidate-footer-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.candidate-footer :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.manage-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.manage-table-wrap {
+  flex: 1;
+  min-height: 0;
+}
+
+.op-actions {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.op-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+/* 页签内容自由增长（候选表/管理表行数不定）：卡片体与 tabs 改 flex 列布局，
+   el-tabs__content 内部滚动，防矮视口下被 .el-card__body 裁切不可达 */
+.art-table-card :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
+}
+
+.art-table-card :deep(.el-tabs) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.art-table-card :deep(.el-tabs__content) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.art-table-card :deep(.el-tab-pane) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 100%;
+}

@@ -22,6 +22,15 @@
             style="width: min(360px, 100%); max-width: 100%"
             @change="onStatusFilterChange"
           />
+          <LogWorkbenchActions
+            v-model="timeRange"
+            filename="error-log"
+            permission="sys:error-log:list"
+            :columns="columns"
+            :rows="data as CrudRow[]"
+            :loading="loading"
+            @apply="onStatusFilterChange"
+          />
         </template>
       </ArtTableHeader>
 
@@ -153,6 +162,7 @@
   } from '../log/shared/useLogPage'
   import TraceIdLink from '../log/shared/TraceIdLink.vue'
   import TraceTimelineDrawer from '../log/shared/TraceTimelineDrawer.vue'
+  import LogWorkbenchActions from '../log/shared/LogWorkbenchActions.vue'
   import LogPayloadViewer from '../log/shared/LogPayloadViewer.vue'
   import { fetchErrorLogPage, fetchHandleErrorLog, fetchRemoveErrorLog } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'

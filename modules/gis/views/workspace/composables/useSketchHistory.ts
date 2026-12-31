@@ -1,6 +1,6 @@
 import type { WorkspaceMap } from './useWorkspaceMap'
 import { useI18n } from 'vue-i18n'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import type { GisSketchFeature } from '@/gis/types'
 
@@ -20,8 +20,10 @@ export function useSketchHistory(
     selectedId,
     featureRows
   } = map
-  const canUndo = ref(false)
-  const canRedo = ref(false)
+  const featureUndo = ref(false)
+  const featureRedo = ref(false)
+  const canUndo = computed(() => map.sketchDraft?.value?.canUndo ?? featureUndo.value)
+  const canRedo = computed(() => map.sketchDraft?.value?.canRedo ?? featureRedo.value)
   // OL 在 importFeatures 时清空自己的投影历史。工作台只保存 WGS84 编辑快照，
   // 导入、选中和重投影的通知不能被当作编辑，也不能截断重做分支。
   const past: GisSketchFeature[][] = []
@@ -43,8 +45,8 @@ export function useSketchHistory(
   }
 
   const syncHistory = (): void => {
-    canUndo.value = past.length > 0
-    canRedo.value = future.length > 0
+    featureUndo.value = past.length > 0
+    featureRedo.value = future.length > 0
     selectedId.value = runtime.sketch?.selectedId()
   }
 
@@ -83,6 +85,11 @@ export function useSketchHistory(
 
   const stepHistory = (direction: 'undo' | 'redo'): void => {
     if (sceneLoading.value) return
+    if (map.sketchDraft?.value) {
+      if (direction === 'undo') runtime.sketch?.undoVertex?.()
+      else runtime.sketch?.redoVertex?.()
+      return
+    }
     const [from, to] = direction === 'undo' ? [past, future] : [future, past]
     const features = from.pop()
     if (!features) return

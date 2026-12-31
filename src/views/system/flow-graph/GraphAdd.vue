@@ -31,7 +31,7 @@
     width: 22px;
     height: 22px;
     font-size: 14px;
-    color: #fff;
+    color: var(--el-color-white);
     cursor: pointer;
     background: var(--el-color-primary);
     border-radius: 50%;

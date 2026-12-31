@@ -1,3 +1,10 @@
+import {
+  getGisThemePalette,
+  subscribeGisThemeChange,
+  withGisColorAlpha,
+  type GisThemePalette,
+  type GisThemeToken
+} from './gisThemeColors'
 import type OlMap from 'ol/Map'
 import Feature from 'ol/Feature'
 import GeoJSON from 'ol/format/GeoJSON'
@@ -20,7 +27,7 @@ import VectorSource from 'ol/source/Vector'
 import XYZ from 'ol/source/XYZ'
 import { Fill, Stroke, Style, Circle as CircleStyle, Text } from 'ol/style'
 import type { FeatureLike } from 'ol/Feature'
-import { fromDisplayLonLat, mapLonLatCoords, toDisplayLonLat } from './coord'
+import { fromDisplayLonLat, mapGisGeometry, toDisplayLonLat } from './coord'
 import { loadAuthedTileBlob, loadAuthedTileBuffer, TileEmptyError } from './authTile'
 import { OL_ROLE_OVERLAY } from './olMap'
 import { parseRasterSpec, type OverlayKind, type RasterSpec } from './raster'
@@ -82,26 +89,27 @@ export function isWebglAvailable(): boolean {
     const canvas = document.createElement('canvas')
     const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
     webglAvailableCache = !!gl
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
   } catch {
     webglAvailableCache = false
   }
   return webglAvailableCache
 }
 
-function heatFallbackStyle(feature: FeatureLike): Style[] {
+function heatFallbackStyle(feature: FeatureLike, theme: GisThemePalette): Style[] {
   const rawWeight = Number(feature.get('weight') ?? 1)
   const w = Number.isFinite(rawWeight) ? Math.min(2, Math.max(0.3, rawWeight)) : 1
   return [
     new Style({
       image: new CircleStyle({
         radius: 16 * w,
-        fill: new Fill({ color: 'rgba(249, 115, 22, 0.22)' })
+        fill: new Fill({ color: withGisColorAlpha(theme.warning, 0.22) })
       })
     }),
     new Style({
       image: new CircleStyle({
         radius: 8 * w,
-        fill: new Fill({ color: 'rgba(239, 68, 68, 0.58)' })
+        fill: new Fill({ color: withGisColorAlpha(theme.heat, 0.58) })
       })
     })
   ]
@@ -114,11 +122,17 @@ export interface OverlayEntry {
   kind: OverlayKind
   visible: boolean
   color: string
+  themeToken?: GisThemeToken
   count: number
   opacity: number
   /** 该图层是否以矢量瓦片渲染（true 时前端手里没有完整要素，导出与适应范围不可用） */
   tiled?: boolean
 }
+
+/** Only data survives a KeepAlive pause. Never capture map/layer objects. */
+export type OverlaySnapshot = { meta: OverlayEntry } & (
+  { features: GisSketchFeature[] } | { raster: RasterSpec } | { url: string }
+)
 
 export interface OlOverlayHandle {
   set: (
@@ -131,6 +145,7 @@ export interface OlOverlayHandle {
       kind: OverlayKind
       visible?: boolean
       color?: string
+      themeToken?: GisThemeToken
       opacity?: number
     }
   ) => void
@@ -147,6 +162,7 @@ export interface OlOverlayHandle {
       count?: number
       visible?: boolean
       color?: string
+      themeToken?: GisThemeToken
       opacity?: number
     }
   ) => void
@@ -169,7 +185,8 @@ export interface OlOverlayHandle {
   list: () => OverlayEntry[]
   fit: (id: string) => void
   fitAll: () => void
-  exportAll: (provider: GisProviderCode) => GisSketchFeature[]
+  exportAll: (provider: GisProviderCode, visibleOnly?: boolean) => GisSketchFeature[]
+  snapshot?: (provider: GisProviderCode) => OverlaySnapshot[]
   destroy: () => void
 }
 
@@ -181,49 +198,63 @@ interface Slot {
   cluster?: VectorLayer
   raster?: TileLayer
   tiles?: VectorTileLayer
+  tileUrl?: string
+  rasterSpec?: RasterSpec
 }
 
-export function attachOlOverlays(map: OlMap): OlOverlayHandle {
+export function attachOlOverlays(target: OlMap): OlOverlayHandle {
+  let map: OlMap | undefined = target
   const slots = new Map<string, Slot>()
   let clusterOn = false
+  let destroyed = false
+  let theme = getGisThemePalette()
+  const unsubscribe = subscribeGisThemeChange((next) => {
+    theme = next
+    for (const slot of slots.values()) {
+      const token = slot.meta.themeToken
+      if (token) slot.meta.color = theme[token]
+      slot.layer?.changed()
+      slot.tiles?.changed()
+      slot.cluster?.changed()
+      slot.heat?.setGradient(theme.gradient)
+    }
+  })
+
+  function removeCluster(slot: Slot) {
+    if (!slot.cluster) return
+    const source = slot.cluster.getSource()
+    if (source instanceof Cluster) source.setSource(null)
+    map?.removeLayer(slot.cluster)
+    slot.cluster.dispose()
+    slot.cluster = undefined
+  }
 
   const destroySlot = (slot: Slot): void => {
-    if (slot.layer) {
-      map.removeLayer(slot.layer)
+    removeCluster(slot)
+    for (const layer of [slot.layer, slot.heat, slot.raster, slot.tiles]) {
+      if (!layer) continue
+      map?.removeLayer(layer)
+      layer.dispose()
     }
-    if (slot.heat) {
-      map.removeLayer(slot.heat)
-    }
-    if (slot.cluster) {
-      map.removeLayer(slot.cluster)
-    }
-    if (slot.raster) {
-      map.removeLayer(slot.raster)
-    }
-    if (slot.tiles) {
-      map.removeLayer(slot.tiles)
-    }
+    slot.source?.clear(true)
   }
 
   const applyCluster = (slot: Slot): void => {
     if (!slot.source || slot.meta.kind !== 'vector') {
       return
     }
-    if (slot.cluster) {
-      map.removeLayer(slot.cluster)
-      slot.cluster = undefined
-    }
+    removeCluster(slot)
     if (clusterOn) {
       slot.cluster = new VectorLayer({
         className: `gis-ol-ov-${slot.meta.id}-cluster`,
         zIndex: 19,
         source: new Cluster({ distance: 40, minDistance: 8, source: slot.source }),
-        style: (feature) => clusterStyle(feature, slot.meta.color),
+        style: (feature) => clusterStyle(feature, slot.meta.color, theme),
         visible: slot.meta.visible,
         opacity: slot.meta.opacity
       })
       slot.cluster.set('mugsunRole', OL_ROLE_OVERLAY)
-      map.addLayer(slot.cluster)
+      map?.addLayer(slot.cluster)
       slot.layer?.setVisible(false)
     } else if (slot.layer) {
       slot.layer.setVisible(slot.meta.visible)
@@ -232,13 +263,15 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
 
   const handle: OlOverlayHandle = {
     set: (id, features, provider, meta) => {
+      if (destroyed) return
       const exist = slots.get(id)
       if (exist) {
         destroySlot(exist)
       }
       const source = new VectorSource()
       features.forEach((feat) => source.addFeature(fromGeo(feat, provider)))
-      const color = meta.color || '#16a34a'
+      const themeToken = meta.themeToken ?? (meta.color ? undefined : 'success')
+      const color = themeToken ? theme[themeToken] : meta.color!
       const opacity = clampOpacity(meta.opacity)
       const vector = new VectorLayer({
         className: `gis-ol-ov-${id}`,
@@ -246,12 +279,12 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
         // 与瓦片路径一致：不开的话万级要素的标注会互相压成一片糊字，点本身都看不见
         declutter: true,
         source,
-        style: (feature) => overlayStyle(feature, color),
+        style: (feature) => overlayStyle(feature, themeToken ? theme[themeToken] : color, theme),
         visible: meta.visible !== false && meta.kind !== 'heatmap',
         opacity
       })
       vector.set('mugsunRole', OL_ROLE_OVERLAY)
-      map.addLayer(vector)
+      map?.addLayer(vector)
       let heat: Heatmap | undefined
       if (meta.kind === 'heatmap') {
         if (isWebglAvailable()) {
@@ -259,17 +292,18 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
             className: `gis-ol-ov-${id}-heat`,
             source,
             zIndex: 17,
+            gradient: theme.gradient,
             blur: 28,
             radius: 16,
             visible: meta.visible !== false,
             opacity
           })
           heat.set('mugsunRole', OL_ROLE_OVERLAY)
-          map.addLayer(heat)
+          map?.addLayer(heat)
           vector.setVisible(false)
         } else {
           // 无 WebGL 环境（如纯软件渲染/受限终端）降级为 Canvas2D 渐变光晕点，避免 OL WebGL 渲染循环崩溃白屏
-          vector.setStyle((feature) => heatFallbackStyle(feature))
+          vector.setStyle((feature) => heatFallbackStyle(feature, theme))
           vector.setVisible(meta.visible !== false)
         }
       }
@@ -284,6 +318,7 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
           kind: meta.kind === 'heatmap' ? 'heatmap' : 'vector',
           visible: meta.visible !== false,
           color,
+          themeToken,
           count: features.length,
           opacity
         }
@@ -292,11 +327,13 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
       applyCluster(slot)
     },
     setTiles: (id, url, meta) => {
+      if (destroyed) return
       const exist = slots.get(id)
       if (exist) {
         destroySlot(exist)
       }
-      const color = meta.color || '#16a34a'
+      const themeToken = meta.themeToken ?? (meta.color ? undefined : 'success')
+      const color = themeToken ? theme[themeToken] : meta.color!
       const opacity = clampOpacity(meta.opacity)
       const tiles = new VectorTileLayer({
         className: `gis-ol-ov-${id}`,
@@ -326,12 +363,13 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
             })
           }
         }),
-        style: (feature) => overlayStyle(feature, color)
+        style: (feature) => overlayStyle(feature, themeToken ? theme[themeToken] : color, theme)
       })
       tiles.set('mugsunRole', OL_ROLE_OVERLAY)
-      map.addLayer(tiles)
+      map?.addLayer(tiles)
       slots.set(id, {
         tiles,
+        tileUrl: url,
         meta: {
           id,
           layerId: meta.layerId,
@@ -339,6 +377,7 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
           kind: 'vector',
           visible: meta.visible !== false,
           color,
+          themeToken,
           count: meta.count || 0,
           opacity,
           tiled: true
@@ -346,6 +385,7 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
       })
     },
     setRaster: (id, spec, meta) => {
+      if (destroyed) return
       const exist = slots.get(id)
       if (exist) {
         destroySlot(exist)
@@ -379,16 +419,18 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
               source: new XYZ({ url: spec.url, wrapX: true, maxZoom: 18, tileLoadFunction })
             })
       raster.set('mugsunRole', OL_ROLE_OVERLAY)
-      map.addLayer(raster)
+      map?.addLayer(raster)
       slots.set(id, {
         raster,
+        rasterSpec: spec,
         meta: {
           id,
           layerId: meta.layerId,
           name: meta.name,
           kind: meta.kind === 'wms' ? 'wms' : 'xyz',
           visible: meta.visible !== false,
-          color: '#0ea5e9',
+          color: theme.primary,
+          themeToken: 'primary',
           count: 0,
           opacity
         }
@@ -459,7 +501,7 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
       if (!extent) {
         return
       }
-      map.getView().fit(extent, { padding: [48, 48, 48, 48], maxZoom: 16, duration: 280 })
+      map?.getView().fit(extent, { padding: [48, 48, 48, 48], maxZoom: 16, duration: 280 })
     },
     fitAll: () => {
       const slotsArr = [...slots.values()].filter((s) => s.source && !s.source.isEmpty())
@@ -480,16 +522,35 @@ export function attachOlOverlays(map: OlMap): OlOverlayHandle {
           Math.max(extent[3], extra[3])
         ]
       })
-      map.getView().fit(extent, { padding: [56, 56, 56, 56], maxZoom: 14, duration: 280 })
+      map?.getView().fit(extent, { padding: [56, 56, 56, 56], maxZoom: 14, duration: 280 })
     },
-    exportAll: (provider) => {
+    snapshot: (provider) => {
+      const rows: OverlaySnapshot[] = []
+      for (const slot of slots.values()) {
+        const meta = { ...slot.meta }
+        if (slot.rasterSpec) rows.push({ meta, raster: { ...slot.rasterSpec } })
+        else if (slot.tileUrl) rows.push({ meta, url: slot.tileUrl })
+        else if (slot.source) {
+          rows.push({ meta, features: slot.source.getFeatures().map((f) => toGeo(f, provider)) })
+        }
+      }
+      return rows
+    },
+    exportAll: (provider, visibleOnly = false) => {
       const out: GisSketchFeature[] = []
       slots.forEach((slot) => {
+        if (visibleOnly && !slot.meta.visible) return
         slot.source?.getFeatures().forEach((feature) => out.push(toGeo(feature, provider)))
       })
       return out
     },
-    destroy: () => handle.clear()
+    destroy: () => {
+      if (destroyed) return
+      destroyed = true
+      unsubscribe()
+      handle.clear()
+      map = undefined
+    }
   }
   return handle
 }
@@ -508,9 +569,12 @@ export function collectionToSketch(raw: unknown): GisSketchFeature[] {
     const feat = item as {
       id?: string
       properties?: Record<string, unknown>
-      geometry?: { type?: string; coordinates?: unknown }
+      geometry?: Partial<GisSketchFeature['geometry']>
     }
-    if (!feat.geometry?.coordinates) {
+    if (
+      !feat.geometry ||
+      (!feat.geometry.coordinates && !Array.isArray(feat.geometry.geometries))
+    ) {
       continue
     }
     const kind = String(feat.properties?.kind || 'point') as GisFeatureKind
@@ -529,7 +593,8 @@ export function collectionToSketch(raw: unknown): GisSketchFeature[] {
       },
       geometry: {
         type: String(feat.geometry.type || 'Point'),
-        coordinates: feat.geometry.coordinates
+        coordinates: feat.geometry.coordinates,
+        geometries: feat.geometry.geometries
       }
     })
   }
@@ -539,13 +604,10 @@ export function collectionToSketch(raw: unknown): GisSketchFeature[] {
 export { parseRasterSpec }
 
 function fromGeo(feat: GisSketchFeature, provider: GisProviderCode): Feature<Geometry> {
-  const displayCoords = mapLonLatCoords(feat.geometry.coordinates, (ll) =>
-    toDisplayLonLat(ll, provider)
-  )
   const olFeature = FORMAT.readFeature(
     {
       type: 'Feature',
-      geometry: { type: feat.geometry.type, coordinates: displayCoords },
+      geometry: mapGisGeometry(feat.geometry, (ll) => toDisplayLonLat(ll, provider)),
       properties: {}
     },
     { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' }
@@ -566,7 +628,7 @@ function toGeo(feature: Feature<Geometry>, provider: GisProviderCode): GisSketch
     dataProjection: 'EPSG:4326',
     featureProjection: 'EPSG:3857'
   })
-  const geometry = obj.geometry as { type: string; coordinates: unknown }
+  const geometry = obj.geometry as GisSketchFeature['geometry']
   const attrs = feature.get('mugsunAttrs') as Record<string, unknown> | undefined
   return {
     type: 'Feature',
@@ -579,10 +641,7 @@ function toGeo(feature: Feature<Geometry>, provider: GisProviderCode): GisSketch
       label: feature.get('mugsunLabel') || undefined,
       attrs: attrs && Object.keys(attrs).length ? attrs : undefined
     },
-    geometry: {
-      type: geometry.type,
-      coordinates: mapLonLatCoords(geometry.coordinates, (ll) => fromDisplayLonLat(ll, provider))
-    }
+    geometry: mapGisGeometry(geometry, (ll) => fromDisplayLonLat(ll, provider))
   }
 }
 
@@ -600,7 +659,7 @@ function pickAttrs(props?: Record<string, unknown>): Record<string, unknown> | u
   return Object.keys(out).length ? out : undefined
 }
 
-function overlayStyle(feature: FeatureLike, fallback: string): Style[] {
+function overlayStyle(feature: FeatureLike, fallback: string, theme: GisThemePalette): Style[] {
   if (feature.get('mugsunVisible') === false) {
     return []
   }
@@ -608,12 +667,12 @@ function overlayStyle(feature: FeatureLike, fallback: string): Style[] {
   const label = String(feature.get('mugsunLabel') || feature.get('mugsunName') || '')
   return [
     new Style({
-      fill: new Fill({ color: hexToRgba(color, 0.18) }),
+      fill: new Fill({ color: withGisColorAlpha(color, 0.18) }),
       stroke: new Stroke({ color, width: 2 }),
       image: new CircleStyle({
         radius: 6,
         fill: new Fill({ color }),
-        stroke: new Stroke({ color: '#ffffff', width: 2 }),
+        stroke: new Stroke({ color: theme.background, width: 2 }),
         // 图层开了 declutter，点符号要显式退出避让，否则密集图层会连点一起被藏掉
         declutterMode: 'none'
       }),
@@ -621,8 +680,8 @@ function overlayStyle(feature: FeatureLike, fallback: string): Style[] {
         ? new Text({
             text: label,
             font: '12px ui-sans-serif, system-ui, sans-serif',
-            fill: new Fill({ color: '#0f172a' }),
-            stroke: new Stroke({ color: '#ffffff', width: 3 }),
+            fill: new Fill({ color: theme.text }),
+            stroke: new Stroke({ color: theme.background, width: 3 }),
             offsetY: -14
           })
         : undefined
@@ -630,11 +689,11 @@ function overlayStyle(feature: FeatureLike, fallback: string): Style[] {
   ]
 }
 
-function clusterStyle(feature: FeatureLike, fallback: string): Style[] {
+function clusterStyle(feature: FeatureLike, fallback: string, theme: GisThemePalette): Style[] {
   const members = feature.get('features') as Feature[] | undefined
   if (!members || members.length < 2) {
     const inner = members?.[0]
-    return overlayStyle(inner ?? feature, fallback)
+    return overlayStyle(inner ?? feature, fallback, theme)
   }
   const size = members.length
   const radius = Math.min(22, 10 + size)
@@ -642,12 +701,12 @@ function clusterStyle(feature: FeatureLike, fallback: string): Style[] {
     new Style({
       image: new CircleStyle({
         radius,
-        fill: new Fill({ color: hexToRgba(fallback, 0.85) }),
-        stroke: new Stroke({ color: '#ffffff', width: 2 })
+        fill: new Fill({ color: withGisColorAlpha(fallback, 0.85) }),
+        stroke: new Stroke({ color: theme.background, width: 2 })
       }),
       text: new Text({
         text: String(size),
-        fill: new Fill({ color: '#ffffff' }),
+        fill: new Fill({ color: theme.background }),
         font: '12px ui-sans-serif, system-ui, sans-serif'
       })
     })
@@ -659,13 +718,4 @@ function clampOpacity(raw?: number): number {
     return 1
   }
   return Math.min(1, Math.max(0, raw))
-}
-
-function hexToRgba(hex: string, alpha: number): string {
-  const raw = hex.startsWith('#') ? hex.slice(1) : hex
-  if (raw.length !== 6) {
-    return `rgba(22, 163, 74, ${alpha})`
-  }
-  const n = Number.parseInt(raw, 16)
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
 }

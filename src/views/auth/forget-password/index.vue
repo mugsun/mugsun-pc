@@ -88,12 +88,20 @@
                   type="password"
                   autocomplete="new-password"
                   show-password
+                  @keydown="updateCapsLock"
+                  @keyup="updateCapsLock"
+                  @blur="resetCapsLock"
                 >
                   <template #prefix>
                     <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
                   </template>
                 </ElInput>
               </ElFormItem>
+              <p v-if="capsLockOn" role="status" class="caps-lock-hint">
+                <ArtSvgIcon icon="ri:error-warning-line" aria-hidden="true" />
+                {{ t('c6DashAuth.auth.capsLock') }}
+              </p>
+              <AuthPasswordStrength v-if="formData.newPassword" :policy="policy" />
 
               <ElFormItem prop="confirmPassword">
                 <ElInput
@@ -103,6 +111,9 @@
                   type="password"
                   autocomplete="new-password"
                   show-password
+                  @keydown="updateCapsLock"
+                  @keyup="updateCapsLock"
+                  @blur="resetCapsLock"
                 >
                   <template #prefix>
                     <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
@@ -155,6 +166,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useCapsLock } from '../composables/useCapsLock'
+  import { passwordPolicy } from '@/views/system/user-center/passwordPolicy'
+  import AuthPasswordStrength from '../components/AuthPasswordStrength.vue'
   import { useI18n } from 'vue-i18n'
   import AuthBrandLogo from '@/components/core/views/login/AuthBrandLogo.vue'
   import { useAuthStage } from '@/hooks/core/useAuthStage'
@@ -180,6 +194,7 @@
   }
 
   const { t, locale } = useI18n()
+  const { capsLockOn, updateCapsLock, resetCapsLock } = useCapsLock()
   const { authLayout, authCopyright } = useAuthStage()
   const router = useRouter()
   const formRef = ref<FormInstance>()
@@ -199,6 +214,8 @@
     newPassword: '',
     confirmPassword: ''
   })
+
+  const policy = computed(() => passwordPolicy(formData.newPassword, formData.confirmPassword))
 
   // 验证码闸门（发码防爆破，与登录/注册同机制）：行为验证码 / 关闭；config 拿不到时显示错误态（不回落）
   const captchaGate = useCaptchaGate('forget', { tenantId: () => formData.tenantId })
@@ -253,7 +270,7 @@
   }
 
   const validateConfirmPassword = (
-    _rule: any,
+    _rule: unknown,
     value: string,
     callback: (error?: Error) => void
   ) => {
@@ -261,7 +278,7 @@
       callback(new Error(t('pages.auth.forgetPassword.confirmPasswordPlaceholder')))
       return
     }
-    if (value !== formData.newPassword) {
+    if (!policy.value.checks.matches) {
       callback(new Error(t('pages.auth.forgetPassword.passwordMismatch')))
       return
     }
@@ -285,18 +302,13 @@
       },
       {
         validator: (_r: unknown, v: string, cb: (e?: Error) => void) => {
-          const kinds =
-            Number(/[a-z]/.test(v || '')) +
-            Number(/[A-Z]/.test(v || '')) +
-            Number(/\d/.test(v || '')) +
-            Number(/[^a-zA-Z0-9]/.test(v || ''))
-          if (!v) {
-            cb()
-            return
+          if (formData.confirmPassword) {
+            void formRef.value?.validateField('confirmPassword').catch(() => {})
           }
-          if (v.length < 8 || kinds < 3) {
-            cb(new Error(t('pages.auth.forgetPassword.passwordRule')))
-          } else cb()
+          const { checks, kindCount } = policy.value
+          if (v && (!checks.length || kindCount < 3))
+            return cb(new Error(t('c6DashAuth.auth.policy')))
+          cb()
         },
         trigger: 'blur'
       }

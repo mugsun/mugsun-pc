@@ -27,6 +27,15 @@
           $t('pages.track.shared.search')
         }}</ElButton
       >
+      <ElButton
+        v-if="canDrill"
+        data-gate-action="export"
+        :disabled="!searched || allZero || loading || !!queryError"
+        @click="exportCsv"
+      >
+        <ArtSvgIcon icon="ri:download-line" class="btn-icon" />
+        {{ t('c6TrackRum.exportCsv') }}
+      </ElButton>
     </div>
 
     <!-- 步骤构建器：2–5 步，可上移/下移/删除 -->
@@ -34,7 +43,9 @@
       <p class="track-funnel-card-title">{{ $t('pages.track.funnel.stepsTitle') }}</p>
       <div class="track-funnel-steps">
         <div v-for="(s, i) in steps" :key="i" class="track-funnel-step">
-          <span class="track-funnel-step-index">Step {{ i + 1 }}</span>
+          <span class="track-funnel-step-index">{{
+            t('c6TrackRum.funnel.step', { n: i + 1 })
+          }}</span>
           <ElSelect
             v-model="s.eventName"
             filterable
@@ -44,6 +55,18 @@
           >
             <ElOption v-for="name in eventOptions" :key="name" :label="name" :value="name" />
           </ElSelect>
+          <span v-if="validateSteps && !s.eventName" class="step-error" role="alert">{{
+            t('pages.track.funnel.stepNameRequired')
+          }}</span>
+          <span
+            v-else-if="
+              validateSteps &&
+              steps.some((step, index) => index !== i && step.eventName === s.eventName)
+            "
+            class="step-error"
+            role="alert"
+            >{{ t('pages.track.funnel.stepNameDup') }}</span
+          >
           <div class="track-funnel-step-actions">
             <ElButton
               data-gate-action="edit"
@@ -96,9 +119,19 @@
       :class="{ 'is-empty art-card': !searched || allZero }"
       v-loading="loading"
     >
+      <ElAlert
+        v-if="queryError"
+        type="error"
+        :title="t('c6TrackRum.queryFailed')"
+        :closable="false"
+      >
+        <ElButton data-gate-action="query" @click="search">{{
+          t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
       <ArtEmptyState
         scene="empty-chart"
-        v-if="!searched"
+        v-else-if="!searched"
         :description="$t('pages.track.funnel.emptyPrompt')"
       />
       <ArtEmptyState
@@ -106,8 +139,40 @@
         v-else-if="allZero"
         :description="$t('pages.track.funnel.emptyNoData')"
       />
-      <!-- v-show 而非 v-if：图表容器常驻 DOM，避免 ECharts 实例绑到已销毁节点 -->
-      <ElRow v-show="searched && !allZero" :gutter="16">
+      <ol
+        v-if="searched && !allZero && !queryError"
+        class="transition-list"
+        :aria-label="t('c6TrackRum.funnel.transitions')"
+      >
+        <li
+          v-for="row in tableRows.slice(1)"
+          :key="row.index"
+          :class="{ 'biggest-drop': row.index === metrics.biggestDropIndex }"
+        >
+          <div class="transition-head">
+            <span>{{ t('c6TrackRum.funnel.edge', { from: row.index, to: row.index + 1 }) }}</span>
+            <strong v-if="row.index === metrics.biggestDropIndex">{{
+              t('c6TrackRum.funnel.biggest')
+            }}</strong>
+          </div>
+          <span class="event-pair"
+            >{{ tableRows[row.index - 1].eventName }} → {{ row.eventName }}</span
+          >
+          <div class="transition-stats">
+            <span
+              >{{ t('c6TrackRum.funnel.converted') }} <b>{{ rate(row.stepRate) }}</b></span
+            >
+            <span
+              >{{ t('c6TrackRum.funnel.dropped') }} <b>{{ rate(row.dropRate) }}</b></span
+            >
+          </div>
+          <span v-if="row.dropDelta !== null" class="drop-delta">
+            {{ t('c6TrackRum.funnel.delta', { value: signed(row.dropDelta) }) }}
+          </span>
+        </li>
+      </ol>
+      <!-- v-show 保留图表挂载点 -->
+      <ElRow v-show="searched && !allZero && !queryError" :gutter="16">
         <ElCol :xs="24" :lg="10">
           <div class="art-card track-funnel-chart-card">
             <p class="track-funnel-card-title">{{ $t('pages.track.funnel.funnelChart') }}</p>
@@ -118,8 +183,10 @@
           <div class="art-card track-funnel-table-card">
             <p class="track-funnel-card-title">{{ $t('pages.track.funnel.stepDetail') }}</p>
             <ElTable :data="tableRows" size="default">
-              <ElTableColumn :label="$t('pages.track.funnel.stepCol')" width="68" fixed="left">
-                <template #default="{ $index }">Step {{ $index + 1 }}</template>
+              <ElTableColumn :label="$t('pages.track.funnel.stepCol')" width="84" fixed="left">
+                <template v-slot:default="{ $index }">{{
+                  t('c6TrackRum.funnel.step', { n: $index + 1 })
+                }}</template>
               </ElTableColumn>
               <ElTableColumn
                 prop="eventName"
@@ -135,7 +202,7 @@
                 align="right"
                 class-name="tabular-nums"
               >
-                <template #default="{ row, $index }">
+                <template v-slot:default="{ row, $index }">
                   <ElButton
                     v-if="canDrill"
                     data-gate-action="query"
@@ -159,7 +226,7 @@
                 align="right"
                 class-name="tabular-nums"
               >
-                <template #default="{ row, $index }">
+                <template v-slot:default="{ row, $index }">
                   <span v-if="$index === 0">—</span>
                   <ElButton
                     v-else-if="canDrill"
@@ -183,7 +250,7 @@
                 min-width="118"
                 class-name="tabular-nums"
               >
-                <template #default="{ row }">
+                <template v-slot:default="{ row }">
                   <span v-if="row.stepRate === null">—</span>
                   <div v-else class="track-funnel-rate">
                     <span>{{ row.stepRate.toFixed(1) }}%</span>
@@ -201,7 +268,7 @@
                 min-width="112"
                 class-name="tabular-nums"
               >
-                <template #default="{ row }">
+                <template v-slot:default="{ row }">
                   <div class="track-funnel-rate">
                     <span>{{ row.totalRate.toFixed(1) }}%</span>
                     <div class="track-funnel-rate-bar">
@@ -230,6 +297,8 @@
 
 <script setup lang="ts">
   import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+  import { funnelMetrics, type FunnelResultStep } from './modules/funnel-helpers'
+  import { downloadCsv } from './modules/csv-export'
   import { hasPerm } from '@/utils/permission'
   import CohortUsersDrawer from '../shared/CohortUsersDrawer.vue'
   import type { TrackFunnelUsersQuery } from '@/api/track'
@@ -242,6 +311,7 @@
   import type { EChartsOption } from '@/plugins/echarts'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import {
+    ElAlert,
     ElButton,
     ElCol,
     ElMessage,
@@ -318,10 +388,7 @@
   }
 
   // ===== 查询结果 =====
-  interface FunnelResultStep {
-    eventName: string
-    count: number
-  }
+  const validateSteps = ref(false)
   const resultSteps = ref<FunnelResultStep[]>([])
   const funnel = useTrackQuery(
     () => JSON.stringify([appKey.value, days.value, windowHours.value, steps.value]),
@@ -331,7 +398,7 @@
       cohort.value = undefined
     }
   )
-  const { loading } = funnel
+  const { loading, error: queryError } = funnel
   /** 是否已发起过查询（区分「未查询」与「无转化数据」空态） */
   const searched = ref(false)
 
@@ -339,21 +406,39 @@
     () => resultSteps.value.length === 0 || resultSteps.value.every((s) => s.count === 0)
   )
 
-  /** 明细行：相对上一步转化率（首步无）+ 总转化率，均 clamp 到 100 */
-  const tableRows = computed(() => {
-    const list = resultSteps.value
-    const base = list[0]?.count ?? 0
-    return list.map((s, i) => {
-      const prev = i > 0 ? list[i - 1].count : 0
-      return {
-        eventName: s.eventName,
-        count: s.count,
-        dropped: Math.max(0, prev - s.count),
-        stepRate: i === 0 ? null : prev > 0 ? Math.min(100, (s.count / prev) * 100) : 0,
-        totalRate: base > 0 ? Math.min(100, (s.count / base) * 100) : 0
-      }
-    })
-  })
+  const metrics = computed(() => funnelMetrics(resultSteps.value))
+  const tableRows = computed(() => metrics.value.rows)
+  const rate = (value: number | null) => (value === null ? '—' : `${value.toFixed(1)}%`)
+  const signed = (value: number) => {
+    const rounded = Number(value.toFixed(1))
+    return `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)}`
+  }
+
+  function exportCsv() {
+    if (!canDrill.value || loading.value || queryError.value || allZero.value) return
+    downloadCsv('funnel.csv', [
+      [
+        t('pages.track.funnel.stepCol'),
+        t('pages.track.shared.eventName'),
+        t('pages.track.cohort.converted'),
+        t('pages.track.cohort.dropped'),
+        t('pages.track.funnel.stepRateCol'),
+        t('pages.track.funnel.totalRateCol'),
+        t('c6TrackRum.funnel.dropped'),
+        t('c6TrackRum.funnel.deltaCol')
+      ],
+      ...tableRows.value.map((row) => [
+        row.index + 1,
+        row.eventName,
+        row.count,
+        row.index ? row.dropped : null,
+        row.stepRate === null ? null : rate(row.stepRate),
+        rate(row.totalRate),
+        row.dropRate === null ? null : rate(row.dropRate),
+        row.dropDelta?.toFixed(1)
+      ])
+    ])
+  }
 
   function openUsers(stepIndex: number, outcome: 'converted' | 'dropped') {
     cohort.value = {
@@ -403,8 +488,10 @@
           name: s.eventName,
           value: s.count,
           itemStyle: {
-            color: themeColor('--el-color-primary'),
-            opacity: [1, 0.68, 0.45, 0.3, 0.2][i]
+            color: themeColor(
+              i === metrics.value.biggestDropIndex ? '--el-color-danger' : '--el-color-primary'
+            ),
+            opacity: i === metrics.value.biggestDropIndex ? 1 : [1, 0.78, 0.65, 0.5, 0.4][i]
           }
         }))
       }
@@ -425,6 +512,7 @@
       ElMessage.warning(t('pages.track.funnel.needApp'))
       return
     }
+    validateSteps.value = true
     const names = steps.value.map((s) => s.eventName)
     if (names.some((n) => !n)) {
       ElMessage.warning(t('pages.track.funnel.stepNameRequired'))
@@ -434,6 +522,7 @@
       ElMessage.warning(t('pages.track.funnel.stepNameDup'))
       return
     }
+    validateSteps.value = false
     await funnel.run(
       () =>
         fetchTrackFunnel({
@@ -446,7 +535,7 @@
         searched.value = true
         resultSteps.value = (resp?.steps ?? []).map((s: Partial<FunnelResultStep>) => ({
           eventName: String(s.eventName ?? ''),
-          count: Number(s.count ?? 0)
+          count: Number.isFinite(Number(s.count)) ? Math.max(0, Number(s.count)) : 0
         }))
         await renderChart()
       }
@@ -527,6 +616,62 @@
 
       .track-funnel-add {
         margin-top: 8px;
+      }
+    }
+
+    .step-error {
+      flex-basis: 100%;
+      order: 1;
+      font-size: 12px;
+      color: var(--el-color-danger);
+    }
+
+    .transition-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
+      gap: 12px;
+      padding: 0;
+      margin: 0 0 16px;
+      list-style: none;
+
+      li {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        padding: 16px;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        color: var(--el-text-color-regular);
+        overflow-wrap: anywhere;
+        background: var(--el-bg-color);
+        border: 1px solid var(--el-border-color-light);
+        border-radius: 8px;
+      }
+
+      .transition-head,
+      .transition-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        justify-content: space-between;
+      }
+
+      .event-pair,
+      b {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--el-text-color-primary);
+      }
+
+      .biggest-drop {
+        background: var(--el-color-danger-light-9);
+        border-color: var(--el-color-danger);
+        box-shadow: inset 4px 0 var(--el-color-danger);
+      }
+
+      .drop-delta {
+        font-size: 12px;
       }
     }
 

@@ -22,6 +22,8 @@
 
 <script setup lang="ts">
   import { h, type VNode } from 'vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import { useCaptchaDescriptions } from './captchaAccessibility'
   import { useI18n } from 'vue-i18n'
   import {
     fetchCaptchaChallenge,
@@ -66,6 +68,7 @@
   }>()
 
   const { t } = useI18n()
+  const { sliderValue } = useCaptchaDescriptions()
 
   type Status = 'loading' | 'ready' | 'verifying' | 'success' | 'failed' | 'limited' | 'error'
   const status = ref<Status>('loading')
@@ -452,7 +455,7 @@
                 disabled: status.value === 'verifying' || status.value === 'limited',
                 onClick: () => load(wantedMode)
               },
-              '↻'
+              h(ArtSvgIcon, { icon: 'ri:refresh-line', 'aria-hidden': 'true' })
             )
           ]
         ),
@@ -476,6 +479,7 @@
                 'aria-valuemin': 0,
                 'aria-valuemax': Math.round(max.value),
                 'aria-valuenow': Math.round(offset.value),
+                'aria-valuetext': sliderValue(offset.value, max.value),
                 'aria-disabled': !interactive.value,
                 'aria-describedby': 'sc-kbd-hint',
                 style: { transform: `translateX(${offset.value}px)` },
@@ -485,7 +489,10 @@
                 onPointercancel: onPointerUp,
                 onKeydown
               },
-              status.value === 'success' ? '✓' : '→'
+              h(ArtSvgIcon, {
+                icon: status.value === 'success' ? 'ri:check-line' : 'ri:arrow-right-line',
+                'aria-hidden': 'true'
+              })
             )
           ]
         ),
@@ -631,7 +638,7 @@
     width: 40px;
     height: 38px;
     font-size: 18px;
-    color: #fff;
+    color: var(--el-color-white);
     touch-action: none;
     cursor: grab;
     background: var(--el-color-primary);

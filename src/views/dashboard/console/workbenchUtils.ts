@@ -294,7 +294,7 @@ export function workbenchCount(value: unknown): number | null {
   return Number.isFinite(count) && count >= 0 ? count : null
 }
 
-function formatCalendarDate(now: Date, timeZone?: string): string {
+export function formatCalendarDate(now: Date, timeZone?: string): string {
   try {
     return new Intl.DateTimeFormat('sv-SE', {
       ...(timeZone ? { timeZone } : {}),

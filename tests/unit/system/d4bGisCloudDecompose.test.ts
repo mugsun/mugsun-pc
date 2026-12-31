@@ -6,6 +6,7 @@ import { createI18n } from 'vue-i18n'
 import ElementPlus, { ElMessage } from 'element-plus'
 import en from '@/locales/langs/en.json'
 import { readRuntimePalette } from '@/utils/ui/runtimePalette'
+import type { WorkspaceMap } from '../../../modules/gis/views/workspace/composables/useWorkspaceMap'
 
 const root = resolve(__dirname, '../../..')
 const gis = 'modules/gis/views/workspace'
@@ -36,6 +37,12 @@ const charts = vi.hoisted(() => ({
   }))
 }))
 vi.mock('echarts/core', () => charts)
+const [loadWorkspaceMap] = Object.values(
+  import.meta.glob<() => WorkspaceMap>(
+    '../../../modules/gis/views/workspace/composables/useWorkspaceMap.ts',
+    { import: 'useWorkspaceMap' }
+  )
+)
 const [loadCloud] = Object.values(
   import.meta.glob<Component>('../../../modules/cloud/views/overview/index.vue', {
     import: 'default'
@@ -120,7 +127,6 @@ describe('D4b 页面边界与绘图主题', () => {
           'export function ' + name + '('
         )
       }
-      expect(source(gis, 'composables/useWorkspaceMap.ts')).toContain('useRuntimePalette()')
       expect(source(gis, 'composables/useSceneDocument.ts')).toContain('Object.freeze(')
       expect(source(gis, 'composables/useWorkspaceTools.ts')).not.toContain('@/api/track')
       const toolbar = source(gis, 'components/WorkspaceToolbar.vue')
@@ -141,6 +147,54 @@ describe('D4b 页面边界与绘图主题', () => {
         'command="removeScene"',
         'gis:scene:remove'
       )
+    }
+  )
+
+  it.skipIf(!existsSync(resolve(root, 'modules/gis')))(
+    'GIS 工作台实时跟随暗色和主题色，停用时暂停订阅，恢复时重新取色',
+    async () => {
+      const useWorkspaceMap = await loadWorkspaceMap()
+      let map!: WorkspaceMap
+      const app = createApp({
+        setup() {
+          map = useWorkspaceMap()
+          return () => null
+        }
+      })
+      const html = document.documentElement
+      const originalClass = html.getAttribute('class')
+      const theme = html.getAttribute('data-theme')
+      try {
+        html.classList.remove('dark')
+        html.removeAttribute('data-theme')
+        html.style.setProperty('--el-color-primary', 'rgb(1, 2, 3)')
+        app.mount(document.createElement('div'))
+        expect(map.palette.value).toMatchObject({ dark: false, sketch: 'rgb(1, 2, 3)' })
+
+        html.classList.add('dark')
+        await nextTick()
+        expect(map.palette.value.dark).toBe(true)
+        html.style.setProperty('--el-color-primary', 'rgb(4 5 6)')
+        await nextTick()
+        const night = map.palette.value
+        expect(night).toMatchObject({ dark: true, sketch: 'rgb(4, 5, 6)' })
+
+        map.runtime.workspaceActive = false
+        html.classList.remove('dark')
+        await nextTick()
+        expect(map.palette.value).toBe(night)
+        map.runtime.workspaceActive = true
+        expect(map.palette.value.dark).toBe(false)
+        html.setAttribute('data-theme', 'dark')
+        await nextTick()
+        expect(map.palette.value.dark).toBe(true)
+      } finally {
+        app.unmount()
+        if (originalClass === null) html.removeAttribute('class')
+        else html.setAttribute('class', originalClass)
+        if (theme === null) html.removeAttribute('data-theme')
+        else html.setAttribute('data-theme', theme)
+      }
     }
   )
 

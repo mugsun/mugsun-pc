@@ -24,14 +24,16 @@
             <!-- 查询控件按列类型渲染：数值/日期时间/字典下拉/文本 -->
             <ElInputNumber
               v-if="col.htmlType === 'number'"
-              v-model="query[col.columnName]"
+              :model-value="numberValue(query[col.columnName])"
+              @update:model-value="query[col.columnName] = $event"
               :controls="false"
               :placeholder="col.columnComment || col.javaField"
               style="width: 150px"
             />
             <ElDatePicker
               v-else-if="col.htmlType === 'datetime'"
-              v-model="query[col.columnName]"
+              :model-value="inputValue(query[col.columnName])"
+              @update:model-value="query[col.columnName] = $event"
               type="datetime"
               value-format="YYYY-MM-DD HH:mm:ss"
               :placeholder="col.columnComment || col.javaField"
@@ -39,7 +41,8 @@
             />
             <ElSelect
               v-else-if="col.htmlType === 'select' && col.dictType"
-              v-model="query[col.columnName]"
+              :model-value="optionValue(query[col.columnName])"
+              @update:model-value="query[col.columnName] = $event"
               :placeholder="col.columnComment || col.javaField"
               style="width: 150px"
               clearable
@@ -53,7 +56,8 @@
             </ElSelect>
             <ElInput
               v-else
-              v-model="query[col.columnName]"
+              :model-value="inputValue(query[col.columnName])"
+              @update:model-value="query[col.columnName] = $event"
               :placeholder="col.columnComment || col.javaField"
               style="width: 150px"
               clearable
@@ -258,32 +262,37 @@
           >
             <ElInput
               v-if="col.htmlType === 'textarea'"
-              v-model="form[col.columnName]"
+              :model-value="inputValue(form[col.columnName])"
+              @update:model-value="form[col.columnName] = $event"
               type="textarea"
               :rows="3"
             />
             <ElInputNumber
               v-else-if="col.htmlType === 'number'"
-              v-model="form[col.columnName]"
+              :model-value="numberValue(form[col.columnName])"
+              @update:model-value="form[col.columnName] = $event"
               :controls="false"
               style="width: 100%"
             />
             <ElDatePicker
               v-else-if="col.htmlType === 'datetime'"
-              v-model="form[col.columnName]"
+              :model-value="inputValue(form[col.columnName])"
+              @update:model-value="form[col.columnName] = $event"
               type="datetime"
               value-format="YYYY-MM-DD HH:mm:ss"
               style="width: 100%"
             />
             <ElSwitch
               v-else-if="col.htmlType === 'switch'"
-              v-model="form[col.columnName]"
+              :model-value="optionValue(form[col.columnName])"
+              @update:model-value="form[col.columnName] = $event"
               :active-value="1"
               :inactive-value="0"
             />
             <ElSelect
               v-else-if="col.htmlType === 'select' && col.dictType"
-              v-model="form[col.columnName]"
+              :model-value="optionValue(form[col.columnName])"
+              @update:model-value="form[col.columnName] = $event"
               style="width: 100%"
             >
               <ElOption
@@ -295,14 +304,19 @@
             </ElSelect>
             <ElInput
               v-else-if="col.htmlType === 'select'"
-              v-model="form[col.columnName]"
+              :model-value="inputValue(form[col.columnName])"
+              @update:model-value="form[col.columnName] = $event"
               :placeholder="
                 $t('pages.system.onlineForm.noDictPlaceholder', {
                   name: col.columnComment || col.javaField
                 })
               "
             />
-            <ElInput v-else v-model="form[col.columnName]" />
+            <ElInput
+              v-else
+              :model-value="inputValue(form[col.columnName])"
+              @update:model-value="form[col.columnName] = $event"
+            />
           </ElFormItem>
         </ElForm>
         <template #footer>
@@ -394,13 +408,23 @@
   const submitting = ref(false)
   const removing = ref(false)
   const canOperate = computed(() => tableReady.value && !submitting.value && !removing.value)
-  const query = reactive<Record<string, any>>({})
+  const query = reactive<Row>({})
   const pagination = reactive({ current: 1, size: 10, total: 0 })
   const dialogVisible = ref(false)
-  const form = ref<Record<string, any>>({})
+  const form = ref<Row>({})
   const formRef = ref<FormInstance>()
 
-  const isOne = (v: any): boolean => v === 1
+  // Keep the full server row for saving. Only bind values each field can display.
+  const inputValue = (value: unknown) =>
+    typeof value === 'string' || typeof value === 'number' ? value : undefined
+  const numberValue = (value: unknown) => {
+    if (typeof value === 'number') return value
+    if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value)))
+      return Number(value)
+    return undefined
+  }
+  const optionValue = (value: unknown) => (typeof value === 'boolean' ? value : inputValue(value))
+  const isOne = (v: unknown): boolean => v === 1
   const queryColumns = computed(() => columns.value.filter(isQueryColumn))
   const onlineText = (key: string) => t(`c5LowcodeFlow.onlineForm.${key}`)
   const queryChecked = ref(false)
@@ -436,24 +460,24 @@
     Object.values(query).some((v) => v !== undefined && v !== null && String(v).trim() !== '')
   )
   // select 控件字典项（无 dictType 时为空数组，select 无可选项）
-  const dictOptions = (dictType?: string): Array<{ label: string; value: any }> =>
+  const dictOptions = (dictType?: string) =>
     dictType
-      ? dictStore.getItems(dictType).map((it: any) => ({ label: it.dictValue, value: it.dictKey }))
+      ? dictStore.getItems(dictType).map((it) => ({ label: it.dictValue, value: it.dictKey }))
       : []
 
-  const isDateCol = (col: any): boolean =>
+  const isDateCol = (col: Column): boolean =>
     col.htmlType === 'datetime' || /(time|date|at)$/i.test(String(col.columnName || ''))
 
-  const isCodeCol = (col: any): boolean =>
+  const isCodeCol = (col: Column): boolean =>
     /(code|key|path|url|uri|id)$/i.test(String(col.columnName || ''))
 
-  const colMinWidth = (col: any): number => {
+  const colMinWidth = (col: Column): number => {
     if (isDateCol(col)) return 176
     if (isCodeCol(col)) return 150
     return 140
   }
 
-  const colClassName = (col: any): string => {
+  const colClassName = (col: Column): string => {
     if (isDateCol(col)) return 'tabular-nums'
     if (isCodeCol(col)) return 'font-mono-code'
     if (col.htmlType === 'number') return 'tabular-nums'

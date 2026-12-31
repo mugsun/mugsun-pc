@@ -1,6 +1,6 @@
 <!-- 500页面 -->
 <template>
-  <ArtException
+  <ExceptionPage
     :data="{
       code: '500',
       title: '500',
@@ -11,5 +11,7 @@
 </template>
 
 <script setup lang="ts">
+  import ExceptionPage from '../ExceptionPage.vue'
+
   defineOptions({ name: 'Exception500' })
 </script>

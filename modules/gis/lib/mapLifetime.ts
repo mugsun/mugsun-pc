@@ -1,4 +1,25 @@
-import { onBeforeUnmount } from 'vue'
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted } from 'vue'
+
+/** KeepAlive calls both mounted and activated on first display. Start only once per visit. */
+export function useActiveMap(boot: (current: () => boolean) => Promise<void>, release: () => void) {
+  let generation = 0
+  let active = false
+  function start() {
+    if (active) return
+    active = true
+    const visit = ++generation
+    void boot(() => active && generation === visit)
+  }
+  function stop() {
+    if (!active) return
+    active = false
+    release()
+  }
+  onMounted(start)
+  onActivated(start)
+  onDeactivated(stop)
+  onBeforeUnmount(stop)
+}
 
 /** 资源按创建的逆序回收。初始化期间页面退出时，晚到的资源也立即回收。 */
 export function createMapLifetime() {

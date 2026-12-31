@@ -2,12 +2,14 @@ import { computed, ref, shallowReactive, shallowRef, watch } from 'vue'
 import type Map from 'ol/Map'
 import type { GisProviderStatus, GisId } from '../../../api'
 import { useMapLifetime } from '@/gis/mapLifetime'
-import { useRuntimePalette } from '@/utils/ui/runtimePalette'
+import { getGisThemePalette, subscribeGisThemeChange } from '@/gis/gisThemeColors'
 import { basemapStateOf } from '@/gis/basemapState'
 import type { OlOverlayHandle, OverlayEntry } from '@/gis/olOverlay'
+import type { SketchDraft } from '@/gis/sketchMeasure'
 import type { OlSketchHandle } from '@/gis/olSketch'
 import type { OlOverviewHandle } from '@/gis/olOverview'
 import type { CesiumMod, CesiumViewer, TilesetPick } from '@/gis/cesiumMap'
+import { normalizeTilesetOptions, type TilesetOptions } from '@/gis/tilesetOptions'
 import type { TilesetSpec } from '@/gis/raster'
 import {
   DEFAULT_SCENE,
@@ -22,7 +24,7 @@ import {
   type GisViewMode
 } from '@/gis/types'
 
-export interface TilesetRow {
+export interface TilesetRow extends Partial<TilesetOptions> {
   id: string
   layerId: string | number
   name: string
@@ -54,8 +56,21 @@ interface MapRuntime {
 export function useWorkspaceMap() {
   // 只观察场景代次、容器等引用变化，引擎对象本身保持原始身份。
   const runtime = shallowReactive<MapRuntime>({ workspaceActive: true, loadGeneration: 0 })
-  const palette = useRuntimePalette()
+  const palette = shallowRef(getGisThemePalette())
   const lifetime = useMapLifetime()
+  watch(
+    () => runtime.workspaceActive,
+    (active, _, onCleanup) => {
+      if (!active) return
+      palette.value = getGisThemePalette()
+      onCleanup(
+        subscribeGisThemeChange((next) => {
+          palette.value = next
+        })
+      )
+    },
+    { immediate: true, flush: 'sync' }
+  )
   const sideTab = ref('overlay')
   const panelOpen = ref(false)
   const mobileToolsOpen = ref(false)
@@ -88,6 +103,7 @@ export function useWorkspaceMap() {
   const mapReady = ref(false)
   const loading3d = ref(false)
   const tool = ref<GisDrawTool>('pan')
+  const sketchDraft = shallowRef<SketchDraft>()
   const featureRows = shallowRef<GisSketchFeature[]>([])
   const selectedId = ref<string | undefined>()
   const heatmapOn = ref(false)
@@ -154,7 +170,7 @@ export function useWorkspaceMap() {
       name: row.name,
       kind: row.kind,
       visible: row.visible,
-      color: row.color,
+      color: row.themeToken ? undefined : row.color,
       opacity: row.opacity
     })) ?? []),
     ...tilesetRows.value.map((row) => ({
@@ -162,7 +178,8 @@ export function useWorkspaceMap() {
       layerId: row.layerId,
       name: row.name,
       kind: '3dtiles' as OverlayKind,
-      visible: row.visible
+      visible: row.visible,
+      ...normalizeTilesetOptions(row, row.spec.heightOffset)
     }))
   ]
 
@@ -217,6 +234,7 @@ export function useWorkspaceMap() {
     currentOverlayRefs,
     tool,
     featureRows,
+    sketchDraft,
     selectedId,
     selectedFeat,
     overlayRows,

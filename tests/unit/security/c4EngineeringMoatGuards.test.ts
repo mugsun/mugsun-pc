@@ -9,19 +9,35 @@ import { copyText } from '@/utils/clipboard'
 const read = (path: string) => readFileSync(path, 'utf8')
 const core = /^(?:src\/(?:api|hooks|utils|store)\/.+|modules\/[^/]+\/api)\.ts$/
 const batchUrl = '/api/system/flow/task/batch-actions'
-const globalLimit = 817
+const globalLimit = 200
 const totals = new Map<string, number>()
 const sharing: string[] = []
 const conditions: string[] = []
 const printer = ts.createPrinter({ removeComments: true })
 
-function* sources(dir: string): Generator<string> {
+function* sources(dir: string, extensions = /\.(?:ts|vue)$/): Generator<string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.env')) continue
     const path = dir + '/' + entry.name
     if (entry.isDirectory()) {
-      if (entry.name !== 'node_modules' && entry.name !== 'dist') yield* sources(path)
-    } else if (entry.isFile() && /\.(ts|vue)$/.test(path)) yield path
+      if (!['node_modules', 'dist', 'unpackage'].includes(entry.name)) {
+        yield* sources(path, extensions)
+      }
+    } else if (entry.isFile() && extensions.test(path)) yield path
   }
+}
+
+function hexColors(source: string): string[] {
+  const colors: string[] = []
+  const hex = /(?<![\w./-])#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-]|\s*\{)/gi
+  // 链接、SVG 引用和 DOM 查询中的片段标识符可能恰好只含十六进制字符。
+  const fragment =
+    /(?:\b(?:url|querySelector(?:All)?)\s*\(|\b(?:href|hash|url)\s*[:=]|\bto=)\s*['"`]*$/i
+  for (const match of source.matchAll(hex)) {
+    if (fragment.test(source.slice(0, match.index))) continue
+    colors.push(match[0])
+  }
+  return colors
 }
 
 function scan(path: string, code: string, kind = ts.ScriptKind.TS) {
@@ -180,6 +196,26 @@ describe('C4 工程棘轮', () => {
     ])
   })
 
+  it('HEX 仅匹配完整的 3、4、6、8 位颜色，排除链接锚点和非颜色片段', () => {
+    const sample = (length: number) => '#' + 'A'.repeat(length)
+    const colors = [3, 4, 6, 8].map(sample)
+    expect(
+      hexColors(`fill:${colors[0]}; var(--v1, ${colors[1]}) '${colors[2]}' "${colors[3]}"`)
+    ).toEqual(colors)
+    const id = sample(3)
+    expect(hexColors(`href="${id}" url(${id}) url('v1.svg${id}') hash: '${id}'`)).toEqual([])
+    expect(hexColors(`${id} { background: url("${id}") ${id}; }`)).toEqual([id])
+    expect(hexColors([2, 5, 7, 9].map(sample).join(' ') + ` ${id}g ${id}-v1`)).toEqual([])
+  })
+
+  it.each(['src/views', 'modules'])('%s 下所有页面、脚本和样式禁止硬编码 HEX 回流', (dir) => {
+    const files = [...sources(dir, /\.(?:vue|ts|scss|css)$/)]
+    const violations = files.flatMap((path) =>
+      hexColors(read(path)).map((color) => path + ' ' + color)
+    )
+    expect(violations).toEqual([])
+  })
+
   it.each([
     'src/config/modules/chartColors.ts',
     'src/views/dashboard/console/workbenchUtils.ts',
@@ -188,6 +224,6 @@ describe('C4 工程棘轮', () => {
     'src/views/system/log/shared/TraceTimelineDrawer.vue',
     'modules/track/views/shared/CohortUsersDrawer.vue'
   ])('%s 禁止硬编码 HEX 回流', (path) => {
-    expect(read(path).match(/#[0-9a-fA-F]{3,8}/g) ?? []).toEqual([])
+    expect(hexColors(read(path))).toEqual([])
   })
 })

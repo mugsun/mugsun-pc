@@ -1,341 +1,16 @@
 <!-- 审批中心：待办/我发起/已办/抄送我的 + 通用审批抽屉（表单渲染·流程图进度·时间轴·下一节点预测·buttonList 动作） -->
 <template>
   <div class="flow-center-page art-full-height">
-    <ElCard class="art-table-card">
-      <ElTabs v-model="tab" @tab-change="onTabChange">
-        <ElTabPane :label="$t('pages.system.flowCenter.tabTodo')" name="todo">
-          <div class="fc-toolbar">
-            <ElButton data-gate-action="query" :loading="loading" @click="load"
-              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-                $t('pages.system.flowCenter.refresh')
-              }}</ElButton
-            >
-          </div>
-          <ElTable :data="rows" height="100%" v-loading="loading">
-            <ElTableColumn
-              type="index"
-              :label="$t('table.column.index')"
-              width="64"
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="businessId"
-              :label="$t('pages.system.flowCenter.businessId')"
-              min-width="160"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="flowName"
-              :label="$t('pages.system.flowCenter.flow')"
-              min-width="140"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="nodeName"
-              :label="$t('pages.system.flowCenter.currentNode')"
-              min-width="130"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="createTime"
-              :label="$t('pages.system.flowCenter.arriveTime')"
-              width="176"
-              class-name="tabular-nums"
-            >
-              <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
-            </ElTableColumn>
-            <ElTableColumn
-              :label="$t('pages.system.flowCenter.actions')"
-              width="120"
-              :fixed="fixedRight"
-            >
-              <template #default="{ row }">
-                <ElButton
-                  data-gate-action="query"
-                  link
-                  type="primary"
-                  @click="openDetail(row, 'todo')"
-                  ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-                    $t('pages.system.flowCenter.handle')
-                  }}</ElButton
-                >
-              </template>
-            </ElTableColumn>
-          </ElTable>
-        </ElTabPane>
-
-        <ElTabPane :label="$t('pages.system.flowCenter.tabClaim')" name="claim">
-          <div class="fc-toolbar">
-            <ElButton data-gate-action="query" :loading="loading" @click="load"
-              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-                $t('pages.system.flowCenter.refresh')
-              }}</ElButton
-            >
-          </div>
-          <ElAlert
-            v-if="!loading && tab === 'claim' && rows.length === 0"
-            class="fc-alert"
-            type="info"
-            :closable="false"
-            :title="$t('pages.system.flowCenter.claimEmpty')"
-          />
-          <ElTable :data="rows" height="100%" v-loading="loading">
-            <ElTableColumn
-              type="index"
-              :label="$t('table.column.index')"
-              width="64"
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="businessId"
-              :label="$t('pages.system.flowCenter.businessId')"
-              min-width="160"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="flowName"
-              :label="$t('pages.system.flowCenter.flow')"
-              min-width="140"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="nodeName"
-              :label="$t('pages.system.flowCenter.currentNode')"
-              min-width="130"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              :label="$t('pages.system.flowCenter.actions')"
-              width="104"
-              :fixed="fixedRight"
-            >
-              <template #default="{ row }">
-                <ElButton data-gate-action="edit" link type="primary" @click="claim(row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('pages.system.flowCenter.claim')
-                  }}</ElButton
-                >
-              </template>
-            </ElTableColumn>
-          </ElTable>
-        </ElTabPane>
-
-        <ElTabPane :label="$t('pages.system.flowCenter.tabStarted')" name="started">
-          <div class="fc-toolbar">
-            <ElButton data-gate-action="query" :loading="loading" @click="load"
-              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-                $t('pages.system.flowCenter.refresh')
-              }}</ElButton
-            >
-          </div>
-          <ElTable :data="rows" height="100%" v-loading="loading">
-            <ElTableColumn
-              type="index"
-              :label="$t('table.column.index')"
-              width="64"
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="businessId"
-              :label="$t('pages.system.flowCenter.businessId')"
-              min-width="160"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="flowName"
-              :label="$t('pages.system.flowCenter.flow')"
-              min-width="140"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="nodeName"
-              :label="$t('pages.system.flowCenter.currentNode')"
-              min-width="130"
-              show-overflow-tooltip
-            />
-            <ElTableColumn :label="$t('pages.system.flowCenter.status')" width="112">
-              <template #default="{ row }"
-                ><ElTag :type="statusTag(row)">{{ statusText(row) }}</ElTag></template
-              >
-            </ElTableColumn>
-            <ElTableColumn
-              prop="createTime"
-              :label="$t('pages.system.flowCenter.startTime')"
-              width="176"
-              class-name="tabular-nums"
-            >
-              <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
-            </ElTableColumn>
-            <ElTableColumn
-              :label="$t('pages.system.flowCenter.actions')"
-              width="168"
-              :fixed="fixedRight"
-            >
-              <template #default="{ row }">
-                <ElButton
-                  data-gate-action="query"
-                  link
-                  type="primary"
-                  @click="openDetail(row, 'view')"
-                  ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
-                    $t('pages.system.flowCenter.detail')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="delete"
-                  v-if="String(row.flowStatus) === '1'"
-                  link
-                  type="warning"
-                  @click="revoke(row)"
-                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('pages.system.flowCenter.revoke')
-                  }}</ElButton
-                >
-              </template>
-            </ElTableColumn>
-          </ElTable>
-        </ElTabPane>
-
-        <ElTabPane :label="$t('pages.system.flowCenter.tabDone')" name="done">
-          <div class="fc-toolbar">
-            <ElButton data-gate-action="query" :loading="loading" @click="load"
-              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-                $t('pages.system.flowCenter.refresh')
-              }}</ElButton
-            >
-          </div>
-          <ElTable :data="rows" height="100%" v-loading="loading">
-            <ElTableColumn
-              type="index"
-              :label="$t('table.column.index')"
-              width="64"
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="businessId"
-              :label="$t('pages.system.flowCenter.businessId')"
-              min-width="160"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="flowName"
-              :label="$t('pages.system.flowCenter.flow')"
-              min-width="140"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="nodeName"
-              :label="$t('pages.system.flowCenter.handleNode')"
-              min-width="130"
-              show-overflow-tooltip
-            />
-            <ElTableColumn :label="$t('pages.system.flowCenter.myAction')" width="104">
-              <template #default="{ row }">{{ skipText(row.skipType) }}</template>
-            </ElTableColumn>
-            <ElTableColumn :label="$t('pages.system.flowCenter.flowStatus')" width="112">
-              <template #default="{ row }"
-                ><ElTag :type="statusTag(row)">{{ statusText(row) }}</ElTag></template
-              >
-            </ElTableColumn>
-            <ElTableColumn
-              prop="createTime"
-              :label="$t('pages.system.flowCenter.handleTime')"
-              width="176"
-              class-name="tabular-nums"
-            >
-              <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
-            </ElTableColumn>
-            <ElTableColumn
-              :label="$t('pages.system.flowCenter.actions')"
-              width="104"
-              :fixed="fixedRight"
-            >
-              <template #default="{ row }">
-                <ElButton
-                  data-gate-action="query"
-                  link
-                  type="primary"
-                  @click="openDetail(row, 'view')"
-                  ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
-                    $t('pages.system.flowCenter.detail')
-                  }}</ElButton
-                >
-              </template>
-            </ElTableColumn>
-          </ElTable>
-        </ElTabPane>
-
-        <ElTabPane :label="$t('pages.system.flowCenter.tabCopy')" name="copy">
-          <div class="fc-toolbar">
-            <ElButton data-gate-action="query" :loading="loading" @click="load"
-              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-                $t('pages.system.flowCenter.refresh')
-              }}</ElButton
-            >
-          </div>
-          <ElTable :data="rows" height="100%" v-loading="loading">
-            <ElTableColumn
-              type="index"
-              :label="$t('table.column.index')"
-              width="64"
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="businessId"
-              :label="$t('pages.system.flowCenter.businessId')"
-              min-width="160"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-              :fixed="fixedLeft"
-            />
-            <ElTableColumn
-              prop="flowName"
-              :label="$t('pages.system.flowCenter.flow')"
-              min-width="140"
-              show-overflow-tooltip
-            />
-            <ElTableColumn :label="$t('pages.system.flowCenter.status')" width="112">
-              <template #default="{ row }"
-                ><ElTag :type="statusTag(row)">{{ statusText(row) }}</ElTag></template
-              >
-            </ElTableColumn>
-            <ElTableColumn
-              prop="createTime"
-              :label="$t('pages.system.flowCenter.copyTime')"
-              width="176"
-              class-name="tabular-nums"
-            >
-              <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
-            </ElTableColumn>
-            <ElTableColumn
-              :label="$t('pages.system.flowCenter.actions')"
-              width="104"
-              :fixed="fixedRight"
-            >
-              <template #default="{ row }">
-                <ElButton
-                  data-gate-action="query"
-                  link
-                  type="primary"
-                  @click="openDetail(row, 'view')"
-                  ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
-                    $t('pages.system.flowCenter.detail')
-                  }}</ElButton
-                >
-              </template>
-            </ElTableColumn>
-          </ElTable>
-        </ElTabPane>
-      </ElTabs>
-    </ElCard>
+    <ApprovalTaskTabs
+      v-model="tab"
+      :rows="rows"
+      :loading="loading"
+      @change="onTabChange"
+      @load="load"
+      @claim="claim"
+      @detail="openDetail"
+      @revoke="revoke"
+    />
 
     <!-- 通用审批抽屉 -->
     <ElDrawer
@@ -446,259 +121,51 @@
           />
         </template>
 
-        <ElDivider content-position="left">{{
-          $t('pages.system.flowCenter.historyDivider')
-        }}</ElDivider>
-        <ElTimeline>
-          <ElTimelineItem
-            v-for="(h, i) in timeline"
-            :key="i"
-            :type="h.statusTagType"
-            :timestamp="h.createTime ? formatTableTime(h.createTime) : ''"
-          >
-            <div class="fc-his-node">
-              <strong>{{ h.nodeName }}</strong>
-              <ElTag :type="h.statusTagType" size="small">
-                <ArtSvgIcon :icon="h.statusIcon" />
-                {{ h.flowStatus == null && h.skipType ? skipText(h.skipType) : statusText(h) }}
-              </ElTag>
-              <span v-if="h.durationLabel" class="fc-duration">
-                <ArtSvgIcon icon="ri:timer-line" /> {{ h.durationLabel }}
-              </span>
-            </div>
-            <div v-if="h.approver || h.handler" class="fc-his-meta">
-              {{ $t('pages.system.flowCenter.handlerText', { name: h.approver || h.handler }) }}
-            </div>
-            <div v-if="h.message" class="fc-opinion-card">{{ h.message }}</div>
-            <div
-              v-if="h.aiTrace"
-              class="fc-ai-trace"
-              :class="{ 'is-error': !!h.aiTrace.errorCode || !!h.aiTrace.errorMsg }"
-            >
-              <div class="fc-ai-trace-hd">{{ $t('pages.system.flowCenter.aiTraceTitle') }}</div>
-              <div v-if="h.aiTrace.inputSummary" class="fc-ai-line">
-                <span class="fc-ai-k">{{ $t('pages.system.flowCenter.aiInputSummary') }}</span>
-                {{ h.aiTrace.inputSummary }}
-              </div>
-              <div v-if="h.aiTrace.output" class="fc-ai-line">
-                <span class="fc-ai-k">{{ $t('pages.system.flowCenter.aiSummary') }}</span>
-                {{ h.aiTrace.output.ai_summary }}
-              </div>
-              <div v-if="h.aiTrace.output && h.aiTrace.output.ai_pass != null" class="fc-ai-line">
-                <span class="fc-ai-k">{{ $t('pages.system.flowCenter.aiPass') }}</span>
-                {{
-                  h.aiTrace.output.ai_pass
-                    ? $t('pages.system.flowCenter.pass')
-                    : $t('pages.system.flowCenter.reject')
-                }}
-              </div>
-              <div v-if="h.aiTrace.output?.ai_reason" class="fc-ai-line">
-                <span class="fc-ai-k">{{ $t('pages.system.flowCenter.aiReason') }}</span>
-                {{ h.aiTrace.output.ai_reason }}
-              </div>
-              <div v-if="h.aiTrace.errorCode || h.aiTrace.errorMsg" class="fc-ai-line fc-ai-err">
-                <span class="fc-ai-k">{{ $t('pages.system.flowCenter.aiError') }}</span>
-                {{ h.aiTrace.errorCode }} {{ h.aiTrace.errorMsg }}
-              </div>
-              <div class="fc-ai-line fc-ai-meta">
-                <span v-if="h.aiTrace.runId">runId={{ h.aiTrace.runId }}</span>
-                <span v-if="h.aiTrace.aiFlowId"> · aiFlowId={{ h.aiTrace.aiFlowId }}</span>
-                <span v-if="h.aiTrace.durationMs != null"> · {{ h.aiTrace.durationMs }}ms </span>
-              </div>
-            </div>
-          </ElTimelineItem>
-        </ElTimeline>
+        <ApprovalHistory :history="history" />
       </div>
 
       <template v-if="canHandle" #footer>
-        <div class="fc-actions">
-          <ElButton
-            data-gate-action="edit"
-            v-if="btn('pass')"
-            type="success"
-            :loading="submitting"
-            @click="doPass"
-            >{{ $t('pages.system.flowCenter.pass') }}</ElButton
-          >
-          <ElButton
-            data-gate-action="delete"
-            v-if="btn('reject')"
-            type="warning"
-            :disabled="submitting"
-            @click="openOp('reject')"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.flowCenter.reject')
-            }}</ElButton
-          >
-          <ElDropdown v-if="hasMore" :disabled="submitting" @command="openOp">
-            <ElButton data-gate-ignore="shell"
-              >{{ $t('pages.system.flowCenter.more') }}<ElIcon><ArrowDown /></ElIcon
-            ></ElButton>
-            <template #dropdown>
-              <ElDropdownMenu>
-                <ElDropdownItem v-if="btn('rejectNode')" command="rejectNode">{{
-                  $t('pages.system.flowCenter.rejectNode')
-                }}</ElDropdownItem>
-                <ElDropdownItem v-if="btn('transfer')" command="transfer">{{
-                  $t('pages.system.flowCenter.transfer')
-                }}</ElDropdownItem>
-                <ElDropdownItem v-if="btn('depute')" command="depute">{{
-                  $t('pages.system.flowCenter.depute')
-                }}</ElDropdownItem>
-                <ElDropdownItem v-if="btn('addSignature')" command="addSignature">{{
-                  $t('pages.system.flowCenter.addSignature')
-                }}</ElDropdownItem>
-                <ElDropdownItem v-if="btn('reductionSignature')" command="reductionSignature">{{
-                  $t('pages.system.flowCenter.reductionSignature')
-                }}</ElDropdownItem>
-                <ElDropdownItem v-if="btn('copy')" command="copy">{{
-                  $t('pages.system.flowCenter.copy')
-                }}</ElDropdownItem>
-                <ElDropdownItem v-if="btn('terminate')" command="terminate" divided>{{
-                  $t('pages.system.flowCenter.terminate')
-                }}</ElDropdownItem>
-              </ElDropdownMenu>
-            </template>
-          </ElDropdown>
-        </div>
+        <ApprovalActions
+          :buttons="buttonList"
+          :submitting="submitting"
+          @pass="doPass"
+          @operation="openOp"
+        />
       </template>
     </ElDrawer>
 
     <!-- 二级动作对话框（退回/转办/委派/加减签/抄送/作废） -->
-    <ElDialog
+    <ApprovalOperationDialog
       v-model="opVisible"
-      :title="opTitle"
-      width="min(460px, 94vw)"
-      align-center
-      destroy-on-close
-      :close-on-click-modal="false"
-    >
-      <ElForm
-        :label-width="opLabelWidth"
-        :label-position="viewportWidth < 520 ? 'top' : 'right'"
-        class="fc-operation"
-      >
-        <ElFormItem
-          v-if="opKind === 'node'"
-          required
-          :error="opErrors.nodeCode ? t(opErrors.nodeCode) : ''"
-          :label="$t('pages.system.flowCenter.rejectNodeLabel')"
-        >
-          <ElSelect
-            v-model="opForm.nodeCode"
-            :placeholder="$t('pages.system.flowCenter.selectHistoryNode')"
-            style="width: 100%"
-          >
-            <ElOption
-              v-for="n in backNodes"
-              :key="n.nodeCode"
-              :label="n.nodeName"
-              :value="n.nodeCode"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem
-          v-if="opKind === 'user'"
-          :label="$t('pages.system.flowCenter.selectUser')"
-          required
-          :error="userLoadError || (opErrors.handlers ? t(opErrors.handlers) : '')"
-        >
-          <ElSelect
-            v-model="opForm.handlers"
-            multiple
-            filterable
-            remote
-            :remote-method="searchUsers"
-            :loading="userSearching"
-            :placeholder="$t('pages.system.flowCenter.userSearchPlaceholder')"
-            style="width: 100%"
-            @change="syncSelected"
-          >
-            <ElOption v-for="u in users" :key="u.value" :label="u.label" :value="u.value" />
-          </ElSelect>
-        </ElFormItem>
-        <div
-          v-if="opAction === 'reject' || opAction === 'rejectNode'"
-          class="fc-return"
-          data-testid="fc-return-preview"
-        >
-          <strong>{{ fcText('target') }}</strong>
-          <template v-if="returnPreview">
-            <div
-              >{{ returnPreview.nodeName }} <code>{{ returnPreview.nodeCode }}</code></div
-            >
-            <div v-if="returnPreview.steps">{{ fcText('steps') }} · {{ returnPreview.steps }}</div>
-            <div v-else>{{ fcText('missingHistory') }}</div>
-            <div v-if="returnPreview.handler">{{ returnPreview.handler }}</div>
-            <div v-if="returnPreview.createTime">{{
-              formatTableTime(returnPreview.createTime)
-            }}</div>
-          </template>
-          <div v-else>{{
-            opAction === 'rejectNode' && backNodes.length
-              ? t('pages.system.flowCenter.selectHistoryNode')
-              : fcText('unknownTarget')
-          }}</div>
-        </div>
-        <ElFormItem
-          v-if="opAction !== 'copy'"
-          :required="requiresReason(opAction)"
-          :error="opErrors.message ? t(opErrors.message) : ''"
-          :label="
-            requiresReason(opAction)
-              ? fcText('reason')
-              : $t('pages.system.flowCenter.opinionDivider')
-          "
-        >
-          <ElInput
-            v-model="opForm.message"
-            type="textarea"
-            :rows="2"
-            :placeholder="
-              requiresReason(opAction)
-                ? fcText('reasonRequired')
-                : $t('pages.system.flowCenter.optional')
-            "
-          />
-          <div v-if="requiresReason(opAction)" class="fc-reasons">
-            <ElButton
-              v-for="reason in quickReasons"
-              :key="reason"
-              data-gate-ignore="shell"
-              round
-              size="small"
-              @click="opForm.message = reason"
-              >{{ reason }}</ElButton
-            >
-          </div>
-        </ElFormItem>
-      </ElForm>
-      <template #footer>
-        <ElButton data-gate-ignore="shell" @click="opVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="edit"
-          type="primary"
-          :loading="submitting"
-          :disabled="!canHandle"
-          @click="submitOp"
-          >{{ $t('common.confirm') }}</ElButton
-        >
-      </template>
-    </ElDialog>
+      v-model:node-code="opForm.nodeCode"
+      v-model:message="opForm.message"
+      v-model:handlers="opForm.handlers"
+      :op-title="opTitle"
+      :op-kind="opKind"
+      :op-action="opAction"
+      :op-errors="opErrors"
+      :users="users"
+      :user-load-error="userLoadError"
+      :user-searching="userSearching"
+      :search-users="searchUsers"
+      :back-nodes="backNodes"
+      :history="history"
+      :current-code="current?.nodeCode"
+      :submitting="submitting"
+      :can-handle="canHandle"
+      @selection="syncSelected"
+      @submit="submitOp"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import {
-    approvalStatus,
-    buildApprovalTimeline,
-    buildReturnTargetPreview,
-    requiresReason,
-    validateApprovalOp
-  } from './composables/useApprovalTimeline'
-  import type { FlowNode } from '@/api/system-manage'
+  import { requiresReason, validateApprovalOp } from './composables/useApprovalTimeline'
+  import type { FlowNode, FlowTask } from '@/api/system-manage'
+  import ApprovalTaskTabs from './components/ApprovalTaskTabs.vue'
+  import ApprovalHistory from './components/ApprovalHistory.vue'
+  import ApprovalActions from './components/ApprovalActions.vue'
+  import ApprovalOperationDialog from './components/ApprovalOperationDialog.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
     ref,
@@ -711,11 +178,9 @@
     onBeforeUnmount,
     onDeactivated
   } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { ArrowDown } from '@element-plus/icons-vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { formatTableTime } from '@/utils/date'
+
   import FlowProgress from './components/FlowProgress.vue'
   import ApprovalForm from './components/ApprovalForm.vue'
   import {
@@ -747,18 +212,13 @@
 
   defineOptions({ name: 'FlowCenter' })
 
-  const { t, locale } = useI18n()
-  const { width: viewportWidth } = useWindowSize()
-  const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
-  const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
-  const opLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '80px'))
+  const { t } = useI18n()
   let loadSeq = 0
   let opSeq = 0
   let tabSeq = 0
   let active = true
-  const fcText = (key: string) => t(`c5LowcodeFlow.flowCenter.${key}`)
 
-  const LOADERS: Record<string, () => Promise<any[]>> = {
+  const LOADERS: Record<string, () => Promise<FlowTask[]>> = {
     todo: fetchFlowMyTodo,
     claim: fetchFlowClaimList,
     started: fetchFlowMyStarted,
@@ -767,17 +227,12 @@
   }
 
   const tab = ref('todo')
-  const rows = ref<any[]>([])
+  const rows = ref<FlowTask[]>([])
   const loading = ref(false)
 
   // 详情抽屉
   const detailVisible = ref(false)
-  type Task = {
-    instanceId: string | number
-    taskId: string | number
-    businessId?: string
-    nodeCode?: string
-  }
+  type Task = Pick<FlowTask, 'taskId' | 'instanceId' | 'businessId' | 'nodeCode'>
   type Mode = 'todo' | 'view'
   const mode = ref<Mode>('view')
   const current = shallowRef<Readonly<Task>>()
@@ -832,7 +287,7 @@
   )
   const progress = computed(() => detail.data.value?.progress ?? [])
   const history = computed(() => detail.data.value?.history ?? [])
-  const timeline = computed(() => buildApprovalTimeline(history.value, locale.value))
+
   const nextApprovers = computed(() => detail.data.value?.next ?? [])
   const buttonList = computed(() => detail.data.value?.buttons ?? [])
   const form = computed(
@@ -845,7 +300,7 @@
       mode.value === 'todo' &&
       current.value?.taskId === detail.targetKey.value &&
       (!form.value.schema ||
-        (formRef.value?.ready && formRef.value.generation() === detailSeq.value))
+        (!!formRef.value?.ready && formRef.value.generation() === detailSeq.value))
   )
   const onInvalidForm = (seq?: number) => {
     if (seq !== detailSeq.value) return
@@ -885,21 +340,6 @@
   const opChecked = ref(false)
   const opValidation = computed(() => validateApprovalOp(opAction.value, opForm, backNodes.value))
   const opErrors = computed(() => (opChecked.value ? opValidation.value.errors : {}))
-  const returnPreview = computed(() =>
-    buildReturnTargetPreview(
-      opAction.value,
-      history.value,
-      backNodes.value,
-      opForm.nodeCode,
-      current.value?.nodeCode
-    )
-  )
-  const quickReasons = computed(() =>
-    (opAction.value === 'terminate'
-      ? ['duplicate', 'withdrawn']
-      : ['incomplete', 'inconsistent']
-    ).map(fcText)
-  )
 
   // Every asynchronous continuation must still belong to this tab, detail and operation.
   const generation = () => {
@@ -913,17 +353,6 @@
       : t('pages.system.flowCenter.titleDetail', { name: current.value?.businessId ?? '' })
   )
   const btn = (code: string): boolean => buttonList.value.includes(code)
-  const hasMore = computed(() =>
-    [
-      'rejectNode',
-      'transfer',
-      'depute',
-      'addSignature',
-      'reductionSignature',
-      'copy',
-      'terminate'
-    ].some(btn)
-  )
 
   const load = async (): Promise<void> => {
     if (!active) return
@@ -952,7 +381,7 @@
     void load()
   }
 
-  const claim = async (row: Record<string, unknown>): Promise<void> => {
+  const claim = async (row: FlowTask): Promise<void> => {
     const id = row.taskId
     if ((typeof id !== 'number' && typeof id !== 'string') || id === '') return
     if (!active || tab.value !== 'claim' || !rows.value.includes(row)) return
@@ -1181,7 +610,7 @@
     }
   }
 
-  const revoke = async (row: Record<string, unknown>): Promise<void> => {
+  const revoke = async (row: FlowTask): Promise<void> => {
     const id = row.instanceId
     if ((typeof id !== 'number' && typeof id !== 'string') || id === '') return
     if (!active || tab.value !== 'started' || !rows.value.includes(row)) return
@@ -1206,35 +635,6 @@
     }
   }
 
-  // ==================== 文案 ====================
-
-  const STATUS = computed<Record<string, string>>(() => ({
-    '0': t('pages.system.flowCenter.statusDraft'),
-    '1': t('pages.system.flowCenter.statusApproving'),
-    '2': t('pages.system.flowCenter.approved'),
-    '3': t('pages.system.flowCenter.statusAutoDone'),
-    '4': t('pages.system.flowCenter.statusTerminated'),
-    '5': t('pages.system.flowCenter.statusVoided'),
-    '6': t('pages.system.flowCenter.statusRevoked'),
-    '7': t('pages.system.flowCenter.statusTakenBack'),
-    '8': t('pages.system.flowCenter.statusCompleted'),
-    '9': t('pages.system.flowCenter.returned'),
-    '10': t('pages.system.flowCenter.statusExpired'),
-    '11': t('pages.system.flowCenter.statusRetrieved'),
-    '12': t('pages.system.flowCenter.statusRestarted'),
-    '13': t('pages.system.flowCenter.statusSaved')
-  }))
-  const statusText = (h: any): string =>
-    STATUS.value[String(h.flowStatus)] || t('pages.system.flowCenter.statusFallback')
-  const statusTag = (h: { flowStatus?: number | string }) => approvalStatus(h).statusTagType
-  const skipText = (s: string): string =>
-    ({
-      PASS: t('pages.system.flowCenter.pass'),
-      REJECT: t('pages.system.flowCenter.reject'),
-      NONE: t('pages.system.flowCenter.submit')
-    })[s] ||
-    s ||
-    '-'
   const AI_VAR_KEYS: Array<{ key: string; labelKey: string }> = [
     { key: 'ai_summary', labelKey: 'pages.system.flowCenter.aiSummary' },
     { key: 'ai_pass', labelKey: 'pages.system.flowCenter.aiPass' },
@@ -1283,57 +683,6 @@
 </script>
 
 <style scoped>
-  .fc-toolbar {
-    display: flex;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-
-  .fc-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .fc-alert {
-    margin-bottom: 12px;
-  }
-
-  /* 页签内表格自由增长：卡片体与 tabs 改 flex 列布局，el-tabs__content 内部滚动，
-     防矮视口下表格行被 .el-card__body（height:100% + overflow:hidden）裁切不可达 */
-  .art-table-card :deep(.el-card__body) {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .art-table-card :deep(.el-tabs) {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .art-table-card :deep(.el-tabs__content) {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .art-table-card :deep(.el-tab-pane) {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .art-table-card :deep(.el-tab-pane > .el-table) {
-    flex: 1;
-    min-height: 0;
-  }
-
   .fc-detail {
     padding: 0 4px;
   }
@@ -1364,122 +713,6 @@
 
   .fc-next-empty {
     font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .fc-return,
-  .fc-opinion-card {
-    padding: 12px;
-    margin: 8px 0 16px;
-    line-height: 1.6;
-    color: var(--el-text-color-regular);
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-    background: var(--el-fill-color-light);
-    border-left: 3px solid var(--el-border-color-darker);
-    border-radius: 4px;
-  }
-
-  .fc-return {
-    border-left-color: var(--el-color-primary);
-  }
-
-  .fc-reasons,
-  .fc-his-node {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .fc-reasons {
-    margin-top: 8px;
-  }
-
-  .fc-reasons :deep(.el-button) {
-    max-width: 100%;
-    height: auto;
-    min-height: 24px;
-    line-height: 1.4;
-    text-align: left;
-    white-space: normal;
-  }
-
-  .fc-reasons :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .fc-operation :deep(.el-form-item__error) {
-    position: static;
-    width: 100%;
-  }
-
-  .fc-duration {
-    padding: 2px 8px;
-    font-size: 12px;
-    color: var(--el-text-color-regular);
-    background: var(--el-fill-color-light);
-    border-radius: 12px;
-  }
-
-  .fc-his-node {
-    font-weight: 500;
-  }
-
-  .fc-his-meta {
-    margin-top: 2px;
-    font-size: 12px;
-    color: var(--art-gray-600);
-  }
-
-  .fc-actions {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .fc-actions :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .fc-ai-trace {
-    padding: 8px 10px;
-    margin-top: 6px;
-    font-size: 12px;
-    line-height: 1.5;
-    background: var(--art-surface-subtle);
-    border: 1px solid var(--default-border);
-    border-left: 3px solid var(--el-color-primary);
-    border-radius: 6px;
-  }
-
-  .fc-ai-trace.is-error {
-    border-left-color: var(--el-color-danger);
-  }
-
-  .fc-ai-trace-hd {
-    margin-bottom: 4px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-  }
-
-  .fc-ai-line {
-    color: var(--el-text-color-regular);
-  }
-
-  .fc-ai-k {
-    margin-right: 4px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .fc-ai-err {
-    color: var(--el-color-danger);
-  }
-
-  .fc-ai-meta {
-    margin-top: 2px;
-    font-family: var(--art-font-mono);
-    font-size: 11.5px;
     color: var(--el-text-color-secondary);
   }
 </style>

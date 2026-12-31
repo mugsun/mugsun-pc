@@ -37,12 +37,16 @@
       </div>
 
       <AiCheckStatus v-if="latest && hasPerm('ai:model:test')" v-bind="latest" />
+      <ProbeDiagnostics v-if="diagnostic && hasPerm('ai:model:test')" :result="diagnostic" />
       <div v-loading="loading" class="art-card-grid">
         <div v-for="row in records" :key="row.id" class="art-resource-card">
           <div class="art-resource-card__head">
             <div class="art-resource-card__icon">
               <img v-if="isImageIcon(row.icon)" :src="row.icon" alt="" />
-              <ArtSvgIcon v-else :icon="isSvgIconName(row.icon) ? row.icon : 'ri:cpu-line'" />
+              <ArtSvgIcon
+                v-else
+                :icon="row.icon && isSvgIconName(row.icon) ? row.icon : 'ri:cpu-line'"
+              />
             </div>
             <div class="art-resource-card__title-wrap">
               <div class="art-resource-card__title" :title="row.modelName">{{ row.modelName }}</div>
@@ -78,12 +82,29 @@
             <span class="art-resource-card__meta-item tabular-nums">
               <ArtSvgIcon icon="ri:wallet-line" />
               <span>{{
-                $t('aiModelList.price', {
-                  input: row.priceInput ?? '-',
-                  output: row.priceOutput ?? '-'
+                t('c6AiGen.model.price', {
+                  input: formatPrice(row.priceInput),
+                  output: formatPrice(row.priceOutput)
                 })
               }}</span>
             </span>
+          </div>
+          <div class="model-badges">
+            <ElTag size="small" type="info">
+              {{
+                t('c6AiGen.model.context', {
+                  size: formatContextWindow(
+                    row.contextWindow ??
+                      row.contextLength ??
+                      row.contextSize ??
+                      row.maxContextTokens
+                  )
+                })
+              }}
+            </ElTag>
+            <ElTag v-for="cap in parseCapabilities(row)" :key="cap" size="small" effect="plain">
+              {{ t(capabilityLabel[cap]) }}
+            </ElTag>
           </div>
           <div class="art-resource-card__footer">
             <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)"
@@ -299,6 +320,15 @@
   import { hasPerm } from '@/utils/permission'
   import AiCheckStatus from '../shared/AiCheckStatus.vue'
   import { useAiCheck } from '../shared/useAiCheck'
+  import ProbeDiagnostics from './ProbeDiagnostics.vue'
+  import {
+    formatPrice,
+    formatContextWindow,
+    parseCapabilities,
+    withDiagnostics,
+    type Capability,
+    type ProbeDiagnostic
+  } from './modelDiagnostics'
   import type { AiId } from '../../api'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
@@ -327,19 +357,48 @@
   const formRef = ref<FormInstance>()
 
   const providers = AI_MODEL_PROVIDERS
+  const capabilityLabel: Record<Capability, string> = {
+    vision: 'c6AiGen.model.vision',
+    tools: 'c6AiGen.model.tools',
+    reasoning: 'c6AiGen.model.reasoning',
+    structured: 'c6AiGen.model.structured',
+    streaming: 'c6AiGen.model.streaming'
+  }
 
   const modelType = ref('chat')
   const keyword = ref('')
-  const { checking, latest, runCheck } = useAiCheck(fetchTestAiModel)
+  interface ModelRow extends Record<string, unknown> {
+    id: AiId
+    modelName: string
+    modelCode?: string
+    modelType?: string
+    provider?: string
+    icon?: string
+    activateFlag?: number
+    defaultFlag?: number
+    builtinFlag?: number
+    baseUrl?: string
+    priceInput?: number
+    priceOutput?: number
+    dimensions?: number
+    visionFlag?: number
+    remark?: string
+  }
+  const diagnostic = ref<ProbeDiagnostic>()
+  const { checking, latest, runCheck } = useAiCheck(
+    withDiagnostics(fetchTestAiModel, (result) => {
+      diagnostic.value = result
+    })
+  )
   const loading = ref(false)
-  const records = ref<any[]>([])
+  const records = ref<ModelRow[]>([])
   const pageNum = ref(1)
   const pageSize = ref(12)
   const total = ref(0)
   const dialogVisible = ref(false)
   const saving = ref(false)
   const searching = ref(false)
-  const form = reactive<Record<string, any>>({})
+  const form = reactive<Partial<ModelRow> & { apiKey?: string; secretKey?: string }>({})
   const emptyText = computed(() =>
     searching.value ? t('aiModelList.emptySearched') : t('aiModelList.empty')
   )
@@ -383,7 +442,7 @@
     void reload()
   }
 
-  function openEdit(row?: any) {
+  function openEdit(row?: ModelRow) {
     Object.keys(form).forEach((k) => delete form[k])
     const def = defaultProviderForLocale(locale.value)
     Object.assign(
@@ -428,7 +487,7 @@
     }
   }
 
-  async function setDefault(row: any) {
+  async function setDefault(row: ModelRow) {
     try {
       await fetchDefaultAiModel(row.id)
       await reload()
@@ -437,12 +496,12 @@
     }
   }
 
-  async function testModel(row: { id: AiId; modelName: string; activateFlag: number }) {
+  async function testModel(row: ModelRow) {
     await runCheck(row.id, row.modelName, (check) => {
       row.activateFlag = check.activateFlag
     })
   }
-  async function remove(row: any) {
+  async function remove(row: ModelRow) {
     try {
       await ElMessageBox.confirm(
         t('aiModelList.removeConfirm', { name: row.modelName }),
@@ -463,6 +522,17 @@
 </script>
 
 <style scoped>
+  .model-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-block: 8px;
+  }
+
+  .art-resource-card__meta {
+    flex-wrap: wrap;
+  }
+
   :global(.ai-model-dialog) {
     margin: 16px auto 0 !important;
   }

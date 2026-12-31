@@ -219,8 +219,9 @@
   const dialogVisible = ref(false)
   const submitting = ref(false)
   const formRef = ref<FormInstance>()
+  type Row = NonNullable<Awaited<ReturnType<typeof fetchChangelogPage>>['records']>[number]
   const form = reactive({
-    id: undefined as string | undefined,
+    id: undefined as Row['id'] | undefined,
     version: '',
     changeType: 'feature',
     title: '',
@@ -343,7 +344,7 @@
       dialogVisible.value = false
     })
 
-  const showDialog = (type: 'add' | 'edit', row?: any) => {
+  const showDialog = (...[type, row]: ['add'] | ['edit', Row]) => {
     Object.assign(form, {
       id: type === 'edit' ? row.id : undefined,
       version: type === 'edit' ? row.version : '',
@@ -372,7 +373,7 @@
     }
   }
 
-  const deleteRow = async (row: any) => {
+  const deleteRow = async (row: Row) => {
     try {
       await ElMessageBox.confirm(
         t('pages.system.changelog.removeConfirm', { version: row.version, title: row.title }),

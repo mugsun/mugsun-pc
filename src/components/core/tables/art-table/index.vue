@@ -3,126 +3,175 @@
 <!-- 扩展功能：分页组件、渲染自定义列、loading、表格全局边框、斑马纹、表格尺寸、表头背景配置 -->
 <!-- 获取 ref：默认暴露了 elTableRef 外部通过 ref.value.elTableRef 可以调用 el-table 方法 -->
 <template>
-  <div class="art-table" :class="{ 'is-empty': isEmpty }" :style="containerHeight">
-    <ElTable
-      ref="elTableRef"
-      v-loading="!!loading && !isFirstLoading"
-      v-bind="mergedTableProps"
-      @header-dragend="handleHeaderDragend"
-      @selection-change="syncSelection"
-    >
-      <template v-for="col in columns" :key="col.prop || col.type">
-        <!-- 渲染全局序号列 -->
-        <ElTableColumn v-if="col.type === 'globalIndex'" v-bind="cleanColumnProps(col)">
-          <template #default="{ $index }">
-            <span>{{ getGlobalIndex($index) }}</span>
-          </template>
-        </ElTableColumn>
-
-        <!-- 渲染展开行 -->
-        <ElTableColumn v-else-if="col.type === 'expand'" v-bind="cleanColumnProps(col)">
-          <template #default="{ row }">
-            <component :is="col.formatter ? col.formatter(row) : null" />
-          </template>
-        </ElTableColumn>
-
-        <!-- 渲染普通列 -->
-        <ElTableColumn v-else v-bind="cleanColumnProps(col)">
-          <template v-if="col.useHeaderSlot && col.prop" #header="headerScope">
-            <slot
-              :name="col.headerSlotName || `${col.prop}-header`"
-              v-bind="{ ...headerScope, prop: col.prop, label: col.label }"
-            >
-              {{ col.label }}
-            </slot>
-          </template>
-          <template v-if="col.useSlot && col.prop" #default="slotScope">
-            <slot
-              v-if="shouldRenderSlotScope(slotScope)"
-              :name="col.slotName || col.prop"
-              v-bind="{
-                ...slotScope,
-                prop: col.prop,
-                value: col.prop ? slotScope.row[col.prop] : undefined
-              }"
-            />
-          </template>
-        </ElTableColumn>
-      </template>
-
-      <template v-if="$slots.default" #default><slot /></template>
-
-      <template #empty>
-        <div
-          v-if="isFirstLoading"
-          class="art-table-skeleton"
-          role="status"
-          aria-busy="true"
-          :aria-label="label('components.artTable.loading', '正在加载数据...')"
-        >
-          <div
-            v-for="rowIdx in skeletonRowCount"
-            :key="rowIdx"
-            class="art-table-skeleton__row"
-            :class="`is-${size || 'default'}`"
-          >
-            <span
-              v-for="colIdx in skeletonColCount"
-              :key="colIdx"
-              class="art-table-skeleton__cell"
-              :style="{ width: getSkeletonCellWidth(rowIdx, colIdx) }"
-            />
-          </div>
-        </div>
-        <div v-else-if="loading"></div>
-        <ArtEmptyState
-          v-else
-          :error="!!errorMessage"
-          :scene="!errorMessage && hasActiveFilters ? 'empty-search' : undefined"
-          :description="errorMessage || resolvedEmptyText"
-        >
-          <template v-if="$slots['empty-actions']" #actions>
-            <slot name="empty-actions" />
-          </template>
-          <template v-else-if="errorMessage" #actions>
-            <ElButton type="primary" data-gate-action="query" @click="emit('retry')">
-              <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />
-              {{ label('components.artTable.retry', '重新加载') }}
-            </ElButton>
-          </template>
-          <template v-else-if="hasActiveFilters" #actions>
-            <ElButton data-gate-action="query" @click="emit('reset-filters')">
-              <ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />
-              {{ label('components.artTable.resetFilters', '清空筛选') }}
-            </ElButton>
-          </template>
-        </ArtEmptyState>
-      </template>
-    </ElTable>
-
+  <Teleport to="body" :disabled="!inFullscreen">
     <div
-      class="pagination custom-pagination"
-      v-if="showPagination"
-      :class="mergedPaginationOptions?.align"
-      ref="paginationRef"
+      class="art-table"
+      :class="[
+        $attrs.class,
+        {
+          'is-empty': isEmpty,
+          'is-fullscreen': inFullscreen,
+          'has-fullscreen-toggle': showFullscreen
+        }
+      ]"
+      :style="inFullscreen ? undefined : containerHeight"
     >
-      <ElPagination
-        v-bind="mergedPaginationOptions"
-        :total="pagination?.total"
-        :disabled="loading"
-        :page-size="pagination?.size"
-        :current-page="pagination?.current"
-        @size-change="handleSizeChange"
-        @current-change="handleCurrentChange"
-      />
+      <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {{ liveStatus }}
+      </span>
+      <div v-if="showFullscreen || inFullscreen" class="art-table__fullscreen">
+        <button
+          type="button"
+          ref="fullscreenButton"
+          class="art-table__fullscreen-toggle"
+          data-gate-ignore="shell"
+          :aria-label="fullscreenLabel"
+          :aria-pressed="fullscreen"
+          :title="fullscreenLabel"
+          @click="toggleFullscreen"
+        >
+          <ArtSvgIcon
+            :icon="fullscreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-line'"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+      <ElTable
+        ref="elTableRef"
+        v-loading="!!loading && !isFirstLoading"
+        v-bind="mergedTableProps"
+        @header-dragend="handleHeaderDragend"
+        @selection-change="syncSelection"
+      >
+        <template v-for="col in columns" :key="col.prop || col.type">
+          <!-- 渲染全局序号列 -->
+          <ElTableColumn v-if="col.type === 'globalIndex'" v-bind="cleanColumnProps(col)">
+            <template #default="{ $index }">
+              <span>{{ getGlobalIndex($index) }}</span>
+            </template>
+          </ElTableColumn>
+
+          <!-- 渲染展开行 -->
+          <ElTableColumn v-else-if="col.type === 'expand'" v-bind="cleanColumnProps(col)">
+            <template #default="{ row }">
+              <component :is="col.formatter ? col.formatter(row as Row & ColumnRow) : null" />
+            </template>
+          </ElTableColumn>
+
+          <!-- 渲染普通列 -->
+          <ElTableColumn v-else v-bind="cleanColumnProps(col)">
+            <template v-if="col.useHeaderSlot && col.prop" #header="headerScope">
+              <slot
+                :name="col.headerSlotName || `${col.prop}-header`"
+                v-bind="{ ...headerScope, prop: col.prop, label: col.label }"
+              >
+                {{ col.label }}
+              </slot>
+            </template>
+            <template v-if="col.useSlot && col.prop" #default="slotScope">
+              <slot
+                v-if="shouldRenderSlotScope(slotScope)"
+                :name="col.slotName || col.prop"
+                v-bind="{
+                  ...slotScope,
+                  row: slotScope.row as SlotRow,
+                  prop: col.prop,
+                  value: col.prop ? getCellValue(slotScope.row, col.prop) : undefined
+                }"
+              />
+            </template>
+          </ElTableColumn>
+        </template>
+
+        <template v-if="$slots.default" #default><slot /></template>
+
+        <template #empty>
+          <div
+            v-if="isFirstLoading"
+            class="art-table-skeleton"
+            role="status"
+            aria-busy="true"
+            :aria-label="t('components.artTable.loading')"
+          >
+            <div
+              v-for="rowIdx in skeletonRowCount"
+              :key="rowIdx"
+              class="art-table-skeleton__row"
+              :class="`is-${size || 'default'}`"
+            >
+              <span
+                v-for="colIdx in skeletonColCount"
+                :key="colIdx"
+                class="art-table-skeleton__cell"
+                :style="{ width: getSkeletonCellWidth(rowIdx, colIdx) }"
+              />
+            </div>
+          </div>
+          <div v-else-if="loading"></div>
+          <slot v-else-if="emptyState === 'empty' && $slots.empty" name="empty" />
+          <ArtEmptyState
+            v-else
+            :error="emptyState === 'error'"
+            :scene="emptyState === 'filtered' ? 'empty-search' : undefined"
+            :description="resolvedEmptyText"
+          >
+            <template v-if="$slots['empty-actions']" #actions>
+              <slot name="empty-actions" />
+            </template>
+            <template v-else-if="emptyState === 'error'" #actions>
+              <ElButton type="primary" data-gate-action="query" @click="emit('retry')">
+                <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />
+                {{ t('c6CoreUi.table.retry') }}
+              </ElButton>
+            </template>
+            <template v-else-if="emptyState === 'filtered'" #actions>
+              <ElButton data-gate-action="query" @click="clearFilters">
+                <ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />
+                {{ t('c6CoreUi.table.clearFilters') }}
+              </ElButton>
+            </template>
+          </ArtEmptyState>
+        </template>
+      </ElTable>
+
+      <div
+        class="pagination custom-pagination"
+        v-if="showPagination"
+        :class="mergedPaginationOptions?.align"
+        ref="paginationRef"
+      >
+        <ElPagination
+          v-bind="mergedPaginationOptions"
+          :total="pagination?.total"
+          :disabled="loading"
+          :page-size="pagination?.size"
+          :current-page="pagination?.current"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
-<script setup lang="ts">
+<script setup lang="ts" generic="Row extends object, ColumnRow = Row">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { ref, computed, inject, nextTick, watchEffect, getCurrentInstance, useAttrs } from 'vue'
+  import {
+    Fragment,
+    h,
+    isVNode,
+    ref,
+    computed,
+    inject,
+    nextTick,
+    watch,
+    watchEffect,
+    onActivated,
+    onDeactivated,
+    getCurrentInstance,
+    useAttrs
+  } from 'vue'
   import { tableWorkbenchKey } from './workbench'
   import type { TableInstance, TableProps } from 'element-plus'
   import { ElButton } from 'element-plus'
@@ -135,10 +184,9 @@
   import { useResizeObserver, useWindowSize } from '@vueuse/core'
   import { $t } from '@/locales'
 
-  defineOptions({ name: 'ArtTable' })
+  defineOptions({ name: 'ArtTable', inheritAttrs: false })
 
-  const { t, te } = useI18n()
-  const label = (key: string, fallback: string) => (te(key) ? t(key) : fallback)
+  const { t } = useI18n()
 
   const { width } = useWindowSize()
   const elTableRef = ref<TableInstance | null>(null)
@@ -176,11 +224,11 @@
   }
 
   /** ArtTable 组件的 Props 接口 */
-  interface ArtTableProps extends TableProps<Record<string, any>> {
+  interface ArtTableProps extends TableProps<Row> {
     /** 加载状态 */
     loading?: boolean
     /** 列渲染配置 */
-    columns?: ColumnOption[]
+    columns?: ColumnOption<ColumnRow>[]
     /** 分页状态 */
     pagination?: PaginationConfig
     /** 分页配置 */
@@ -190,7 +238,10 @@
     /** 空数据时显示的文本 */
     emptyText?: string
     /** 请求失败时不要把表格画成空数据 */
+    error?: boolean | string | Error | null
     errorMessage?: string
+    /** 独立表格可启用；已有 ArtTableHeader 的页面无需重复显示。 */
+    showFullscreen?: boolean
     /** 当前是否存在激活的筛选条件（空数据时用于区分筛空与真正无数据并展示清空筛选按钮） */
     hasActiveFilters?: boolean
     /** 是否开启 ArtTableHeader，解决表格高度自适应问题 */
@@ -208,13 +259,82 @@
     hasActiveFilters: false,
     showTableHeader: true
   })
-  const resolvedEmptyText = computed(
-    () =>
+  const emptyState = computed(() => {
+    if (props.error || props.errorMessage) return 'error'
+    return props.hasActiveFilters ? 'filtered' : 'empty'
+  })
+
+  const resolvedEmptyText = computed(() => {
+    if (emptyState.value === 'error') {
+      const message =
+        typeof props.error === 'string'
+          ? props.error
+          : props.error instanceof Error
+            ? props.error.message
+            : ''
+      return props.errorMessage || message || t('c6CoreUi.table.loadFailed')
+    }
+    return (
       props.emptyText ||
-      (props.hasActiveFilters
+      (emptyState.value === 'filtered'
         ? t('components.artTable.noMatches')
-        : label('components.artTable.emptyText', '暂无数据'))
+        : t('components.artTable.emptyText'))
+    )
+  })
+
+  const liveStatus = computed(() => {
+    if (props.loading) return t('components.artTable.loading')
+    const count = props.data?.length ?? 0
+    if (!count && emptyState.value !== 'empty') return resolvedEmptyText.value
+    return props.pagination
+      ? t('c6CoreUi.table.pageResults', { count, total: props.pagination.total })
+      : t('c6CoreUi.table.results', { count })
+  })
+
+  const fullscreen = defineModel<boolean>('fullscreen', { default: false })
+  const active = ref(true)
+  const inFullscreen = computed(() => active.value && fullscreen.value)
+  const fullscreenButton = ref<HTMLButtonElement>()
+  const fullscreenLabel = computed(() =>
+    fullscreen.value ? t('c6CoreUi.table.exitFullscreen') : t('c6CoreUi.table.fullscreen')
   )
+  const toggleFullscreen = () => {
+    fullscreen.value = !fullscreen.value
+  }
+  const exitFullscreen = () => {
+    fullscreen.value = false
+  }
+  const handleFullscreenKey = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+    if (event.target instanceof Element && event.target.closest('.el-popper, [aria-modal="true"]'))
+      return
+    event.preventDefault()
+    exitFullscreen()
+  }
+
+  // 仅本实例全屏时接管 Escape。切换回普通布局、缓存页面及卸载均释放监听。
+  onActivated(() => {
+    active.value = true
+  })
+  onDeactivated(() => {
+    active.value = false
+    if (fullscreen.value) exitFullscreen()
+  })
+  watchEffect((onCleanup) => {
+    if (!inFullscreen.value || typeof document === 'undefined') return
+    document.addEventListener('keydown', handleFullscreenKey)
+    onCleanup(() => document.removeEventListener('keydown', handleFullscreenKey))
+  })
+
+  watch(inFullscreen, () => {
+    const button = fullscreenButton.value
+    const restore = button && button === document.activeElement
+    nextTick(() => {
+      if (restore && button.isConnected) button.focus({ preventScroll: true })
+      elTableRef.value?.doLayout?.()
+    })
+  })
+
   const instance = getCurrentInstance()
   const attrs = useAttrs()
   const workbench = inject(tableWorkbenchKey, null)
@@ -229,9 +349,9 @@
     })
   })
 
-  const syncSelection = (rows: Record<string, unknown>[]) => {
+  const syncSelection = (rows: Row[]) => {
     if (linked.value && attrs.onSelectionChange !== workbench?.handleSelectionChange) {
-      workbench?.handleSelectionChange(rows)
+      workbench?.handleSelectionChange(rows as Record<string, unknown>[])
     }
   }
 
@@ -326,10 +446,12 @@
   })
 
   const height = computed(() => {
-    if (isFullScreen.value) return '100%'
-    if (isEmpty.value && !props.loading) return props.emptyHeight
-    if (props.height) return props.height
-    return '100%'
+    if (inFullscreen.value || isFullScreen.value) return '100%'
+    const requestedHeight =
+      isEmpty.value && !props.loading ? props.emptyHeight : (props.height ?? '100%')
+    return props.showFullscreen && requestedHeight === '100%'
+      ? 'calc(100% - 36px)'
+      : requestedHeight
   })
 
   const headerCellStyle = computed(() => ({
@@ -346,19 +468,30 @@
     return propName in rawProps || kebabName in rawProps
   }
 
-  const mergedTableProps = computed(() => ({
-    ...attrs,
-    ...props,
-    height: height.value,
-    stripe: stripe.value,
-    border: border.value,
-    size: size.value,
-    headerCellStyle: headerCellStyle.value,
-    // Element Plus 默认值为 true，未显式传入时不应被 ArtTable 覆盖成 false。
-    selectOnIndeterminate: hasExplicitTableProp('selectOnIndeterminate')
-      ? props.selectOnIndeterminate
-      : undefined
-  }))
+  const mergedTableProps = computed(() => {
+    const tableProps: Partial<ArtTableProps> & {
+      fullscreen?: boolean
+      fullscreenModifiers?: unknown
+    } = { ...props }
+    delete tableProps.error
+    delete tableProps.errorMessage
+    delete tableProps.showFullscreen
+    delete tableProps.fullscreen
+    delete tableProps.fullscreenModifiers
+    return {
+      ...attrs,
+      ...tableProps,
+      height: height.value,
+      stripe: stripe.value,
+      border: border.value,
+      size: size.value,
+      headerCellStyle: headerCellStyle.value,
+      // Element Plus 默认值为 true，未显式传入时不应被 ArtTable 覆盖成 false。
+      selectOnIndeterminate: hasExplicitTableProp('selectOnIndeterminate')
+        ? props.selectOnIndeterminate
+        : undefined
+    }
+  })
 
   const showPagination = computed(() => props.pagination && !isEmpty.value)
 
@@ -367,6 +500,15 @@
   const shouldRenderSlotScope = (slotScope: { $index?: number }) => {
     return slotScope.$index === undefined || slotScope.$index >= 0
   }
+
+  // 旧页面将 data 显式扩宽为 CrudRow[]，由列的行类型补回其插槽字段。
+  // 保留具体行类型（含其可选性），只为未声明任何字段的字典行兼容旧插槽。
+  type SlotRow = string extends keyof Row
+    ? Record<string, unknown> extends Row
+      ? Row & Required<ColumnRow>
+      : Row
+    : Row
+  const getCellValue = (row: Row, key: string): unknown => row[key as keyof Row]
 
   const ACTION_PROP_RE = /^(?:operation|action|actions|operate)$/i
   const VISUAL_ONLY_PROP_RE = /^(?:icon|avatar)$/i
@@ -445,7 +587,19 @@
     if (width.value < 768) {
       delete columnProps.fixed
     }
-    return columnProps
+    // 原生列只接收字符串或 VNode；已有格式化函数还可返回数字、空值和节点列表。
+    const formatter = columnProps.formatter
+    return {
+      ...columnProps,
+      formatter:
+        formatter &&
+        ((...args: [Row]) => {
+          const value = formatter(...args)
+          if (typeof value === 'string' || isVNode(value)) return value
+          if (value == null || typeof value === 'boolean') return ''
+          return Array.isArray(value) ? h(Fragment, value) : String(value)
+        })
+    }
   }
 
   const handleSizeChange = (val: number) => {
@@ -462,7 +616,7 @@
   const scrollToTop = () => {
     nextTick(() => {
       elTableRef.value?.setScrollTop(0)
-      scrollPageToTop()
+      if (!inFullscreen.value) scrollPageToTop()
     })
   }
 
@@ -475,10 +629,22 @@
   const emit = defineEmits<{
     (e: 'pagination:size-change', val: number): void
     (e: 'pagination:current-change', val: number): void
-    (e: 'header-dragend', newWidth: number, oldWidth: number, column: any, event: MouseEvent): void
+    (
+      e: 'header-dragend',
+      newWidth: number,
+      oldWidth: number,
+      column: { property?: string },
+      event: MouseEvent
+    ): void
     (e: 'retry'): void
     (e: 'reset-filters'): void
+    (e: 'clear-filters'): void
   }>()
+
+  const clearFilters = () => {
+    emit('clear-filters')
+    emit('reset-filters')
+  }
 
   // 查找并绑定当前表格容器内的表格头部元素（避免多表格 / keep-alive 下全局 ID 冲突）
   const findTableHeader = () => {
@@ -511,6 +677,9 @@
   )
 
   defineExpose({
+    fullscreen,
+    toggleFullscreen,
+    exitFullscreen,
     scrollToTop,
     elTableRef
   })

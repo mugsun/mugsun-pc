@@ -21,7 +21,7 @@
     generation?: number
     schema?: string // sys_form.form_schema
     optionJson?: string // sys_form.form_option
-    data?: Record<string, any> // 已填数据（instance.variable）
+    data?: Record<string, unknown> // 已填数据（instance.variable）
     perms?: Record<string, Perm> // 字段级权限
     readonly?: boolean // 整表单只读（查看态）
   }>()

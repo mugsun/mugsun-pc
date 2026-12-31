@@ -1,0 +1,39 @@
+.flow-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.flow-search {
+  width: min(260px, 100%);
+}
+
+.flow-designer-dialog :deep(.el-form-item__error) {
+  position: static;
+  width: 100%;
+  line-height: 1.4;
+}
+
+.flow-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.flow-toolbar :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+/* 表格自由增长：卡片体改 flex 列布局 + 表格壳 flex:1 定高，
+   表格 height="100%" 内部滚动，防矮视口下行被 .el-card__body 裁切不可达 */
+.art-table-card :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
+}
+
+.flow-table-wrap {
+  flex: 1;
+  min-height: 0;
+}

@@ -1,6 +1,6 @@
 <template>
   <div class="art-full-height">
-    <ElCard class="art-table-card" shadow="never">
+    <ElCard class="art-table-card rr-block" data-track-mask shadow="never">
       <div class="art-page-toolbar">
         <div class="art-page-toolbar__left">
           <ElButton
@@ -97,6 +97,15 @@
   import { computed, h, onMounted, reactive, ref, nextTick } from 'vue'
   import { ElButton, ElMessageBox, ElSwitch, ElTag } from 'element-plus'
   import { hasPerm } from '@/utils/permission'
+  import { useIntervalFn } from '@vueuse/core'
+  import {
+    secretHealth,
+    scopeBadge,
+    WARNING_DAYS,
+    type RotationState,
+    type SecretRow,
+    type SecretRecord
+  } from './secretHealth'
   import {
     showOneTimeCredentials,
     type OneTimeCredentialItem
@@ -111,13 +120,32 @@
   const { t } = useI18n()
   const formRef = ref<FormInstance>()
   const loading = ref(false)
-  const records = ref<any[]>([])
+  const records = ref<SecretRow[]>([])
+  const rotationLabel: Record<RotationState | 'unknown', string> = {
+    healthy: 'c6AiGen.secret.healthy',
+    due_soon: 'c6AiGen.secret.due_soon',
+    overdue: 'c6AiGen.secret.overdue',
+    expired: 'c6AiGen.secret.expired',
+    disabled: 'c6AiGen.secret.disabled',
+    unknown: 'c6AiGen.secret.unknown'
+  }
+  const now = ref(Date.now())
+  useIntervalFn(() => {
+    now.value = Date.now()
+  }, 60000)
+  const colors = {
+    healthy: 'success',
+    due_soon: 'warning',
+    overdue: 'danger',
+    expired: 'danger',
+    disabled: 'info'
+  } as const
   const pageNum = ref(1)
   const pageSize = ref(20)
   const total = ref(0)
   const visible = ref(false)
   const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
+  const form = reactive<Partial<SecretRow>>({})
   const pager = computed(() => ({
     current: pageNum.value,
     size: pageSize.value,
@@ -136,25 +164,37 @@
       prop: 'apiKeyMask',
       label: t('aiSecret.colKey'),
       minWidth: 160,
-      className: 'font-mono-code',
-      showOverflowTooltip: true,
-      formatter: (r: { apiKeyMask?: string }) => r.apiKeyMask || '***'
+      className: 'font-mono-code rr-block',
+      showOverflowTooltip: false,
+      formatter: (row: SecretRow) => row.apiKeyMask || '***'
     },
     {
       prop: 'scopeType',
       label: t('aiSecret.colScope'),
       width: 108,
       showOverflowTooltip: false,
-      formatter: (row: any) => {
-        const label =
-          row.scopeType === 'user'
-            ? t('aiSecret.scopeUser')
-            : row.scopeType === 'app'
-              ? t('aiSecret.scopeApp')
-              : t('aiSecret.scopeTenant')
-        const type =
-          row.scopeType === 'user' ? 'success' : row.scopeType === 'app' ? 'warning' : 'primary'
-        return h(ElTag, { size: 'small', type, effect: 'light' }, () => label)
+      formatter: (row: SecretRow) => {
+        const { label, type } = scopeBadge(row.scopeType)
+        return h(ElTag, { size: 'small', type, effect: 'light' }, () => t(label))
+      }
+    },
+    {
+      prop: 'rotationDays',
+      label: t('c6AiGen.secret.rotation'),
+      minWidth: 212,
+      showOverflowTooltip: false,
+      formatter: (row: SecretRow) => {
+        const { state, days, cycle } = secretHealth(row, now.value)
+        return h(
+          'div',
+          { class: 'health', title: t('c6AiGen.secret.hint', { cycle, warning: WARNING_DAYS }) },
+          [
+            h(ElTag, { size: 'small', type: state ? colors[state] : 'info' }, () =>
+              t(rotationLabel[state ?? 'unknown'])
+            ),
+            h('small', t('c6AiGen.secret.age', { days: days ?? '—', cycle }))
+          ]
+        )
       }
     },
     {
@@ -164,7 +204,7 @@
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
-      formatter: (row: any) =>
+      formatter: (row: SecretRow) =>
         row.rateLimit && Number(row.rateLimit) > 0 ? row.rateLimit : t('aiSecret.unlimited')
     },
     {
@@ -180,7 +220,7 @@
       label: t('aiSecret.colStatus'),
       width: 100,
       showOverflowTooltip: false,
-      formatter: (row: any) =>
+      formatter: (row: SecretRow) =>
         h(ElSwitch, {
           modelValue: row.status === 1,
           'onUpdate:modelValue': async (v: string | number | boolean) => {
@@ -198,7 +238,7 @@
       label: t('aiSecret.colActions'),
       width: 172,
       fixed: 'right',
-      formatter: (row: any) =>
+      formatter: (row: SecretRow) =>
         h('div', { class: 'ops' }, [
           hasPerm('ai:secret:save') &&
             h(
@@ -234,7 +274,7 @@
     try {
       const res = await fetchAiSecretPage({ pageNum: pageNum.value, pageSize: pageSize.value })
       // 只接收列表和编辑表单需要的字段。即使旧接口多返回明文，也不进入响应式状态。
-      records.value = (res?.records ?? []).map((row: Record<string, unknown>) => ({
+      records.value = (res?.records ?? []).map((row: SecretRecord) => ({
         id: row.id,
         description: row.description,
         apiKeyMask: row.apiKeyMask,
@@ -244,15 +284,18 @@
         usedCount: row.usedCount,
         status: row.status,
         allowIps: row.allowIps,
-        expireTime: row.expireTime
+        expireTime: row.expireTime,
+        createTime: row.createTime ?? row.createdAt,
+        lastRotateTime: row.lastRotateTime ?? row.lastRotatedAt ?? row.rotateTime,
+        rotationDays: row.rotationDays ?? row.rotationPeriodDays
       }))
       total.value = res?.totalRow ?? res?.total ?? 0
     } finally {
       loading.value = false
     }
   }
-  function openEdit(row?: any) {
-    Object.keys(form).forEach((k) => delete form[k])
+  function openEdit(row?: SecretRow) {
+    Object.keys(form).forEach((k) => Reflect.deleteProperty(form, k))
     Object.assign(form, row ? { ...row } : { scopeType: 'tenant', rateLimit: 60, status: 1 })
     visible.value = true
     nextTick(() => formRef.value?.clearValidate())
@@ -308,7 +351,7 @@
       saving.value = false
     }
   }
-  async function remove(row: any) {
+  async function remove(row: SecretRow) {
     try {
       await ElMessageBox.confirm(
         t('aiSecret.removeConfirm', { name: row.description || t('aiSecret.thisKey') }),
@@ -327,6 +370,18 @@
   onMounted(reload)
 </script>
 <style scoped>
+  :deep(.health) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  :deep(.health small) {
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-regular);
+  }
+
   :deep(.ops .el-button + .el-button) {
     margin-left: 0;
   }

@@ -34,24 +34,28 @@
         aria-valuemin="0"
         :aria-valuemax="Math.round(max)"
         :aria-valuenow="Math.round(offset)"
+        :aria-valuetext="sliderValue(offset, max)"
         :aria-disabled="disabled"
-        aria-describedby="cp-slider-kbd"
+        :aria-describedby="hintId"
         :style="{ transform: `translateX(${offset}px)` }"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
-        @pointercancel="onPointerUp"
+        @pointercancel="cancelDrag"
         @keydown="onKeydown"
       >
         <ArtSvgIcon icon="ri:arrow-right-line" class="cp-handle-icon" aria-hidden="true" />
       </div>
     </div>
-    <p id="cp-slider-kbd" class="cp-sr-only">{{ t('pages.auth.slider.keyboardHint') }}</p>
+    <p :id="hintId" class="cp-sr-only">{{ t('pages.auth.slider.keyboardHint') }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useId } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { getCaptchaKeyAction, useCaptchaDescriptions } from './captchaAccessibility'
+  import { stepSlider } from './captchaInteraction'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { SliderChallenge } from '@/api/captcha'
   import {
@@ -59,8 +63,6 @@
     clampOffset,
     cssScale,
     toLayoutPx,
-    displayKeyboardStep,
-    keyboardPressCount,
     maxOffset,
     toDisplay,
     type InputMode,
@@ -77,6 +79,8 @@
   }>()
   const emit = defineEmits<{ submit: [part: PanelSubmit]; wantMode: [mode: InputMode] }>()
   const { t } = useI18n()
+  const { sliderValue } = useCaptchaDescriptions()
+  const hintId = useId()
 
   const offset = ref(0)
   const dragging = ref(false)
@@ -154,27 +158,32 @@
     submit()
   }
 
-  function onKeydown(e: KeyboardEvent) {
-    if (props.disabled) return
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      if (recorder && offset.value > 0 && props.inputMode === 'keyboard') submit()
-      return
-    }
-    const presses = keyboardPressCount(e.key, e.shiftKey)
-    if (presses === null) return
-    e.preventDefault()
+  function cancelDrag() {
+    dragging.value = false
+    offset.value = 0
+    recorder = null
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (props.disabled || dragging.value) return
+    const action = getCaptchaKeyAction(event, 'slider')
+    if (!action) return
+    event.preventDefault()
     if (props.inputMode !== 'keyboard') {
       emit('wantMode', 'keyboard')
       return
     }
+    if (action.type === 'submit') {
+      if (keySteps > 0) submit()
+      return
+    }
+    if (action.type !== 'move') return
     if (!recorder) recorder = new TrackRecorder(Date.now())
-    const c = props.challenge
-    const stepPx = displayKeyboardStep(c.keyboardStep, c.bgWidth, props.width)
-    const maxSteps = stepPx > 0 ? Math.floor(max.value / stepPx + 1e-6) : 0
-    keySteps = Math.min(maxSteps, Math.max(0, keySteps + presses))
-    offset.value = clampOffset(keySteps * stepPx, max.value)
-    recorder.key(offset.value, Date.now(), Math.abs(presses))
+    const next = stepSlider(keySteps, action.x, props.challenge, props.width, max.value)
+    keySteps = next.steps
+    offset.value = next.offset
+    recorder.key(offset.value, Date.now(), Math.abs(action.x))
+    // 服务端校验的是最终位置对应的净步数。
     recorder.setKeyPresses(keySteps)
   }
 

@@ -1,4 +1,8 @@
-import { reactive } from 'vue'
+import { reactive, type InjectionKey, type ShallowRef } from 'vue'
+
+// The changelog owns its request and can also run outside the workbench.
+export type ChangelogRetry = (() => Promise<void>) | null
+export const changelogRetryKey: InjectionKey<ShallowRef<ChangelogRetry>> = Symbol('changelogRetry')
 
 // 每张卡片按上次成功时间独立过期。后台刷新不切回首屏骨架，不清除旧数据。
 export const FRESH_MS = 30_000

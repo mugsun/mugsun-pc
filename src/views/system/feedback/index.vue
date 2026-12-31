@@ -160,6 +160,8 @@
 
   defineOptions({ name: 'Feedback' })
 
+  type FeedbackRow = Awaited<ReturnType<typeof fetchFeedbackPage>>['records'][number]
+
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
@@ -295,7 +297,7 @@
     viewerUrl.value = ''
   }
 
-  const openAttachment = async (row: any) => {
+  const openAttachment = async (row: FeedbackRow) => {
     if (openingId.value !== undefined) return
     openingId.value = row.id
     try {
@@ -318,7 +320,7 @@
 
   onBeforeUnmount(closeViewer)
 
-  const toggleStatus = async (row: any) => {
+  const toggleStatus = async (row: FeedbackRow) => {
     try {
       await fetchFeedbackStatus(row.id)
       await refreshData()
@@ -327,7 +329,7 @@
     }
   }
 
-  const deleteRow = async (row: any) => {
+  const deleteRow = async (row: FeedbackRow) => {
     try {
       await ElMessageBox.confirm(
         t('pages.system.feedback.removeConfirm', { content: row.content }),
@@ -379,7 +381,7 @@
     ]
   }
 
-  const handleFeedbackMore = (item: ButtonMoreItem, row: any) => {
+  const handleFeedbackMore = (item: ButtonMoreItem, row: FeedbackRow) => {
     if (item.key === 'delete') void deleteRow(row)
   }
 </script>

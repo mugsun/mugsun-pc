@@ -1,6 +1,6 @@
 <!-- 错误监控：按指纹分组的错误列表 + 组内事件分页详情抽屉（堆栈/上下文展开，纯文本渲染防 XSS） -->
 <template>
-  <div class="track-error-page art-full-height">
+  <div class="track-error-page art-full-height rr-block" data-track-mask>
     <!-- 工具栏：应用选择（5 页共享选中态）+ 统计天数 -->
     <div class="track-toolbar">
       <ElSelect
@@ -23,7 +23,7 @@
 
       <ArtTable
         :loading="loading"
-        :data="data as any[]"
+        :data="data"
         :columns="columns"
         :pagination="pagination"
         @pagination:size-change="handleSizeChange"
@@ -35,6 +35,8 @@
     <!-- 指纹组内错误事件详情抽屉 -->
     <ElDrawer
       v-model="detailVisible"
+      class="rr-block"
+      data-track-mask
       size="min(760px, 100vw)"
       :title="$t('pages.track.error.detailTitle', { msg: currentMessage })"
       destroy-on-close
@@ -47,7 +49,7 @@
           {{
             $t('pages.track.error.detailCount', {
               total: detailPagination.total,
-              sessions: current.sessionCount ?? '-'
+              sessions: current?.sessionCount ?? '-'
             })
           }}
         </span>
@@ -55,7 +57,7 @@
       <ArtTable
         ref="detailTableRef"
         :loading="detailLoading"
-        :data="detailData as any[]"
+        :data="detailData"
         :columns="detailColumns"
         :pagination="detailPagination"
         @row-click="toggleDetailRow"
@@ -82,10 +84,15 @@
   import { onBeforeRouteLeave } from 'vue-router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { useTable } from '@/hooks/core/useTable'
-  import { fetchTrackErrorDetail, fetchTrackErrorPage } from '@/api/track'
+  import {
+    fetchTrackErrorDetail,
+    fetchTrackErrorPage,
+    type TrackErrorDetailRow,
+    type TrackErrorGroupRow
+  } from '@/api/track'
   import { fmtTrackTime, useActiveWatch, useTrackApp } from '@/views/track/shared/useTrackApp'
   import ReplayEntryButton from '@/views/track/shared/ReplayEntryButton.vue'
-  import ReplayPlayerDrawer from '@/views/track/shared/ReplayPlayerDrawer.vue'
+  import ReplayPlayerDrawer from '../replay/modules/ReplayDiagnosticsDrawer.vue'
   import StackRestore from '@/views/track/error/modules/stack-restore.vue'
   import { hasPerm } from '@/utils/permission'
   import { ElMessage, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElTag } from 'element-plus'
@@ -148,27 +155,27 @@
           label: t('pages.track.error.firstSeen'),
           width: 176,
           className: 'tabular-nums',
-          formatter: (row: any) => fmtTrackTime(row.firstTime)
+          formatter: (row: TrackErrorGroupRow) => fmtTrackTime(row.firstTime)
         },
         {
           prop: 'lastTime',
           label: t('pages.track.shared.lastSeen'),
           width: 176,
           className: 'tabular-nums',
-          formatter: (row: any) => fmtTrackTime(row.lastTime)
+          formatter: (row: TrackErrorGroupRow) => fmtTrackTime(row.lastTime)
         },
         {
           prop: 'operation',
           label: t('pages.track.shared.operation'),
           width: 92,
           fixed: 'right',
-          formatter: (row: any) =>
+          formatter: (row: TrackErrorGroupRow) =>
             h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })
         }
       ]
     },
     transform: {
-      responseAdapter: (resp: any) => ({
+      responseAdapter: (resp) => ({
         records: resp?.records ?? [],
         total: resp?.totalRow ?? 0,
         current: resp?.pageNumber ?? 1,
@@ -193,17 +200,19 @@
 
   // ===== 组内事件分页（抽屉内独立 useTable 实例） =====
   const detailVisible = ref(false)
-  const detailTableRef = ref<any>(null)
-  const current = ref<Record<string, any>>({})
+  const detailTableRef = ref<{
+    elTableRef?: { toggleRowExpansion: (row: TrackErrorDetailRow) => void }
+  } | null>(null)
+  const current = ref<TrackErrorGroupRow>()
   const currentFingerprint = ref('')
   const currentMessage = ref('')
 
-  const toggleDetailRow = (row: any): void => {
+  const toggleDetailRow = (row: TrackErrorDetailRow): void => {
     detailTableRef.value?.elTableRef?.toggleRowExpansion(row)
   }
 
-  /** props 为 JSON 字符串（含 breadcrumbs），美化展示；解析失败回退原文。纯文本渲染，不用 v-html */
-  const prettyProps = (raw?: string): string => {
+  /** props 为 JSON 字符串（含 breadcrumbs），美化展示；解析失败回退原文。纯文本渲染 */
+  const prettyProps = (raw?: string | null): string => {
     if (!raw) return '-'
     try {
       return JSON.stringify(JSON.parse(raw), null, 2)
@@ -212,8 +221,8 @@
     }
   }
 
-  const expandRow = (row: Record<string, any>) =>
-    h('div', { class: 'track-error-expand' }, [
+  const expandRow = (row: TrackErrorDetailRow) =>
+    h('div', { class: 'track-error-expand rr-block', 'data-track-mask': '' }, [
       h('div', { class: 'track-error-kv' }, [
         h('span', { class: 'track-error-k' }, t('pages.track.shared.page')),
         h(
@@ -222,7 +231,7 @@
         )
       ]),
       h('div', { class: 'track-error-kv' }, [
-        h('span', { class: 'track-error-k' }, 'Release'),
+        h('span', { class: 'track-error-k' }, t('c6TrackRum.issue.release')),
         h('span', row.release || '-')
       ]),
       h('div', { class: 'track-error-kv' }, [
@@ -270,6 +279,7 @@
   const {
     columns: detailColumns,
     data: detailData,
+    clearData: clearDetail,
     loading: detailLoading,
     pagination: detailPagination,
     handleSizeChange: handleDetailSizeChange,
@@ -283,7 +293,7 @@
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
-        { type: 'expand', formatter: (row: any) => expandRow(row) },
+        { type: 'expand', formatter: (row: TrackErrorDetailRow) => expandRow(row) },
         {
           prop: 'operation',
           label: t('pages.track.shared.operation'),
@@ -295,7 +305,7 @@
           label: t('pages.track.shared.time'),
           width: 176,
           className: 'tabular-nums',
-          formatter: (row: any) => fmtTrackTime(row.time)
+          formatter: (row: TrackErrorDetailRow) => fmtTrackTime(row.time)
         },
         {
           prop: 'message',
@@ -312,7 +322,7 @@
         },
         {
           prop: 'release',
-          label: 'Release',
+          label: t('c6TrackRum.issue.release'),
           width: 110,
           className: 'font-mono-code',
           showOverflowTooltip: true
@@ -320,7 +330,7 @@
       ]
     },
     transform: {
-      responseAdapter: (resp: any) => ({
+      responseAdapter: (resp) => ({
         records: resp?.records ?? [],
         total: resp?.totalRow ?? 0,
         current: resp?.pageNumber ?? 1,
@@ -329,7 +339,7 @@
     }
   })
 
-  const showDetail = async (row: Record<string, any>): Promise<void> => {
+  const showDetail = async (row: TrackErrorGroupRow): Promise<void> => {
     if (!String(row.fingerprint ?? '').trim()) {
       ElMessage.warning(t('pages.track.error.needFingerprint'))
       return
@@ -338,6 +348,7 @@
     currentFingerprint.value = String(row.fingerprint ?? '')
     currentMessage.value = row.message || '-'
     detailVisible.value = true
+    clearDetail()
     replaceDetailParams({
       appKey: appKey.value,
       fingerprint: currentFingerprint.value,

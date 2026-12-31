@@ -3,8 +3,9 @@ import { useI18n } from 'vue-i18n'
 import { enableTrack, isTrackRuntimeOn } from '@/modules/flags'
 import { useUserStore } from '@/store/modules/user'
 import { geoPointsToSketch } from '@/gis/trackHeat'
-import { downloadDataUrl, snapshotOlMap } from '@/gis/olSnapshot'
-import { computed, ref } from 'vue'
+import { toSketchGeoJson } from '@/gis/sketchMeasure'
+import { downloadDataUrl, downloadGisText, snapshotOlMap } from '@/gis/olSnapshot'
+import { computed, onBeforeUnmount, onDeactivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { featuresFromImportJson, type GisDrawTool } from '@/gis/types'
@@ -32,7 +33,6 @@ export function useWorkspaceTools(
   const router = useRouter()
   const {
     runtime,
-    palette,
     baseProvider,
     viewMode,
     tool,
@@ -72,6 +72,7 @@ export function useWorkspaceTools(
       viewMode.value = '2d'
       await onViewModeChange()
     }
+    if (next !== 'pan' && next !== 'select') workspace.sideTab.value = 'sketch'
     tool.value = next
     runtime.sketch?.setTool(next)
   }
@@ -123,7 +124,7 @@ export function useWorkspaceTools(
       request.target.set(TRACK_HEAT_ID, feats, baseProvider.value, {
         name: t('pages.gis.trackHeat'),
         kind: 'heatmap',
-        color: palette.value.heat
+        themeToken: 'heat'
       })
       request.target.fit(TRACK_HEAT_ID)
       trackHeatOn.value = true
@@ -223,25 +224,37 @@ export function useWorkspaceTools(
     runtime.overview?.setEnabled(Boolean(val))
   }
 
+  let snapshot: AbortController | undefined
+  function cancelSnapshot() {
+    snapshot?.abort()
+    snapshot = undefined
+  }
+  onDeactivated(cancelSnapshot)
+  onBeforeUnmount(cancelSnapshot)
+
   const takeSnapshot = async (): Promise<void> => {
     if (!runtime.olMap) {
       return
     }
-    const url = await snapshotOlMap(runtime.olMap)
-    downloadDataUrl(url, `${(sceneName.value.trim() || 'map').replace(/[\\/:*?"<>|]/g, '_')}.png`)
-    ElMessage.success(t('pages.gis.snapshot'))
+    cancelSnapshot()
+    const current = new AbortController()
+    snapshot = current
+    try {
+      const url = await snapshotOlMap(runtime.olMap, current.signal)
+      if (current.signal.aborted || !runtime.workspaceActive) return
+      const name = (sceneName.value.trim() || 'map').replace(/[\\/:*?"<>|]/g, '_')
+      downloadDataUrl(url, `${name}.png`)
+      ElMessage.success(t('pages.gis.snapshot'))
+    } catch {
+      if (!current.signal.aborted) ElMessage.error(t('c6Gis3d.snapshotFailed'))
+    } finally {
+      if (snapshot === current) snapshot = undefined
+    }
   }
 
   const exportGeoJson = (): void => {
-    const features = featureRows.value
-    const body = JSON.stringify({ type: 'FeatureCollection', features }, null, 2)
-    const blob = new Blob([body], { type: 'application/geo+json' })
-    const href = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = href
-    link.download = `${(sceneName.value.trim() || 'scene').replace(/[\\/:*?"<>|]/g, '_')}.geojson`
-    link.click()
-    URL.revokeObjectURL(href)
+    const name = (sceneName.value.trim() || 'scene').replace(/[\\/:*?"<>|]/g, '_')
+    downloadGisText(toSketchGeoJson(featureRows.value), `${name}.geojson`, 'application/geo+json')
   }
 
   const onImportFile = async (ev: Event): Promise<void> => {

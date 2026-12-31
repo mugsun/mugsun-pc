@@ -59,8 +59,9 @@
               link
               type="danger"
               @click="node.candidates.splice(ci, 1)"
-              >×</ElButton
-            >
+              :aria-label="t('c6LowcodeSlim.flow.removeCandidate')"
+              ><ArtSvgIcon icon="ri:close-line"
+            /></ElButton>
           </div>
           <div class="g-row">
             <ElButton
@@ -153,8 +154,9 @@
                 link
                 type="danger"
                 @click="node.inputMap && node.inputMap.splice(ei, 1)"
-                >×</ElButton
-              >
+                :aria-label="t('c6LowcodeSlim.flow.removeInput')"
+                ><ArtSvgIcon icon="ri:close-line"
+              /></ElButton>
             </div>
             <p v-if="duplicateMapMessage(node, 'inputMap')" class="g-ai-conflict" role="alert">
               {{ duplicateMapMessage(node, 'inputMap') }}
@@ -186,8 +188,9 @@
                 link
                 type="danger"
                 @click="node.outputMap && node.outputMap.splice(ei, 1)"
-                >×</ElButton
-              >
+                :aria-label="t('c6LowcodeSlim.flow.removeOutput')"
+                ><ArtSvgIcon icon="ri:close-line"
+              /></ElButton>
             </div>
             <p v-if="duplicateMapMessage(node, 'outputMap')" class="g-ai-conflict" role="alert">
               {{ duplicateMapMessage(node, 'outputMap') }}
@@ -219,8 +222,9 @@
                 link
                 type="danger"
                 @click="node.branches.splice(bi, 1)"
-                >×</ElButton
-              >
+                :aria-label="t('c6LowcodeSlim.flow.removeBranch')"
+                ><ArtSvgIcon icon="ri:close-line"
+              /></ElButton>
             </div>
             <div v-if="node.type === 'condition'" class="g-rules">
               <ElCheckbox v-model="b.isDefault">{{
@@ -246,8 +250,9 @@
                     link
                     type="danger"
                     @click="b.conditions.splice(ri, 1)"
-                    >×</ElButton
-                  >
+                    :aria-label="t('c6LowcodeSlim.flow.removeRule')"
+                    ><ArtSvgIcon icon="ri:close-line"
+                  /></ElButton>
                 </div>
                 <div class="g-row">
                   <ElButton
@@ -294,6 +299,7 @@
   import { inject, onMounted } from 'vue'
   import { useI18n } from 'vue-i18n'
   import GraphAdd from './GraphAdd.vue'
+  import { graphOptionsKey } from './graph-options'
   import { newNode, newBranch, duplicateMapMessage, type GNode } from './graph-model'
   import { flowAiAppsStore } from './flow-ai-apps'
 
@@ -304,14 +310,7 @@
   const props = defineProps<{ nodes: GNode[] }>()
 
   // flowReg 由 flow-graph 页 provide：角色/部门全量选项 + 用户远程搜索方法（syncSelected 忽略入参，内部全量同步整树已选）
-  const reg = inject<{
-    roles: any[]
-    depts: any[]
-    users: any[]
-    userSearching: boolean
-    searchUsers: (keyword: string) => void
-    syncSelected: () => void
-  }>('flowReg', {
+  const reg = inject(graphOptionsKey, {
     roles: [],
     depts: [],
     users: [],
@@ -589,21 +588,21 @@
   }
 
   html.dark .g-node {
-    background: #141720;
-    border-color: rgb(255 255 255 / 12%);
+    background: var(--el-bg-color);
+    border-color: var(--el-border-color);
   }
 
   html.dark .g-branch {
-    background: #1b1f2b;
-    border-color: rgb(255 255 255 / 10%);
+    background: var(--el-fill-color-light);
+    border-color: var(--el-border-color-light);
   }
 
   html.dark .g-rules {
-    background: #141720;
-    border-color: rgb(255 255 255 / 10%);
+    background: var(--el-bg-color);
+    border-color: var(--el-border-color-light);
   }
 
   html.dark .g-add::before {
-    background: rgb(255 255 255 / 34%);
+    background: color-mix(in srgb, var(--el-color-white) 34%, transparent);
   }
 </style>

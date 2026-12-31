@@ -42,18 +42,94 @@
       :max="200000"
       :step="500"
       controls-position="right"
+      :aria-label="t('c6Gis3d.query.radius')"
+      :aria-invalid="radius === undefined"
       data-test="gis-query-meters"
     />
     <ElButton
       data-gate-action="query"
       size="small"
       :loading="queryBusy"
+      :disabled="radius === undefined"
       data-test="gis-query-radius"
       @click="runQueryRadius"
     >
       {{ $t('pages.gis.wsQueryRadius') }}
     </ElButton>
   </div>
+  <p v-if="radius === undefined" class="gis-query-hint invalid" role="alert">
+    {{ t('c6Gis3d.query.invalidRadius') }}
+  </p>
+  <div class="gis-query-row" role="group" :aria-label="t('c6Gis3d.query.radius')">
+    <ElButton
+      v-for="meters in presets"
+      :key="meters"
+      data-gate-action="edit"
+      size="small"
+      :type="queryMeters === meters ? 'primary' : 'default'"
+      :aria-pressed="queryMeters === meters"
+      @click="queryMeters = meters"
+    >
+      {{ meters < 1000 ? `${meters}m` : `${meters / 1000}km` }}
+    </ElButton>
+  </div>
+  <section class="predicates">
+    <strong>{{ t('c6Gis3d.query.guide') }}</strong>
+    <div class="gis-query-row">
+      <ElButton
+        v-for="key in predicates"
+        :key="key"
+        data-gate-action="query"
+        size="small"
+        round
+        :aria-pressed="predicate === key"
+        :type="predicate === key ? 'primary' : 'default'"
+        @click="predicate = key"
+      >
+        {{ key }}
+      </ElButton>
+    </div>
+    <p class="gis-query-hint" aria-live="polite">{{ t(`c6Gis3d.query.${predicate}`) }}</p>
+  </section>
+  <section v-if="resultSummary" class="results" data-test="gis-query-summary">
+    <strong>{{ t('c6Gis3d.query.lastResult') }}</strong>
+    <dl>
+      <div>
+        <dt>{{ t('c6Gis3d.query.count') }}</dt>
+        <dd>{{ resultSummary.count }}</dd>
+      </div>
+      <div>
+        <dt>{{ t('c6Gis3d.query.predicate') }}</dt>
+        <dd>{{
+          resultSummary.mode === 'nearest' ? t('c6Gis3d.query.nearest') : resultSummary.mode
+        }}</dd>
+      </div>
+      <div>
+        <dt>{{ t('c6Gis3d.query.distance') }}</dt>
+        <dd>{{
+          resultSummary.meters == null ? '—' : formatGeodesicDistance(resultSummary.meters)
+        }}</dd>
+      </div>
+    </dl>
+    <div v-if="resultSummary.features.length" class="gis-query-row">
+      <span>{{ t('c6Gis3d.query.geometry') }}</span>
+      <ElTag v-for="(n, key) in resultSummary.types" :key="key" size="small">
+        {{ key }} · {{ n }}
+      </ElTag>
+    </div>
+    <div class="gis-query-row">
+      <ElButton
+        v-for="format in formats"
+        :key="format"
+        data-gate-action="export"
+        size="small"
+        :disabled="queryBusy || !resultSummary.features.length"
+        @click="download(format)"
+      >
+        <ArtSvgIcon icon="ri:download-line" />{{ t('c6Gis3d.export', { format }) }}
+      </ElButton>
+    </div>
+  </section>
   <p v-if="queryHint" class="gis-query-hint" data-test="gis-query-hint">
     {{ queryHint }}
   </p>
@@ -61,12 +137,24 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, ref, watch } from 'vue'
+  import { useI18n } from 'vue-i18n'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import { downloadGisText } from '@/gis/olSnapshot'
+  import { formatGeodesicDistance } from '@/gis/sketchMeasure'
+  import { toSpatialCsv, toSpatialGeoJson } from '@/gis/spatialExport'
   import GisSkippedHint from '../../../components/GisSkippedHint.vue'
   import type { useSpatialQuery } from '../composables/useSpatialQuery'
-  const props = defineProps<{ query: ReturnType<typeof useSpatialQuery> }>()
+  type Query = ReturnType<typeof useSpatialQuery>
+  type AdditionalFields = 'radius' | 'resultSummary'
+  const props = defineProps<{
+    query: Omit<Query, AdditionalFields> & Partial<Pick<Query, AdditionalFields>>
+  }>()
+  const presets = [100, 500, 1000, 5000]
   const {
     queryLayerId,
     queryMeters,
+    radius = props.query.queryMeters,
     queryBusy,
     queryHint,
     querySkipped,
@@ -75,9 +163,53 @@
     runQueryNearest,
     runQueryRadius
   } = props.query
+  const { t } = useI18n()
+  const resultSummary = computed(() => props.query.resultSummary?.value)
+  const predicates = ['intersects', 'contains', 'within', 'dwithin'] as const
+  const predicate = ref<(typeof predicates)[number]>('intersects')
+  watch(
+    resultSummary,
+    (result) => {
+      if (result && result.mode !== 'nearest') predicate.value = result.mode
+    },
+    { immediate: true }
+  )
+
+  const formats = ['CSV', 'GeoJSON'] as const
+  function download(format: (typeof formats)[number]) {
+    const features = resultSummary.value?.features
+    if (!features?.length) return
+    if (format === 'CSV') downloadGisText(toSpatialCsv(features), 'query.csv', 'text/csv')
+    else downloadGisText(toSpatialGeoJson(features), 'query.geojson', 'application/geo+json')
+  }
 </script>
 
 <style scoped lang="scss">
+  .predicates,
+  .results {
+    display: grid;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .results {
+    padding: 8px;
+    background: var(--el-fill-color-light);
+    border-radius: 6px;
+
+    dl,
+    dd {
+      margin: 0;
+    }
+
+    dl > div {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
   .gis-feats-head {
     display: flex;
     flex-shrink: 0;
@@ -111,8 +243,13 @@
   .gis-query-row :deep(.el-button) {
     max-width: 100%;
     height: auto;
+    min-height: 24px;
     margin-left: 0;
     white-space: normal;
+  }
+
+  .gis-query-hint.invalid {
+    color: var(--el-color-danger);
   }
 
   .gis-query-hint {

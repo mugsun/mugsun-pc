@@ -1,5 +1,5 @@
 import gcoord from 'gcoord'
-import type { GisProviderCode } from './types'
+import type { GisGeometry, GisProviderCode } from './types'
 
 /** 存储一律 WGS84；高德/百度仅在显示投影里转 GCJ-02 / BD-09 */
 export function toDisplayLonLat(
@@ -26,6 +26,21 @@ export function fromDisplayLonLat(
     return gcoord.transform(lonlat, gcoord.BD09, gcoord.WGS84) as [number, number]
   }
   return lonlat
+}
+
+/** GeometryCollection stores child geometries instead of a coordinate array. */
+export function mapGisGeometry(
+  geometry: GisGeometry,
+  transform: (lonlat: [number, number]) => [number, number]
+): GisGeometry {
+  if (geometry.type === 'GeometryCollection') {
+    return {
+      type: geometry.type,
+      coordinates: undefined,
+      geometries: geometry.geometries?.map((part) => mapGisGeometry(part, transform)) ?? []
+    }
+  }
+  return { type: geometry.type, coordinates: mapLonLatCoords(geometry.coordinates, transform) }
 }
 
 /** 递归变换 GeoJSON coordinates（Point 为 [lon,lat]，其余为嵌套数组） */

@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import production from '../../vite.config'
 
+process.env.VITE_MODULE_PRUNING_CHECK = 'true'
+
 // 按实际开关检查 Rollup 来源，兼容被重命名、内联或拆到公共 chunk 的视图。
 const modules = [
   {

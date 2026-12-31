@@ -20,7 +20,7 @@
 
       <ArtTable
         :loading="loading || detailLoading"
-        :data="data as any[]"
+        :data="data as NoticeRow[]"
         :columns="columns"
         :pagination="pagination"
         row-class-name="cursor-pointer"
@@ -75,7 +75,14 @@
   ])
   const category = ref('')
   const viewVisible = ref(false)
-  const current = reactive<any>({ title: '', content: '', category: '', releaseTime: '' })
+  type NoticePage = Awaited<ReturnType<typeof fetchMyNoticePage>>
+  type NoticeRow = NoticePage['records'][number]
+  const current = reactive<Pick<NoticeRow, 'title' | 'category' | 'content' | 'releaseTime'>>({
+    title: '',
+    content: '',
+    category: '',
+    releaseTime: ''
+  })
 
   const {
     columns,
@@ -99,7 +106,7 @@
           minWidth: 200,
           fixed: 'left',
           showOverflowTooltip: false,
-          formatter: (row: any) =>
+          formatter: (row: NoticeRow) =>
             h('div', { style: 'display:flex;align-items:center;gap:6px' }, [
               row.isTop === 1
                 ? h(ElTag, { type: 'danger', size: 'small' }, () =>
@@ -115,7 +122,7 @@
           width: 96,
           showOverflowTooltip: false,
           // 字典运行时驱动：与通知公告管理页一致走 ArtDictTag，不再手写 CATEGORY_MAP
-          formatter: (row: any) =>
+          formatter: (row: NoticeRow) =>
             h(ArtDictTag, { code: DICT_CODE.NOTICE_CATEGORY, value: row.category })
         },
         {
@@ -123,7 +130,7 @@
           label: t('pages.system.myNotice.colStatus'),
           width: 96,
           showOverflowTooltip: false,
-          formatter: (row: any) =>
+          formatter: (row: NoticeRow) =>
             h(ElTag, { type: row.readFlag ? 'info' : 'danger', size: 'small' }, () =>
               row.readFlag
                 ? t('pages.system.myNotice.statusRead')
@@ -135,14 +142,14 @@
           label: t('pages.system.myNotice.colReleaseTime'),
           width: 176,
           className: 'tabular-nums',
-          formatter: (row: any) => formatTimeOrDash(row.releaseTime)
+          formatter: (row: NoticeRow) => formatTimeOrDash(row.releaseTime)
         },
         {
           prop: 'operation',
           label: t('pages.system.myNotice.colOperation'),
           width: 100,
           fixed: 'right',
-          formatter: (row: any) =>
+          formatter: (row: NoticeRow) =>
             h(
               ElButton,
               {
@@ -164,7 +171,7 @@
       ]
     },
     transform: {
-      responseAdapter: (resp: any) => ({
+      responseAdapter: (resp: NoticePage) => ({
         records: resp?.records ?? [],
         total: resp?.totalRow ?? 0,
         current: resp?.pageNumber ?? 1,
@@ -228,8 +235,7 @@
         readingIds.add(key)
         void fetchReadNotice(row.id)
           .then(() => {
-            const item = data.value.find((record: any) => String(record.id) === key) as
-              { readFlag?: boolean } | undefined
+            const item = data.value.find((record) => String(record.id) === key)
             if (item) item.readFlag = true
           })
           .catch(() => {

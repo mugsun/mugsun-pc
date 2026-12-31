@@ -11,7 +11,7 @@ check_build() {
   local name="$1" gis="$2" ai="$3" track="$4" cloud="$5"
   local output="$TMP_ROOT/$name"
   echo "check-module-pruning: $name GIS=$gis AI=$ai Track=$track Cloud=$cloud"
-  VITE_ENABLE_GIS="$gis" VITE_ENABLE_AI="$ai" VITE_ENABLE_TRACK="$track" VITE_ENABLE_CLOUD="$cloud" \
+  VITE_MODULE_PRUNING_CHECK=true VITE_ENABLE_GIS="$gis" VITE_ENABLE_AI="$ai" VITE_ENABLE_TRACK="$track" VITE_ENABLE_CLOUD="$cloud" \
     pnpm exec vite build --outDir "$output" --emptyOutDir --config scripts/ci/vite.pruning.config.ts --logLevel warn \
     | sed -E 's/(API_URL = ).*/\1[masked]/'
 

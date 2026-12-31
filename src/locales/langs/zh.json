@@ -6356,5 +6356,735 @@
       "logError": "日志加载失败，请重试。",
       "retry": "重试"
     }
+  },
+  "c6TrackRum": {
+    "copied": "已复制到剪贴板",
+    "copyFailed": "复制失败，请检查浏览器的剪贴板权限。",
+    "issue": {
+      "title": "错误指纹与影响范围",
+      "report": "故障报告（已脱敏）",
+      "copy": "复制脱敏报告",
+      "environment": "环境分布",
+      "sample": "仅统计本页的 {count} 条错误事件，未上报的字段计入未知。",
+      "unknown": "未知",
+      "browser": "浏览器",
+      "os": "操作系统",
+      "release": "版本",
+      "first": "首次出现",
+      "noSample": "当前页没有可用于统计的错误事件。",
+      "eventsFailed": "错误事件加载失败，请重试。"
+    },
+    "stack": {
+      "stats": "命中 {matched} 帧，未命中 {missed} 帧，耗时 {ms} 毫秒",
+      "noFrames": "未找到带文件地址、行号和列号的堆栈帧，请检查上报的堆栈。",
+      "failed": "部分符号表无法读取或解析，请检查访问权限和文件内容后重试。",
+      "check": "请核对发布版本和压缩文件名是否与符号表一致。"
+    },
+    "replay": {
+      "pause": "暂停",
+      "seek": "跳转到回放时间",
+      "speed": "回放倍速",
+      "skip": "跳过空闲",
+      "share": "复制当前时间链接",
+      "markers": "诊断标记",
+      "error": "错误",
+      "click": "点击",
+      "route": "路由",
+      "eventsFailed": "诊断标记加载失败，可继续回放。"
+    },
+    "user": {
+      "start": "会话开始",
+      "end": "会话结束",
+      "vitals": "性能指标",
+      "exposure": "元素曝光",
+      "copyPreview": "复制截断预览",
+      "copyJson": "复制响应",
+      "truncated": "响应超过预览限制（{kb} KiB 或 64 层）。内容已截断，只能复制显示的部分。",
+      "filter": "按事件类型筛选",
+      "search": "搜索已加载的事件、摘要或路径",
+      "noMatch": "已加载的事件中没有匹配项，请调整筛选条件。",
+      "clear": "清除筛选",
+      "replayPage": "前往回放页"
+    },
+    "exportCsv": "导出 CSV",
+    "queryFailed": "查询失败，请重试。",
+    "funnel": {
+      "step": "步骤 {n}",
+      "transitions": "相邻步骤转化与流失",
+      "edge": "步骤 {from} → {to}",
+      "biggest": "流失率最高",
+      "converted": "转化率",
+      "dropped": "流失率",
+      "delta": "流失率较上一段变化 {value} 个百分点",
+      "deltaCol": "流失率变化（百分点）"
+    },
+    "retention": {
+      "day1": "次日留存",
+      "day7": "第 7 天留存",
+      "last": "末日留存（D+{day}）",
+      "count": "留存 {retained} / {total} 人",
+      "biggest": "最大单日衰减",
+      "points": "{value} 个百分点",
+      "size": "新客人数",
+      "method": "留存率按已到达该日的新客人数加权。衰减比较同一批新客在相邻两天的留存率。未到期或无衰减时显示“—”。"
+    }
+  },
+  "c6AiGen": {
+    "gen": {
+      "history": "生成历史",
+      "emptyHistory": "本次会话还没有生成记录。",
+      "limit": "本模式仅保留最近 {limit} 条已完成的结果。刷新或切换登录会话后清空。",
+      "compare": "对比",
+      "restore": "恢复",
+      "snapshot": "历史版本",
+      "current": "当前版本",
+      "stats": "{chars} 字符 · {lines} 行",
+      "prompt": "提示词",
+      "stop": "停止生成",
+      "server": "原格式导出",
+      "starters": "快速提示",
+      "noContent": "净化后没有可导出的内容。",
+      "exportFailed": "导出失败，请重试。"
+    },
+    "status": {
+      "idle": "待生成",
+      "streaming": "生成中",
+      "completed": "已完成",
+      "aborted": "已中止",
+      "error": "生成失败"
+    },
+    "starters": {
+      "outline": {
+        "label": "文章提纲",
+        "text": "面向初学者列出三级提纲，每节给出一个例子。"
+      },
+      "opening": {
+        "label": "故事开头",
+        "text": "用一个生活场景开篇，结尾点明读者遇到的问题。"
+      },
+      "review": {
+        "label": "深度评论",
+        "text": "围绕一个观点，分别写出论据、反例与结论。"
+      },
+      "report": {
+        "label": "报告封面",
+        "text": "用清晰的标题层级排布报告名称、日期和摘要。"
+      },
+      "newsletter": {
+        "label": "双栏简报",
+        "text": "设计双栏简报，突出头条并为三条短讯留位。"
+      },
+      "flyer": {
+        "label": "活动单页",
+        "text": "安排主视觉、时间地点、报名入口和页脚留白。"
+      },
+      "launch": {
+        "label": "新品发布",
+        "text": "写三句发布文案，分别说明痛点、优势与下一步行动。"
+      },
+      "social": {
+        "label": "社媒短帖",
+        "text": "给出三个开场句，用一个具体问题引导讨论。"
+      },
+      "mail": {
+        "label": "召回邮件",
+        "text": "为沉默用户写主题行、简短正文和一个行动按钮。"
+      },
+      "study": {
+        "label": "学习路径",
+        "text": "从入门到进阶分支展开，每个节点给一个练习。"
+      },
+      "plan": {
+        "label": "项目拆解",
+        "text": "按里程碑分支，列出交付物、依赖和风险。"
+      },
+      "retro": {
+        "label": "团队复盘",
+        "text": "按保留、停止、尝试三个分支组织复盘行动。"
+      },
+      "exhibit": {
+        "label": "春日画展",
+        "text": "采用不对称构图，突出展名、日期和场馆。"
+      },
+      "festival": {
+        "label": "城市音乐节",
+        "text": "让舞台轮廓成为焦点，预留阵容与购票区。"
+      },
+      "meetup": {
+        "label": "周末分享会",
+        "text": "用大标题和单一主视觉呈现主题、讲者与时间。"
+      },
+      "features": {
+        "label": "卖点提炼",
+        "text": "将三项产品特性分别转化为真实使用场景和收益。"
+      },
+      "compare": {
+        "label": "规格对比",
+        "text": "按使用需求对照不同规格，缺失参数标为待确认。"
+      },
+      "faq": {
+        "label": "购买问答",
+        "text": "从适用人群、使用方法和维护成本整理常见问答。"
+      },
+      "icon": {
+        "label": "线性图标",
+        "text": "输出 24×24 的 SVG 线性图标，统一圆角与描边宽度。"
+      },
+      "diagram": {
+        "label": "流程示意",
+        "text": "用 SVG 绘制三个步骤和连接箭头，标签保持可读。"
+      },
+      "pattern": {
+        "label": "平铺纹样",
+        "text": "用 SVG 基本几何图形制作可无缝平铺的纹样。"
+      }
+    },
+    "dash": {
+      "undo": "撤销",
+      "redo": "重做",
+      "import": "导入 JSON",
+      "export": "导出 JSON",
+      "viewport": "预览视口",
+      "desktop": "桌面",
+      "tablet": "平板",
+      "mobile": "手机",
+      "editor": "仪表盘布局 JSON",
+      "chooseFile": "选择 JSON 文件",
+      "fileError": "无法读取文件，请重试或粘贴 JSON。",
+      "preview": "画布 · {width} px · {count} 个组件",
+      "empty": "在 JSON 中添加图表或导入布局，即可预览。",
+      "help": "粘贴含 charts 或 components 数组的 JSON。每项需要唯一 id、类型 type、起点 x 和 y、宽 w 和高 h。网格为 {cols} 列、{rows} 行，起点从 0 开始。",
+      "apply": "应用布局",
+      "errors": {
+        "syntax": "JSON 语法错误，请检查引号、括号和逗号。",
+        "root": "根节点必须是对象。",
+        "list": "需要 charts 或 components 数组。",
+        "item": "组件必须是对象。",
+        "id": "需要非空字符串或安全整数 ID。",
+        "duplicate": "组件 ID 重复。",
+        "type": "组件类型必须是非空字符串。",
+        "title": "标题必须是字符串。",
+        "coordinate": "坐标必须是非负整数，x 小于 {cols}，y 小于 {rows}。",
+        "size": "宽高必须为正整数，宽不超过 {cols}，高不超过 {rows}。",
+        "bounds": "组件超出网格边界。",
+        "unsafeKey": "该属性名不安全，无法导入。",
+        "depth": "嵌套深度不能超过 64 层。",
+        "ambiguous": "同一字段的两种写法只能保留一种。",
+        "number": "数值超出有效范围。"
+      }
+    },
+    "model": {
+      "price": "输入 {input} / 输出 {output} 元/千 token",
+      "context": "上下文 {size}",
+      "vision": "视觉",
+      "tools": "工具调用",
+      "reasoning": "推理",
+      "structured": "结构化输出",
+      "streaming": "流式输出"
+    },
+    "probe": {
+      "fast": "快速",
+      "normal": "正常",
+      "slow": "偏慢",
+      "critical": "延迟过高",
+      "errors": {
+        "auth": "认证或权限错误",
+        "rate_limit": "请求受限",
+        "timeout": "连接超时或中止",
+        "network": "网络连接失败",
+        "http_client": "请求错误",
+        "http_server": "服务端错误",
+        "unknown": "未知错误"
+      },
+      "tips": {
+        "auth": "请核对凭据有效期和资源访问权限。",
+        "rate_limit": "请检查剩余额度与并发限制，稍后重试。",
+        "timeout": "请检查服务响应时间和超时设置。",
+        "network": "请检查服务地址、域名解析和网络连接。",
+        "http_client": "请核对请求路径、参数和接口版本。",
+        "http_server": "请检查上游服务状态，稍后重试。",
+        "unknown": "请核对服务配置和探测日志。"
+      }
+    },
+    "conversation": {
+      "filter": "按角色或正文筛选",
+      "matches": "命中 {count} / {total} 条",
+      "clear": "清空筛选",
+      "export": "导出当前结果 (.md)",
+      "empty": "没有符合条件的消息。"
+    },
+    "secret": {
+      "rotation": "轮换状态",
+      "hint": "轮换周期 {cycle} 天，提前 {warning} 天提醒。",
+      "age": "已用 {days} / {cycle} 天",
+      "unknown": "未知",
+      "healthy": "健康",
+      "due_soon": "即将到期",
+      "overdue": "逾期未轮换",
+      "expired": "已过期",
+      "disabled": "已停用"
+    }
+  },
+  "c6Gis3d": {
+    "snapshotFailed": "无法生成地图快照。",
+    "copyFailed": "复制失败，请检查剪贴板权限。",
+    "copy": "复制 {format}",
+    "export": "导出 {format}",
+    "copied": "已复制 {format}",
+    "outputFailed": "导出失败，请检查要素的几何坐标。",
+    "sketch": {
+      "measure": "测地测量",
+      "vertices": "已落点 {n} 个",
+      "length": "长度 / 周长",
+      "area": "面积",
+      "bearing": "末段方位角",
+      "undo": "撤销顶点",
+      "redo": "重做顶点",
+      "completed": "已完成的草图（{n} 个要素）"
+    },
+    "query": {
+      "radius": "缓冲半径（米）",
+      "invalidRadius": "请输入 10 至 200000 米之间的半径。",
+      "guide": "空间谓词说明",
+      "intersects": "相交。要素与查询范围至少有一个公共点，接触边界也算。",
+      "contains": "包含。查询几何完全落在要素内，且两者的内部相交。",
+      "within": "位于内部。要素完全落在查询几何内，且两者的内部相交。",
+      "dwithin": "距离范围内。要素到查询中心的最短距离不超过指定半径。",
+      "lastResult": "最近一次查询结果",
+      "count": "命中要素",
+      "predicate": "空间关系",
+      "nearest": "最近邻",
+      "distance": "缓冲距离",
+      "geometry": "返回的几何类型"
+    },
+    "layer": {
+      "search": "按图层名称或类型搜索",
+      "showAll": "全部显示",
+      "hideAll": "全部隐藏",
+      "noMatch": "没有匹配的已加载图层",
+      "solo": "独显",
+      "restore": "恢复显隐"
+    },
+    "tiles": {
+      "bounds": "定位到范围",
+      "height": "高度偏移（米）",
+      "opacity": "不透明度",
+      "wireframe": "线框调试"
+    }
+  },
+  "c6CoreUi": {
+    "searchBar": {
+      "count": "已启用 {count} 项筛选",
+      "remove": "移除筛选条件“{label}”"
+    },
+    "table": {
+      "loadFailed": "数据加载失败，请重试。",
+      "retry": "重试",
+      "clearFilters": "清空筛选",
+      "fullscreen": "全屏显示表格",
+      "exitFullscreen": "退出表格全屏（Esc）",
+      "results": "当前显示 {count} 条记录",
+      "pageResults": "本页显示 {count} 条，共 {total} 条记录"
+    },
+    "captcha": {
+      "ready": "验证码已就绪，请按提示完成验证。",
+      "sliderValue": "已移动 {value} 像素，最大 {max} 像素",
+      "rotationValue": "已旋转 {degrees} 度",
+      "rotateKeys": "按左右方向键旋转图片，按住 Shift 加大步幅，按 Enter 提交。",
+      "clickKeys": "按方向键移动准星，按住 Shift 加大步幅。按 Enter 确认位置，选完后自动提交。",
+      "cursorPosition": "准星位置，横向 {x} 像素，纵向 {y} 像素",
+      "jigsawKeys": "按方向键移动焦点，按住 Shift 跳至边缘。按空格选中一块，再选另一块交换。交换完成后按 Enter 提交。",
+      "swapped": "第 {first} 块与第 {second} 块已交换，按 Enter 提交或继续选择。",
+      "deselected": "已取消选择。"
+    },
+    "screenLock": {
+      "cleared": "已清空密码，屏幕仍处于锁定状态。",
+      "hint": "请输入锁屏密码，按 Enter 解锁。"
+    }
+  },
+  "c6OrgDict": {
+    "user": {
+      "allDepts": "全部部门",
+      "countHint": "未提供总人数时，仅统计当前页用户，含下级部门。",
+      "loaded": "已知人数（含下级）{count}，部分来自当前页",
+      "total": "含下级部门共 {count} 人",
+      "enable": "启用账号",
+      "disable": "停用账号",
+      "addRoles": "追加角色",
+      "appendHint": "为所选账号追加角色，保留各自已有的角色。",
+      "selectRoles": "请至少选择一个要追加的角色。",
+      "roles": "将追加以下角色“{roles}”，保留原有角色。",
+      "selfDisable": "不能停用当前登录账号，请取消选择该账号。",
+      "impact": "涉及 {count} 个账号，分别为 {names}{more}。",
+      "more": "，另有 {count} 个账号",
+      "unchanged": "所选账号已是目标状态。",
+      "failed": "以下账号未能更新。{users}",
+      "completed": "已处理 {count} 个账号。"
+    },
+    "dept": {
+      "search": "请输入部门名称或全称",
+      "expand": "展开层级",
+      "all": "全部",
+      "reset": "清除筛选",
+      "impact": "将删除 {count} 个部门（{names}），涉及 {children} 个下级部门。",
+      "children": "下级部门包括 {names}。",
+      "members": "已知关联成员共 {count} 人。",
+      "unknown": "另有 {count} 个部门未提供人数，请先核实成员归属。"
+    },
+    "post": {
+      "impact": "将删除 {count} 个岗位（{names}）。请先确认关联成员的岗位安排。",
+      "unknown": "人数未知",
+      "members": "{count} 人"
+    },
+    "dict": {
+      "copy": "复制字典编码",
+      "copied": "已复制字典编码",
+      "copyFailed": "复制失败，请手动复制字典编码。",
+      "custom": "自定义",
+      "preview": "标签预览",
+      "tags": {
+        "primary": "主要",
+        "success": "成功",
+        "warning": "警告",
+        "danger": "危险",
+        "info": "信息"
+      },
+      "duplicate": {
+        "code": "该字典编码已存在。",
+        "dictKey": "同级字典项的键不能重复。",
+        "dictValue": "同级字典项的值不能重复。"
+      }
+    },
+    "region": {
+      "search": "搜索已加载区划的名称或编码",
+      "path": "区划路径",
+      "empty": "已加载的区划中没有匹配项，请清除搜索后展开更多区划。",
+      "placeholder": "请输入 2、4、6、9 或 12 位数字",
+      "invalid": "请输入以有效省级编码开头的 2、4、6、9 或 12 位数字。",
+      "province": "顶级区划请输入两位省级编码。",
+      "parent": "请输入以 {code} 开头的下一级区划编码。"
+    }
+  },
+  "c6JobOss": {
+    "param": {
+      "type": "校验类型",
+      "auto": "自动识别",
+      "json": "JSON",
+      "boolean": "布尔值",
+      "integer": "整数",
+      "text": "普通文本",
+      "detected": "当前按{type}校验，仅用于本次编辑。",
+      "show": "显示",
+      "hide": "隐藏",
+      "invalid": {
+        "json": "请输入有效的 JSON。",
+        "boolean": "请输入 true 或 false。",
+        "integer": "请输入整数，不含小数点或指数。"
+      }
+    },
+    "sms": {
+      "config": "配置检查",
+      "accessKey": "访问密钥标识",
+      "secretKey": "访问密钥",
+      "complete": "完整",
+      "missing": "缺 {count} 项",
+      "fields": "未提供的字段为 {fields}。",
+      "ready": "已提供全部 {total} 个必需字段。",
+      "secretHint": "接口可能隐藏已保存的密钥，请核对服务商配置。"
+    },
+    "serial": {
+      "title": "单号示例",
+      "note": "从初始值起，按步长上限 {step} 演示同一周期内的单号。预览不占用序号。",
+      "syntax": "请使用类似 ORD-[yyyy][mm][dd]-[nnnn] 的格式，数字位用 n 表示。"
+    },
+    "holiday": {
+      "year": "{year} 年全年统计",
+      "total": "总配置天数",
+      "duplicate": "{date} 已有配置，请选择其他日期。",
+      "occupied": "{year} 年已有 {count} 条配置，无法安全合并整年预设。请逐日补录。",
+      "checkFailed": "无法核对该日期，请重新提交。"
+    },
+    "cron": {
+      "heading": "执行规律",
+      "invalid": "暂时无法解释该表达式，请检查字段和取值范围。",
+      "days": "周日 周一 周二 周三 周四 周五 周六",
+      "months": "1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月",
+      "ordinals": "第一 第二 第三 第四 第五",
+      "everySecond": "每秒",
+      "everyMinute": "每分钟",
+      "everyHour": "每小时",
+      "everyDay": "每天",
+      "seconds": "每 {n} 秒",
+      "minutes": "每 {n} 分钟",
+      "hours": "每 {n} 小时",
+      "atSecond": "第 {n} 秒",
+      "atMinute": "第 {n} 分钟",
+      "atHour": "{n} 时",
+      "day": "每月 {n} 日",
+      "year": "{n} 年",
+      "lastDay": "每月最后一天",
+      "lastOffset": "每月最后一天前 {n} 天",
+      "lastWeekday": "每月最后一个工作日",
+      "nearWeekday": "每月最接近 {n} 日的工作日",
+      "lastOfMonth": "每月最后一个{day}",
+      "nthOfMonth": "每月{ordinal}个{day}",
+      "step": "{range}，步长 {n}",
+      "range": "{from}至{to}",
+      "weekdayRule": "数字星期按 {rule} 解释",
+      "spring": "周日为 0 或 7",
+      "quartz": "周日为 1"
+    },
+    "job": {
+      "resumeTitle": "启用任务",
+      "resumeConfirm": "启用任务「{name}」后，调度服务会按配置触发任务。",
+      "target": "任务编号 {id} · 服务 {server}",
+      "defaultServer": "默认服务",
+      "duration": "执行耗时",
+      "trend": "执行耗时趋势（毫秒）",
+      "samples": "最近 {count} 次已完成的执行，按触发时间排列",
+      "min": "最短",
+      "avg": "平均",
+      "max": "最长",
+      "latest": "最近一次",
+      "noSamples": "完成执行后，这里会显示耗时趋势。",
+      "ms": "{value} 毫秒",
+      "syncOne": "将向任务服务「{name}」同步应用注册信息。",
+      "syncAll": "将向全部已登记的任务服务同步应用注册信息，包含当前筛选范围外的服务。",
+      "removeOne": "删除任务服务「{name}」后，定时任务将无法再切换到该服务。",
+      "saveFailed": "保存失败，请检查表单后重试。"
+    },
+    "url": {
+      "copy": "复制链接",
+      "copied": "链接已复制",
+      "failed": "复制失败，请手动复制链接。",
+      "unsafe": "链接缺失或不安全，无法打开或复制。"
+    },
+    "upload": {
+      "empty": "文件为空，请重新选择文件。",
+      "size": "文件大小无效或超过 {limit} 的上传上限。",
+      "extension": "请使用包含有效扩展名的文件名。",
+      "blocked": "不允许上传可执行文件、脚本或活动内容。",
+      "mime": "文件类型与扩展名不匹配，请检查后重新选择。",
+      "limit": "单个文件最大 {limit}"
+    },
+    "preview": {
+      "title": "附件预览",
+      "open": "预览",
+      "openPdf": "在新标签页打开 PDF",
+      "mime": "媒体类型",
+      "url": "文件链接",
+      "unavailable": "存储渠道不可用，暂时无法预览。",
+      "loadFailed": "无法读取文件，请重试或下载后查看。",
+      "invalidJson": "无法解析为 JSON，已显示原始文本。",
+      "tooLarge": "文件超过 {limit} 的预览上限，请下载后查看。",
+      "unsupported": "该类型不支持内联预览，请下载后查看。",
+      "image": "图片",
+      "json": "JSON",
+      "text": "纯文本",
+      "pdf": "PDF",
+      "other": "其他"
+    }
+  },
+  "c6LogsSec": {
+    "logs": {
+      "15m": "最近 15 分钟",
+      "1h": "最近 1 小时",
+      "24h": "最近 24 小时",
+      "7d": "最近 7 天",
+      "exportPage": "导出本页 CSV"
+    },
+    "online": {
+      "batch": "批量强退（{count}）",
+      "self": "为防止误操作，已保护当前账号的全部会话。",
+      "unavailable": "无法核对账号或会话，请刷新后重试。",
+      "confirm": "即将强制下线 {count} 个会话，未保存的内容可能丢失。目标账号和 IP 为 {targets}。",
+      "failed": "共 {total} 个会话，{failed} 个强退失败。请刷新列表后重试。"
+    },
+    "crypto": {
+      "inputFormat": "输入格式",
+      "checkKey": "校验示例密钥",
+      "localOnly": "请只使用示例值。密钥和 IV 仅在本地校验，回显仍使用协商的 SM4-GCM 密钥发送原始文本。",
+      "algorithm": "算法",
+      "mode": "分组模式",
+      "keyFormat": "密钥与 IV 格式",
+      "key": "示例密钥",
+      "iv": "初始向量（IV）",
+      "utf8": "UTF-8",
+      "hex": "Hex",
+      "base64": "Base64",
+      "pem": "PEM",
+      "meter": "{format} · {chars} 个字符 · {bytes} 字节",
+      "payloadRequired": "请输入要校验的内容。",
+      "payloadFormat": "输入格式不符。Hex 仅允许偶数位十六进制字符，Base64 需使用标准字符和正确的填充。",
+      "keyRequired": "请输入示例密钥。",
+      "keyEncoding": "密钥编码无效，请核对格式和填充。",
+      "sm4Length": "SM4 密钥必须为 16 字节。",
+      "aesLength": "AES 密钥必须为 16、24 或 32 字节。",
+      "sm2Length": "SM2 私钥应为 32 字节，公钥通常为 33、64 或 65 字节。",
+      "sm2Unusual": "SM2 密钥长度不常见，请核对公钥或私钥格式。",
+      "rsaLength": "RSA 密钥解码后的长度应在 128 至 16384 字节之间。",
+      "ivFormat": "初始向量编码无效，请核对格式和填充。",
+      "ivLength": "当前模式需要 16 字节的初始向量。",
+      "gcmLength": "本沙箱的 GCM 模式使用 12 字节的初始向量。",
+      "ivIgnored": "当前模式不使用初始向量。",
+      "transportLength": "协商的 SM4 密钥长度无效，请刷新后重试。"
+    },
+    "pkce": {
+      "generate": "生成 PKCE 参数",
+      "hint": "请在授权前生成。重新生成后需要重新授权。",
+      "verifier": "校验值（code_verifier）",
+      "challenge": "S256 挑战值（code_challenge）",
+      "unavailable": "无法生成或保存 PKCE 参数，请使用支持 Web Crypto 的安全上下文并允许会话存储。",
+      "expired": "授权请求已过期或与当前标签页不匹配，请重新授权。"
+    }
+  },
+  "c6LowcodeSlim": {
+    "form": {
+      "diffSummary": "表单字段变更统计",
+      "draftStatus": "草稿和校验状态"
+    },
+    "approval": {
+      "history": "审批记录",
+      "runId": "运行编号",
+      "workflow": "工作流编号"
+    },
+    "flow": {
+      "approvalPath": "审批路径",
+      "publishCheck": "发布前检查",
+      "removeCandidate": "移除候选人",
+      "removeInput": "移除输入映射",
+      "removeOutput": "移除输出映射",
+      "removeBranch": "移除分支",
+      "removeRule": "移除条件"
+    },
+    "model": {
+      "columns": "字段配置",
+      "plan": "建表和字段变更明细"
+    }
+  },
+  "c6DashAuth": {
+    "console": {
+      "stale": "数据已过期",
+      "refreshHint": "按 R 刷新数据",
+      "retryFailed": "重试失败区块",
+      "flat": "持平",
+      "vsYesterday": "较昨日变化 {value}",
+      "vsPrevious": "较上次更新变化 {value}",
+      "separator": "、",
+      "widgets": {
+        "overview": "总览与图表",
+        "todo": "我的待办",
+        "notice": "通知公告",
+        "shortcuts": "快捷入口",
+        "changelog": "更新日志"
+      }
+    },
+    "auth": {
+      "capsLock": "大写锁定已开启",
+      "strength": "密码强度",
+      "policy": "至少 8 位，大写字母、小写字母、数字和特殊字符中至少包含 3 类。",
+      "level": {
+        "weak": "弱",
+        "fair": "一般",
+        "strong": "强",
+        "very-strong": "很强"
+      },
+      "checks": {
+        "length": "至少 8 位",
+        "uppercase": "大写字母",
+        "lowercase": "小写字母",
+        "digit": "数字",
+        "special": "特殊字符",
+        "matches": "两次输入一致"
+      },
+      "met": "已满足",
+      "unmet": "未满足",
+      "retryCallback": "重试验证",
+      "callbackTimeout": "验证请求超时。请重试，若授权已失效，请返回登录页重新授权。"
+    },
+    "iframe": {
+      "title": "外部页面",
+      "blocked": "已拦截不安全的链接。只允许完整的 HTTP 或 HTTPS 地址。",
+      "invalid": "已拦截无效的外部地址，请检查链接。",
+      "timeout": "页面加载超时。可重试或在新标签页打开。",
+      "failed": "无法加载外部页面。",
+      "retry": "重新加载",
+      "open": "在新标签页打开"
+    },
+    "exception": {
+      "home": "返回首页",
+      "back": "返回上一页",
+      "retry": "刷新重试"
+    },
+    "send": {
+      "rate": "投递请求成功率",
+      "totals": "共 {total} 批，成功 {succeeded} 批",
+      "scope": "按本页提交的批次统计。系统暂未提供逐人送达回执。",
+      "lastFailed": "最近一次提交未成功。{reason}",
+      "reasons": "常见失败原因（按批次）"
+    },
+    "notify": {
+      "test": "测试",
+      "retest": "复测",
+      "close": "关闭",
+      "testing": "正在检测渠道接口…",
+      "reachable": "渠道接口可用",
+      "failed": "渠道检测失败",
+      "disabled": "渠道已停用",
+      "elapsed": "耗时 {ms} 毫秒",
+      "code": "状态码 {code}",
+      "scope": "仅读取该渠道的配置，未测试服务商的实际投递能力。"
+    },
+    "failure": {
+      "timeout": "请求超时，结果待确认",
+      "network": "网络连接异常",
+      "denied": "无访问权限",
+      "business": "服务端拒绝请求",
+      "server": "服务暂不可用",
+      "missing": "未找到对应渠道",
+      "unknown": "未能确认结果"
+    }
+  },
+  "c6CloudCi": {
+    "logs": {
+      "title": "日志器级别记录",
+      "source": "随概览刷新，记录当前实例的日志器快照和后续级别变更，保留最近 {count} 行。",
+      "level": "按生效级别筛选",
+      "keyword": "筛选并高亮关键词",
+      "pause": "暂停跟随",
+      "resume": "恢复跟随",
+      "pending": "新增 {count} 行",
+      "empty": "暂无匹配记录，请切换级别或重新查询",
+      "refreshFailed": "日志器刷新失败，已保留原记录。请重新查询。",
+      "numbers": "复制和导出时附带行号",
+      "copy": "复制可见行",
+      "copied": "已复制所选级别的记录",
+      "copyFailed": "复制失败，请检查剪贴板权限",
+      "download": "导出 .log",
+      "downloadFailed": "下载失败，请重试"
+    },
+    "charts": {
+      "failed": "健康图表加载失败",
+      "retryHint": "图表绘制失败，请重新加载。",
+      "ratio": "使用率",
+      "used": "已用 (%)",
+      "free": "可用 (%)",
+      "sla": "SLA 告警线 {value}%"
+    },
+    "fleet": {
+      "title": "集群概况",
+      "healthy": "健康服务 {count}",
+      "offline": "离线服务 {count}",
+      "degraded": "降级服务 {count}",
+      "alerts": "指标告警 {count}"
+    },
+    "poll": {
+      "running": "每 {seconds} 秒自动刷新",
+      "paused": "已手动暂停",
+      "hidden": "页面隐藏，已暂停",
+      "updated": "最近更新 {time}",
+      "pause": "暂停轮询",
+      "resume": "恢复轮询"
+    }
   }
 }

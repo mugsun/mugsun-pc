@@ -22,14 +22,20 @@
         <span class="hero-date tabular-nums">{{ todayDateText }}</span>
         <span v-if="updatedAt" class="refresh-time tabular-nums" role="status">
           {{ t('pages.dashboard.console.updatedAt', { time: updatedAt }) }}
+          <strong v-if="stale" class="stale-label" data-test="console-stale">
+            {{ t('c6DashAuth.console.stale') }}
+          </strong>
         </span>
         <ElButton
           data-gate-action="query"
           size="small"
+          aria-keyshortcuts="R"
+          :title="t('c6DashAuth.console.refreshHint')"
           :loading="refreshing"
           :disabled="saving"
           @click="refreshBusiness(true)"
         >
+          <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" aria-hidden="true" />
           {{ t('common.refresh') }}
         </ElButton>
         <div v-if="enabledModules.length" class="module-pills">
@@ -42,17 +48,36 @@
     </section>
 
     <ElAlert
-      v-if="overviewState.failed || shortcutsState.failed"
+      v-if="failedWidgets.length"
       class="console-partial-alert"
       type="warning"
       :closable="false"
       :title="t('pages.dashboard.console.partialFailure')"
-    />
+    >
+      <div class="failed-widgets">
+        <span>{{
+          failedWidgets
+            .map(({ key }) => t('c6DashAuth.console.widgets.' + key))
+            .join(t('c6DashAuth.console.separator'))
+        }}</span>
+        <ElButton
+          data-gate-action="query"
+          size="small"
+          :disabled="saving"
+          data-test="retry-failed-widgets"
+          @click="retryFailedWidgets"
+        >
+          <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" aria-hidden="true" />
+          {{ t('c6DashAuth.console.retryFailed') }}
+        </ElButton>
+      </div>
+    </ElAlert>
 
     <div class="console-grid">
       <div class="console-main">
         <ConsoleOverviewCards
           :overview="overview"
+          :deltas="deltas"
           :overview-loading="overviewLoading"
           :user-status-norm="userStatusNorm"
           @open="go"
@@ -78,6 +103,7 @@
               :pending="overviewState.pending"
               :overview-loading="overviewLoading"
               :log-unavailable="logUnavailable"
+              :deltas="activityDeltas"
               :today-oper-count="todayOperCount"
               :today-login-count="todayLoginCount"
               :activity-empty="activityEmpty"
@@ -389,6 +415,7 @@
     isOperLogSuccess,
     shouldShowRoleBadge
   } from './workbenchUtils'
+  import { usePageShortcuts } from '@/views/index/usePageShortcuts'
   import { useConsoleData } from './composables/useConsoleData'
   import { useConsoleHeader } from './composables/useConsoleHeader'
   import ConsoleSegmentSwitch from './components/ConsoleSegmentSwitch.vue'
@@ -452,6 +479,11 @@
     shortcutsLoading,
     refreshing,
     updatedAt,
+    stale,
+    deltas,
+    activityDeltas,
+    failedWidgets,
+    retryFailedWidgets,
     loadTodo,
     loadNotice,
     refreshBusiness,
@@ -487,6 +519,12 @@
   const queueViewAllPath = computed(() => {
     if (queueTab.value === 'todo') return '/system/flow-todo'
     return canOpen('/system/log') ? '/system/log' : ''
+  })
+
+  usePageShortcuts({
+    r: () => {
+      if (!refreshing.value && !saving.value && !editorVisible.value) refreshBusiness(true)
+    }
   })
 
   const pageRef = ref<HTMLElement>()

@@ -2,7 +2,7 @@
      列表/详情走 /api/system/track/error-issues*；组内事件仍用 /errors/detail。
      后端未合前 404 → 友好空态「后端未就绪」。不做 warm-flow。 -->
 <template>
-  <div class="track-error-issue-page art-full-height">
+  <div class="track-error-issue-page art-full-height rr-block" data-track-mask>
     <div class="track-toolbar">
       <ElSelect
         v-model="appKey"
@@ -57,7 +57,7 @@
 
       <ArtTable
         :loading="tableLoading"
-        :data="data as any[]"
+        :data="data"
         :columns="displayColumns"
         :pagination="pagination"
         @pagination:size-change="handleSizeChange"
@@ -70,10 +70,12 @@
     <ElDrawer
       v-model="detailVisible"
       size="min(760px, 100vw)"
+      class="rr-block"
+      data-track-mask
       :title="detailTitle"
       destroy-on-close
     >
-      <div v-loading="detailLoading" class="track-issue-detail">
+      <div v-loading="detailLoading" class="track-issue-detail rr-block" data-track-mask>
         <template v-if="detailError">
           <ArtEmptyState
             v-if="detailError.missing"
@@ -98,150 +100,43 @@
           </ElAlert>
         </template>
         <template v-else-if="detail">
-          <div class="track-detail-meta">
-            <ElTag size="small" :type="errorIssueStatusTagType(detail.status)" effect="plain">
-              {{ statusLabel(detail.status) }}
-            </ElTag>
-            <ElTag
-              v-if="releaseFlagKey(detail.releaseFlag)"
-              size="small"
-              :type="errorIssueReleaseFlagTagType(detail.releaseFlag)"
-              effect="plain"
-            >
-              {{ releaseFlagLabel(detail.releaseFlag) }}
-            </ElTag>
-            <ElTag size="small" type="danger" effect="plain">
-              {{ $t('pages.track.error.fingerprint') }} {{ detail.fingerprint || '-' }}
-            </ElTag>
-          </div>
-
-          <div class="track-issue-kv">
-            <span class="track-issue-k">{{ $t('pages.track.errorIssue.summary') }}</span>
-            <span>{{ errorIssueSummary(detail) }}</span>
-          </div>
-          <div class="track-issue-kv">
-            <span class="track-issue-k">Release</span>
-            <span>
-              {{ detail.firstRelease || '-' }}
-              <template v-if="detail.lastRelease && detail.lastRelease !== detail.firstRelease">
-                → {{ detail.lastRelease }}
-              </template>
-            </span>
-          </div>
-          <div class="track-issue-kv">
-            <span class="track-issue-k">{{ $t('pages.track.errorIssue.assignee') }}</span>
-            <span>{{ detail.assigneeName || detail.assigneeId || '-' }}</span>
-          </div>
-          <div class="track-issue-kv">
-            <span class="track-issue-k">{{ $t('pages.track.shared.count') }}</span>
-            <span>
-              {{
-                $t('pages.track.errorIssue.countLine', {
-                  events: detail.eventCount ?? '-',
-                  sessions: detail.sessionCount ?? '-',
-                  users: detail.userCount ?? '-'
-                })
-              }}
-            </span>
-          </div>
-          <div class="track-issue-kv">
-            <span class="track-issue-k">{{ $t('pages.track.shared.lastSeen') }}</span>
-            <span>{{ fmtTrackTime(detail.lastSeenAt as any) }}</span>
-          </div>
-          <div v-if="detail.latestUrlPath || detail.latestRoutePath" class="track-issue-kv">
-            <span class="track-issue-k">{{ $t('pages.track.shared.page') }}</span>
-            <span>
-              {{ detail.latestUrlPath || '-'
-              }}{{ $t('pages.track.error.routeSuffix', { route: detail.latestRoutePath || '-' }) }}
-            </span>
-          </div>
-          <div v-if="detail.latestStack" class="track-issue-kv">
-            <span class="track-issue-k">{{ $t('pages.track.error.stack') }}</span>
-            <pre class="art-code-pre art-code-pre--error track-issue-pre">{{
-              detail.latestStack
-            }}</pre>
-          </div>
-          <div v-if="detail.recentReleases && detail.recentReleases.length" class="track-issue-kv">
-            <span class="track-issue-k">{{ $t('pages.track.errorIssue.recentReleases') }}</span>
-            <span>{{ detail.recentReleases.join(', ') }}</span>
-          </div>
-
-          <div class="track-issue-actions">
-            <ElButton data-gate-action="edit" v-if="canEdit" type="primary" @click="openAssign">
-              <ArtSvgIcon icon="ri:user-add-line" class="btn-icon" />
-              {{ $t('pages.track.errorIssue.assign') }}
-            </ElButton>
-            <ElButton
-              data-gate-action="edit"
-              v-if="canEdit && detail.status !== 'RESOLVED'"
-              type="success"
-              @click="doResolve"
-            >
-              <ArtSvgIcon icon="ri:check-line" class="btn-icon" />
-              {{ $t('pages.track.errorIssue.resolve') }}
-            </ElButton>
-            <ElButton
-              data-gate-action="edit"
-              v-if="canEdit && detail.status === 'RESOLVED'"
-              @click="doReopen"
-            >
-              <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />
-              {{ $t('pages.track.errorIssue.reopen') }}
-            </ElButton>
-            <ElButton
-              data-gate-action="query"
-              v-if="canReplay && detail.latestSessionId?.trim()"
-              type="primary"
-              link
-              @click="openReplay(detail.latestSessionId, detail.lastSeenAt, detail.appKey)"
-            >
-              <ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />
-              {{ $t('pages.track.errorIssue.openReplay') }}
-            </ElButton>
-            <ElTooltip
-              v-else-if="canReplay"
-              :content="$t('pages.track.errorIssue.noSession')"
-              placement="top"
-            >
-              <span>
-                <ElButton data-gate-action="query" type="primary" link disabled
-                  ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
-                    $t('pages.track.errorIssue.openReplay')
-                  }}</ElButton
-                >
-              </span>
-            </ElTooltip>
-            <ElButton
-              data-gate-action="query"
-              v-if="canViewUser && hasIdentity(detail.latestDistinctId, detail.latestUserId)"
-              type="primary"
-              link
-              @click="openUser(detail.latestDistinctId, detail.appKey, detail.latestUserId)"
-            >
-              <ArtSvgIcon icon="ri:user-search-line" class="btn-icon" />
-              {{ $t('pages.track.errorIssue.openUser') }}
-            </ElButton>
-            <ElTooltip
-              v-else-if="canViewUser"
-              :content="$t('pages.track.errorIssue.noUser')"
-              placement="top"
-            >
-              <span>
-                <ElButton data-gate-action="query" type="primary" link disabled
-                  ><ArtSvgIcon icon="ri:user-search-line" class="btn-icon" />{{
-                    $t('pages.track.errorIssue.openUser')
-                  }}</ElButton
-                >
-              </span>
-            </ElTooltip>
-          </div>
-
+          <ElTag
+            v-if="releaseFlagKey(detail.releaseFlag)"
+            size="small"
+            :type="errorIssueReleaseFlagTagType(detail.releaseFlag)"
+            effect="plain"
+          >
+            {{ releaseFlagLabel(detail.releaseFlag) }}
+          </ElTag>
+          <IssueDiagnostics :detail="detail" :events="eventsData" :loading="eventsLoading">
+            <IssueActions
+              v-if="detailVisible"
+              :detail="detail"
+              :app-key="resolveIssueAppKey(detail)"
+              :can-replay="canReplay"
+              :can-view-user="canViewUser"
+              :has-user="hasIdentity(detail.latestDistinctId, detail.latestUserId)"
+              @replay="openReplay(detail.latestSessionId, detail.lastSeenAt, detail.appKey)"
+              @user="openUser(detail.latestDistinctId, detail.appKey, detail.latestUserId)"
+              @updated="reloadDetail"
+            />
+          </IssueDiagnostics>
+          <ElAlert
+            v-if="detail.fingerprint && eventsError"
+            type="error"
+            :closable="false"
+            :title="t('c6TrackRum.issue.eventsFailed')"
+          >
+            <ElButton data-gate-action="query" @click="fetchEventsData()">{{
+              t('pages.track.errorIssue.reload')
+            }}</ElButton>
+          </ElAlert>
           <!-- 组内最近错误事件（现有 errors/detail） -->
           <div v-if="detail.fingerprint" class="track-issue-events">
             <p class="track-issue-events-title">{{ $t('pages.track.errorIssue.relatedEvents') }}</p>
             <ArtTable
               :loading="eventsLoading"
-              :data="eventsData as any[]"
+              :data="eventsData"
               :columns="eventsColumns"
               :pagination="eventsPagination"
               @pagination:size-change="handleEventsSizeChange"
@@ -252,41 +147,6 @@
         </template>
       </div>
     </ElDrawer>
-
-    <!-- 指派对话框 -->
-    <ElDialog
-      v-model="assignVisible"
-      :title="$t('pages.track.errorIssue.assignTitle')"
-      width="min(420px, 94vw)"
-      destroy-on-close
-      :close-on-click-modal="false"
-    >
-      <ElSelect
-        v-model="assignUserId"
-        filterable
-        remote
-        clearable
-        :remote-method="searchAssignees"
-        :loading="assignSearching"
-        :placeholder="$t('pages.track.errorIssue.assigneePlaceholder')"
-        class="track-assign-select"
-      >
-        <ElOption v-for="u in assignOptions" :key="u.id" :label="u.label" :value="u.id" />
-      </ElSelect>
-      <p class="track-assign-hint">{{ $t('pages.track.errorIssue.assignClearHint') }}</p>
-      <template #footer>
-        <ElButton data-gate-ignore="shell" @click="assignVisible = false">{{
-          $t('pages.track.errorIssue.cancel')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="edit"
-          type="primary"
-          :loading="assignSaving"
-          @click="doAssign"
-          >{{ $t('pages.track.errorIssue.confirmAssign') }}</ElButton
-        >
-      </template>
-    </ElDialog>
 
     <ReplayPlayerDrawer
       v-model:visible="replayVisible"
@@ -307,18 +167,16 @@
   import { onBeforeRouteLeave } from 'vue-router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { useTable } from '@/hooks/core/useTable'
+  import IssueActions from './modules/IssueActions.vue'
+  import IssueDiagnostics from './modules/IssueDiagnostics.vue'
   import {
-    fetchAssignTrackErrorIssue,
-    fetchReopenTrackErrorIssue,
-    fetchResolveTrackErrorIssue,
+    type TrackErrorDetailRow,
     fetchTrackErrorDetail,
     fetchTrackErrorIssueDetail,
     fetchTrackErrorIssuePage
   } from '@/api/track'
-  import { fetchUserPage } from '@/api/user'
   import { fmtTrackTime, useTrackApp } from '@/views/track/shared/useTrackApp'
-  import ReplayPlayerDrawer from '@/views/track/shared/ReplayPlayerDrawer.vue'
-  import { hasPerm } from '@/utils/permission'
+  import ReplayPlayerDrawer from '../replay/modules/ReplayDiagnosticsDrawer.vue'
   import { isHttpError } from '@/utils/http/error'
   import {
     errorIssueReleaseFlagKey,
@@ -328,20 +186,18 @@
     errorIssueSummary,
     isErrorIssueBackendMissing,
     type ErrorIssueDetail,
+    type ErrorIssueRecord,
     type ErrorIssueStatus
   } from '../../error-issue'
   import {
     ElAlert,
     ElButton,
     ElCheckbox,
-    ElDialog,
     ElInput,
     ElMessage,
-    ElMessageBox,
     ElOption,
     ElSelect,
-    ElTag,
-    ElTooltip
+    ElTag
   } from 'element-plus'
 
   defineOptions({ name: 'TrackErrorIssue' })
@@ -358,8 +214,6 @@
   const { width: viewportWidth } = useWindowSize()
   const isNarrow = computed(() => viewportWidth.value <= 640)
 
-  // 读：登录即可 / 复用 sys:track-error:list；写：sys:track-error-issue:edit（boot 种子未合前超管可测）
-  const canEdit = computed(() => hasPerm('sys:track-error-issue:edit'))
   const {
     canReplay,
     canViewUser,
@@ -390,7 +244,7 @@
   }
 
   /** 包装列表 API：404 → 空列表 + backendMissing；其它错误仍抛出 */
-  const fetchPage = async (params: Record<string, any>) => {
+  const fetchPage = async (params: Parameters<typeof fetchTrackErrorIssuePage>[0]) => {
     try {
       const resp = await fetchTrackErrorIssuePage(params)
       backendMissing.value = false
@@ -435,14 +289,14 @@
           minWidth: 160,
           fixed: 'left',
           showOverflowTooltip: true,
-          formatter: (row: any) => errorIssueSummary(row)
+          formatter: (row: ErrorIssueRecord) => errorIssueSummary(row)
         },
         {
           prop: 'status',
           label: t('pages.track.shared.status'),
           width: 82,
           showOverflowTooltip: false,
-          formatter: (row: any) =>
+          formatter: (row: ErrorIssueRecord) =>
             h(
               ElTag,
               { size: 'small', type: errorIssueStatusTagType(row.status), effect: 'plain' },
@@ -454,7 +308,7 @@
           label: t('pages.track.errorIssue.releaseFlagLabel'),
           width: 96,
           showOverflowTooltip: false,
-          formatter: (row: any) => {
+          formatter: (row: ErrorIssueRecord) => {
             const key = errorIssueReleaseFlagKey(row.releaseFlag)
             if (!key) return row.regressed ? releaseFlagLabel('REGRESSED') : '-'
             return h(
@@ -470,25 +324,25 @@
         },
         {
           prop: 'lastRelease',
-          label: 'Release',
+          label: t('c6TrackRum.issue.release'),
           width: 96,
           className: 'font-mono-code',
           showOverflowTooltip: true,
-          formatter: (row: any) => row.lastRelease || row.firstRelease || '-'
+          formatter: (row: ErrorIssueRecord) => row.lastRelease || row.firstRelease || '-'
         },
         {
           prop: 'assigneeName',
           label: t('pages.track.errorIssue.assignee'),
           width: 96,
           showOverflowTooltip: true,
-          formatter: (row: any) => row.assigneeName || row.assigneeId || '-'
+          formatter: (row: ErrorIssueRecord) => row.assigneeName || row.assigneeId || '-'
         },
         {
           prop: 'lastSeenAt',
           label: t('pages.track.shared.lastSeen'),
           width: 152,
           className: 'tabular-nums',
-          formatter: (row: any) => fmtTrackTime(row.lastSeenAt)
+          formatter: (row: ErrorIssueRecord) => fmtTrackTime(row.lastSeenAt ?? undefined)
         },
         {
           prop: 'eventCount',
@@ -503,13 +357,13 @@
           label: t('pages.track.shared.operation'),
           width: 76,
           fixed: 'right',
-          formatter: (row: any) =>
+          formatter: (row: ErrorIssueRecord) =>
             h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })
         }
       ]
     },
     transform: {
-      responseAdapter: (resp: any) => ({
+      responseAdapter: (resp) => ({
         records: resp?.records ?? [],
         total: resp?.totalRow ?? 0,
         current: resp?.pageNumber ?? 1,
@@ -565,7 +419,7 @@
     })
   )
 
-  const resolveIssueAppKey = (row?: Record<string, any> | null): string => {
+  const resolveIssueAppKey = (row?: { appKey?: string } | null): string => {
     return String(appKey.value || row?.appKey || detail.value?.appKey || '').trim()
   }
 
@@ -585,7 +439,10 @@
       void showDetail(detailError.value)
     }
   }
-  const showDetail = async (row: Record<string, any>): Promise<void> => {
+  const showDetail = async (row: {
+    id: ErrorIssueRecord['id']
+    appKey?: string
+  }): Promise<void> => {
     if (row?.id === undefined || row?.id === null || row?.id === '') {
       ElMessage.warning(t('pages.track.errorIssue.needId'))
       return
@@ -600,11 +457,13 @@
     detailVisible.value = true
     detailLoading.value = true
     detailError.value = undefined
+    cancelEvents?.()
+    clearEvents?.()
     detail.value = null
     try {
       const resp = await fetchTrackErrorIssueDetail(target)
       if (generation !== detailGeneration) return
-      if (!resp) throw new Error()
+      if (!resp || (resp.appKey && resp.appKey !== issueAppKey)) throw new Error()
       detail.value = resp
       if (detail.value?.fingerprint) {
         replaceEventsParams({
@@ -630,6 +489,9 @@
   // 组内事件（现有 errors/detail）
   const {
     columns: eventsColumns,
+    error: eventsError,
+    clearData: clearEvents,
+    cancelRequest: cancelEvents,
     data: eventsData,
     loading: eventsLoading,
     pagination: eventsPagination,
@@ -656,7 +518,7 @@
           width: 176,
           fixed: 'left',
           className: 'tabular-nums',
-          formatter: (row: any) => fmtTrackTime(row.time)
+          formatter: (row: TrackErrorDetailRow) => fmtTrackTime(row.time)
         },
         {
           prop: 'message',
@@ -673,7 +535,7 @@
         },
         {
           prop: 'release',
-          label: 'Release',
+          label: t('c6TrackRum.issue.release'),
           width: 110,
           className: 'font-mono-code',
           showOverflowTooltip: true
@@ -681,7 +543,7 @@
       ]
     },
     transform: {
-      responseAdapter: (resp: any) => ({
+      responseAdapter: (resp) => ({
         records: resp?.records ?? [],
         total: resp?.totalRow ?? 0,
         current: resp?.pageNumber ?? 1,
@@ -689,41 +551,6 @@
       })
     }
   })
-
-  // ===== 指派 / 解决 / 重开（保持 string 避免 64 位 Snowflake ID 经 Number 丢精度） =====
-  const assignVisible = ref(false)
-  const assignUserId = ref<string | undefined>(undefined)
-  const assignOptions = ref<Array<{ id: string; label: string }>>([])
-  const assignSearching = ref(false)
-  const assignSaving = ref(false)
-
-  const openAssign = (): void => {
-    assignUserId.value =
-      detail.value?.assigneeId !== undefined && detail.value?.assigneeId !== null
-        ? String(detail.value.assigneeId)
-        : undefined
-    if (assignUserId.value && detail.value?.assigneeName) {
-      assignOptions.value = [{ id: assignUserId.value, label: String(detail.value.assigneeName) }]
-    }
-    assignVisible.value = true
-  }
-
-  const searchAssignees = async (keyword: string): Promise<void> => {
-    assignSearching.value = true
-    try {
-      const resp: any = await fetchUserPage({
-        pageNum: 1,
-        pageSize: 20,
-        username: keyword || undefined
-      })
-      assignOptions.value = (resp?.records ?? []).map((u: any) => ({
-        id: String(u.id),
-        label: `${u.nickname || u.username} (@${u.username})`
-      }))
-    } finally {
-      assignSearching.value = false
-    }
-  }
 
   const reloadDetail = async (): Promise<void> => {
     if (!detail.value?.id) return
@@ -734,99 +561,9 @@
     await loadPage()
   }
 
-  const doAssign = async (): Promise<void> => {
-    if (!detail.value?.id) return
-    const issueAppKey = resolveIssueAppKey(detail.value)
-    if (!issueAppKey) {
-      ElMessage.warning(t('pages.track.errorIssue.needAppKey'))
-      return
-    }
-    assignSaving.value = true
-    try {
-      await fetchAssignTrackErrorIssue({
-        id: detail.value.id,
-        appKey: issueAppKey,
-        assigneeId: assignUserId.value ?? null
-      })
-      assignVisible.value = false
-      await reloadDetail()
-    } catch (err) {
-      if (isErrorIssueBackendMissing(err) || (isHttpError(err) && err.code === 404)) {
-        ElMessage.warning(t('pages.track.errorIssue.backendMissing'))
-        return
-      }
-      throw err
-    } finally {
-      assignSaving.value = false
-    }
-  }
-
-  const doResolve = async (): Promise<void> => {
-    if (!detail.value?.id) return
-    const issueAppKey = resolveIssueAppKey(detail.value)
-    if (!issueAppKey) {
-      ElMessage.warning(t('pages.track.errorIssue.needAppKey'))
-      return
-    }
-    try {
-      await ElMessageBox.confirm(
-        t('pages.track.errorIssue.resolveConfirm'),
-        t('pages.track.errorIssue.resolve'),
-        { type: 'warning' }
-      )
-    } catch {
-      return
-    }
-    try {
-      await fetchResolveTrackErrorIssue({
-        id: detail.value.id,
-        appKey: issueAppKey
-      })
-      await reloadDetail()
-    } catch (err) {
-      if (isErrorIssueBackendMissing(err) || (isHttpError(err) && err.code === 404)) {
-        ElMessage.warning(t('pages.track.errorIssue.backendMissing'))
-        return
-      }
-      throw err
-    }
-  }
-
-  const doReopen = async (): Promise<void> => {
-    if (!detail.value?.id) return
-    const issueAppKey = resolveIssueAppKey(detail.value)
-    if (!issueAppKey) {
-      ElMessage.warning(t('pages.track.errorIssue.needAppKey'))
-      return
-    }
-    try {
-      await ElMessageBox.confirm(
-        t('pages.track.errorIssue.reopenConfirm'),
-        t('pages.track.errorIssue.reopen'),
-        { type: 'warning' }
-      )
-    } catch {
-      return
-    }
-    try {
-      await fetchReopenTrackErrorIssue({
-        id: detail.value.id,
-        appKey: issueAppKey
-      })
-      await reloadDetail()
-    } catch (err) {
-      if (isErrorIssueBackendMissing(err) || (isHttpError(err) && err.code === 404)) {
-        ElMessage.warning(t('pages.track.errorIssue.backendMissing'))
-        return
-      }
-      throw err
-    }
-  }
-
   const closeOverlays = (): void => {
     detailVisible.value = false
     replayVisible.value = false
-    assignVisible.value = false
   }
 
   watch(appKey, closeOverlays)
@@ -886,41 +623,6 @@
       }
     }
 
-    .track-detail-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      margin-bottom: 12px;
-    }
-
-    .track-issue-kv {
-      display: flex;
-      gap: 12px;
-      margin-bottom: 10px;
-      font-size: 13px;
-
-      .track-issue-k {
-        flex-shrink: 0;
-        width: 72px;
-        color: var(--el-text-color-secondary);
-      }
-    }
-
-    .track-issue-pre {
-      flex: 1;
-      min-width: 0;
-      max-height: 240px;
-    }
-
-    .track-issue-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      margin: 16px 0;
-    }
-
     .track-issue-events {
       margin-top: 8px;
 
@@ -929,16 +631,6 @@
         font-size: 14px;
         font-weight: 600;
       }
-    }
-
-    .track-assign-select {
-      width: 100%;
-    }
-
-    .track-assign-hint {
-      margin: 8px 0 0;
-      font-size: 12px;
-      color: var(--el-text-color-secondary);
     }
   }
 </style>

@@ -36,7 +36,7 @@
       <ElSkeleton v-if="loading" :rows="3" animated data-test="changelog-loading" />
       <!-- 加载失败：卡片内错误态 + 重试；不弹全局 toast，后端原文只进 console -->
       <div v-else-if="loadError" class="changelog-error" data-test="changelog-error">
-        <ElIcon class="changelog-error__icon"><CircleCloseFilled /></ElIcon>
+        <ArtSvgIcon class="changelog-error__icon" icon="ri:error-warning-line" aria-hidden="true" />
         <p class="changelog-error__text" data-test="changelog-error-text">
           {{ loadErrorLead
           }}<span class="changelog-error__id" data-test="changelog-error-id">{{
@@ -96,8 +96,9 @@
 
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { onMounted, onUnmounted } from 'vue'
-  import { CircleCloseFilled } from '@element-plus/icons-vue'
+  import { inject, onMounted, onUnmounted, watchSyncEffect } from 'vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import { changelogRetryKey } from './composables/consoleCard'
   import { useI18n } from 'vue-i18n'
   import { fetchChangelogRecent } from '@/api/feedback'
   import { useChangelogRecent, type ChangelogType } from './useChangelogRecent'
@@ -142,6 +143,16 @@
     currentVersion: appVersion
   })
 
+  const retry = inject(changelogRetryKey, null)
+  if (retry) {
+    watchSyncEffect(() => {
+      retry.value = loadError.value && !loading.value ? reload : null
+    })
+    onUnmounted(() => {
+      retry.value = null
+    })
+  }
+
   onMounted(reload)
   onUnmounted(invalidate)
 </script>
@@ -149,11 +160,14 @@
 <style lang="scss" scoped>
   /*
    * 「有新版本」文字色用局部变量，不动全局 --el-color-warning。
-   * 浅色取 #9a5b00（对比度 > 5.2:1），暗色取 #fbbf24（对比度 > 10:1）。
    */
   .changelog-card {
-    --changelog-update-color: #9a5b00;
-    --changelog-update-bg: rgb(217 119 6 / 10%);
+    --changelog-update-color: color-mix(
+      in srgb,
+      var(--el-color-warning) 45%,
+      var(--el-text-color-primary)
+    );
+    --changelog-update-bg: color-mix(in srgb, var(--el-color-warning) 10%, transparent);
 
     display: flex;
     flex-direction: column;
@@ -165,8 +179,8 @@
   }
 
   html.dark .changelog-card {
-    --changelog-update-color: #fbbf24;
-    --changelog-update-bg: rgb(251 191 36 / 12%);
+    --changelog-update-color: var(--el-color-warning);
+    --changelog-update-bg: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
 
     box-shadow:
       var(--art-card-shadow),

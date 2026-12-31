@@ -1,6 +1,6 @@
 <!-- 404页面 -->
 <template>
-  <ArtException
+  <ExceptionPage
     :data="{
       code: '404',
       title: '404',
@@ -11,5 +11,7 @@
 </template>
 
 <script setup lang="ts">
+  import ExceptionPage from '../ExceptionPage.vue'
+
   defineOptions({ name: 'Exception404' })
 </script>

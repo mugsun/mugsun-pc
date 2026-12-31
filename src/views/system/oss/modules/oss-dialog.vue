@@ -3,6 +3,8 @@
   <ElDialog
     v-model="dialogVisible"
     :before-close="beforeClose"
+    :close-on-press-escape="!saving"
+    :show-close="!saving"
     :title="type === 'add' ? $t('pages.system.oss.addBtn') : $t('pages.system.oss.editTitle')"
     width="min(680px, 94vw)"
     align-center
@@ -14,6 +16,8 @@
       :model="formData"
       :rules="rules"
       :label-width="formLabelWidth"
+      :label-position="width <= 640 ? 'top' : 'right'"
+      :disabled="saving"
       class="oss-dialog-form"
       autocomplete="off"
     >
@@ -52,7 +56,11 @@
             <ElInput
               v-model="formData.ossDomain"
               :placeholder="$t('pages.system.oss.domainPlaceholder')"
-            />
+            >
+              <template v-if="isSafeUrl(formData.ossDomain)" #suffix>
+                <CopyUrlButton compact :url="formData.ossDomain" />
+              </template>
+            </ElInput>
           </ElFormItem>
         </ElCol>
         <ElCol v-if="formData.category === 'local'" :span="24">
@@ -69,7 +77,11 @@
               <ElInput
                 v-model="formData.endpoint"
                 :placeholder="$t('pages.system.oss.endpointPlaceholder')"
-              />
+              >
+                <template v-if="isSafeUrl(formData.endpoint)" #suffix>
+                  <CopyUrlButton compact :url="formData.endpoint" />
+                </template>
+              </ElInput>
             </ElFormItem>
           </ElCol>
           <ElCol :xs="24" :sm="12">
@@ -114,6 +126,12 @@
           </ElFormItem>
         </ElCol>
       </ElRow>
+      <ElAlert
+        v-if="saveFailed"
+        type="error"
+        :closable="false"
+        :title="t('c6JobOss.job.saveFailed')"
+      />
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
@@ -134,16 +152,27 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
+  import { useWindowSize } from '@vueuse/core'
+  import type { DialogType } from '@/types'
+  import CopyUrlButton from '../../attach/modules/copy-url-button.vue'
+  import { isSafeUrl } from '../../attach/filePreflight'
+
+  import type { fetchSaveOss } from '@/api/system-manage'
+
+  type OssForm = Parameters<typeof fetchSaveOss>[0]
+  const { width } = useWindowSize()
+
   interface Props {
     visible: boolean
-    type: string
-    ossData?: Record<string, any>
+    type: DialogType
+    ossData?: OssForm
     saving?: boolean
+    saveFailed?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: OssForm): void
   }
 
   const props = withDefaults(defineProps<Props>(), { saving: false })
@@ -159,7 +188,7 @@
 
   const formRef = ref<FormInstance>()
 
-  const defaults = (): Record<string, any> => ({
+  const defaults = (): OssForm => ({
     id: undefined,
     name: '',
     ossCode: '',
@@ -173,7 +202,7 @@
     remark: ''
   })
 
-  const formData = reactive<Record<string, any>>(defaults())
+  const formData = reactive<OssForm>(defaults())
 
   const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
     enabled: dialogVisible,
@@ -185,9 +214,25 @@
     })
 
   const rules = computed<FormRules>(() => ({
-    name: [{ required: true, message: t('pages.system.oss.namePlaceholder'), trigger: 'blur' }],
-    ossCode: [{ required: true, message: t('pages.system.oss.ruleCode'), trigger: 'blur' }],
-    category: [{ required: true, message: t('pages.system.oss.ruleCategory'), trigger: 'change' }]
+    name: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.oss.namePlaceholder'),
+        trigger: 'blur'
+      }
+    ],
+    ossCode: [
+      { required: true, whitespace: true, message: t('pages.system.oss.ruleCode'), trigger: 'blur' }
+    ],
+    category: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.oss.ruleCategory'),
+        trigger: 'change'
+      }
+    ]
   }))
 
   watch(
@@ -202,11 +247,15 @@
     { immediate: true }
   )
 
+  const validating = ref(false)
   const handleSubmit = async () => {
-    if (!formRef.value || props.saving) return
-    const valid = await formRef.value.validate().catch(() => false)
-    if (valid) {
-      emit('submit', { ...formData })
+    if (!formRef.value || props.saving || validating.value) return
+    validating.value = true
+    try {
+      const valid = await formRef.value.validate().catch(() => false)
+      if (valid && props.visible && !props.saving) emit('submit', { ...formData })
+    } finally {
+      validating.value = false
     }
   }
 </script>
@@ -214,7 +263,13 @@
 <style lang="scss" scoped>
   .oss-dialog-form {
     :deep(.el-form-item) {
-      margin-bottom: 18px;
+      margin-bottom: 20px;
+    }
+
+    :deep(.el-form-item__error) {
+      position: static;
+      width: 100%;
+      line-height: 1.4;
     }
   }
 </style>

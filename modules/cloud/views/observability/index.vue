@@ -532,7 +532,7 @@
   .cloud-iframe {
     width: 100%;
     height: 620px;
-    background: #fff;
+    background: var(--el-color-white);
     border: 1px solid var(--art-card-border);
     border-radius: var(--art-radius-md, 8px);
 

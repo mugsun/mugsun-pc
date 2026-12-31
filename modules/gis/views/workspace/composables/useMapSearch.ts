@@ -125,8 +125,11 @@ export function useMapSearch(workspace: WorkspaceMap) {
       ElMessage.warning(t('pages.gis.locateDenied'))
       return
     }
+    const generation = runtime.loadGeneration
+    const current = () => runtime.workspaceActive && generation === runtime.loadGeneration
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!current()) return
         const center: [number, number] = [pos.coords.longitude, pos.coords.latitude]
         if (runtime.olMap && runtime.olApi) {
           runtime.olApi.setOlView(
@@ -149,7 +152,9 @@ export function useMapSearch(workspace: WorkspaceMap) {
           )
         }
       },
-      () => ElMessage.warning(t('pages.gis.locateDenied')),
+      () => {
+        if (current()) ElMessage.warning(t('pages.gis.locateDenied'))
+      },
       { enableHighAccuracy: true, timeout: 8000 }
     )
   }

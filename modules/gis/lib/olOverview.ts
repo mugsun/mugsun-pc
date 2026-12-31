@@ -15,6 +15,15 @@ export function attachOverview(map: OlMap): OlOverviewHandle {
   let control: OverviewMap | undefined
   let on = false
 
+  const release = () => {
+    if (!control) return
+    const overview = control.getOverviewMap()
+    map.removeControl(control)
+    control.dispose()
+    overview.dispose()
+    control = undefined
+  }
+
   const cloneBases = (): BaseLayer[] =>
     map
       .getLayers()
@@ -31,10 +40,7 @@ export function attachOverview(map: OlMap): OlOverviewHandle {
         return
       }
       on = enabled
-      if (control) {
-        map.removeControl(control)
-        control = undefined
-      }
+      release()
       if (!enabled) {
         return
       }
@@ -53,10 +59,7 @@ export function attachOverview(map: OlMap): OlOverviewHandle {
     },
     enabled: () => on,
     destroy: () => {
-      if (control) {
-        map.removeControl(control)
-        control = undefined
-      }
+      release()
       on = false
     }
   }

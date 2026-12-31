@@ -12,17 +12,23 @@
       <span class="metric-dot metric-dot--oper" aria-hidden="true"></span>
       <span class="trend-metric__label">{{ $t('pages.dashboard.console.todayOperLabel') }}</span>
       <strong class="trend-metric__val">{{ todayOperCount ?? '—' }}</strong>
+      <ConsoleDeltaBadge :delta="deltas.oper" daily />
     </span>
     <span class="trend-metric">
       <span class="metric-dot metric-dot--login" aria-hidden="true"></span>
       <span class="trend-metric__label">{{ $t('pages.dashboard.console.todayLoginLabel') }}</span>
       <strong class="trend-metric__val">{{ todayLoginCount ?? '—' }}</strong>
+      <ConsoleDeltaBadge :delta="deltas.login" daily />
     </span>
   </div>
 </template>
 
 <script setup lang="ts">
+  import ConsoleDeltaBadge from './ConsoleDeltaBadge.vue'
+  import type { KpiDelta } from '../composables/consoleMetrics'
+
   defineProps<{
+    deltas: { login: KpiDelta | null; oper: KpiDelta | null }
     pending: boolean
     overviewLoading: boolean
     logUnavailable: boolean
@@ -43,6 +49,7 @@
 
     .trend-metric {
       display: inline-flex;
+      flex-wrap: wrap;
       gap: 5px;
       align-items: center;
       font-size: 12px;

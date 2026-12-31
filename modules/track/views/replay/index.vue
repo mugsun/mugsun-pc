@@ -1,6 +1,6 @@
 <!-- 会话回放：回放会话列表（开始时间/时长/页面/事件/大小/错误标/入口页/访客）+ 播放器抽屉 -->
 <template>
-  <div class="track-replay-page art-full-height">
+  <div class="track-replay-page art-full-height rr-block" data-track-mask>
     <!-- 工具栏：应用选择（看板共享选中态）+ 错误会话筛选 -->
     <div class="track-toolbar">
       <ElSelect
@@ -22,7 +22,7 @@
 
       <ArtTable
         :loading="loading"
-        :data="data as any[]"
+        :data="data"
         :columns="displayColumns"
         :pagination="pagination"
         :empty-text="emptyText"
@@ -32,8 +32,9 @@
       </ArtTable>
     </ElCard>
 
-    <!-- 播放器抽屉（与错误详情共用组件） -->
-    <ReplayPlayerDrawer
+    <ReplayDiagnosticsDrawer
+      :offset="offset"
+      :segment="segment"
       v-model:visible="playerVisible"
       :session-id="currentSessionId"
       :app-key="currentAppKey"
@@ -47,14 +48,15 @@
   import { useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave, useRoute } from 'vue-router'
   import { useTable } from '@/hooks/core/useTable'
-  import { fetchTrackReplayPage } from '@/api/track'
+  import { fetchTrackReplayPage, type TrackReplayRow } from '@/api/track'
   import {
     fmtTrackDuration,
     fmtTrackSize,
     fmtTrackTime,
     useTrackApp
   } from '@/views/track/shared/useTrackApp'
-  import ReplayPlayerDrawer from '@/views/track/shared/ReplayPlayerDrawer.vue'
+  import ReplayDiagnosticsDrawer from './modules/ReplayDiagnosticsDrawer.vue'
+  import { readOffset } from './modules/replay-helpers'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { hasPerm } from '@/utils/permission'
   import { ElMessage, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElTag } from 'element-plus'
@@ -66,7 +68,7 @@
   const { appOptions, selectedApp, appKey, appsLoading } = useTrackApp()
   const route = useRoute()
   const initialRoutePath = route.path
-  const initialQueryApp = String(route.query.appKey || '').trim()
+  const initialQueryApp = typeof route.query.appKey === 'string' ? route.query.appKey.trim() : ''
   if (initialQueryApp && initialQueryApp !== appKey.value) {
     appKey.value = initialQueryApp
   }
@@ -106,7 +108,7 @@
           width: 148,
           fixed: 'left',
           className: 'tabular-nums',
-          formatter: (row: any) => fmtTrackTime(row.startTime)
+          formatter: (row: TrackReplayRow) => fmtTrackTime(row.startTime ?? undefined)
         },
         {
           prop: 'durationMs',
@@ -115,7 +117,7 @@
           align: 'right',
           headerAlign: 'right',
           className: 'tabular-nums',
-          formatter: (row: any) => fmtTrackDuration(row.durationMs)
+          formatter: (row: TrackReplayRow) => fmtTrackDuration(row.durationMs)
         },
         {
           prop: 'pageCount',
@@ -140,7 +142,7 @@
           align: 'right',
           headerAlign: 'right',
           className: 'tabular-nums',
-          formatter: (row: any) => fmtTrackSize(row.sizeBytes)
+          formatter: (row: TrackReplayRow) => fmtTrackSize(row.sizeBytes)
         },
         {
           prop: 'hasError',
@@ -149,7 +151,7 @@
           align: 'center',
           headerAlign: 'center',
           showOverflowTooltip: false,
-          formatter: (row: any) =>
+          formatter: (row: TrackReplayRow) =>
             row.hasError === 1
               ? h(ElTag, { type: 'danger', size: 'small', effect: 'plain' }, () =>
                   t('pages.track.shared.hasError')
@@ -164,7 +166,7 @@
           minWidth: 130,
           className: 'font-mono-code',
           showOverflowTooltip: true,
-          formatter: (row: any) => row.entryPath || '-'
+          formatter: (row: TrackReplayRow) => row.entryPath || '-'
         },
         {
           prop: 'distinctId',
@@ -172,7 +174,7 @@
           minWidth: 112,
           className: 'font-mono-code',
           showOverflowTooltip: true,
-          formatter: (row: any) => row.distinctId || '-'
+          formatter: (row: TrackReplayRow) => row.distinctId || '-'
         },
         {
           prop: 'operation',
@@ -180,7 +182,7 @@
           width: 72,
           fixed: 'right',
           // 操作列由 h() 渲染（指令够不到），用 hasPerm() 按真实权限码门控
-          formatter: (row: any) =>
+          formatter: (row: TrackReplayRow) =>
             hasPerm('sys:track-replay:view')
               ? h(ArtButtonTable, {
                   gateAction: 'query',
@@ -194,7 +196,7 @@
       ]
     },
     transform: {
-      responseAdapter: (resp: any) => ({
+      responseAdapter: (resp) => ({
         records: resp?.records ?? [],
         total: resp?.totalRow ?? 0,
         current: resp?.pageNumber ?? 1,
@@ -209,7 +211,7 @@
 
   const loadPage = async (): Promise<void> => {
     if (!appKey.value) return
-    const params: Record<string, any> = {
+    const params: Parameters<typeof fetchTrackReplayPage>[0] = {
       appKey: appKey.value,
       pageNum: 1,
       pageSize: pagination.size || 20
@@ -242,7 +244,12 @@
   const currentSessionId = ref('')
   const currentAppKey = ref('')
 
-  const play = (row: Record<string, any>): void => {
+  const offset = ref<number>()
+  const segment = ref<number>()
+  const play = (row: TrackReplayRow): void => {
+    if (!hasPerm('sys:track-replay:view') || !row.sessionId?.trim()) return
+    offset.value = undefined
+    segment.value = undefined
     currentAppKey.value = String(row.appKey || appKey.value)
     currentSessionId.value = String(row.sessionId ?? '')
     playerVisible.value = true
@@ -251,13 +258,15 @@
   /** 问数据等入口：?sessionId=&appKey= → 对齐应用并打开播放抽屉（KeepAlive + :key="route.path" 复用下仅本页路径响应） */
   const applyReplayQuery = (): void => {
     if (route.path !== initialRoutePath) return
-    const qApp = String(route.query.appKey || '').trim()
+    const qApp = typeof route.query.appKey === 'string' ? route.query.appKey.trim() : ''
     if (qApp && qApp !== appKey.value) appKey.value = qApp
-    const sid = String(route.query.sessionId || '').trim()
+    const sid = typeof route.query.sessionId === 'string' ? route.query.sessionId.trim() : ''
     if (!sid || !hasPerm('sys:track-replay:view')) {
       playerVisible.value = false
       return
     }
+    offset.value = readOffset(route.query.t)
+    segment.value = readOffset(route.query.segment)
     currentAppKey.value = qApp
     currentSessionId.value = sid
     playerVisible.value = true
@@ -265,7 +274,13 @@
 
   onMounted(applyReplayQuery)
   watch(
-    () => [route.path, route.query.sessionId, route.query.appKey],
+    () => [
+      route.path,
+      route.query.sessionId,
+      route.query.appKey,
+      route.query.t,
+      route.query.segment
+    ],
     () => applyReplayQuery()
   )
 

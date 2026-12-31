@@ -6,22 +6,28 @@ import type { ColumnOption } from '@/types/component'
 /** 改分段内容、启用停用要的权限码，和后端 /segment/submit、/segment/status 查的是同一个 */
 export const KB_SEGMENT_EDIT_PERM = 'ai:kb-seg:edit'
 
+/** loadSegs 会过滤无 id 的记录，并补齐正文和启用状态。 */
+export type KbSegmentRow = ApiRow<'AiKnowledgeSegment'> & {
+  content: string
+  enabled: number
+}
+
 export interface KbSegmentColumnDeps {
   t: (key: string) => string
   /** 当前账号有没有 KB_SEGMENT_EDIT_PERM；没有就只能看 */
   canEdit: boolean
-  statusTag: (status: string) => {
+  statusTag: (status?: string) => {
     type: 'success' | 'danger' | 'warning' | 'info'
     label: string
   }
-  onToggle: (row: any, enabled: boolean) => void
-  onEdit: (row: any) => void
+  onToggle: (row: KbSegmentRow, enabled: boolean) => void
+  onEdit: (row: KbSegmentRow) => void
 }
 
 /** 分段表格的列。没有编辑权限时启用开关只显示状态、不能点，也没有操作列 */
-export function kbSegmentColumns(deps: KbSegmentColumnDeps): ColumnOption[] {
+export function kbSegmentColumns(deps: KbSegmentColumnDeps): ColumnOption<KbSegmentRow>[] {
   const { t, canEdit, statusTag, onToggle, onEdit } = deps
-  const cols: ColumnOption[] = [
+  const cols: ColumnOption<KbSegmentRow>[] = [
     { prop: 'seq', label: '#', width: 64, fixed: 'left', className: 'tabular-nums' },
     { prop: 'content', label: t('aiKbDetail.content'), minWidth: 280, showOverflowTooltip: true },
     {
@@ -37,7 +43,7 @@ export function kbSegmentColumns(deps: KbSegmentColumnDeps): ColumnOption[] {
       label: t('aiKbDetail.colVector'),
       width: 104,
       showOverflowTooltip: false,
-      formatter: (row: any) => {
+      formatter: (row) => {
         const tag = statusTag(row.vectorStatus)
         return h(ElTag, { type: tag.type, size: 'small' }, () => tag.label)
       }
@@ -47,7 +53,7 @@ export function kbSegmentColumns(deps: KbSegmentColumnDeps): ColumnOption[] {
       label: t('aiKbDetail.enabled'),
       width: 100,
       showOverflowTooltip: false,
-      formatter: (row: any) =>
+      formatter: (row) =>
         h(ElSwitch, {
           modelValue: row.enabled === 1,
           disabled: !canEdit,
@@ -65,7 +71,7 @@ export function kbSegmentColumns(deps: KbSegmentColumnDeps): ColumnOption[] {
       label: t('aiKbDetail.colActions'),
       width: 104,
       fixed: 'right',
-      formatter: (row: any) =>
+      formatter: (row) =>
         h(
           ElButton,
           {

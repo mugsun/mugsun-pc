@@ -19,6 +19,7 @@
           <ArtCountTo v-else-if="s.count != null" :target="s.count" :duration="520" />
           <span v-else>—</span>
         </div>
+        <ConsoleDeltaBadge :delta="deltas[s.key]" />
         <ArtSvgIcon v-if="s.path" icon="ri:arrow-right-s-line" class="stat-arrow" />
       </div>
 
@@ -41,6 +42,8 @@
 </template>
 
 <script setup lang="ts">
+  import ConsoleDeltaBadge from './ConsoleDeltaBadge.vue'
+  import type { OverviewDeltas } from '../composables/consoleMetrics'
   import ArtCountTo from '@/components/core/text-effect/art-count-to/index.vue'
   import ArtKpiIcon, { type KpiIconName } from '@/components/core/base/art-kpi-icon/index.vue'
 
@@ -55,13 +58,14 @@
   const props = defineProps<{
     overview: ReturnType<typeof workbenchSummary>
     overviewLoading: boolean
+    deltas: OverviewDeltas
     userStatusNorm: NormalizedUserStatus
   }>()
   const emit = defineEmits<{ open: [path: string] }>()
   const { t } = useI18n()
   const statTiles = computed<
     Array<{
-      key: string
+      key: keyof OverviewDeltas
       label: string
       count: number | null
       path: string
@@ -227,19 +231,22 @@
 
       .stat-bottom {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
-        align-items: baseline;
+        align-items: center;
         justify-content: space-between;
         margin-top: 8px;
       }
 
       .stat-count {
+        margin-right: auto;
         font-size: 28px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
         line-height: 1.15;
         color: var(--art-gray-900);
         letter-spacing: -0.025em;
+        overflow-wrap: anywhere;
       }
 
       .stat-skeleton {

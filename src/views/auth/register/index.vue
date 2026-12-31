@@ -44,12 +44,20 @@
                   type="password"
                   autocomplete="new-password"
                   show-password
+                  @keydown="updateCapsLock"
+                  @keyup="updateCapsLock"
+                  @blur="resetCapsLock"
                 >
                   <template #prefix>
                     <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
                   </template>
                 </ElInput>
               </ElFormItem>
+              <p v-if="capsLockOn" role="status" class="caps-lock-hint">
+                <ArtSvgIcon icon="ri:error-warning-line" aria-hidden="true" />
+                {{ t('c6DashAuth.auth.capsLock') }}
+              </p>
+              <AuthPasswordStrength v-if="formData.password" :policy="policy" />
 
               <ElFormItem prop="confirmPassword">
                 <ElInput
@@ -59,6 +67,9 @@
                   type="password"
                   autocomplete="new-password"
                   show-password
+                  @keydown="updateCapsLock"
+                  @keyup="updateCapsLock"
+                  @blur="resetCapsLock"
                 >
                   <template #prefix>
                     <ArtSvgIcon icon="ri:lock-2-line" class="auth-input-icon" />
@@ -143,6 +154,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useCapsLock } from '../composables/useCapsLock'
+  import { passwordPolicy } from '@/views/system/user-center/passwordPolicy'
+  import AuthPasswordStrength from '../components/AuthPasswordStrength.vue'
   import { useI18n } from 'vue-i18n'
   import AuthBrandLogo from '@/components/core/views/login/AuthBrandLogo.vue'
   import { useAuthStage } from '@/hooks/core/useAuthStage'
@@ -170,9 +184,9 @@
 
   const USERNAME_MIN_LENGTH = 3
   const USERNAME_MAX_LENGTH = 20
-  const PASSWORD_MIN_LENGTH = 6
 
   const { t, locale } = useI18n()
+  const { capsLockOn, updateCapsLock, resetCapsLock } = useCapsLock()
   const { authLayout, authCopyright } = useAuthStage()
   const router = useRouter()
   const formRef = ref<FormInstance>()
@@ -192,6 +206,8 @@
     agreement: false
   })
 
+  const policy = computed(() => passwordPolicy(formData.password, formData.confirmPassword))
+
   // 验证码闸门（防批量注册，与登录同机制）：行为验证码 / 关闭；config 拿不到时显示错误态（不回落）
   const captchaGate = useCaptchaGate('register')
   onMounted(() => captchaGate.loadConfig())
@@ -200,7 +216,7 @@
    * 验证密码
    * 当密码输入后，如果确认密码已填写，则触发确认密码的验证
    */
-  const validatePassword = (_rule: any, value: string, callback: (error?: Error) => void) => {
+  const validatePassword = (_rule: unknown, value: string, callback: (error?: Error) => void) => {
     if (!value) {
       callback(new Error(t('register.rule.passwordRequired')))
       return
@@ -210,6 +226,8 @@
       void formRef.value?.validateField('confirmPassword').catch(() => {})
     }
 
+    const { checks, kindCount } = policy.value
+    if (!checks.length || kindCount < 3) return callback(new Error(t('c6DashAuth.auth.policy')))
     callback()
   }
 
@@ -218,7 +236,7 @@
    * 检查确认密码是否与密码一致
    */
   const validateConfirmPassword = (
-    _rule: any,
+    _rule: unknown,
     value: string,
     callback: (error?: Error) => void
   ) => {
@@ -227,7 +245,7 @@
       return
     }
 
-    if (value !== formData.password) {
+    if (!policy.value.checks.matches) {
       callback(new Error(t('register.rule.passwordMismatch')))
       return
     }
@@ -239,7 +257,7 @@
    * 验证用户协议
    * 确保用户已勾选同意协议
    */
-  const validateAgreement = (_rule: any, value: boolean, callback: (error?: Error) => void) => {
+  const validateAgreement = (_rule: unknown, value: boolean, callback: (error?: Error) => void) => {
     if (!value) {
       callback(new Error(t('register.rule.agreementRequired')))
       return
@@ -257,10 +275,7 @@
         trigger: 'blur'
       }
     ],
-    password: [
-      { required: true, validator: validatePassword, trigger: 'blur' },
-      { min: PASSWORD_MIN_LENGTH, message: t('register.rule.passwordLength'), trigger: 'blur' }
-    ],
+    password: [{ required: true, validator: validatePassword, trigger: 'blur' }],
     confirmPassword: [{ required: true, validator: validateConfirmPassword, trigger: 'blur' }],
     phone: [
       { pattern: /^1\d{10}$/, message: t('pages.auth.register.phoneInvalid'), trigger: 'blur' }

@@ -57,7 +57,12 @@
               $t('pages.system.user.import')
             }}</ElButton
           >
-          <ElButton v-perm="'sys:user:edit'" data-gate-action="edit" @click="openLocks" v-ripple>
+          <ElButton
+            v-perm="'sys:user:edit'"
+            data-gate-action="edit"
+            @click="locks?.openLocks()"
+            v-ripple
+          >
             <ArtSvgIcon icon="ri:lock-line" class="btn-icon" />{{
               $t('pages.system.user.lockList')
             }}</ElButton
@@ -65,7 +70,16 @@
         </template>
       </ArtTableHeader>
 
-      <ArtBulkActionBar :selected-count="selectedRows.length" @clear="clearSelection">
+      <ArtBulkActionBar
+        :selected-count="selectedRows.length"
+        :executing="statusBusy"
+        @clear="clearSelection"
+      >
+        <UserBatchActions
+          :busy="statusBusy"
+          @status="applyStatus(selectedRows, $event)"
+          @grant="showUserRole(selectedRows, true)"
+        />
         <ElButton
           v-perm="'sys:user:remove'"
           data-gate-action="delete"
@@ -79,22 +93,36 @@
         >
       </ArtBulkActionBar>
 
-      <ArtTable
-        ref="tableRef"
-        :loading="loading"
-        :error-message="error?.message || ''"
-        :has-active-filters="filtering"
-        :data="data as CrudRow[]"
-        :columns="columns"
-        :pagination="pagination"
-        :empty-text="emptyText"
-        @retry="refreshData"
-        @reset-filters="handleResetSearch"
-        @selection-change="onSelectionChange"
-        @pagination:size-change="handleSizeChange"
-        @pagination:current-change="handleCurrentChange"
-      >
-      </ArtTable>
+      <div class="user-workspace">
+        <UserDeptTree
+          :nodes="deptTreeData"
+          :users="data"
+          :selected="searchForm.deptId"
+          :loading="deptLoading"
+          :failed="deptFailed"
+          @retry="loadDepartments"
+          @select="selectDepartment"
+        />
+        <div class="user-list">
+          <ArtTable
+            :show-table-header="false"
+            ref="tableRef"
+            :loading="loading"
+            :error-message="error?.message || ''"
+            :has-active-filters="filtering"
+            :data="data as CrudRow[]"
+            :columns="columns"
+            :pagination="pagination"
+            :empty-text="emptyText"
+            @retry="refreshData"
+            @reset-filters="handleResetSearch"
+            @selection-change="onSelectionChange"
+            @pagination:size-change="handleSizeChange"
+            @pagination:current-change="handleCurrentChange"
+          >
+          </ArtTable>
+        </div>
+      </div>
 
       <UserDialog
         v-model:visible="dialogVisible"
@@ -107,116 +135,20 @@
       <EffectivePermissionDrawer v-model="permissionUserId" />
       <UserRoleDialog
         v-model:visible="userRoleVisible"
-        :user-data="currentRoleUser"
+        :user-data="roleUsers[0]"
+        :batch-users="batchGrant ? roleUsers : undefined"
         @success="refreshData"
       />
 
       <UserImportDialog v-model:visible="importVisible" @success="refreshData" />
 
-      <ElDialog
-        v-model="lockVisible"
-        :before-close="beforeClose"
-        :title="$t('pages.system.user.lockTitle')"
-        width="min(440px, 94vw)"
-        :close-on-click-modal="false"
-      >
-        <ElForm
-          ref="lockFormRef"
-          :model="lockForm"
-          :rules="lockRules"
-          label-width="96px"
-          autocomplete="off"
-        >
-          <ElFormItem :label="$t('pages.system.user.fields.username')">
-            <ElInput :model-value="lockForm.username" disabled />
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.user.lockReason')" prop="reason">
-            <ElInput
-              v-model="lockForm.reason"
-              type="textarea"
-              :rows="3"
-              maxlength="200"
-              show-word-limit
-              :placeholder="$t('pages.system.user.lockReasonPlaceholder')"
-            />
-          </ElFormItem>
-          <ElFormItem :label="$t('pages.system.user.lockMinutes')" prop="minutes">
-            <ElInputNumber
-              v-model="lockForm.minutes"
-              :min="1"
-              :max="43200"
-              :placeholder="$t('pages.system.user.lockMinutesPlaceholder')"
-              controls-position="right"
-              style="width: 100%"
-            />
-          </ElFormItem>
-        </ElForm>
-        <template #footer>
-          <ElButton data-gate-ignore="shell" @click="handleCancel">{{
-            $t('common.cancel')
-          }}</ElButton>
-          <ElButton
-            data-gate-action="toggle"
-            type="primary"
-            :loading="lockSaving"
-            @click="submitLock"
-            ><ArtSvgIcon icon="ri:lock-2-line" class="btn-icon" />{{
-              $t('common.confirm')
-            }}</ElButton
-          >
-        </template>
-      </ElDialog>
-
-      <ElDrawer
-        v-model="locksVisible"
-        :title="$t('pages.system.user.lockList')"
-        size="min(560px, 100vw)"
-      >
-        <ElTable :data="lockRows">
-          <ElTableColumn
-            prop="username"
-            :label="$t('pages.system.user.fields.username')"
-            min-width="120"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="reason"
-            :label="$t('pages.system.user.lockReason')"
-            min-width="150"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.user.lockRemain')" width="110">
-            <template #default="{ row }">
-              {{
-                row.permanent
-                  ? $t('pages.system.user.lockUntilUnlock')
-                  : $t('pages.system.user.lockRemainMinutes', { minutes: row.remainMinutes })
-              }}
-            </template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.user.fields.operation')" width="112">
-            <template #default="{ row }">
-              <ElButton link type="primary" data-gate-action="toggle" @click="unlockRow(row)"
-                ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
-                  $t('pages.system.user.unlock')
-                }}</ElButton
-              >
-            </template>
-          </ElTableColumn>
-        </ElTable>
-      </ElDrawer>
+      <UserLocks ref="locks" />
     </ElCard>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
-  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { h, ref, nextTick, watch } from 'vue'
-  import { useRouter } from 'vue-router'
   import { useI18n } from 'vue-i18n'
-  import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
-  import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtBulkActionBar from '@/components/core/tables/art-bulk-action-bar/index.vue'
   import { confirmDangerAction } from '@/utils/ui/confirmDanger'
@@ -227,128 +159,75 @@
     removeUser,
     exportUser,
     resetUserPassword,
-    setUserLeader,
-    lockUser,
-    unlockUser,
-    fetchUserLocks
+    setUserLeader
   } from '@/api/user'
-  import { fetchDeptOptions } from '@/api/system-manage'
+  import type { UserVO } from '@/api/user/type'
   import EffectivePermissionDrawer from './modules/EffectivePermissionDrawer.vue'
   import UserDialog from './modules/user-dialog.vue'
   import UserRoleDialog from './modules/user-role-dialog.vue'
   import UserImportDialog from './modules/user-import-dialog.vue'
-  import {
-    ElButton,
-    ElDropdown,
-    ElDropdownItem,
-    ElDropdownMenu,
-    ElMessageBox,
-    ElMessage
-  } from 'element-plus'
-  import type { FormInstance, FormRules } from 'element-plus'
-  import { useDict } from '@/hooks'
+  import UserLocks from './modules/UserLocks.vue'
+  import UserDeptTree from './modules/UserDeptTree.vue'
+  import UserBatchActions from './modules/UserBatchActions.vue'
+  import { useUserSearch } from './useUserSearch'
+  import { useUserColumns } from './useUserColumns'
+  import { useUserBatchActions } from './useUserBatchActions'
+  import type { DeptId } from '../dept/deptTreeUtils'
+  import type { UserRow } from './userOrgTreeUtils'
+  import { ElMessageBox, ElMessage } from 'element-plus'
   import { showOneTimeCredentials } from '@/utils/security/oneTimePassword'
-  import { DICT_CODE } from '@/utils/constants'
   import { hasPerm } from '@/utils/permission'
   import { useUserStore } from '@/store/modules/user'
-  import { formatTableTime } from '@/utils/date'
   import { DialogType } from '@/types'
-  import type { ColumnOption } from '@/types/component'
 
   defineOptions({ name: 'User' })
 
   const { t } = useI18n()
-  const router = useRouter()
+  const locks = ref<InstanceType<typeof UserLocks>>()
   const userStore = useUserStore()
-  const filtering = ref(false)
-  const selectedRows = ref<any[]>([])
+  const selectedRows = ref<UserRow[]>([])
   const tableRef = ref<{ elTableRef?: { clearSelection: () => void } }>()
   const clearSelection = (): void => {
     selectedRows.value = []
     tableRef.value?.elTableRef?.clearSelection()
   }
-  const emptyText = computed(() =>
-    filtering.value ? t('pages.system.user.emptySearch') : t('pages.system.user.emptyList')
-  )
   const selfId = computed(() => String(userStore.getUserInfo?.userId ?? ''))
-  const { user_status: statusDictOptions } = useDict(DICT_CODE.USER_STATUS)
-
-  // ===== 查询栏 =====
-  const searchForm = ref({
-    username: '',
-    nickname: '',
-    phone: '',
-    status: undefined as number | undefined,
-    deptId: undefined as number | undefined
-  })
-  const deptTreeData = ref<any[]>([])
-  const searchItems = computed(() => [
-    {
-      key: 'username',
-      label: t('pages.system.user.fields.username'),
-      type: 'input',
-      props: { placeholder: t('pages.system.user.placeholder.username'), clearable: true }
-    },
-    {
-      key: 'nickname',
-      label: t('pages.system.user.fields.nickname'),
-      type: 'input',
-      props: { placeholder: t('pages.system.user.placeholder.nickname'), clearable: true }
-    },
-    {
-      key: 'phone',
-      label: t('pages.system.user.fields.phone'),
-      type: 'input',
-      props: { placeholder: t('pages.system.user.placeholder.phone'), clearable: true }
-    },
-    {
-      key: 'status',
-      label: t('pages.system.user.fields.status'),
-      type: 'select',
-      props: {
-        placeholder: t('pages.system.user.placeholder.status'),
-        clearable: true,
-        options:
-          statusDictOptions.value.length > 0
-            ? statusDictOptions.value.map((opt) => ({
-                label: opt.dictValue,
-                value: Number(opt.dictKey)
-              }))
-            : [
-                { label: t('pages.system.user.status.enabled'), value: 1 },
-                { label: t('pages.system.user.status.disabled'), value: 0 }
-              ]
-      }
-    },
-    {
-      key: 'deptId',
-      label: t('pages.system.user.fields.dept'),
-      type: 'treeselect',
-      props: {
-        data: deptTreeData.value,
-        props: { value: 'id', label: 'deptName', children: 'children' },
-        checkStrictly: true,
-        clearable: true,
-        placeholder: t('pages.system.user.placeholder.dept')
-      }
-    }
-  ])
+  const {
+    filtering,
+    emptyText,
+    searchForm,
+    searchItems,
+    syncSearchFormFromUrl,
+    deptTreeData,
+    deptLoading,
+    deptFailed,
+    loadDepartments
+  } = useUserSearch()
+  const { statusBusy, changeStatus, confirmDisable } = useUserBatchActions()
 
   const permissionUserId = ref<string | number | null>(null)
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
-  const currentUserData = ref<Record<string, any>>({})
+  const currentUserData = ref<UserVO>({})
   const dialogSaving = ref(false)
   const importVisible = ref(false)
   const userRoleVisible = ref(false)
-  const currentRoleUser = ref<Record<string, any>>({})
-
-  const showUserRole = (row: Record<string, any>): void => {
-    currentRoleUser.value = row
+  const batchGrant = ref(false)
+  const roleUsers = ref<UserRow[]>([])
+  const showUserRole = (rows: UserRow[], batch = false): void => {
+    batchGrant.value = batch
+    roleUsers.value = [...rows]
     userRoleVisible.value = true
   }
 
-  const resetPwd = (row: any): void => {
+  const applyStatus = async (rows: UserRow[], status: 0 | 1) => {
+    if (await changeStatus(rows, status)) {
+      clearSelection()
+      await refreshData()
+    }
+  }
+
+  const resetPwd = (row: UserRow): void => {
     ElMessageBox.confirm(
       t('pages.system.user.resetPwdConfirm', { name: row.username }),
       t('pages.system.user.resetPassword'),
@@ -380,7 +259,7 @@
       .catch(() => {})
   }
 
-  const toggleLeader = (row: any): void => {
+  const toggleLeader = (row: UserRow): void => {
     const isLeader = row.isLeader === 1
     ElMessageBox.confirm(
       t(isLeader ? 'pages.system.user.unsetLeaderConfirm' : 'pages.system.user.setLeaderConfirm', {
@@ -410,7 +289,7 @@
   const handleExport = async (): Promise<void> => {
     exporting.value = true
     try {
-      const conditions = { ...(searchParams as Record<string, any>) }
+      const conditions = { ...searchParams }
       delete conditions.pageNum
       delete conditions.pageSize
       await exportUser(conditions)
@@ -419,225 +298,28 @@
     }
   }
 
-  // 表格列工厂（与列持久化共用同一份出厂默认）
-  const columnsFactory = (): ColumnOption[] => [
-    {
-      type: 'selection',
-      width: 48,
-      fixed: 'left',
-      selectable: (row: any) => String(row.id) !== selfId.value
+  const columnsFactory = useUserColumns(selfId, {
+    permissions: () => ({
+      view: hasPerm('sys:user:list'),
+      grant: hasPerm('sys:user:grant'),
+      reset: hasPerm('sys:user:reset'),
+      lock: hasPerm('sys:user:edit'),
+      manage: hasPerm('sys:user:edit'),
+      logs: hasPerm('sys:login-log:list'),
+      edit: hasPerm('sys:user:edit'),
+      remove: hasPerm('sys:user:remove')
+    }),
+    showPermissions: (row) => {
+      permissionUserId.value = row.id
     },
-    { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
-    {
-      prop: 'username',
-      label: t('pages.system.user.fields.username'),
-      width: 140,
-      fixed: 'left',
-      showOverflowTooltip: true
-    },
-    {
-      prop: 'realName',
-      label: t('pages.system.user.fields.realName'),
-      minWidth: 110,
-      showOverflowTooltip: true,
-      formatter: (row: any) => row.realName || '—'
-    },
-    {
-      prop: 'nickname',
-      label: t('pages.system.user.fields.nickname'),
-      minWidth: 110,
-      showOverflowTooltip: true,
-      formatter: (row: any) => row.nickname || '—'
-    },
-    {
-      prop: 'code',
-      label: t('pages.system.user.fields.code'),
-      minWidth: 140,
-      className: 'font-mono-code',
-      showOverflowTooltip: true,
-      formatter: (row: any) => row.code || '—'
-    },
-    {
-      prop: 'sex',
-      label: t('pages.system.user.fields.sex'),
-      width: 96,
-      align: 'center',
-      showOverflowTooltip: false,
-      formatter: (row: any) => h(ArtDictTag, { code: DICT_CODE.USER_SEX, value: row.sex })
-    },
-    {
-      prop: 'deptName',
-      label: t('pages.system.user.fields.dept'),
-      minWidth: 124,
-      showOverflowTooltip: true,
-      formatter: (row: any) => row.deptName || '—'
-    },
-    {
-      prop: 'postName',
-      label: t('pages.system.user.fields.post'),
-      minWidth: 116,
-      showOverflowTooltip: true,
-      formatter: (row: any) => row.postName || '—'
-    },
-    {
-      prop: 'leaderName',
-      label: t('pages.system.user.fields.leader'),
-      minWidth: 110,
-      showOverflowTooltip: true,
-      formatter: (row: any) => row.leaderName || '—'
-    },
-    {
-      prop: 'isLeader',
-      label: t('pages.system.user.fields.isLeader'),
-      width: 84,
-      align: 'center',
-      formatter: (row: any) => (Number(row.isLeader) === 1 ? '✓' : '—')
-    },
-    {
-      prop: 'roleNames',
-      label: t('pages.system.user.fields.role'),
-      minWidth: 140,
-      showOverflowTooltip: true,
-      formatter: (row: any) => row.roleNames || '—'
-    },
-    {
-      prop: 'phone',
-      label: t('pages.system.user.fields.phone'),
-      width: 132,
-      className: 'tabular-nums',
-      showOverflowTooltip: true,
-      formatter: (row: any) => row.phone || '—'
-    },
-    {
-      prop: 'status',
-      label: t('pages.system.user.fields.status'),
-      width: 100,
-      align: 'center',
-      showOverflowTooltip: false,
-      // 字典运行时驱动状态标签（状态切换归编辑弹窗）
-      formatter: (row: any) => h(ArtDictTag, { code: DICT_CODE.USER_STATUS, value: row.status })
-    },
-    {
-      prop: 'createTime',
-      label: t('pages.system.user.fields.createTime'),
-      width: 176,
-      className: 'tabular-nums',
-      formatter: (row: any) => formatTableTime(row.createTime)
-    },
-    {
-      prop: 'operation',
-      label: t('pages.system.user.fields.operation'),
-      width: 220,
-      fixed: 'right',
-      // 操作列由 h() 渲染（指令够不到），高频操作外露、低频收进「更多」下拉，释放桌面列宽并避免移动端挤压
-      formatter: (row: any) => {
-        const isSelf = String(row.id) === selfId.value
-        const moreItems: any[] = []
-        if (hasPerm('sys:user:list')) {
-          moreItems.push(
-            h(ElDropdownItem, { command: 'permissions' }, () =>
-              t('pages.system.user.effectiveTitle')
-            )
-          )
-        }
-        if (hasPerm('sys:user:grant')) {
-          moreItems.push(
-            h(ElDropdownItem, { command: 'grant' }, () => t('pages.system.user.grant'))
-          )
-        }
-        if (hasPerm('sys:user:reset')) {
-          moreItems.push(
-            h(ElDropdownItem, { command: 'resetPwd' }, () => t('pages.system.user.resetPassword'))
-          )
-        }
-        if (hasPerm('sys:user:edit') && !isSelf) {
-          moreItems.push(h(ElDropdownItem, { command: 'lock' }, () => t('pages.system.user.lock')))
-        }
-        if (hasPerm('sys:user:edit')) {
-          moreItems.push(
-            h(ElDropdownItem, { command: 'toggleLeader' }, () =>
-              t(
-                row.isLeader === 1 ? 'pages.system.user.unsetLeader' : 'pages.system.user.setLeader'
-              )
-            )
-          )
-        }
-        if (hasPerm('sys:login-log:list')) {
-          moreItems.push(
-            h(ElDropdownItem, { command: 'authLog' }, () => t('pages.system.user.authLog'))
-          )
-        }
-        const onMoreCommand = (cmd: string) => {
-          if (cmd === 'permissions') permissionUserId.value = row.id
-          else if (cmd === 'grant') showUserRole(row)
-          else if (cmd === 'resetPwd') resetPwd(row)
-          else if (cmd === 'lock') openLock(row)
-          else if (cmd === 'toggleLeader') toggleLeader(row)
-          else if (cmd === 'authLog') {
-            router.push({
-              path: '/system/login-log',
-              query: { username: row.username, exact: '1' }
-            })
-          }
-        }
-        return h('div', { class: 'user-row-actions' }, [
-          hasPerm('sys:user:edit')
-            ? h(ArtButtonTable, { type: 'edit', onClick: () => showDialog('edit', row) })
-            : null,
-          hasPerm('sys:user:remove') && !isSelf
-            ? h(ArtButtonTable, { type: 'delete', onClick: () => deleteUser(row) })
-            : null,
-          moreItems.length
-            ? h(
-                ElDropdown,
-                { trigger: 'click', onCommand: onMoreCommand },
-                {
-                  default: () =>
-                    h(
-                      ElButton,
-                      {
-                        link: true,
-                        type: 'primary',
-                        size: 'small',
-                        'data-gate-ignore': 'shell'
-                      },
-                      () => [
-                        t('pages.system.user.more'),
-                        h(ArtSvgIcon, { icon: 'ri:arrow-down-s-line', class: 'btn-icon' })
-                      ]
-                    ),
-                  dropdown: () => h(ElDropdownMenu, null, () => moreItems)
-                }
-              )
-            : null
-        ])
-      }
-    }
-  ]
-
-  const toOptionalNumber = (val: unknown): number | undefined => {
-    if (val === undefined || val === null || val === '') return undefined
-    const n = Number(val)
-    return Number.isFinite(n) ? n : undefined
-  }
-
-  const syncSearchFormFromUrl = (params: Record<string, unknown>): void => {
-    const next = {
-      username: typeof params.username === 'string' ? params.username : '',
-      nickname: typeof params.nickname === 'string' ? params.nickname : '',
-      phone: typeof params.phone === 'string' ? params.phone : '',
-      status: toOptionalNumber(params.status),
-      deptId: toOptionalNumber(params.deptId)
-    }
-    searchForm.value = next
-    filtering.value = !!(
-      next.username ||
-      next.nickname ||
-      next.phone ||
-      next.status !== undefined ||
-      next.deptId !== undefined
-    )
-  }
+    showUserRole: (row) => showUserRole([row]),
+    resetPwd,
+    openLock: (row) => locks.value?.openLock(row),
+    toggleLeader,
+    toggleStatus: (row) => applyStatus([row], Number(row.status) === 1 ? 0 : 1),
+    edit: (row) => showDialog('edit', row),
+    remove: (row) => deleteUser(row)
+  })
 
   const {
     columns,
@@ -675,7 +357,7 @@
   )
 
   // ===== 查询栏联动 =====
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
+  const handleSearch = async (params: Record<string, unknown>): Promise<void> => {
     filtering.value = !!(
       params.username ||
       params.nickname ||
@@ -700,11 +382,12 @@
     await resetSearchParams()
   }
 
-  onMounted(async () => {
-    deptTreeData.value = (await fetchDeptOptions()) || []
-  })
+  const selectDepartment = (deptId?: DeptId) => {
+    searchForm.value.deptId = deptId
+    return handleSearch(searchForm.value)
+  }
 
-  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+  const showDialog = (type: DialogType, row?: UserRow): void => {
     dialogType.value = type
     currentUserData.value = row ? { ...row } : {}
     nextTick(() => {
@@ -712,90 +395,11 @@
     })
   }
 
-  const lockFormRef = ref<FormInstance>()
-  const lockVisible = ref(false)
-  const lockSaving = ref(false)
-  const locksVisible = ref(false)
-  const lockRows = ref<any[]>([])
-  const lockForm = ref<{ id: string; username: string; reason: string; minutes?: number }>({
-    id: '',
-    username: '',
-    reason: ''
-  })
-  const { markClean, beforeClose } = useFormDirtyGuard(lockForm, {
-    enabled: lockVisible
-  })
-  const handleCancel = () =>
-    beforeClose(() => {
-      lockVisible.value = false
-    })
-
-  const lockRules = computed<FormRules>(() => ({
-    reason: [
-      {
-        required: true,
-        validator: (_rule, val, cb) => {
-          if (!String(val ?? '').trim()) {
-            cb(new Error(t('pages.system.user.lockReasonRequired')))
-            return
-          }
-          cb()
-        },
-        trigger: ['blur', 'change']
-      }
-    ]
-  }))
-
-  const openLock = (row: any): void => {
-    lockForm.value = { id: String(row.id), username: row.username, reason: '', minutes: undefined }
-    markClean()
-    lockVisible.value = true
-    nextTick(() => lockFormRef.value?.clearValidate())
-  }
-
-  const submitLock = async (): Promise<void> => {
-    const valid = await lockFormRef.value?.validate().catch(() => false)
-    if (!valid) return
-    lockSaving.value = true
-    try {
-      await lockUser({
-        id: lockForm.value.id,
-        reason: lockForm.value.reason.trim(),
-        minutes: lockForm.value.minutes
-      })
-      lockVisible.value = false
-      ElMessage.success(t('pages.system.user.lockSuccess'))
-    } catch {
-      // HTTP 拦截器已弹出错误提示
-    } finally {
-      lockSaving.value = false
-    }
-  }
-
-  const openLocks = async (): Promise<void> => {
-    try {
-      lockRows.value = (await fetchUserLocks()) || []
-      locksVisible.value = true
-    } catch {
-      // HTTP 拦截器已弹出错误提示
-    }
-  }
-
-  const unlockRow = async (row: any): Promise<void> => {
-    try {
-      await unlockUser({ lockKey: row.lockKey })
-      ElMessage.success(t('pages.system.user.unlockSuccess'))
-      lockRows.value = (await fetchUserLocks()) || []
-    } catch {
-      // HTTP 拦截器已弹出错误提示
-    }
-  }
-
-  const onSelectionChange = (rows: any[]): void => {
+  const onSelectionChange = (rows: UserRow[]): void => {
     selectedRows.value = rows || []
   }
 
-  const deleteUser = (row: any): void => {
+  const deleteUser = (row: UserRow): void => {
     ElMessageBox.confirm(
       t('pages.system.user.deleteConfirm', { name: row.username }),
       t('pages.system.user.deleteUser'),
@@ -818,6 +422,7 @@
       ElMessage.warning(t('pages.system.user.deleteEmpty'))
       return
     }
+    const targets = [...selectedRows.value]
     const expectedText =
       selectedRows.value.length === 1
         ? String(selectedRows.value[0].username || selectedRows.value[0].id)
@@ -831,7 +436,7 @@
     })
     if (!confirmed) return
     try {
-      await removeUser(selectedRows.value.map((row) => row.id))
+      await removeUser(targets.map((row) => row.id))
       selectedRows.value = []
       refreshRemove()
     } catch {
@@ -839,10 +444,18 @@
     }
   }
 
-  const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const handleDialogSubmit = async (form: UserVO): Promise<void> => {
+    if (dialogSaving.value) return
     dialogSaving.value = true
     try {
-      const creating = !form.id
+      const creating = form.id == null
+      if (
+        form.id != null &&
+        Number(form.status) === 0 &&
+        (Number(currentUserData.value.status) !== 0 || String(form.id) === selfId.value)
+      ) {
+        if (!(await confirmDisable([{ ...form, id: form.id }]))) return
+      }
       // 新建可能返回一次性口令：关掉默认 toast，改弹窗展示，避免一闪而过
       const res = await saveUser(form, { showSuccessMessage: !creating })
       dialogVisible.value = false
@@ -875,6 +488,32 @@
 </script>
 
 <style lang="scss" scoped>
+  .user-page :deep(.art-table-card > .el-card__body) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .user-workspace {
+    display: grid;
+    flex: 1;
+    grid-template-columns: clamp(192px, 19%, 280px) minmax(0, 1fr);
+    gap: 16px;
+    min-height: 0;
+  }
+
+  .user-list {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  @media (width <= 900px) {
+    .user-workspace {
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+  }
+
   .user-page {
     :deep(.user-row-actions) {
       display: inline-flex;

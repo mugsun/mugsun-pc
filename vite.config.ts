@@ -24,6 +24,7 @@ import tailwindcss from '@tailwindcss/vite'
 export default ({ mode }: { mode: string }) => {
   const root = process.cwd()
   const env = loadEnv(mode, root)
+  const modulePruningCheck = process.env.VITE_MODULE_PRUNING_CHECK !== 'true'
   const { VITE_VERSION, VITE_PORT, VITE_BASE_URL, VITE_API_URL, VITE_API_PROXY_URL } = env
   const publicBase = (VITE_BASE_URL || '/').endsWith('/')
     ? VITE_BASE_URL || '/'
@@ -216,17 +217,17 @@ export default ({ mode }: { mode: string }) => {
       // 自动按需导入 API
       AutoImport({
         imports: ['vue', 'vue-router', 'pinia', '@vueuse/core'],
-        dts: 'src/types/import/auto-imports.d.ts',
+        dts: modulePruningCheck ? 'src/types/import/auto-imports.d.ts' : false,
         resolvers: [ElementPlusResolver()],
         eslintrc: {
-          enabled: true,
+          enabled: modulePruningCheck,
           filepath: './.auto-import.json',
           globalsPropValue: true
         }
       }),
       // 自动按需导入组件
       Components({
-        dts: 'src/types/import/components.d.ts',
+        dts: modulePruningCheck ? 'src/types/import/components.d.ts' : false,
         resolvers: [ElementPlusResolver()]
       }),
       // 按需定制主题配置

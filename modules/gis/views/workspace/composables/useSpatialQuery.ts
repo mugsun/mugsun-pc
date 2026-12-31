@@ -1,6 +1,7 @@
 import type { WorkspaceMap } from './useWorkspaceMap'
 import { useI18n } from 'vue-i18n'
-import { computed, ref, watch } from 'vue'
+import { countGeometryTypes, spatialFeatures, type SpatialFeature } from '@/gis/spatialExport'
+import { computed, ref, shallowRef, watch } from 'vue'
 import {
   fetchGisSpatialBbox,
   fetchGisSpatialRadius,
@@ -18,20 +19,63 @@ export function useSpatialQuery(
 ) {
   const { t } = useI18n()
 
-  const { runtime, palette, baseProvider, selectedFeat } = workspace
+  const { runtime, baseProvider, selectedFeat } = workspace
   const { catalogLayers, syncOverlayRows } = layers
   const queryLayerId = ref<string>('')
   const queryMeters = ref(2000)
+  type QueryMode = 'intersects' | 'dwithin' | 'nearest'
+  const resultSummary = shallowRef<{
+    mode: QueryMode
+    meters?: number
+    count: number
+    features: SpatialFeature[]
+    types: Record<string, number>
+  }>()
   const queryBusy = ref(false)
   const queryHint = ref('')
   const querySkipped = ref(0)
   const QUERY_OVERLAY_ID = 'ov-spatial-query'
   const beginQuery = workspace.createOverlayRequest()
   const beginBuffer = workspace.createOverlayRequest()
+  const radius = computed(() => {
+    const meters = queryMeters.value
+    return Number.isFinite(meters) && meters >= 10 && meters <= 200000 ? meters : undefined
+  })
+  let selectionRevision = 0
+  watch(
+    queryLayerId,
+    () => {
+      ++selectionRevision
+      if (resultSummary.value) {
+        runtime.overlays?.remove(QUERY_OVERLAY_ID)
+        syncOverlayRows()
+      }
+      resultSummary.value = undefined
+      queryBusy.value = false
+      queryHint.value = ''
+      querySkipped.value = 0
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    () => workspace.overlayRows?.value,
+    (rows, before) => {
+      if (
+        resultSummary.value &&
+        before?.some((row) => row.id === QUERY_OVERLAY_ID) &&
+        !rows?.some((row) => row.id === QUERY_OVERLAY_ID)
+      ) {
+        resultSummary.value = undefined
+        queryHint.value = ''
+        querySkipped.value = 0
+      }
+    }
+  )
 
   watch(
     [() => runtime.loadGeneration, () => runtime.overlays],
     () => {
+      resultSummary.value = undefined
       queryBusy.value = false
       queryHint.value = ''
       querySkipped.value = 0
@@ -63,7 +107,7 @@ export function useSpatialQuery(
       name: t('pages.gis.wsSideQuery'),
       kind: 'vector',
       visible: true,
-      color: palette.value.query
+      themeToken: 'query'
     })
     syncOverlayRows()
     querySkipped.value = skippedCount(result)
@@ -77,7 +121,10 @@ export function useSpatialQuery(
   }
 
   /** 三个查询共用的前置检查与异常收口，避免各自重复 try/catch */
-  const runQuery = async (fn: (layerId: string) => Promise<GisSpatialResult>): Promise<void> => {
+  const runQuery = async (
+    mode: QueryMode,
+    fn: (layerId: string) => Promise<GisSpatialResult>
+  ): Promise<void> => {
     const request = beginQuery()
     if (!request) return
     if (!queryLayerId.value) {
@@ -86,21 +133,33 @@ export function useSpatialQuery(
       queryHint.value = t('pages.gis.wsQueryNoLayer')
       return
     }
+    const revision = selectionRevision
+    const current = () => request.current() && revision === selectionRevision
+    const meters = mode === 'dwithin' ? radius.value : undefined
     queryBusy.value = true
     try {
       const result = await fn(queryLayerId.value)
-      if (request.current()) showQueryResult(request.target, result)
+      if (!current()) return
+      showQueryResult(request.target, result)
+      const features = spatialFeatures(result)
+      resultSummary.value = {
+        mode,
+        meters,
+        count: result.count ?? features.length,
+        features,
+        types: countGeometryTypes(features)
+      }
     } catch (e) {
-      if (!request.current()) return
+      if (!current()) return
       querySkipped.value = 0
       queryHint.value = e instanceof Error ? e.message : String(e)
     } finally {
-      if (request.current()) queryBusy.value = false
+      if (current()) queryBusy.value = false
     }
   }
 
   const runQueryBbox = (): Promise<void> =>
-    runQuery(async (layerId) => {
+    runQuery('intersects', async (layerId) => {
       if (!runtime.olMap || !runtime.olApi) {
         throw new Error('map not ready')
       }
@@ -109,7 +168,8 @@ export function useSpatialQuery(
     })
 
   const runQueryRadius = (): Promise<void> =>
-    runQuery(async (layerId) => {
+    runQuery('dwithin', async (layerId) => {
+      if (radius.value === undefined) throw new Error(t('c6Gis3d.query.invalidRadius'))
       const center = currentCenter()
       return fetchGisSpatialRadius({
         layerId,
@@ -120,7 +180,7 @@ export function useSpatialQuery(
     })
 
   const runQueryNearest = (): Promise<void> =>
-    runQuery(async (layerId) => {
+    runQuery('nearest', async (layerId) => {
       const center = currentCenter()
       return fetchGisSpatialNearest({ layerId, lon: center[0], lat: center[1], limit: 10 })
     })
@@ -140,17 +200,17 @@ export function useSpatialQuery(
       return
     }
     const request = beginBuffer()
-    if (!request) return
+    if (!request || radius.value === undefined) return
     const data = await fetchGisAnalyze({
       op: 'buffer',
-      distance: 500,
+      distance: radius.value,
       payload: { type: 'FeatureCollection', features: [feat] }
     }).catch(() => null)
     if (!data || !request.current()) return
     request.target.set('ov-buffer-tmp', collectionToSketch(data.collection), baseProvider.value, {
       name: t('pages.gis.opBuffer'),
       kind: 'vector',
-      color: palette.value.buffer
+      themeToken: 'buffer'
     })
     request.target.fit('ov-buffer-tmp')
     syncOverlayRows()
@@ -159,6 +219,8 @@ export function useSpatialQuery(
   return {
     queryLayerId,
     queryMeters,
+    radius,
+    resultSummary,
     queryBusy,
     queryHint,
     querySkipped,

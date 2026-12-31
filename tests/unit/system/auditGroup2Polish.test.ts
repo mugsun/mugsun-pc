@@ -172,12 +172,18 @@ describe('Group 2 9页根治与防回退守卫', () => {
     expect(idx).toMatch(/data-gate-action="query"[\s\S]*?data-testid="fg-zoom-reset"/)
 
     const idxCss = compileAllStyles(idxPath)
-    expect(idxCss).toMatch(/html\.dark \.fg-canvas\[data-v-g2\][\s\S]*?background-color:\s*#0b0d12/)
+    expect(idxCss).toMatch(
+      /html\.dark \.fg-canvas\[data-v-g2\]\s*\{[^}]*background-color:\s*var\(--el-bg-color-page\);/
+    )
     expect(idxCss).toMatch(/\.fg-form\[data-v-g2\][\s\S]*?padding:\s*12px 16px 8px/)
 
     const chainCss = compileAllStyles(chainPath)
-    expect(chainCss).toMatch(/html\.dark \.g-node\[data-v-g2\][\s\S]*?background:\s*#141720/)
-    expect(chainCss).toMatch(/html\.dark \.g-branch\[data-v-g2\][\s\S]*?background:\s*#1b1f2b/)
+    expect(chainCss).toMatch(
+      /html\.dark \.g-node\[data-v-g2\]\s*\{[^}]*background:\s*var\(--el-bg-color\);/
+    )
+    expect(chainCss).toMatch(
+      /html\.dark \.g-branch\[data-v-g2\]\s*\{[^}]*background:\s*var\(--el-fill-color-light\);/
+    )
     expect(chainCss).toMatch(/html\.dark \.g-add\[data-v-g2\]::before[\s\S]*?34%/)
   })
 

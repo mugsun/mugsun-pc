@@ -5,6 +5,7 @@
     <ArtSearchBar
       v-model="searchForm"
       :items="searchItems"
+      label-width="auto"
       :span="6"
       :button-left-limit="0"
       @search="handleSearch"
@@ -16,7 +17,7 @@
         :loading="loading"
         layout="refresh,size,fullscreen,columns,settings"
         class="dict-header"
-        @refresh="refreshData"
+        @refresh="reloadTree"
       >
         <template #left>
           <ElButton
@@ -45,6 +46,11 @@
         </template>
       </ArtTableHeader>
 
+      <ElAlert v-if="error" type="error" :closable="false" :title="$t('common.session.loadFailed')">
+        <ElButton link data-gate-action="query" @click="reloadTree">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
       <div class="dict-table-wrap">
         <ElTable
           ref="tableRef"
@@ -87,8 +93,24 @@
               min-width="118"
               v-bind="col.width ? { width: col.width } : {}"
               class-name="font-mono-code"
-              show-overflow-tooltip
-            />
+            >
+              <template v-slot:default="{ row }">
+                <div v-if="row.code" class="dict-code">
+                  <span :title="row.code">{{ row.code }}</span>
+                  <ElButton
+                    link
+                    type="primary"
+                    data-gate-ignore="shell"
+                    :title="$t('c6OrgDict.dict.copy')"
+                    :aria-label="$t('c6OrgDict.dict.copy')"
+                    @click.stop="copyCode(row.code)"
+                  >
+                    <ArtSvgIcon icon="ri:file-copy-line" />
+                  </ElButton>
+                </div>
+                <span v-else>—</span>
+              </template>
+            </ElTableColumn>
             <ElTableColumn
               v-else-if="col.prop === 'dictKey'"
               prop="dictKey"
@@ -114,7 +136,7 @@
               v-bind="col.width ? { width: col.width } : {}"
               align="center"
             >
-              <template #default="{ row }">
+              <template v-slot:default="{ row }">
                 <ElTag v-if="row.isSealed === 1" type="info" size="small">{{
                   $t('pages.system.dict.sealedYes')
                 }}</ElTag>
@@ -128,7 +150,7 @@
               width="96"
               v-bind="col.width ? { width: col.width } : {}"
             >
-              <template #default="{ row }">
+              <template v-slot:default="{ row }">
                 <span
                   v-if="row.color"
                   class="dict-soft-pill"
@@ -148,7 +170,7 @@
               v-bind="col.width ? { width: col.width } : {}"
               show-overflow-tooltip
             >
-              <template #default="{ row }">{{ row.remark || '—' }}</template>
+              <template v-slot:default="{ row }">{{ row.remark || '—' }}</template>
             </ElTableColumn>
             <ElTableColumn
               v-else-if="col.prop === 'operation'"
@@ -158,7 +180,7 @@
               v-bind="col.width ? { width: col.width } : {}"
               :fixed="narrow ? false : 'right'"
             >
-              <template #default="{ row }">
+              <template v-slot:default="{ row }">
                 <ElButton
                   data-gate-action="create"
                   v-perm="permPrefix + ':save'"
@@ -278,10 +300,38 @@
 
             <ElCol :xs="24" :sm="12">
               <ElFormItem :label="$t('pages.system.dict.fields.color')" prop="color">
-                <ElColorPicker
-                  v-model="formData.color"
-                  :predefine="['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399']"
-                />
+                <div class="tag-controls">
+                  <ElSelect
+                    :model-value="selectedTagType"
+                    clearable
+                    :placeholder="$t('c6OrgDict.dict.custom')"
+                    :aria-label="$t('pages.system.dict.fields.tag')"
+                    @change="chooseTag"
+                  >
+                    <ElOption
+                      v-for="type in tagTypes"
+                      :key="type"
+                      :value="type"
+                      :label="$t('c6OrgDict.dict.tags.' + type)"
+                    />
+                  </ElSelect>
+                  <ElColorPicker
+                    v-model="formData.color"
+                    :predefine="presetColors.filter(Boolean)"
+                  />
+                </div>
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :sm="12">
+              <ElFormItem :label="$t('c6OrgDict.dict.preview')">
+                <ElTag
+                  :type="normalizedTagType"
+                  :style="customPreview"
+                  class="dict-preview"
+                  :title="formData.dictValue"
+                >
+                  {{ dictPreviewLabel(formData.dictValue, $t('c6OrgDict.dict.preview')) }}
+                </ElTag>
               </ElFormItem>
             </ElCol>
             <ElCol :xs="24" :sm="12">
@@ -315,7 +365,7 @@
 
 <script setup lang="ts">
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
-  import { computed, reactive, ref, nextTick, watch } from 'vue'
+  import { computed, reactive, ref, nextTick, watch, shallowRef } from 'vue'
   import { useCrud } from '@/hooks/core/useCrud'
   import type { ColumnOption } from '@/types/component'
   import { storeToRefs } from 'pinia'
@@ -327,12 +377,23 @@
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import { useDictStore } from '@/store/modules/dict'
   import { useTableStore } from '@/store/modules/table'
-  import type { TableInstance } from 'element-plus'
+  import type { TableInstance, FormItemRule } from 'element-plus'
+  import type { DictVO, DictForm, DictTreeQuery } from '@/api/dict/type'
+  import {
+    copyDictCode,
+    dictPreviewLabel,
+    dictSiblings,
+    findDuplicateDictEntry,
+    normalizeTagType,
+    tagTypes,
+    type DictField,
+    type DictRow
+  } from '../dictUtils'
 
   interface Props {
-    treeApi: (params?: Record<string, any>) => Promise<any[]>
-    saveApi: (data: Record<string, any>) => Promise<any>
-    removeApi: (id: any) => Promise<any>
+    treeApi: (params?: DictTreeQuery) => Promise<DictVO[]>
+    saveApi: (data: DictForm) => Promise<void>
+    removeApi: (id: DictRow['id'] | DictRow['id'][]) => Promise<void>
     /** 权限码前缀（sys:dict / sys:dict-biz），按钮门控拼接 :save/:remove */
     permPrefix?: string
   }
@@ -376,15 +437,22 @@
       ? t('pages.system.dict.emptySearch')
       : t('pages.system.dict.emptyList')
   )
-  const topOptions = ref<Array<{ label: string; value: any }>>([])
+  const fullTree = shallowRef<DictVO[]>([])
+  const topOptions = computed(() =>
+    fullTree.value.flatMap((node) =>
+      node.id == null || String(node.id) === String(formData.id)
+        ? []
+        : [{ label: node.dictValue || node.code || String(node.id), value: node.id }]
+    )
+  )
   const dialogVisible = ref(false)
   const dialogType = ref<'add' | 'edit'>('add')
   const dialogSaving = ref(false)
   const formRef = ref<FormInstance>()
 
-  const defaultForm = () => ({
+  const defaultForm = (): DictForm => ({
     id: undefined,
-    parentId: 0 as number | string,
+    parentId: 0,
     code: '',
     dictValue: '',
     dictKey: '',
@@ -394,7 +462,39 @@
     isSealed: 0
   })
 
-  const formData = reactive<Record<string, any>>(defaultForm())
+  const formData = reactive(defaultForm())
+
+  const copyCode = async (code: string) => {
+    if (await copyDictCode(code)) ElMessage.success(t('c6OrgDict.dict.copied'))
+    else ElMessage.warning(t('c6OrgDict.dict.copyFailed'))
+  }
+
+  // The API stores a CSS color, so resolve theme presets without adding a new request field.
+  const presetColors = ref<string[]>([])
+  const selectedTagType = computed(() =>
+    tagTypes.find(
+      (type, index) =>
+        !!formData.color &&
+        (formData.color === type ||
+          formData.color === `var(--el-color-${type})` ||
+          presetColors.value[index]?.toLowerCase() === formData.color.toLowerCase())
+    )
+  )
+  const normalizedTagType = computed(() => normalizeTagType(selectedTagType.value))
+  const chooseTag = (value: string) => {
+    const type = normalizeTagType(value)
+    formData.color = value
+      ? presetColors.value[tagTypes.indexOf(type)] || `var(--el-color-${type})`
+      : ''
+  }
+  const customPreview = computed(() => {
+    if (!formData.color || selectedTagType.value) return {}
+    return {
+      '--el-tag-text-color': formData.color,
+      '--el-tag-bg-color': `color-mix(in srgb, ${formData.color} 10%, transparent)`,
+      '--el-tag-border-color': formData.color
+    }
+  })
 
   const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
     enabled: dialogVisible
@@ -404,32 +504,63 @@
       dialogVisible.value = false
     })
 
+  const siblings = computed(() => dictSiblings(fullTree.value, formData.parentId))
+  const duplicate = () => findDuplicateDictEntry(siblings.value, formData, formData.id)
+  const duplicateMessage = (field: DictField) => t('c6OrgDict.dict.duplicate.' + field)
+  const unique = (field: DictField): FormItemRule => ({
+    trigger: ['change', 'blur'],
+    validator: (_rule, _value, done) => {
+      const conflict = findDuplicateDictEntry(
+        siblings.value,
+        { parentId: formData.parentId, [field]: formData[field] },
+        formData.id
+      )
+      done(conflict === field ? new Error(duplicateMessage(field)) : undefined)
+    }
+  })
   const rules = computed<FormRules>(() => ({
     dictValue: [
-      { required: true, message: t('pages.system.dict.placeholder.dictValue'), trigger: 'blur' }
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.dict.placeholder.dictValue'),
+        trigger: 'blur'
+      },
+      unique('dictValue')
     ],
-    code: [{ required: true, message: t('pages.system.dict.placeholder.code'), trigger: 'blur' }],
+    code: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.dict.placeholder.code'),
+        trigger: 'blur'
+      },
+      unique('code')
+    ],
     dictKey: [
       {
         validator: (_rule, value, callback) => {
-          const parent = formData.parentId
-          const top = parent === 0 || parent === '0' || parent === '' || parent == null
-          if (!top && (value == null || String(value).trim() === '')) {
+          if (
+            formData.parentId &&
+            String(formData.parentId) !== '0' &&
+            !String(value ?? '').trim()
+          ) {
             callback(new Error(t('pages.system.dict.keyRequired')))
             return
           }
           callback()
         },
-        trigger: 'blur'
-      }
+        trigger: ['change', 'blur']
+      },
+      unique('dictKey')
     ]
   }))
-
-  const mapTopOptions = (full: any[]) =>
-    (full || []).map((node: any) => ({
-      label: node.dictValue || node.code,
-      value: node.id
-    }))
+  watch(
+    () => formData.parentId,
+    () => {
+      if (dialogVisible.value) formRef.value?.clearValidate(['code', 'dictKey', 'dictValue'])
+    }
+  )
 
   const columnsFactory = (): ColumnOption[] => [
     { type: 'selection', fixed: 'left' },
@@ -445,16 +576,20 @@
 
   // 树接口没有分页。仅在筛选且候选失效时补查全树，编辑父级始终可选。
   const loadData = async ({ code, dictValue }: Record<string, unknown>) => {
-    const filters = { ...(code ? { code } : {}), ...(dictValue ? { dictValue } : {}) }
+    const filters: DictTreeQuery = {
+      ...(typeof code === 'string' && code ? { code } : {}),
+      ...(typeof dictValue === 'string' && dictValue ? { dictValue } : {})
+    }
     const records = (await props.treeApi(filters)) || []
     const full =
-      !code && !dictValue ? records : !topOptions.value.length ? await props.treeApi() : undefined
+      !code && !dictValue ? records : !fullTree.value.length ? await props.treeApi() : undefined
     return { records, full }
   }
 
   const {
     data: treeData,
     loading: listLoading,
+    error,
     columns,
     columnChecks,
     onHeaderDragend,
@@ -472,7 +607,7 @@
     persistKey: props.permPrefix,
     shortcuts: true,
     responseAdapter: ({ records, full }) => {
-      if (full) topOptions.value = mapTopOptions(full)
+      if (full) fullTree.value = full
       return { records, total: records.length, current: 1, size: 20 }
     }
   })
@@ -499,7 +634,7 @@
   )
 
   const reloadTree = () => {
-    topOptions.value = []
+    fullTree.value = []
     return refreshData()
   }
 
@@ -513,9 +648,9 @@
     return resetSearchParams()
   }
 
-  const showDialog = (type: 'add' | 'edit', row?: Record<string, any>): void => {
+  const showDialog = (type: 'add' | 'edit', row?: DictVO): void => {
     dialogType.value = type
-    const next: Record<string, any> =
+    const next: DictForm =
       type === 'add'
         ? { parentId: row?.id ?? 0, code: row?.code ?? '' }
         : {
@@ -529,7 +664,9 @@
             color: row?.color ?? '',
             isSealed: row?.isSealed ?? 0
           }
-    if (next.parentId === '0' || next.parentId === 0) next.parentId = 0
+    if (String(next.parentId) === '0') next.parentId = 0
+    const theme = getComputedStyle(document.documentElement)
+    presetColors.value = tagTypes.map((type) => theme.getPropertyValue(`--el-color-${type}`).trim())
     Object.assign(formData, defaultForm(), next)
     markClean()
     dialogVisible.value = true
@@ -537,8 +674,17 @@
   }
 
   const handleSubmit = async (): Promise<void> => {
-    if (!formRef.value) return
+    if (!formRef.value || dialogSaving.value || loading.value) return
+    if (error.value) {
+      ElMessage.warning(t('common.session.loadFailed'))
+      return
+    }
     const valid = await formRef.value.validate().catch(() => false)
+    const conflict = duplicate()
+    if (conflict) {
+      ElMessage.warning(duplicateMessage(conflict))
+      return
+    }
     if (!valid) return
     dialogSaving.value = true
     try {
@@ -563,7 +709,9 @@
     void reloadTree()
   }
 
-  const deleteRow = (row: any): void => {
+  const deleteRow = (row: DictVO): void => {
+    const id = row.id
+    if (id == null) return
     ElMessageBox.confirm(
       t('pages.system.dict.deleteConfirm', { name: row.dictValue }),
       t('pages.system.dict.deleteDict'),
@@ -574,14 +722,16 @@
       }
     )
       .then(async () => {
-        await props.removeApi(row.id)
-        afterRemove([row.code])
+        await props.removeApi(id)
+        afterRemove([row.code ?? ''])
       })
       .catch(() => {})
   }
 
   const deleteSelected = (): void => {
-    const rows = tableRef.value?.getSelectionRows?.() || []
+    const rows = (tableRef.value?.getSelectionRows() ?? []).filter(
+      (row): row is DictRow => typeof row.id === 'string' || typeof row.id === 'number'
+    )
     if (!rows.length) {
       ElMessage.warning(t('pages.system.dict.deleteEmpty'))
       return
@@ -596,8 +746,8 @@
       }
     )
       .then(async () => {
-        await props.removeApi(rows.map((row: any) => row.id))
-        afterRemove(rows.map((row: any) => row.code))
+        await props.removeApi(rows.map((row) => row.id))
+        afterRemove(rows.map((row) => row.code ?? ''))
       })
       .catch(() => {})
   }
@@ -608,6 +758,25 @@
   .dict-page :deep(.art-table-card > .el-card__body) {
     display: flex;
     flex-direction: column;
+  }
+
+  .dict-code,
+  .tag-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+  }
+
+  .dict-code span,
+  .dict-preview :deep(.el-tag__content) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dict-preview {
+    max-width: 100%;
   }
 
   .dict-header {
@@ -656,7 +825,7 @@
   }
 
   :global(.dark) .dict-soft-pill {
-    color: color-mix(in srgb, var(--pill-color) 78%, #fff);
+    color: color-mix(in srgb, var(--pill-color) 78%, var(--el-text-color-primary));
     background-color: color-mix(in srgb, var(--pill-color) 16%, transparent);
     border-color: color-mix(in srgb, var(--pill-color) 32%, transparent);
   }

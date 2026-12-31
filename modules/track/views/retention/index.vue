@@ -22,15 +22,34 @@
           $t('pages.track.shared.search')
         }}</ElButton
       >
+      <ElButton
+        v-if="canDrill"
+        data-gate-action="export"
+        :disabled="!rows.length || loading || !!queryError"
+        @click="exportCsv"
+      >
+        <ArtSvgIcon icon="ri:download-line" class="btn-icon" />
+        {{ t('c6TrackRum.exportCsv') }}
+      </ElButton>
       <span class="track-retention-hint">{{ $t('pages.track.retention.hint') }}</span>
     </div>
 
     <!-- 留存网格：自定义 table（矩阵结构，首列 sticky，横向可滚动） -->
     <div class="art-card track-retention-card" v-loading="loading">
       <p class="track-retention-card-title">{{ $t('pages.track.retention.gridTitle') }}</p>
+      <ElAlert
+        v-if="queryError"
+        type="error"
+        :title="t('c6TrackRum.queryFailed')"
+        :closable="false"
+      >
+        <ElButton data-gate-action="query" @click="search">{{
+          t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
       <ArtEmptyState
         scene="empty-chart"
-        v-if="!searched"
+        v-else-if="!searched"
         :description="$t('pages.track.retention.emptyPrompt')"
       />
       <ArtEmptyState
@@ -39,6 +58,28 @@
         :description="$t('pages.track.retention.emptyNoData')"
       />
       <template v-else>
+        <template v-if="rows.length">
+          <dl class="retention-summary">
+            <div v-for="metric in summaryDays" :key="metric.label">
+              <dt>{{ metric.label }}</dt>
+              <dd>{{ metric.day ? metric.day.rate.toFixed(1) + '%' : '—' }}</dd>
+              <span v-if="metric.day">{{
+                t('c6TrackRum.retention.count', {
+                  retained: metric.day.retained,
+                  total: metric.day.total
+                })
+              }}</span>
+            </div>
+            <div class="decay">
+              <dt>{{ t('c6TrackRum.retention.biggest') }}</dt>
+              <dd>{{
+                decay ? t('c6TrackRum.retention.points', { value: decay.points.toFixed(1) }) : '—'
+              }}</dd>
+              <span v-if="decay">D+{{ decay.from }} → D+{{ decay.to }}</span>
+            </div>
+          </dl>
+          <p class="summary-note">{{ t('c6TrackRum.retention.method') }}</p>
+        </template>
         <div class="track-retention-scroll">
           <table class="track-retention-grid">
             <thead>
@@ -119,6 +160,14 @@
 
 <script setup lang="ts">
   import { computed, ref, shallowRef } from 'vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import { downloadCsv } from '../funnel/modules/csv-export'
+  import {
+    retainedCount,
+    cellPct,
+    retentionSummary,
+    type RetentionRow
+  } from './modules/retention-helpers'
   import { isFutureRetentionDay } from '../shared/retentionDate'
   import { hasPerm } from '@/utils/permission'
   import CohortUsersDrawer from '../shared/CohortUsersDrawer.vue'
@@ -129,6 +178,7 @@
   import { useI18n } from 'vue-i18n'
   import { useTrackApp } from '@/views/track/shared/useTrackApp'
   import {
+    ElAlert,
     ElButton,
     ElMessage,
     ElOption,
@@ -150,12 +200,6 @@
   const { appOptions, appKey, days, appsLoading } = useTrackApp()
 
   // ===== 留存网格数据 =====
-  interface RetentionRow {
-    cohortDate: string
-    cohortSize: number
-    /** offset（"0".."N"）→ 当日回访人数 */
-    retained: Record<string, number>
-  }
   const rows = ref<RetentionRow[]>([])
   const retention = useTrackQuery(
     () => appKey.value && JSON.stringify([appKey.value, days.value]),
@@ -165,7 +209,7 @@
       searched.value = false
     }
   )
-  const { loading } = retention
+  const { loading, error: queryError } = retention
   /** 是否已发起过查询（区分「未查询」与「无新客数据」空态） */
   const searched = ref(false)
   /** 查询时刻的天数快照：网格列数随结果走，避免改天数未重查时列数与数据错位 */
@@ -189,12 +233,34 @@
     }
   }
 
-  const retainedCount = (row: RetentionRow, offset: number): number =>
-    Number(row.retained?.[offset] ?? 0)
+  const summary = computed(() => retentionSummary(rows.value, queryDays.value, tenantToday.value))
+  const decay = computed(() => summary.value.biggestDecay)
+  const summaryDays = computed(() => {
+    const { day1, day7, last } = summary.value
+    return [
+      { label: t('c6TrackRum.retention.day1'), day: day1 },
+      { label: t('c6TrackRum.retention.day7'), day: day7 },
+      { label: t('c6TrackRum.retention.last', { day: last?.offset ?? '—' }), day: last }
+    ]
+  })
 
-  /** 保留率 = retained[offset] / cohortSize × 100 */
-  const cellPct = (row: RetentionRow, offset: number): number =>
-    row.cohortSize > 0 ? (retainedCount(row, offset) / row.cohortSize) * 100 : 0
+  function exportCsv() {
+    if (!canDrill.value || loading.value || queryError.value || !rows.value.length) return
+    downloadCsv('retention.csv', [
+      [
+        t('pages.track.retention.cohortDate'),
+        t('c6TrackRum.retention.size'),
+        ...offsets.value.map((offset) => `D+${offset}`)
+      ],
+      ...rows.value.map((row) => [
+        row.cohortDate,
+        row.cohortSize,
+        ...offsets.value.map((offset) =>
+          isFutureCell(row, offset) ? null : `${cellPct(row, offset).toFixed(1)}%`
+        )
+      ])
+    ])
+  }
 
   /** 色阶背景：color-mix 主题色 X%（保留率 0–100 → X 0–45），未来格透明 */
   const cellBg = (row: RetentionRow, offset: number): string => {
@@ -229,11 +295,12 @@
         searched.value = true
         rows.value = (resp?.rows ?? []).map((r: Partial<RetentionRow>) => ({
           cohortDate: r.cohortDate ?? '',
-          cohortSize: Number(r.cohortSize ?? 0),
-          retained: (r.retained ?? {}) as Record<string, number>
+          cohortSize: Number.isFinite(Number(r.cohortSize)) ? Math.max(0, Number(r.cohortSize)) : 0,
+          retained: r.retained ?? {}
         }))
         tenantToday.value = resp?.today ?? ''
-        queryDays.value = Number(resp?.days ?? params.days)
+        const size = Number(resp?.days)
+        queryDays.value = Number.isInteger(size) && size > 0 && size <= 30 ? size : params.days
       }
     )
   }
@@ -263,6 +330,40 @@
         font-size: 12px;
         color: var(--el-text-color-secondary);
       }
+    }
+
+    .retention-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+      gap: 12px;
+      margin: 16px 0 8px;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: var(--el-text-color-regular);
+
+      div {
+        padding: 16px;
+        overflow-wrap: anywhere;
+        background: var(--el-fill-color-light);
+        border-radius: 8px;
+      }
+
+      dd {
+        margin: 8px 0 4px;
+        font-size: 22px;
+        font-weight: 600;
+        color: var(--el-text-color-primary);
+      }
+
+      .decay {
+        box-shadow: inset 4px 0 var(--el-color-warning);
+      }
+    }
+
+    .summary-note {
+      margin: 0 0 12px;
+      font-size: 12px;
+      color: var(--el-text-color-regular);
     }
 
     .track-retention-card {

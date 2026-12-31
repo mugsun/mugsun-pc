@@ -100,7 +100,7 @@
                   v-perm="'sys:flow:definition'"
                   link
                   type="warning"
-                  @click="act('suspend', row)"
+                  @click="act('suspend', row as FlowDefinition)"
                   ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
                     $t('pages.system.flowGraph.disabled')
                   }}</ElButton
@@ -111,7 +111,7 @@
                   v-perm="'sys:flow:definition'"
                   link
                   type="success"
-                  @click="act('active', row)"
+                  @click="act('active', row as FlowDefinition)"
                   ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
                     $t('pages.system.flowGraph.enabled')
                   }}</ElButton
@@ -119,7 +119,7 @@
                 <ArtButtonMore
                   :list="moreActions"
                   :text="$t('common.more')"
-                  @click="(item) => act(String(item.key), row)"
+                  @click="(item) => act(String(item.key), row as FlowDefinition)"
                 />
               </div>
             </template>
@@ -190,8 +190,9 @@
             text
             :disabled="canvasZoom <= ZOOM_MIN"
             @click="zoomOut"
-            ><ElIcon><Minus /></ElIcon
-          ></ElButton>
+          >
+            <Minus />
+          </ElButton>
           <span class="fg-zoom-value tabular-nums" data-testid="fg-zoom-value"
             >{{ canvasZoom }}%</span
           >
@@ -203,8 +204,9 @@
             text
             :disabled="canvasZoom >= ZOOM_MAX"
             @click="zoomIn"
-            ><ElIcon><Plus /></ElIcon
-          ></ElButton>
+          >
+            <Plus />
+          </ElButton>
           <span class="fg-zoom-divider" aria-hidden="true" />
           <ElButton
             data-gate-action="query"
@@ -259,7 +261,9 @@
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-  import { Minus, Plus } from '@element-plus/icons-vue'
+  import { Minus, Plus } from './zoom-icons'
+  import type { FlowDefinition } from '@/api/system-manage'
+  import { graphOptionsKey, type GraphOptions } from './graph-options'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtButtonMore, {
     type ButtonMoreItem
@@ -352,7 +356,7 @@
       ...n.branches.flatMap((b) => collectUserValues(b.children))
     ])
 
-  const defs = ref<any[]>([])
+  const defs = ref<FlowDefinition[]>([])
   const loading = ref(true)
   const designerVisible = ref(false)
   const { viewport, stage, fitCanvas } = useGraphCanvasNav(designerVisible, canvasZoom, {
@@ -373,25 +377,16 @@
   )
 
   // reg 为 GraphChain 递归子组件共享的注册表：角色/部门量小全量，用户选项由远程搜索驱动
-  const reg = reactive<{
-    roles: any[]
-    depts: any[]
-    users: any[]
-    userSearching: boolean
-    searchUsers: (keyword: string) => void
-    syncSelected: () => void
-    ensureUsers: (ids: Array<number | string>) => Promise<void>
-  }>({
+  const reg = reactive<GraphOptions>({
     roles: [],
     depts: [],
     users: [],
     userSearching: false,
     searchUsers,
     // 多候选人单选共享选项缓存：任一选择变化时把整棵树的 user 候选人同步为已选集合
-    syncSelected: () => syncSelected(collectUserValues(design.nodes)),
-    ensureUsers
+    syncSelected: () => syncSelected(collectUserValues(design.nodes))
   })
-  provide('flowReg', reg)
+  provide(graphOptionsKey, reg)
   provide('flowAiApps', flowAiAppsStore)
   watch(
     designerVisible,
@@ -463,7 +458,8 @@
         flowCode: design.flowCode.trim(),
         flowName: design.flowName.trim(),
         category: design.category.trim() || null,
-        root: toTree(design.nodes)
+        // The server accepts explicit null leaves, while OpenAPI only marks childNode optional.
+        root: toTree(design.nodes) as Parameters<typeof fetchFlowDesignGraph>[0]['root']
       })
       ElMessage.success(t('pages.system.flowGraph.msgDeployed'))
       designerVisible.value = false
@@ -478,7 +474,12 @@
   const ACTIONS = computed<
     Record<
       string,
-      { api: (id: any) => Promise<any>; ok: string; confirm?: string; serverSuccess?: boolean }
+      {
+        api: (id: FlowDefinition['id']) => Promise<void>
+        ok: string
+        confirm?: string
+        serverSuccess?: boolean
+      }
     >
   >(() => ({
     suspend: {
@@ -495,7 +496,7 @@
     }
   }))
 
-  const act = async (key: string, row: any): Promise<void> => {
+  const act = async (key: string, row: FlowDefinition): Promise<void> => {
     const a = ACTIONS.value[key]
     const confirmText =
       key === 'remove'
@@ -519,13 +520,13 @@
     loadDefs()
   }
 
-  const publishText = (s: any): string =>
+  const publishText = (s: FlowDefinition['isPublish']): string =>
     ({
       '0': t('pages.system.flowGraph.publish0'),
       '1': t('pages.system.flowGraph.publish1'),
       '9': t('pages.system.flowGraph.publish9')
     })[String(s)] || t('pages.system.flowGraph.publishUnknown')
-  const publishTag = (s: any): 'success' | 'info' | 'warning' =>
+  const publishTag = (s: FlowDefinition['isPublish']): 'success' | 'info' | 'warning' =>
     String(s) === '1' ? 'success' : String(s) === '9' ? 'warning' : 'info'
 
   onDeactivated(closeDialogs)
@@ -558,7 +559,7 @@
   }
 
   html.dark .fg-form :deep(.el-form-item__error) {
-    color: #fca5a5;
+    color: var(--el-color-danger);
   }
 
   .fg-canvas {
@@ -576,9 +577,9 @@
   }
 
   html.dark .fg-canvas {
-    background-color: #0b0d12;
-    background-image: radial-gradient(rgb(255 255 255 / 12%) 1px, transparent 1px);
-    border-color: rgb(255 255 255 / 10%);
+    background-color: var(--el-bg-color-page);
+    background-image: radial-gradient(var(--el-border-color) 1px, transparent 1px);
+    border-color: var(--el-border-color-light);
   }
 
   .fg-canvas-viewport {
@@ -636,7 +637,7 @@
     background: var(--default-box-color);
     border: 1px solid var(--default-border);
     border-radius: 8px;
-    box-shadow: var(--art-shadow-sm, 0 4px 12px rgb(15 23 42 / 10%));
+    box-shadow: var(--art-shadow-sm, var(--el-box-shadow-lighter));
   }
 
   .fg-zoom-bar :deep(.el-button) {
@@ -661,17 +662,17 @@
   }
 
   html.dark .fg-zoom-bar {
-    background: #141720;
-    border-color: rgb(255 255 255 / 14%);
-    box-shadow: 0 6px 20px rgb(0 0 0 / 45%);
+    background: var(--el-bg-color);
+    border-color: var(--el-border-color);
+    box-shadow: var(--el-box-shadow-light);
   }
 
   html.dark .fg-zoom-value {
-    color: #e2e8f0;
+    color: var(--el-text-color-primary);
   }
 
   html.dark .fg-zoom-divider {
-    background: rgb(255 255 255 / 14%);
+    background: var(--el-border-color);
   }
 
   .fg-terminal {
@@ -684,28 +685,17 @@
     padding: 0 18px;
     font-size: 13px;
     font-weight: 500;
-    color: #fff;
+    color: var(--el-color-white);
     border-radius: 18px;
     box-shadow: var(--art-shadow-xs);
   }
 
   .fg-terminal--start {
-    background: var(--el-color-success);
+    background: color-mix(in srgb, var(--el-color-success) 62%, var(--el-color-black));
   }
 
   .fg-terminal--end {
-    background: var(--el-color-info);
-  }
-
-  /* 暗黑模式开始/结束胶囊对比度校准：#047857/#fff (5.48:1 >= AA)、#475569/#f8fafc (7.29:1 >= AAA) */
-  html.dark .fg-terminal--start {
-    color: #fff;
-    background: #047857;
-  }
-
-  html.dark .fg-terminal--end {
-    color: #f8fafc;
-    background: #475569;
+    background: color-mix(in srgb, var(--el-color-info) 64%, var(--el-color-black));
   }
 
   /* 表格自由增长：卡片体改 flex 列布局 + 表格壳 flex:1 定高，

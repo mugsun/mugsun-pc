@@ -87,12 +87,8 @@
 
   defineOptions({ name: 'Notice' })
 
-  type NoticeRow = CrudRow & {
-    category: string
-    isTop: number
-    allVisible: number
-    releaseTime?: string
-  }
+  type NoticeRow = Awaited<ReturnType<typeof fetchNoticePage>>['records'][number]
+  type NoticeForm = Parameters<typeof fetchSaveNotice>[0]
 
   const { t } = useI18n()
 
@@ -100,9 +96,9 @@
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
   const readVisible = ref(false)
-  const currentData = ref<Record<string, any>>({})
+  const currentData = ref<NoticeForm>({})
   const tableRef = ref<{ elTableRef?: { clearSelection: () => void } }>()
-  const selectedRows = ref<any[]>([])
+  const selectedRows = ref<NoticeRow[]>([])
   const searchForm = ref({
     title: '',
     category: undefined as string | undefined,
@@ -332,7 +328,7 @@
     { immediate: true }
   )
 
-  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+  const showDialog = (type: DialogType, row?: NoticeRow): void => {
     dialogType.value = type
     currentData.value = row ? { ...row } : {}
     nextTick(() => {
@@ -340,20 +336,20 @@
     })
   }
 
-  const showRead = (row: Record<string, any>): void => {
+  const showRead = (row: NoticeRow): void => {
     currentData.value = { ...row }
     nextTick(() => {
       readVisible.value = true
     })
   }
 
-  const onSelectionChange = (rows: any[]): void => {
+  const onSelectionChange = (rows: NoticeRow[]): void => {
     selectedRows.value = rows || []
   }
 
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
+  const handleSearch = async (params: Record<string, unknown>): Promise<void> => {
     const { timeRange, ...rest } = params
-    const query: Record<string, any> = { ...rest, pageNum: 1, pageSize: pagination.size || 20 }
+    const query: Record<string, unknown> = { ...rest, pageNum: 1, pageSize: pagination.size || 20 }
     if (Array.isArray(timeRange) && timeRange.length === 2) {
       query.beginTime = timeRange[0]
       query.endTime = timeRange[1]
@@ -367,7 +363,7 @@
     await resetSearchParams()
   }
 
-  const deleteRow = (row: any): void => {
+  const deleteRow = (row: NoticeRow): void => {
     ElMessageBox.confirm(
       t('pages.system.notice.deleteConfirm', { name: row.title }),
       t('pages.system.notice.deleteTitle'),
@@ -411,7 +407,7 @@
       .catch(() => {})
   }
 
-  const onDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const onDialogSubmit = async (form: NoticeForm): Promise<void> => {
     dialogSaving.value = true
     try {
       await fetchSaveNotice(form)

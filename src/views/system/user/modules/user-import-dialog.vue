@@ -33,7 +33,7 @@
       :on-exceed="handleFileExceed"
       style="margin-top: 12px"
     >
-      <ElIcon class="el-icon--upload"><UploadFilled /></ElIcon>
+      <ArtSvgIcon icon="ri:upload-line" class="el-icon--upload" />
       <div class="el-upload__text">
         {{ $t('pages.system.user.importDialog.uploadText')
         }}<em>{{ $t('pages.system.user.importDialog.uploadLink') }}</em>
@@ -146,7 +146,6 @@
   import FileSaver from 'file-saver'
   import { useClipboard } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { UploadFilled } from '@element-plus/icons-vue'
   import { ElMessage } from 'element-plus'
   import type { UploadFile, UploadInstance, UploadRawFile } from 'element-plus'
   import { downloadUserImportTemplate, importUser } from '@/api/user'

@@ -31,6 +31,7 @@
         </div>
       </div>
       <AiCheckStatus v-if="latest && hasPerm('ai:channel:debug')" v-bind="latest" />
+      <ProbeDiagnostics v-if="diagnostic && hasPerm('ai:channel:debug')" :result="diagnostic" />
       <ArtTable
         :loading="loading"
         :data="records"
@@ -110,7 +111,9 @@
   import type { FormInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { requiredRule } from '../shared/formRules'
-  import { toChannelForm } from './channelForm'
+  import { toChannelForm, normalizeChannel, type ChannelForm, type ChannelRow } from './channelForm'
+  import ProbeDiagnostics from '../model/ProbeDiagnostics.vue'
+  import { withDiagnostics, type ProbeDiagnostic } from '../model/modelDiagnostics'
   import type { ColumnOption } from '@/types/component'
   import { computed, h, onMounted, reactive, ref, nextTick } from 'vue'
   import { ElButton, ElMessageBox, ElTag } from 'element-plus'
@@ -131,17 +134,22 @@
   }
   const typeLabel = (v: string) =>
     TYPE_LABEL_KEYS[v] ? t(TYPE_LABEL_KEYS[v]) : v === 'webhook' ? 'Webhook' : v || ''
-  const { checking, latest, runCheck } = useAiCheck(fetchDebugAiChannel)
+  const diagnostic = ref<ProbeDiagnostic>()
+  const { checking, latest, runCheck } = useAiCheck(
+    withDiagnostics(fetchDebugAiChannel, (result) => {
+      diagnostic.value = result
+    })
+  )
   const loading = ref(false)
   const searched = ref(false)
-  const records = ref<any[]>([])
+  const records = ref<ChannelRow[]>([])
   const keyword = ref('')
   const pageNum = ref(1)
   const pageSize = ref(20)
   const total = ref(0)
   const visible = ref(false)
   const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
+  const form = reactive<ChannelForm>({})
   const pager = computed(() => ({
     current: pageNum.value,
     size: pageSize.value,
@@ -158,7 +166,7 @@
       label: t('aiChannelList.colType'),
       width: 128,
       showOverflowTooltip: false,
-      formatter: (row: any) => {
+      formatter: (row: ChannelRow) => {
         const label = typeLabel(row.channelType)
         if (!label) return '-'
         const tagTypes: Record<string, 'primary' | 'success' | 'warning' | 'info'> = {
@@ -180,14 +188,14 @@
       minWidth: 200,
       className: 'font-mono-code',
       showOverflowTooltip: true,
-      formatter: (row: any) => String(row.webhookUrl || '').trim() || '—'
+      formatter: (row: ChannelRow) => String(row.webhookUrl || '').trim() || '—'
     },
     {
       prop: 'status',
       label: t('aiChannelList.colStatus'),
       width: 104,
       showOverflowTooltip: false,
-      formatter: (r: any) =>
+      formatter: (r: ChannelRow) =>
         h(
           ElTag,
           { size: 'small', type: r.status === 1 ? 'success' : 'info', effect: 'light' },
@@ -199,7 +207,7 @@
       label: t('aiChannelList.colOps'),
       width: 244,
       fixed: 'right',
-      formatter: (row: any) =>
+      formatter: (row: ChannelRow) =>
         h('div', { class: 'ops' }, [
           h(
             ElButton,
@@ -266,19 +274,13 @@
         pageSize: pageSize.value,
         alias: name || undefined
       })
-      records.value = (res?.records ?? []).map((row: any) => ({
-        ...row,
-        name: row.alias || row.name || '',
-        channelType: row.channelCode || row.channelType || '',
-        webhookUrl: row.paramsSample || row.webhookUrl || '',
-        appId: row.templateCode || row.appId || ''
-      }))
+      records.value = (res?.records ?? []).map(normalizeChannel)
       total.value = res?.totalRow ?? res?.total ?? 0
     } finally {
       loading.value = false
     }
   }
-  function openEdit(row?: any) {
+  function openEdit(row?: ChannelRow) {
     Object.keys(form).forEach((k) => delete form[k])
     Object.assign(form, toChannelForm(row))
     visible.value = true
@@ -307,7 +309,7 @@
   async function debug(row: { id: AiId; name: string }) {
     await runCheck(row.id, row.name)
   }
-  async function remove(row: any) {
+  async function remove(row: ChannelRow) {
     try {
       await ElMessageBox.confirm(
         t('aiChannelList.removeConfirm', { name: row.name || t('aiChannelList.thisOne') }),

@@ -1,15 +1,36 @@
-<!-- 堆栈还原：按 appKey+release 查符号表 → 逐个拉 .map 原文 → source-map-js 懒加载逐帧映射原始位置。
-     纯文本/span 渲染（禁 v-html）；还原命中的原始路径+行列高亮。 -->
 <template>
-  <div class="track-stack-restore">
-    <ElButton data-gate-action="edit" v-if="state === 'idle'" size="small" @click="restore">{{
-      $t('pages.track.error.restoreStack')
-    }}</ElButton>
-    <span v-else-if="state === 'loading'" class="track-restore-tip">{{
-      $t('pages.track.error.restoring')
-    }}</span>
-    <span v-else-if="state === 'none'" class="track-restore-tip">{{ hint }}</span>
-    <pre v-else class="art-code-pre art-code-pre--error track-error-pre track-restore-pre"><div
+  <div class="track-stack-restore rr-block" data-track-mask>
+    <ElButton
+      v-if="state !== 'done' || missed"
+      data-gate-action="query"
+      size="small"
+      :loading="state === 'loading'"
+      @click.stop="restore"
+    >
+      <ArtSvgIcon
+        v-if="state === 'none' || state === 'done'"
+        icon="ri:refresh-line"
+        class="btn-icon"
+      />
+      {{
+        state === 'idle'
+          ? t('pages.track.error.restoreStack')
+          : state === 'loading'
+            ? t('pages.track.error.restoring')
+            : t('common.session.retry')
+      }}
+    </ElButton>
+    <div class="track-restore-tip" role="status">
+      <div v-if="state === 'done' || state === 'none'">
+        {{ t('c6TrackRum.stack.stats', { matched, missed, ms: elapsed }) }}
+      </div>
+      <span v-if="hint">{{ hint }}</span>
+    </div>
+    <pre
+      v-if="state === 'done'"
+      class="art-code-pre art-code-pre--error track-error-pre track-restore-pre rr-block"
+      data-track-mask
+    ><div
       v-for="(l, i) in lines"
       :key="i"
     >{{ l.pre }}<span v-if="l.mapped" class="track-restore-hl">{{ l.loc }}</span><template v-else>{{ l.loc }}</template>{{ l.post }}</div></pre>
@@ -17,6 +38,9 @@
 </template>
 
 <script setup lang="ts">
+  import { ref, computed, watch, onBeforeUnmount } from 'vue'
+  import { ElButton } from 'element-plus'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { fetchTrackSourcemapPage, fetchTrackSourcemapRaw, type TrackId } from '@/api/track'
   import { useI18n } from 'vue-i18n'
 
@@ -31,10 +55,6 @@
   const { t } = useI18n()
 
   type RestoreState = 'idle' | 'loading' | 'done' | 'none'
-
-  /** 符号表原文没读到：把服务端说明留在原处，不要当成还原失败一闪而过 */
-  class SourcemapReadError extends Error {}
-
   function isSourcemapError(
     raw: Awaited<ReturnType<typeof fetchTrackSourcemapRaw>>
   ): raw is { success: false; msg: string } {
@@ -67,100 +87,128 @@
 
   const basenameOf = (url: string): string => url.split(/[?#]/)[0].split('/').pop() ?? ''
 
-  const restore = async (): Promise<void> => {
+  const matched = computed(() => lines.value.filter((line) => line.mapped).length)
+  const frames = computed(() =>
+    props.stack.split(/\r?\n/).map((text) => ({
+      text,
+      match: text.match(FRAME_RE)
+    }))
+  )
+  const missed = computed(() => frames.value.filter((frame) => frame.match).length - matched.value)
+  const elapsed = ref(0)
+  let generation = 0
+  function reset() {
+    generation++
+    state.value = 'idle'
+    hint.value = ''
+    lines.value = []
+  }
+  watch(() => [props.appKey, props.release, props.stack], reset)
+  onBeforeUnmount(reset)
+
+  async function restore() {
     if (state.value === 'loading') return
+    const started = performance.now()
+    const current = ++generation
     state.value = 'loading'
+    lines.value = []
+    hint.value = ''
     try {
+      if (!missed.value) {
+        hint.value = t('c6TrackRum.stack.noFrames')
+        return
+      }
       const resp = await fetchTrackSourcemapPage({
         appKey: props.appKey,
         appRelease: props.release,
         pageNum: 1,
         pageSize: 100
       })
+      if (current !== generation) return
       const records = resp?.records ?? []
-      if (records.length === 0) {
+      if (!records.length) {
         hint.value = t('pages.track.error.noSourcemap')
-        state.value = 'none'
         return
       }
-      // source-map-js 懒加载：独立 chunk，不进首包
       const { SourceMapConsumer } = await import('source-map-js')
       const consumers = new Map<TrackId, InstanceType<typeof SourceMapConsumer>>()
+      const failed = new Set<TrackId>()
+      const out: RestoreLine[] = []
       try {
-        const getConsumer = async (row: (typeof records)[number]) => {
-          let c = consumers.get(row.id)
-          if (!c) {
-            // raw 为裸 JSON 直发（skipEnvelope），axios 已解析为对象，可直接构造 consumer
-            const raw = await fetchTrackSourcemapRaw({ id: row.id })
-            // 原文端点失败时仍是 HTTP 200 的结果信封。旁路信封后不能把它当成符号表去解析。
-            if (isSourcemapError(raw)) {
-              throw new SourcemapReadError(raw.msg)
-            }
-            c = new SourceMapConsumer(raw)
-            consumers.set(row.id, c)
-          }
-          return c
-        }
-        const out: RestoreLine[] = []
-        let matched = 0
-        for (const rawLine of props.stack.split('\n')) {
-          const m = rawLine.match(FRAME_RE)
-          if (!m) {
-            out.push({ pre: rawLine, loc: '', post: '', mapped: false })
+        for (const { text, match } of frames.value) {
+          if (current !== generation) return
+          if (!match) {
+            out.push({ pre: text, loc: '', post: '', mapped: false })
             continue
           }
-          const [, pre, url, line, column, post] = m
-          const base = basenameOf(url)
-          // 符号表文件名惯例 foo.js.map（亦兼容直接以压缩文件名命名）
-          const row = records.find((r) => r.filename === `${base}.map` || r.filename === base)
+          const [, pre, url, line, column, post] = match
           const original = { pre, loc: `${url}:${line}:${column}`, post, mapped: false }
-          if (row) {
-            // 浏览器堆栈列号为 1-based，source-map-js originalPositionFor 要求 0-based
-            const pos = (await getConsumer(row)).originalPositionFor({
+          out.push(original)
+          const base = basenameOf(url)
+          const row = records.find((r) => r.filename === `${base}.map` || r.filename === base)
+          if (!row || failed.has(row.id) || Number(line) < 1) continue
+          try {
+            let consumer = consumers.get(row.id)
+            if (!consumer) {
+              const raw = await fetchTrackSourcemapRaw({ id: row.id })
+              if (current !== generation) return
+              if (isSourcemapError(raw)) {
+                hint.value = raw.msg
+                failed.add(row.id)
+                continue
+              }
+              consumer = new SourceMapConsumer(raw)
+              consumers.set(row.id, consumer)
+            }
+            // Browsers count columns from one, SourceMap counts from zero.
+            const pos = consumer.originalPositionFor({
               line: Number(line),
               column: Math.max(0, Number(column) - 1)
             })
-            if (pos && pos.source != null && pos.line != null) {
-              matched++
+            if (pos?.source != null && pos.line != null) {
               original.loc = `${pos.source}:${pos.line}:${pos.column ?? 0}`
               original.mapped = true
             }
+          } catch {
+            // A broken map must not discard mappings from other files.
+            failed.add(row.id)
           }
-          out.push(original)
         }
-        if (matched === 0) {
-          hint.value = t('pages.track.error.noFrameMatch')
-          state.value = 'none'
-          return
-        }
-        lines.value = out
-        state.value = 'done'
       } finally {
-        // destroy 释放 wasm 映射内存（运行时有此方法，类型定义未声明）
         consumers.forEach((c) => {
           if ('destroy' in c && typeof c.destroy === 'function') c.destroy()
         })
       }
-    } catch (e) {
-      if (e instanceof SourcemapReadError) {
-        hint.value = e.message
-        state.value = 'none'
-        return
+      if (current !== generation) return
+      lines.value = out
+      if (failed.size) {
+        hint.value = [hint.value, t('c6TrackRum.stack.failed')].filter(Boolean).join(' ')
+      } else if (missed.value) {
+        hint.value = [
+          matched.value ? '' : t('pages.track.error.noFrameMatch'),
+          t('c6TrackRum.stack.check')
+        ].join(' ')
       }
-      // 失败提示已由 http 层弹出；回到待还原态可重试
-      state.value = 'idle'
+    } catch {
+      if (current === generation) hint.value = t('c6TrackRum.stack.failed')
+    } finally {
+      if (current === generation) {
+        elapsed.value = Math.round(performance.now() - started)
+        state.value = matched.value ? 'done' : 'none'
+      }
     }
   }
 </script>
-
 <style lang="scss" scoped>
   .track-stack-restore {
     flex: 1;
     min-width: 0;
 
     .track-restore-tip {
+      margin: 4px 0;
       font-size: 13px;
-      color: var(--el-text-color-secondary);
+      color: var(--el-text-color-regular);
+      overflow-wrap: anywhere;
     }
 
     .track-restore-pre {

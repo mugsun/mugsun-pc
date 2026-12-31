@@ -31,6 +31,15 @@
           </ElTag>
         </div>
         <p class="cloud-hero-bar__sub">{{ $t('pages.cloud.overview.subtitle') }}</p>
+        <div class="cloud-poll-status" role="status">
+          <ElTag size="small" round :type="pollState === 'running' ? 'success' : 'info'">
+            {{ $t('c6CloudCi.poll.' + pollState, { seconds: POLL_INTERVAL / 1000 }) }}
+          </ElTag>
+          <span class="cloud-meta-time">
+            <ArtSvgIcon icon="ri:time-line" />
+            {{ $t('c6CloudCi.poll.updated', { time: lastUpdated }) }}
+          </span>
+        </div>
       </div>
       <div class="cloud-hero-bar__actions">
         <span v-if="overview?.generatedAt" class="cloud-meta-time">
@@ -40,6 +49,17 @@
         <ElButton type="primary" data-gate-action="query" :loading="loading" @click="loadOverview">
           <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />
           {{ $t('pages.cloud.common.refresh') }}
+        </ElButton>
+        <ElButton
+          data-gate-action="toggle"
+          :aria-pressed="manuallyPaused"
+          @click="manuallyPaused = !manuallyPaused"
+        >
+          <ArtSvgIcon
+            :icon="manuallyPaused ? 'ri:play-circle-line' : 'ri:timer-line'"
+            class="mr-1"
+          />
+          {{ $t(manuallyPaused ? 'c6CloudCi.poll.resume' : 'c6CloudCi.poll.pause') }}
         </ElButton>
       </div>
     </div>
@@ -52,9 +72,10 @@
       :title="$t('reliability.stale', { time: lastUpdated })"
     >
       <span>{{ loadError || $t('reliability.expired') }}</span>
-      <ElButton data-gate-action="query" :loading="loading" link @click="loadOverview">{{
-        $t('pages.cloud.common.retry')
-      }}</ElButton>
+      <ElButton data-gate-action="query" :loading="loading" link @click="loadOverview">
+        <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />
+        {{ $t('pages.cloud.common.retry') }}
+      </ElButton>
     </ElAlert>
     <ElSkeleton v-if="loading && !overview" :rows="8" animated class="cloud-skeleton-card" />
 
@@ -79,7 +100,13 @@
         :instances="allInstances"
         :topology-counts="topologyCounts"
       />
-      <CloudHealthCharts ref="charts" :overview="overview" :instances="allInstances" />
+      <CloudHealthCharts
+        :overview="overview"
+        :instances="allInstances"
+        :error="loadError"
+        :loading="loading"
+        @retry="loadOverview"
+      />
       <CloudInstanceTable
         :overview="overview"
         :instances="allInstances"
@@ -88,7 +115,7 @@
       />
       <CloudOutboxPanel :outbox="outbox" />
     </template>
-    <CloudLoggerDrawer ref="loggerDrawer" :stale="stale" />
+    <CloudLoggerDrawer ref="loggerDrawer" :stale="stale" :last-success="lastSuccess" />
   </div>
 </template>
 
@@ -97,7 +124,16 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
 
-  import { nextTick, ref } from 'vue'
+  import {
+    computed,
+    onActivated,
+    onDeactivated,
+    onMounted,
+    onScopeDispose,
+    ref,
+    shallowRef,
+    watch
+  } from 'vue'
   import { fetchCloudOverview, type CloudOverview } from '@/api/cloud'
   import CloudHealthCards from './components/CloudHealthCards.vue'
   import CloudHealthCharts from './components/CloudHealthCharts.vue'
@@ -115,31 +151,108 @@
   const overview = ref<CloudOverview | null>(null)
   const { allInstances, topologyCounts } = useCloudTopology(overview)
   const outbox = useCloudOutbox()
-  const charts = ref<InstanceType<typeof CloudHealthCharts>>()
   const loggerDrawer = ref<InstanceType<typeof CloudLoggerDrawer>>()
 
   function formatTime(iso: string): string {
     const d = new Date(iso)
     return Number.isNaN(d.getTime()) ? iso : d.toLocaleString()
   }
+  const POLL_INTERVAL = 30_000
+  const manuallyPaused = ref(false)
+  function pageHidden() {
+    return (
+      typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')
+    )
+  }
+  const hidden = ref(pageHidden())
+  const active = ref(true)
+  const pollState = computed(() => {
+    if (manuallyPaused.value) return 'paused'
+    return hidden.value || !active.value ? 'hidden' : 'running'
+  })
+
+  async function requestOverview() {
+    void outbox.loadOutboxSummary()
+    return fetchCloudOverview()
+  }
+
+  // useCloudRefresh 在挂载和缓存页重新激活时也会主动刷新。暂停期间延后这次请求，
+  // 手动刷新可单次放行，仍由原 composable 统一维护过期、错误和最后成功时间。
+  const deferred = shallowRef<{ start: () => void; cancel: () => void }>()
+  function fetchWhenRunning(): Promise<CloudOverview> {
+    if (pollState.value === 'running') return requestOverview()
+    return new Promise((resolve, reject) => {
+      deferred.value = {
+        start() {
+          deferred.value = undefined
+          resolve(requestOverview())
+        },
+        cancel: reject
+      }
+    })
+  }
   const {
-    loading,
+    loading: fetching,
     loadError,
     stale,
     lastUpdated,
-    refresh: loadOverview
-  } = useCloudRefresh(
-    async () => {
-      void outbox.loadOutboxSummary()
-      return fetchCloudOverview()
+    lastSuccess,
+    refresh
+  } = useCloudRefresh(fetchWhenRunning, (data) => {
+    overview.value = data
+  })
+  const loading = computed(() => fetching.value && !deferred.value)
+
+  function loadOverview() {
+    if (!fetching.value) void refresh()
+    deferred.value?.start()
+  }
+
+  // 上次请求结束后才开始计时。切回前台时按快照年龄补齐剩余间隔，失败后避免紧密重试。
+  const canPoll = computed(() => pollState.value === 'running')
+  watch(
+    [canPoll, fetching],
+    ([enabled, busy], [wasEnabled], onCleanup) => {
+      if (!enabled) return
+      if (deferred.value) {
+        deferred.value.start()
+        return
+      }
+      if (busy) return
+      const age = Math.max(0, Date.now() - (lastSuccess.value ?? 0))
+      if (!wasEnabled && (stale.value || lastSuccess.value == null || age >= POLL_INTERVAL)) {
+        void refresh()
+        return
+      }
+      const delay = wasEnabled ? POLL_INTERVAL : POLL_INTERVAL - age
+      const timer = setTimeout(() => {
+        if (canPoll.value && !pageHidden() && !fetching.value) void refresh()
+      }, delay)
+      onCleanup(() => clearTimeout(timer))
     },
-    async (data) => {
-      overview.value = data
-      // 等待空态切换及旧图表释放。绘制异常仍由同一次刷新标记为过期。
-      await nextTick()
-      charts.value?.syncCharts()
-    }
+    { flush: 'sync' }
   )
+
+  function syncVisibility() {
+    hidden.value = pageHidden()
+  }
+  onMounted(() => {
+    document.addEventListener('visibilitychange', syncVisibility)
+    syncVisibility()
+  })
+  onDeactivated(() => {
+    active.value = false
+  })
+  onActivated(() => {
+    syncVisibility()
+    active.value = true
+  })
+  onScopeDispose(() => {
+    if (typeof document !== 'undefined')
+      document.removeEventListener('visibilitychange', syncVisibility)
+    deferred.value?.cancel()
+    deferred.value = undefined
+  })
 
   async function openLoggerDrawer(row: InstanceRow): Promise<void> {
     if (canManageLoggers(row) && row.reachable && !stale.value) await loggerDrawer.value?.open(row)
@@ -207,6 +320,18 @@
     flex-wrap: wrap;
     gap: 10px;
     align-items: center;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
+  }
+
+  .cloud-poll-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+    margin-top: 4px;
   }
 
   .cloud-meta-time {

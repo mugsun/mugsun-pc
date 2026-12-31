@@ -1,51 +1,60 @@
 <!-- 用户细查：用户/访客 + 时间范围（≤7 天）→ 会话分组行为时间线
      （页面/点击/错误/接口混排流式列表，非表格）→ api_request 展开请求详情与响应体
-     （JSON 美化，纯文本渲染禁 v-html；读取留痕由后端审计）→ 会话跳回放 -->
+     （JSON 美化，纯文本渲染；读取留痕由后端审计）→ 会话跳回放 -->
 <template>
-  <div class="track-user-page art-full-height">
+  <div class="track-user-page art-full-height rr-block" data-track-mask>
     <!-- 工具栏：应用选择（看板共享选中态）+ 用户/访客切换 + 时间范围 + 查询 -->
     <div class="track-toolbar">
-      <ElSelect
-        v-model="appKey"
-        :loading="appsLoading"
-        :placeholder="$t('pages.track.shared.appPlaceholder')"
-        class="track-app-select"
-      >
-        <ElOption v-for="o in appOptions" :key="o.value" :label="o.label" :value="o.value" />
-      </ElSelect>
+      <div class="track-field">
+        <ElSelect
+          v-model="appKey"
+          :loading="appsLoading"
+          :placeholder="$t('pages.track.shared.appPlaceholder')"
+          class="track-app-select"
+        >
+          <ElOption v-for="o in appOptions" :key="o.value" :label="o.label" :value="o.value" />
+        </ElSelect>
+        <span v-if="submitted && appHint" role="alert">{{ appHint }}</span>
+      </div>
       <ElRadioGroup v-model="idMode">
         <ElRadioButton value="user">{{ $t('pages.track.user.modeUser') }}</ElRadioButton>
         <ElRadioButton value="guest">{{ $t('pages.track.user.modeGuest') }}</ElRadioButton>
       </ElRadioGroup>
-      <ElSelect
-        v-if="idMode === 'user'"
-        v-model="userId"
-        filterable
-        remote
-        clearable
-        :remote-method="searchUsers"
-        :loading="userSearching"
-        :placeholder="$t('pages.track.user.userSearchPlaceholder')"
-        class="track-user-select"
-      >
-        <ElOption v-for="u in userOptions" :key="u.id" :label="u.label" :value="u.id" />
-      </ElSelect>
-      <ElInput
-        v-else
-        v-model="distinctId"
-        clearable
-        :placeholder="$t('pages.track.user.guestPlaceholder')"
-        class="track-user-select"
-      />
-      <ElDatePicker
-        v-model="timeRange"
-        type="datetimerange"
-        :range-separator="$t('pages.track.user.rangeSeparator')"
-        :start-placeholder="$t('pages.track.user.startPlaceholder')"
-        :end-placeholder="$t('pages.track.user.endPlaceholder')"
-        :format="narrow ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD HH:mm:ss'"
-        class="track-time-range"
-      />
+      <div class="track-field">
+        <ElSelect
+          v-if="idMode === 'user'"
+          v-model="userId"
+          filterable
+          remote
+          clearable
+          :remote-method="searchUsers"
+          :loading="userSearching"
+          :placeholder="$t('pages.track.user.userSearchPlaceholder')"
+          class="track-user-select"
+        >
+          <ElOption v-for="u in userOptions" :key="u.id" :label="u.label" :value="u.id" />
+        </ElSelect>
+        <ElInput
+          v-else
+          v-model="distinctId"
+          clearable
+          :placeholder="$t('pages.track.user.guestPlaceholder')"
+          class="track-user-select"
+        />
+        <span v-if="submitted && targetHint" role="alert">{{ targetHint }}</span>
+      </div>
+      <div class="track-field">
+        <ElDatePicker
+          v-model="timeRange"
+          type="datetimerange"
+          :range-separator="$t('pages.track.user.rangeSeparator')"
+          :start-placeholder="$t('pages.track.user.startPlaceholder')"
+          :end-placeholder="$t('pages.track.user.endPlaceholder')"
+          :format="narrow ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD HH:mm:ss'"
+          class="track-time-range"
+        />
+        <span v-if="submitted && rangeHint" role="alert">{{ rangeHint }}</span>
+      </div>
       <ElButton data-gate-action="query" type="primary" :loading="loading" @click="search"
         ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
           $t('pages.track.shared.search')
@@ -88,9 +97,50 @@
           v-else-if="records.length === 0 && !loading"
           :description="$t('pages.track.user.emptyNoData')"
         />
+
         <template v-else>
+          <div v-if="records.length" class="quick-filter">
+            <div class="filter-buttons" role="group" :aria-label="t('c6TrackRum.user.filter')">
+              <ElButton
+                v-for="filter in quickFilters"
+                :key="filter.value"
+                size="small"
+                data-gate-action="query"
+                :aria-pressed="filterName === filter.value"
+                :type="filterName === filter.value ? 'primary' : 'default'"
+                @click="filterName = filter.value"
+                >{{ filter.label }}</ElButton
+              >
+            </div>
+            <ElInput
+              v-model="keyword"
+              clearable
+              :maxlength="128"
+              :placeholder="t('c6TrackRum.user.search')"
+              :aria-label="t('c6TrackRum.user.search')"
+              @keydown.esc="keyword = ''"
+            >
+              <template #prefix><ArtSvgIcon icon="ri:search-line" /></template>
+            </ElInput>
+          </div>
+          <ArtEmptyState
+            v-if="records.length && !sessionGroups.length"
+            scene="empty-chart"
+            :description="t('c6TrackRum.user.noMatch')"
+          >
+            <template #actions
+              ><ElButton data-gate-action="query" @click="clearFilters">{{
+                t('c6TrackRum.user.clear')
+              }}</ElButton></template
+            >
+          </ArtEmptyState>
           <!-- 会话分组卡片：头（开始时间/持续/页面数/回放入口）+ 组内事件按时间倒序 -->
-          <div v-for="group in sessionGroups" :key="group.key" class="track-session">
+          <div
+            v-for="group in sessionGroups"
+            :key="group.key"
+            class="track-session rr-block"
+            data-track-mask
+          >
             <div class="track-session-head">
               <span class="track-session-start">{{ fmtTrackTime(group.startTs) }}</span>
               <span>{{
@@ -99,12 +149,14 @@
                 })
               }}</span>
               <span>{{ $t('pages.track.shared.page') }} {{ group.pageCount }}</span>
-              <span class="track-session-id">{{
+              <span class="track-session-id rr-block" data-track-mask>{{
                 $t('pages.track.user.sessionLine', { id: group.sessionId })
               }}</span>
               <ElButton
                 data-gate-action="query"
-                v-if="group.hasReplay"
+                v-if="
+                  group.hasReplay && group.sessionId !== '-' && hasPerm('sys:track-replay:view')
+                "
                 link
                 type="primary"
                 size="small"
@@ -112,109 +164,31 @@
                 @click="openReplay(group.sessionId)"
               >
                 <ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />
-                {{ $t('pages.track.shared.replay') }}
+                {{ t('pages.track.errorIssue.openReplay') }}
+              </ElButton>
+              <ElButton
+                v-if="
+                  group.hasReplay && group.sessionId !== '-' && hasPerm('sys:track-replay:view')
+                "
+                data-gate-action="query"
+                type="primary"
+                link
+                size="small"
+                @click="goReplay(group.sessionId)"
+              >
+                {{ t('c6TrackRum.user.replayPage') }}
               </ElButton>
             </div>
-            <div class="track-event-list">
-              <div
-                v-for="e in group.events"
-                :key="e.eventId"
-                class="track-event"
-                :class="[`track-event-${meta(e).cls}`, { 'track-event-expandable': isApi(e) }]"
-                @click="isApi(e) && toggleExpand(e)"
-              >
-                <ArtSvgIcon :icon="meta(e).icon" class="track-event-icon" />
-                <span class="track-event-time">{{ fmtTrackTime(e.ts) }}</span>
-                <span class="track-event-label">
-                  <span class="track-event-title">{{ meta(e).title }}</span>
-                  <code v-if="meta(e).code" class="track-event-code">{{ meta(e).code }}</code>
-                </span>
-                <span class="track-event-summary">{{ meta(e).summary }}</span>
-                <span v-if="isApi(e)" class="track-event-api-meta">
-                  <ElTag :type="statusTagType(propsOf(e).status)" size="small" effect="plain">
-                    {{
-                      propsOf(e).status === 0 ? $t('pages.track.user.failed') : propsOf(e).status
-                    }}
-                  </ElTag>
-                  <span>{{ fmtTrackDuration(propsOf(e).duration_ms) }}</span>
-                  <span>{{ fmtTrackSize(propsOf(e).response_size) }}</span>
-                </span>
-                <span
-                  v-else-if="e.durationMs && e.eventName !== '$pageleave'"
-                  class="track-event-duration"
-                >
-                  {{ fmtTrackDuration(e.durationMs) }}
-                </span>
-                <span class="track-event-page">{{ e.routePath || e.urlPath || '-' }}</span>
 
-                <!-- api_request 展开详情：请求方法/完整 URL/状态/耗时/响应大小 + 响应体查看 -->
-                <div
-                  v-if="isApi(e) && expandedId === e.eventId"
-                  class="track-api-detail"
-                  @click.stop
-                >
-                  <div class="track-api-grid">
-                    <span>{{
-                      $t('pages.track.user.methodLine', { value: propsOf(e).method || '-' })
-                    }}</span>
-                    <span>
-                      {{ $t('pages.track.shared.status') }}
-                      <ElTag :type="statusTagType(propsOf(e).status)" size="small" effect="plain">
-                        {{
-                          propsOf(e).status === 0
-                            ? $t('pages.track.user.networkFailed')
-                            : propsOf(e).status
-                        }}
-                      </ElTag>
-                    </span>
-                    <span>{{
-                      $t('pages.track.user.elapsedLine', {
-                        value: fmtTrackDuration(propsOf(e).duration_ms)
-                      })
-                    }}</span>
-                    <span>{{
-                      $t('pages.track.user.responseSizeLine', {
-                        value: fmtTrackSize(propsOf(e).response_size)
-                      })
-                    }}</span>
-                  </div>
-                  <div class="track-api-url">{{ propsOf(e).url || '-' }}</div>
-                  <div v-if="propsOf(e).error_message" class="track-api-error">
-                    {{ $t('pages.track.user.networkError', { msg: propsOf(e).error_message }) }}
-                  </div>
-                  <div class="track-api-body-bar">
-                    <ElButton
-                      data-gate-action="query"
-                      v-if="e.hasApiBody"
-                      v-perm="'sys:track-user:view-body'"
-                      size="small"
-                      class="track-api-body-btn"
-                      @click="loadBody(e)"
-                    >
-                      <ArtSvgIcon icon="ri:eye-line" class="btn-icon" />
-                      {{ $t('pages.track.user.viewBody') }}
-                    </ElButton>
-                    <span v-else class="track-body-hint">
-                      {{
-                        $t('pages.track.user.bodyNotCollected', {
-                          hint: bodySkippedHint(propsOf(e).body_skipped)
-                        })
-                      }}
-                    </span>
-                  </div>
-                  <div v-if="bodyStates[e.eventId]" class="track-api-body-view">
-                    <div v-if="bodyStates[e.eventId].loading" class="track-body-hint">
-                      {{ $t('pages.track.user.bodyLoading') }}
-                    </div>
-                    <div v-else-if="bodyStates[e.eventId].failed" class="track-body-hint">
-                      {{ bodyStates[e.eventId].text || $t('pages.track.user.bodyGone') }}
-                    </div>
-                    <pre v-else class="art-code-pre track-api-body-pre">{{
-                      bodyStates[e.eventId].text
-                    }}</pre>
-                  </div>
-                </div>
-              </div>
+            <div class="track-event-list">
+              <TimelineEvent
+                v-for="item in group.events"
+                :key="item.event.eventId"
+                :item="item"
+                :keyword="keyword"
+                :expanded="expandedId === item.event.eventId"
+                @toggle="toggleExpand(item.event.eventId)"
+              />
             </div>
           </div>
           <div v-if="nextCursor" class="track-load-more">
@@ -245,35 +219,36 @@
   import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
-    fetchTrackUserApiBody,
     fetchTrackUserTimeline,
     type TrackUserTimelineQuery,
     type TrackUserTimelineResult
   } from '@/api/track'
   import { useI18n } from 'vue-i18n'
-  import { onBeforeRouteLeave, useRoute } from 'vue-router'
+  import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
   import { fetchUserPage } from '@/api/user'
   import { isNetworkError } from '@/utils/http/error'
+  import { fmtTrackDuration, fmtTrackTime, useTrackApp } from '@/views/track/shared/useTrackApp'
+  import { hasPerm } from '@/utils/permission'
+  import { replayTarget } from '../replay/modules/replay-helpers'
+  import TimelineEvent from './modules/TimelineEvent.vue'
   import {
-    fmtTrackDuration,
-    fmtTrackSize,
-    fmtTrackTime,
-    useTrackApp
-  } from '@/views/track/shared/useTrackApp'
+    describeEvent,
+    groupSessions,
+    filterSessions,
+    type TimelineEvent as EventRow
+  } from './modules/timeline-helpers'
   import { useWindowSize } from '@vueuse/core'
-  import ReplayPlayerDrawer from '@/views/track/shared/ReplayPlayerDrawer.vue'
+  import ReplayPlayerDrawer from '../replay/modules/ReplayDiagnosticsDrawer.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import {
     ElAlert,
     ElButton,
     ElDatePicker,
     ElInput,
-    ElMessage,
     ElOption,
     ElRadioButton,
     ElRadioGroup,
-    ElSelect,
-    ElTag
+    ElSelect
   } from 'element-plus'
 
   defineOptions({ name: 'TrackUser' })
@@ -281,7 +256,7 @@
   /** 窄屏日期框不显示秒 */
   const narrow = computed(() => viewportWidth.value <= 640)
 
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
 
   /** 时间线查询范围硬限（与后端一致：7 天） */
   const RANGE_MAX_MS = 7 * 24 * 3600 * 1000
@@ -322,25 +297,33 @@
   const searchUsers = async (keyword: string): Promise<void> => {
     userSearching.value = true
     try {
-      const resp: any = await fetchUserPage({
+      const resp = await fetchUserPage({
         pageNum: 1,
         pageSize: 20,
         username: keyword || undefined
       })
-      userOptions.value = (resp?.records ?? []).map((u: any) => ({
-        id: u.id,
-        label: t('pages.track.user.userOptionLabel', {
-          name: u.nickname || u.username,
-          account: `@${u.username}`
-        })
-      }))
+      userOptions.value = (resp?.records ?? []).flatMap((u) =>
+        u.id == null
+          ? []
+          : [
+              {
+                id: u.id,
+                label: t('pages.track.user.userOptionLabel', {
+                  name: u.nickname || u.username,
+                  account: `@${u.username}`
+                })
+              }
+            ]
+      )
+    } catch {
+      userOptions.value = []
     } finally {
       userSearching.value = false
     }
   }
 
   // ===== 时间线数据（游标分页） =====
-  const records = ref<any[]>([])
+  const records = shallowRef<EventRow[]>([])
   const nextCursor = ref<string | null>(null)
   /** 按 userId 查询时服务端最多归并 1000 台设备；超出时 devicesTruncated=true，提示改按 distinctId 查 */
   const devicesTruncated = ref(false)
@@ -350,194 +333,23 @@
   /** 是否已发起过查询（区分「未选用户」与「无数据」空态） */
   const searched = ref(false)
 
-  /** props 为 JSON 原文字符串（后端投影），解析结果按事件对象缓存 */
-  const propsCache = new WeakMap<object, Record<string, any>>()
-  function propsOf(e: any): Record<string, any> {
-    const hit = propsCache.get(e)
-    if (hit) return hit
-    let p: Record<string, any>
-    try {
-      p = e.props ? JSON.parse(e.props) : {}
-    } catch {
-      p = {}
-    }
-    propsCache.set(e, p)
-    return p
+  const filterName = ref('')
+  const keyword = ref('')
+  const quickFilters = computed(() => [
+    { value: '', label: t('pages.track.shared.all') },
+    { value: '$error', label: t('pages.track.user.eventError') },
+    { value: 'api_request', label: t('pages.track.user.eventApi') },
+    { value: '$click', label: t('pages.track.user.eventClick') },
+    { value: '$pageview', label: t('pages.track.user.eventPageview') }
+  ])
+  function clearFilters() {
+    filterName.value = ''
+    keyword.value = ''
   }
-
-  const isApi = (e: any): boolean => e.eventName === 'api_request'
-
-  /** 事件 → 图标/分类/可读标题/可选原始事件代码/摘要（完整覆盖 SDK 系统事件与自定义事件） */
-  function meta(e: any): {
-    icon: string
-    cls: string
-    title: string
-    code?: string
-    summary: string
-  } {
-    const p = propsOf(e)
-    const raw = String(e.eventName || '')
-    const isEn = locale.value === 'en'
-    switch (raw) {
-      case '$pageview':
-        return {
-          icon: 'ri:window-line',
-          cls: 'pv',
-          title: t('pages.track.user.eventPageview'),
-          code: raw,
-          summary: p.page_title || e.routePath || e.urlPath || ''
-        }
-      case '$pageleave':
-        return {
-          icon: 'ri:door-open-line',
-          cls: 'pv',
-          title: t('pages.track.user.eventPageleave'),
-          code: raw,
-          summary: fmtTrackDuration(p.duration_ms)
-        }
-      case '$click':
-        return {
-          icon: 'ri:cursor-line',
-          cls: 'click',
-          title: t('pages.track.user.eventClick'),
-          code: raw,
-          summary: p.element_text || p.element_id || p.href || ''
-        }
-      case '$error':
-        return {
-          icon: 'ri:bug-line',
-          cls: 'error',
-          title: t('pages.track.user.eventError'),
-          code: raw,
-          summary: p.message || ''
-        }
-      case 'api_request':
-        return {
-          icon: 'ri:exchange-line',
-          cls: 'api',
-          title: t('pages.track.user.eventApi'),
-          code: raw,
-          summary: `${p.method ?? ''} ${shortUrl(p.url)}`
-        }
-      case '$identify':
-        return {
-          icon: 'ri:user-line',
-          cls: 'custom',
-          title: t('pages.track.user.eventIdentify'),
-          code: raw,
-          summary: p.user_id ? String(p.user_id) : ''
-        }
-      case '$session_start':
-        return {
-          icon: 'ri:play-circle-line',
-          cls: 'session',
-          title: isEn ? 'Session start' : '会话开始',
-          code: raw,
-          summary: e.routePath || e.urlPath || ''
-        }
-      case '$session_end':
-        return {
-          icon: 'ri:door-open-line',
-          cls: 'session',
-          title: isEn ? 'Session end' : '会话结束',
-          code: raw,
-          summary: fmtTrackDuration(p.duration_ms ?? e.durationMs)
-        }
-      case '$web_vitals':
-        return {
-          icon: 'ri:speed-line',
-          cls: 'perf',
-          title: isEn ? 'Web vitals' : '性能指标',
-          code: raw,
-          summary: p.name && p.value != null ? `${p.name}: ${p.value}` : ''
-        }
-      case '$exposure':
-        return {
-          icon: 'ri:eye-line',
-          cls: 'click',
-          title: isEn ? 'Exposure' : '元素曝光',
-          code: raw,
-          summary: p.element_text || p.element_id || ''
-        }
-      default:
-        if (raw.startsWith('$')) {
-          const readable = raw
-            .slice(1)
-            .replace(/_/g, ' ')
-            .replace(/\b\w/g, (c) => c.toUpperCase())
-          return {
-            icon: 'ri:flashlight-line',
-            cls: 'custom',
-            title: readable,
-            code: raw,
-            summary: ''
-          }
-        }
-        return { icon: 'ri:flashlight-line', cls: 'custom', title: raw || '-', summary: '' }
-    }
-  }
-
-  /** 完整 URL → 去 origin 的短路径（含查询串），行内摘要用 */
-  function shortUrl(url?: string): string {
-    if (!url) return '-'
-    try {
-      const u = new URL(url)
-      return u.pathname + u.search
-    } catch {
-      return url
-    }
-  }
-
-  function statusTagType(status?: number): 'success' | 'warning' | 'danger' | 'info' {
-    const s = Number(status)
-    if (!s) return 'info'
-    if (s >= 500) return 'danger'
-    if (s >= 400) return 'warning'
-    return 'success'
-  }
-
-  function bodySkippedHint(skipped?: string): string {
-    if (skipped === 'size') return t('pages.track.user.bodySkippedSize')
-    if (skipped === 'credential') return t('pages.track.user.bodySkippedCredential')
-    return ''
-  }
-
-  // ===== 会话分组（记录按时间倒序，同会话连续归并；跨页追加自然续组） =====
-  interface SessionGroup {
-    key: string
-    sessionId: string
-    events: any[]
-    startTs: number
-    endTs: number
-    pageCount: number
-    hasReplay: boolean
-  }
-
-  const sessionGroups = computed<SessionGroup[]>(() => {
-    const groups: SessionGroup[] = []
-    for (const e of records.value) {
-      const ts = Number(e.ts) || 0
-      const last = groups[groups.length - 1]
-      if (last && last.sessionId === (e.sessionId || '-')) {
-        last.events.push(e)
-        last.startTs = Math.min(last.startTs, ts)
-        last.endTs = Math.max(last.endTs, ts)
-        if (e.eventName === '$pageview') last.pageCount++
-        if (e.hasReplay === 1) last.hasReplay = true
-      } else {
-        groups.push({
-          key: `${e.sessionId}-${e.eventId}`,
-          sessionId: e.sessionId || '-',
-          events: [e],
-          startTs: ts,
-          endTs: ts,
-          pageCount: e.eventName === '$pageview' ? 1 : 0,
-          hasReplay: e.hasReplay === 1
-        })
-      }
-    }
-    return groups
-  })
+  const sessions = computed(() => groupSessions(records.value.map((e) => describeEvent(e, t))))
+  const sessionGroups = computed(() =>
+    filterSessions(sessions.value, filterName.value, keyword.value)
+  )
 
   /** 最近一次已校验并提交的查询快照，供 loadMore 游标翻页复用，防脏表单条件绕过校验 */
   type TimelineQuery = Readonly<TrackUserTimelineQuery>
@@ -545,30 +357,32 @@
   const moreFailed = ref(false)
   let queryGeneration = 0
 
-  /** 查询（重置）：条件校验（用户/访客二选一 + 范围 ≤7 天）→ 首页时间线 */
-  const search = async (): Promise<void> => {
-    if (!appKey.value) {
-      ElMessage.warning(t('pages.track.user.needApp'))
-      return
-    }
-    const target = idMode.value === 'user' ? userId.value : distinctId.value.trim()
-    if (!target) {
-      ElMessage.warning(
-        idMode.value === 'user'
-          ? t('pages.track.user.selectUserWarn')
-          : t('pages.track.user.inputGuestWarn')
-      )
-      return
-    }
+  const submitted = ref(false)
+  const appHint = computed(() => (appKey.value ? '' : t('pages.track.user.needApp')))
+  const identity = computed(() =>
+    idMode.value === 'user' ? userId.value : distinctId.value.trim()
+  )
+  const targetHint = computed(() => {
+    if (identity.value != null && identity.value !== '') return ''
+    return t(
+      idMode.value === 'user'
+        ? 'pages.track.user.selectUserWarn'
+        : 'pages.track.user.inputGuestWarn'
+    )
+  })
+  const rangeHint = computed(() => {
     const [start, end] = timeRange.value ?? []
-    if (!start || !end) {
-      ElMessage.warning(t('pages.track.user.selectRangeWarn'))
-      return
-    }
-    if (end.getTime() - start.getTime() > RANGE_MAX_MS) {
-      ElMessage.warning(t('pages.track.user.rangeTooLongWarn'))
-      return
-    }
+    const span = end?.getTime() - start?.getTime()
+    if (!Number.isFinite(span) || span < 0) return t('pages.track.user.selectRangeWarn')
+    return span > RANGE_MAX_MS ? t('pages.track.user.rangeTooLongWarn') : ''
+  })
+
+  const search = async (): Promise<void> => {
+    submitted.value = true
+    const target = identity.value
+    if (appHint.value || target == null || targetHint.value || rangeHint.value) return
+    submitted.value = false
+    const [start, end] = timeRange.value
     const snapshot = Object.freeze({
       appKey: appKey.value,
       startTs: start.getTime(),
@@ -629,8 +443,8 @@
     devicesTruncated.value = false
     deviceCount.value = 0
     searched.value = false
-    expandedId.value = ''
-    bodyStates.value = {}
+    expandedId.value = undefined
+    clearFilters()
     replayVisible.value = false
   }
 
@@ -638,29 +452,15 @@
   watch([appKey, idMode, userId, distinctId], resetTimeline, { flush: 'sync' })
   onBeforeUnmount(resetTimeline)
 
-  // ===== api_request 展开 + 响应体查看 =====
-  const expandedId = ref('')
-  /** 响应体查看状态（eventId → 加载中/美化文本/未采集占位），纯文本插值渲染（禁 v-html） */
-  const bodyStates = ref<Record<string, { loading?: boolean; text?: string; failed?: boolean }>>({})
-
-  const toggleExpand = (e: any): void => {
-    expandedId.value = expandedId.value === e.eventId ? '' : e.eventId
+  const expandedId = ref<EventRow['eventId']>()
+  function toggleExpand(id: EventRow['eventId']) {
+    expandedId.value = expandedId.value === id ? undefined : id
   }
 
-  const loadBody = async (e: any): Promise<void> => {
-    const id = e.eventId
-    const states = bodyStates.value
-    if (states[id]?.loading) return
-    states[id] = { loading: true }
-    try {
-      const data = await fetchTrackUserApiBody({ eventId: id })
-      states[id] = {
-        text: typeof data === 'string' ? data : JSON.stringify(data, null, 2)
-      }
-    } catch (err: unknown) {
-      const data = (err as { data?: { msg?: unknown } })?.data
-      const msg = typeof data?.msg === 'string' ? data.msg : ''
-      states[id] = { failed: true, text: msg || undefined }
+  const router = useRouter()
+  function goReplay(sessionId: string) {
+    if (sessionId.trim() && hasPerm('sys:track-replay:view')) {
+      void router.push(replayTarget(appKey.value, sessionId))
     }
   }
 
@@ -668,6 +468,7 @@
   const replayVisible = ref(false)
   const replaySessionId = ref('')
   const openReplay = (sessionId: string): void => {
+    if (!sessionId.trim() || !hasPerm('sys:track-replay:view')) return
     replaySessionId.value = sessionId
     replayVisible.value = true
   }
@@ -727,12 +528,30 @@
   .track-user-page {
     overflow-y: auto;
 
+    .track-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      max-width: 100%;
+
+      [role='alert'] {
+        font-size: 12px;
+        color: var(--el-color-danger);
+        overflow-wrap: anywhere;
+      }
+    }
+
     .track-toolbar {
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
       align-items: center;
       margin-bottom: 16px;
+
+      .track-field > * {
+        max-width: 100%;
+      }
 
       .track-app-select {
         width: 220px;
@@ -748,6 +567,7 @@
 
       // 窄屏：日期框占满整行、去掉秒，避免时间文本被截断
       @media screen and (width <= 640px) {
+        .track-field,
         .track-time-range {
           width: 100%;
         }
@@ -758,6 +578,27 @@
       :deep(.el-card__body) {
         display: flex;
         flex-direction: column;
+      }
+    }
+
+    .quick-filter,
+    .filter-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+
+      .el-button {
+        margin: 0;
+      }
+    }
+
+    .quick-filter {
+      margin-bottom: 12px;
+
+      .el-input {
+        flex: 1 1 220px;
+        max-width: 360px;
       }
     }
 
@@ -799,146 +640,7 @@
 
           .track-session-id {
             font-size: 12px;
-          }
-        }
-
-        .track-event-list {
-          .track-event {
-            position: relative;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 4px 12px;
-            align-items: center;
-            padding: 8px 14px;
-            font-size: 13px;
-            border-top: 1px solid var(--el-border-color-extra-light);
-
-            .track-event-icon {
-              width: 18px;
-              font-size: 15px;
-              color: var(--el-text-color-secondary);
-            }
-
-            .track-event-time {
-              width: 130px;
-              font-family: monospace;
-              color: var(--el-text-color-secondary);
-            }
-
-            .track-event-label {
-              display: inline-flex;
-              flex-shrink: 0;
-              gap: 6px;
-              align-items: center;
-              min-width: 172px;
-            }
-
-            .track-event-title {
-              font-weight: 600;
-              white-space: nowrap;
-            }
-
-            .track-event-code {
-              padding: 1px 6px;
-              font-family: var(--art-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-              font-size: 11px;
-              line-height: 1.5;
-              color: var(--el-text-color-secondary);
-              background: var(--el-fill-color-light);
-              border-radius: 4px;
-            }
-
-            .track-event-summary {
-              flex: 1;
-              min-width: 160px;
-              overflow: hidden;
-              text-overflow: ellipsis;
-              white-space: nowrap;
-            }
-
-            .track-event-api-meta {
-              display: inline-flex;
-              gap: 8px;
-              align-items: center;
-              color: var(--el-text-color-secondary);
-            }
-
-            .track-event-duration {
-              color: var(--el-text-color-secondary);
-            }
-
-            .track-event-page {
-              max-width: 220px;
-              overflow: hidden;
-              text-overflow: ellipsis;
-              font-size: 12px;
-              color: var(--el-text-color-placeholder);
-              white-space: nowrap;
-            }
-
-            &.track-event-error .track-event-title,
-            &.track-event-error .track-event-icon {
-              color: var(--el-color-danger);
-            }
-
-            &.track-event-api .track-event-icon {
-              color: var(--el-color-primary);
-            }
-
-            &.track-event-expandable {
-              cursor: pointer;
-
-              &:hover {
-                background: var(--el-fill-color-light);
-              }
-            }
-
-            .track-api-detail {
-              flex-basis: 100%;
-              padding: 10px 12px;
-              margin-top: 4px;
-              cursor: default;
-              background: var(--el-fill-color-lighter);
-              border-radius: 6px;
-
-              .track-api-grid {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 6px 20px;
-                align-items: center;
-                color: var(--el-text-color-regular);
-              }
-
-              .track-api-url {
-                margin-top: 6px;
-                font-family: monospace;
-                font-size: 12px;
-                color: var(--el-text-color-secondary);
-                word-break: break-all;
-              }
-
-              .track-api-error {
-                margin-top: 6px;
-                color: var(--el-color-danger);
-              }
-
-              .track-api-body-bar {
-                margin-top: 8px;
-              }
-
-              .track-body-hint {
-                font-size: 12px;
-                color: var(--el-text-color-placeholder);
-              }
-
-              .track-api-body-view {
-                margin-top: 8px;
-
-                .track-api-body-pre {
-                  max-height: 320px;
-                }
-              }
-            }
+            overflow-wrap: anywhere;
           }
         }
       }

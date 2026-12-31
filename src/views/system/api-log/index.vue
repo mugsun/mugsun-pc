@@ -33,6 +33,15 @@
             style="width: min(360px, 100%); max-width: 100%"
             @change="onFilterChange"
           />
+          <LogWorkbenchActions
+            v-model="timeRange"
+            filename="api-log"
+            permission="sys:api-log:list"
+            :columns="columns"
+            :rows="data as CrudRow[]"
+            :loading="loading"
+            @apply="onFilterChange"
+          />
         </template>
       </ArtTableHeader>
 
@@ -84,15 +93,19 @@
             current.userAgent || '—'
           }}</ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.statusCode')">
-            <ElTag :type="statusTagType(current.status)" size="small">
+            <ElTag :type="gradeHttpStatus(current.status)" size="small">
               {{ current.status ?? '—' }}
             </ElTag>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.duration')">
             <div class="api-log-req-line">
-              <span class="tabular-nums">{{
-                current.duration != null ? `${current.duration} ms` : '—'
-              }}</span>
+              <ElTag size="small" class="tabular-nums" :type="gradeLatency(current.duration).type">
+                {{
+                  gradeLatency(current.duration).level === 'unknown'
+                    ? '—'
+                    : current.duration + ' ms'
+                }}
+              </ElTag>
               <ElTag v-if="current.slow === 1" type="danger" size="small">
                 {{ $t('pages.system.apiLog.slowTag') }}
               </ElTag>
@@ -131,6 +144,8 @@
   } from '../log/shared/useLogPage'
   import TraceIdLink from '../log/shared/TraceIdLink.vue'
   import TraceTimelineDrawer from '../log/shared/TraceTimelineDrawer.vue'
+  import LogWorkbenchActions from '../log/shared/LogWorkbenchActions.vue'
+  import { gradeLatency, gradeHttpStatus } from '../log/shared/logWorkbenchUtils'
   import LogPayloadViewer from '../log/shared/LogPayloadViewer.vue'
   import { fetchApiLogPage } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
@@ -259,8 +274,10 @@
         className: 'tabular-nums',
         showOverflowTooltip: false,
         formatter: (row: LogDetail) =>
-          h('div', { style: 'display:inline-flex;align-items:center;gap:6px' }, [
-            h('span', String(row.duration ?? '—')),
+          h('div', { style: 'display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px' }, [
+            h(ElTag, { type: gradeLatency(row.duration).type, size: 'small' }, () =>
+              gradeLatency(row.duration).level === 'unknown' ? '—' : String(row.duration)
+            ),
             row.slow === 1
               ? h(ElTag, { type: 'danger', size: 'small' }, () => t('pages.system.apiLog.slowTag'))
               : null
@@ -285,15 +302,8 @@
   })
   bindLogFilters(searchParams, filterFields, syncFiltersFromUrl)
 
-  const statusTagType = (status?: number | null): 'info' | 'success' | 'warning' | 'danger' => {
-    if (status == null) return 'info'
-    if (status < 400) return 'success'
-    if (status < 500) return 'warning'
-    return 'danger'
-  }
-
   const statusTag = (status: number) =>
-    h(ElTag, { type: statusTagType(status) }, () => (status == null ? '-' : String(status)))
+    h(ElTag, { type: gradeHttpStatus(status) }, () => (status == null ? '-' : String(status)))
 
   const onFilterChange = (): void => {
     replaceSearchParams({

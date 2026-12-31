@@ -10,6 +10,45 @@
  * - 用户自己填写的内容原样发送。
  */
 
+export const QUICK_STARTERS = {
+  article: ['outline', 'opening', 'review'],
+  layout: ['report', 'newsletter', 'flyer'],
+  marketing: ['launch', 'social', 'mail'],
+  mindmap: ['study', 'plan', 'retro'],
+  poster: ['exhibit', 'festival', 'meetup'],
+  product: ['features', 'compare', 'faq'],
+  svg: ['icon', 'diagram', 'pattern']
+} as const
+export type GenMode = keyof typeof QUICK_STARTERS
+export type StarterKey = (typeof QUICK_STARTERS)[GenMode][number]
+
+export const STARTER_KEYS = {
+  outline: { label: 'c6AiGen.starters.outline.label', text: 'c6AiGen.starters.outline.text' },
+  opening: { label: 'c6AiGen.starters.opening.label', text: 'c6AiGen.starters.opening.text' },
+  review: { label: 'c6AiGen.starters.review.label', text: 'c6AiGen.starters.review.text' },
+  report: { label: 'c6AiGen.starters.report.label', text: 'c6AiGen.starters.report.text' },
+  newsletter: {
+    label: 'c6AiGen.starters.newsletter.label',
+    text: 'c6AiGen.starters.newsletter.text'
+  },
+  flyer: { label: 'c6AiGen.starters.flyer.label', text: 'c6AiGen.starters.flyer.text' },
+  launch: { label: 'c6AiGen.starters.launch.label', text: 'c6AiGen.starters.launch.text' },
+  social: { label: 'c6AiGen.starters.social.label', text: 'c6AiGen.starters.social.text' },
+  mail: { label: 'c6AiGen.starters.mail.label', text: 'c6AiGen.starters.mail.text' },
+  study: { label: 'c6AiGen.starters.study.label', text: 'c6AiGen.starters.study.text' },
+  plan: { label: 'c6AiGen.starters.plan.label', text: 'c6AiGen.starters.plan.text' },
+  retro: { label: 'c6AiGen.starters.retro.label', text: 'c6AiGen.starters.retro.text' },
+  exhibit: { label: 'c6AiGen.starters.exhibit.label', text: 'c6AiGen.starters.exhibit.text' },
+  festival: { label: 'c6AiGen.starters.festival.label', text: 'c6AiGen.starters.festival.text' },
+  meetup: { label: 'c6AiGen.starters.meetup.label', text: 'c6AiGen.starters.meetup.text' },
+  features: { label: 'c6AiGen.starters.features.label', text: 'c6AiGen.starters.features.text' },
+  compare: { label: 'c6AiGen.starters.compare.label', text: 'c6AiGen.starters.compare.text' },
+  faq: { label: 'c6AiGen.starters.faq.label', text: 'c6AiGen.starters.faq.text' },
+  icon: { label: 'c6AiGen.starters.icon.label', text: 'c6AiGen.starters.icon.text' },
+  diagram: { label: 'c6AiGen.starters.diagram.label', text: 'c6AiGen.starters.diagram.text' },
+  pattern: { label: 'c6AiGen.starters.pattern.label', text: 'c6AiGen.starters.pattern.text' }
+} as const satisfies Record<StarterKey, { label: string; text: string }>
+
 export interface GenOption {
   key: string
   /** 显示用 i18n key */

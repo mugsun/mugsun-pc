@@ -51,38 +51,36 @@
         aria-valuemin="0"
         aria-valuemax="360"
         :aria-valuenow="Math.round(angle)"
-        :aria-valuetext="`${Math.round(angle)}°`"
+        :aria-valuetext="rotationValue(angle)"
         :aria-disabled="disabled"
-        aria-describedby="cp-rotate-kbd"
+        :aria-describedby="hintId"
         :style="{ transform: `translateX(${handleLeft}px)` }"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
-        @pointercancel="onPointerUp"
+        @pointercancel="cancelDrag"
         @keydown="onKeydown"
       >
         <ArtSvgIcon icon="ri:refresh-line" class="cp-handle-icon" aria-hidden="true" />
       </div>
     </div>
-    <p id="cp-rotate-kbd" class="cp-sr-only">{{ t('pages.auth.slider.rotateKeyboardHint') }}</p>
+    <p :id="hintId" class="cp-sr-only">{{ t('c6CoreUi.captcha.rotateKeys') }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useId } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { getCaptchaKeyAction, useCaptchaDescriptions } from './captchaAccessibility'
+  import { stepRotation } from './captchaInteraction'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { RotateChallenge } from '@/api/captcha'
   import {
     TrackRecorder,
     buildRotateAnswer,
-    clampRotateSteps,
     cssScale,
-    keyboardPressCount,
-    normalizeAngle,
-    rotateAngleToTravel,
     RotateDrag,
     rotateFineHintClass,
-    rotateKeyboardStep,
     toDisplay,
     type InputMode,
     type PanelSubmit
@@ -98,6 +96,8 @@
   }>()
   const emit = defineEmits<{ submit: [part: PanelSubmit]; wantMode: [mode: InputMode] }>()
   const { t } = useI18n()
+  const { rotationValue } = useCaptchaDescriptions()
+  const hintId = useId()
 
   const HANDLE = 44
   /** 逻辑行程（显示像素，左边缘位移），[0, width] */
@@ -187,27 +187,36 @@
     submit()
   }
 
-  function onKeydown(e: KeyboardEvent) {
-    if (props.disabled) return
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      if (recorder && keySteps > 0 && props.inputMode === 'keyboard') submit()
-      return
-    }
-    const presses = keyboardPressCount(e.key, e.shiftKey)
-    if (presses === null) return
-    e.preventDefault()
+  function cancelDrag() {
+    dragging.value = false
+    offset.value = 0
+    recorder = null
+    angle.value = 0
+    fine.value = false
+    drag.tuner.reset()
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (props.disabled || dragging.value) return
+    const action = getCaptchaKeyAction(event, 'rotate')
+    if (!action) return
+    event.preventDefault()
     if (props.inputMode !== 'keyboard') {
       emit('wantMode', 'keyboard')
       return
     }
+    if (action.type === 'submit') {
+      if (keySteps > 0) submit()
+      return
+    }
+    if (action.type !== 'move') return
     if (!recorder) recorder = new TrackRecorder(Date.now())
-    const step = rotateKeyboardStep(props.challenge.keyboardStep)
-    keySteps = clampRotateSteps(keySteps + presses, step)
-    angle.value = normalizeAngle(keySteps * step)
-    offset.value = rotateAngleToTravel(angle.value, props.width)
-    recorder.key(offset.value, Date.now(), Math.abs(presses))
-    // 按键次数 = 净步数，服务端校验 |keyPresses − round(angle/step)| ≤ 1
+    const next = stepRotation(keySteps, action.x, props.challenge.keyboardStep, props.width)
+    keySteps = next.steps
+    angle.value = next.angle
+    offset.value = next.offset
+    recorder.key(offset.value, Date.now(), Math.abs(action.x))
+    // 服务端校验的是最终位置对应的净步数。
     recorder.setKeyPresses(keySteps)
   }
 

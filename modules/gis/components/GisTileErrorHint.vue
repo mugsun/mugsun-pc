@@ -63,7 +63,7 @@
 </template>
 
 <script setup lang="ts">
-  import { onBeforeUnmount, ref, watch } from 'vue'
+  import { onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
   import { tileHealthFor, type TileHealth } from '@/gis/tileHealth'
   import { useGisProviderEntry } from './useGisProviderEntry'
 
@@ -79,30 +79,36 @@
   const failing = ref(false)
   const reason = ref<string>()
   let health: TileHealth | undefined
-  let off: (() => void) | undefined
+  const active = ref(true)
+  onActivated(() => {
+    active.value = true
+  })
+  const pause = () => {
+    active.value = false
+  }
+  onDeactivated(pause)
+  onBeforeUnmount(pause)
 
   watch(
-    () => props.host,
-    (el) => {
-      off?.()
-      off = undefined
+    () => (active.value ? props.host : undefined),
+    (el, _, onCleanup) => {
       health = undefined
       failing.value = false
       if (!el) return
       health = tileHealthFor(el)
-      off = health.subscribe((s) => {
-        failing.value = s === 'failing'
-        reason.value = s === 'failing' ? health?.lastReason : undefined
-      })
+      onCleanup(
+        health.subscribe((s) => {
+          failing.value = s === 'failing'
+          reason.value = s === 'failing' ? health?.lastReason : undefined
+        })
+      )
     },
-    { immediate: true }
+    { immediate: true, flush: 'sync' }
   )
 
   function retry() {
     health?.retry()
   }
-
-  onBeforeUnmount(() => off?.())
 </script>
 
 <style scoped>

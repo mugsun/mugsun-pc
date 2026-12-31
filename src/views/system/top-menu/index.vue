@@ -254,13 +254,14 @@
     useGrantEditor,
     useGrantDirtyGuard
   } from '@/views/system/role/modules/role-permission-dialog.vue'
-  import type { FormInstance } from 'element-plus'
+  import type { FormInstance, TreeInstance } from 'element-plus'
   import { computed, nextTick, onDeactivated, reactive, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import IconSelector from '@/views/system/menu/modules/icon-selector.vue'
   import {
+    type MenuGrantNode,
     fetchGrantTopMenu,
     fetchRemoveTopMenu,
     fetchSaveTopMenu,
@@ -272,6 +273,8 @@
   import { hasPerm } from '@/utils/permission'
 
   defineOptions({ name: 'TopMenu' })
+
+  type TopMenuRow = Awaited<ReturnType<typeof fetchTopMenuPage>>['records'][number]
 
   const { t } = useI18n()
   const topMenuStore = useTopMenuStore()
@@ -307,7 +310,7 @@
   const grantVisible = ref(false)
   const grantName = ref('')
   const linkNodes = ref(false)
-  const treeRef = ref<any>()
+  const treeRef = ref<TreeInstance>()
   const grantFilter = ref('')
   const grantAllExpanded = ref(true)
   const {
@@ -323,7 +326,7 @@
     close,
     submit: writeGrant,
     generation
-  } = useGrantEditor<Record<string, unknown>, string>(
+  } = useGrantEditor<MenuGrantNode, string>(
     async (id) => {
       const { tree, checked } = await fetchTopMenuGrant(id)
       return { options: tree, checked }
@@ -358,7 +361,7 @@
   }
   watch(linkNodes, syncGrantCount, { flush: 'post' })
 
-  const filterGrantNode = (value: string, data: Record<string, any>): boolean => {
+  const filterGrantNode = (value: string, data: Record<string, unknown>): boolean => {
     const keyword = value.trim().toLowerCase()
     if (!keyword) return true
     return String(data.menuName || '')
@@ -461,7 +464,7 @@
     return resetSearchParams()
   }
 
-  const openEdit = (row?: any) => {
+  const openEdit = (row?: TopMenuRow) => {
     form.id = row?.id ? String(row.id) : ''
     form.name = row?.name || ''
     form.code = row?.code || ''
@@ -495,7 +498,7 @@
     }
   }
 
-  const setHome = async (row: any) => {
+  const setHome = async (row: TopMenuRow) => {
     if (row.isMain === 1) {
       ElMessage.info(t('pages.system.topMenu.homeHint'))
       return false
@@ -510,7 +513,7 @@
     }
   }
 
-  const removeRow = async (row: any) => {
+  const removeRow = async (row: TopMenuRow) => {
     try {
       await ElMessageBox.confirm(
         t('pages.system.topMenu.deleteConfirm', { name: row.name }),
@@ -539,7 +542,7 @@
     return open(String(row.id))
   }
 
-  const collectIds = (nodes: any[], bucket: string[]) => {
+  const collectIds = (nodes: readonly MenuGrantNode[], bucket: string[]) => {
     for (const node of nodes || []) {
       if (node.id != null) bucket.push(String(node.id))
       if (node.children?.length) collectIds(node.children, bucket)
@@ -561,10 +564,14 @@
   const toggleGrantExpand = () => {
     const next = !grantAllExpanded.value
     grantAllExpanded.value = next
-    const nodesMap = treeRef.value?.store?.nodesMap || {}
-    Object.values(nodesMap).forEach((node: any) => {
-      node.expanded = next
-    })
+    const treeInstance = treeRef.value
+    if (!treeInstance) return
+    const ids: string[] = []
+    collectIds(tree.value, ids)
+    for (const id of ids) {
+      const node = treeInstance.getNode(id)
+      if (node) node.expanded = next
+    }
   }
 
   const submitGrant = async () => {

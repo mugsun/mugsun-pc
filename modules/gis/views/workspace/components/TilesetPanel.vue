@@ -36,12 +36,59 @@
         />
         <span class="gis-feat-kind">{{ $t('pages.gis.kind3dtiles') }}</span>
         <span class="gis-ov-name" :title="row.name">{{ row.name }}</span>
-        <ElButton data-gate-action="query" link type="primary" @click="fitTileset(row.id)">{{
-          $t('pages.gis.featLocate')
-        }}</ElButton>
+        <ElButton
+          data-gate-action="query"
+          link
+          type="primary"
+          :disabled="viewMode !== '3d'"
+          data-test="gis-tileset-bounds"
+          @click="fitTileset(row.id)"
+        >
+          <ArtSvgIcon icon="ri:focus-3-line" />{{ t('c6Gis3d.tiles.bounds') }}
+        </ElButton>
         <ElButton data-gate-action="delete" link type="danger" @click="dropTileset(row.id)">{{
           $t('pages.gis.featDelete')
         }}</ElButton>
+      </div>
+      <div v-if="updateTileset" class="tileset-options">
+        <label>
+          {{ t('c6Gis3d.tiles.height') }}
+          <ElInputNumber
+            :model-value="row.heightOffset ?? row.spec.heightOffset"
+            size="small"
+            controls-position="right"
+            :step="1"
+            data-test="gis-tileset-height"
+            @change="
+              (n?: number) => updateTileset?.(row.id, { heightOffset: n ?? row.spec.heightOffset })
+            "
+          />
+        </label>
+        <label>
+          {{ t('c6Gis3d.tiles.opacity') }}
+          <ElSlider
+            :model-value="row.opacity ?? 1"
+            :min="0"
+            :max="1"
+            :step="0.01"
+            size="small"
+            data-test="gis-tileset-opacity"
+            @update:model-value="
+              (n: number | number[]) => updateTileset?.(row.id, { opacity: Number(n) })
+            "
+          />
+        </label>
+        <label>
+          {{ t('c6Gis3d.tiles.wireframe') }}
+          <ElSwitch
+            :model-value="row.wireframe ?? false"
+            size="small"
+            data-test="gis-tileset-wireframe"
+            @update:model-value="
+              (v: boolean | string | number) => updateTileset?.(row.id, { wireframe: Boolean(v) })
+            "
+          />
+        </label>
       </div>
     </li>
   </ul>
@@ -58,10 +105,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useI18n } from 'vue-i18n'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { TilesetPick } from '@/gis/cesiumMap'
   import type { GisViewMode } from '@/gis/types'
   import type { TilesetRow } from '../composables/useWorkspaceMap'
   import type { useCesiumViewer } from '../composables/useCesiumViewer'
+  const { t } = useI18n()
   const props = defineProps<{
     viewMode: GisViewMode
     terrainOn: boolean
@@ -72,14 +122,42 @@
     viewer: Pick<
       ReturnType<typeof useCesiumViewer>,
       'onTerrainChange' | 'onExtrudeChange' | 'setTilesetVisible' | 'fitTileset' | 'dropTileset'
-    >
+    > &
+      Partial<Pick<ReturnType<typeof useCesiumViewer>, 'updateTileset'>>
   }>()
-  const { onTerrainChange, onExtrudeChange, setTilesetVisible, fitTileset, dropTileset } =
-    props.viewer
+  const {
+    onTerrainChange,
+    onExtrudeChange,
+    setTilesetVisible,
+    updateTileset,
+    fitTileset,
+    dropTileset
+  } = props.viewer
 </script>
 
 <style scoped lang="scss">
   @use '../styles/layer-list';
+
+  .tileset-options {
+    display: grid;
+    gap: 6px;
+    padding: 6px 4px;
+    font-size: 12px;
+
+    label {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .el-input-number,
+    .el-slider {
+      width: min(132px, 100%);
+      margin-right: 6px;
+    }
+  }
 
   .gis-3d-switches {
     display: flex;

@@ -1,4 +1,19 @@
 <template>
+  <section class="cloud-fleet" :aria-label="$t('c6CloudCi.fleet.title')">
+    <strong>{{ $t('c6CloudCi.fleet.title') }}</strong>
+    <ElTag round type="success">
+      {{ $t('c6CloudCi.fleet.healthy', { count: fleet.healthy }) }}
+    </ElTag>
+    <ElTag round :type="fleet.offline ? 'danger' : 'info'">
+      {{ $t('c6CloudCi.fleet.offline', { count: fleet.offline }) }}
+    </ElTag>
+    <ElTag round :type="fleet.degraded ? 'warning' : 'info'">
+      {{ $t('c6CloudCi.fleet.degraded', { count: fleet.degraded }) }}
+    </ElTag>
+    <ElTag round :type="fleet.alerts ? 'warning' : 'info'">
+      {{ $t('c6CloudCi.fleet.alerts', { count: fleet.alerts }) }}
+    </ElTag>
+  </section>
   <div class="cloud-kpi-grid">
     <div class="cloud-kpi-card">
       <div class="cloud-kpi-card__head">
@@ -140,6 +155,7 @@
   import { computed, toRef } from 'vue'
   import type { CloudOverview } from '@/api/cloud'
   import type { InstanceRow } from '../composables/useCloudTopology'
+  import { gradeServiceHealth } from '../composables/serviceHealthGrading'
   import { formatBytes } from '../../../utils'
 
   const props = defineProps<{
@@ -148,6 +164,30 @@
     topologyCounts: { core: number; optional: number }
   }>()
   const allInstances = toRef(props, 'instances')
+  const fleet = computed(() => {
+    const counts = { healthy: 0, offline: 0, degraded: 0, alerts: 0 }
+    // 可用性按服务互斥计数，指标告警按实例和指标单独累计。
+    for (const service of props.overview.services || []) {
+      const instances = service.instances || []
+      let online = 0
+      let healthy = 0
+      for (const instance of instances) {
+        const status = instance.healthStatus?.trim().toUpperCase()
+        if (instance.reachable && status !== 'UNREACHABLE') {
+          online++
+          if (status === 'UP' || status === 'HEALTHY') healthy++
+        }
+        for (const { signal } of gradeServiceHealth(instance).reasons) {
+          if (signal !== 'unreachable' && signal !== 'status') counts.alerts++
+        }
+      }
+      if (!online) counts.offline++
+      else if (healthy === instances.length) counts.healthy++
+      else counts.degraded++
+    }
+    return counts
+  })
+
   const heapTotals = computed(() => {
     let used = 0
     let max = 0
@@ -187,6 +227,23 @@
 </script>
 
 <style scoped lang="scss">
+  .cloud-fleet {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-primary);
+
+    :deep(.el-tag) {
+      max-width: 100%;
+      height: auto;
+      min-height: 24px;
+      white-space: normal;
+    }
+  }
+
   .cloud-kpi-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));

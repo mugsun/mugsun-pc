@@ -146,6 +146,19 @@
     align-items: center;
   }
 
+  .stale-label {
+    margin-inline-start: 4px;
+    color: color-mix(in srgb, var(--el-color-warning) 45%, var(--el-text-color-primary));
+  }
+
+  .failed-widgets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    color: var(--el-text-color-regular);
+  }
+
   .refresh-time {
     font-size: 12px;
     color: var(--el-text-color-regular);

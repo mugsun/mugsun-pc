@@ -93,6 +93,8 @@
             >
               <SketchPanel
                 :feature-rows="featureRows"
+                :draft="sketchDraft"
+                :loading="sceneLoading"
                 :selected-id="selectedId"
                 :sketch="runtime.sketch"
                 :sketch-color="palette.sketch"
@@ -122,7 +124,20 @@
           </ElTabs>
         </aside>
 
-        <p v-if="!featureRows.length && !overlayRows.length && !panelOpen" class="gis-coach">
+        <div v-if="sketchDraft && !panelOpen" class="gis-draft-preview">
+          <SketchPanel
+            compact
+            :feature-rows="featureRows"
+            :draft="sketchDraft"
+            :loading="sceneLoading"
+            :sketch="runtime.sketch"
+            :sketch-color="palette.sketch"
+          />
+        </div>
+        <p
+          v-if="!sketchDraft && !featureRows.length && !overlayRows.length && !panelOpen"
+          class="gis-coach"
+        >
           {{ $t('pages.gis.wsCoach') }}
         </p>
 
@@ -183,6 +198,7 @@
   import { useRoute, onBeforeRouteLeave } from 'vue-router'
   import { ElMessageBox } from 'element-plus'
   import { isCanceled } from '@/gis/basemapState'
+  import type { OverlaySnapshot } from '@/gis/olOverlay'
   import type { GisSceneSpec } from '@/gis/types'
   import { fetchGisStatus } from '../../api'
   import WorkspaceToolbar from './components/WorkspaceToolbar.vue'
@@ -234,6 +250,7 @@
     captureSpec,
     tool,
     featureRows,
+    sketchDraft,
     selectedId,
     selectedFeat,
     overlayRows,
@@ -382,7 +399,7 @@
   const toggleLayerPanel = (): void => {
     panelOpen.value = !panelOpen.value
     if (panelOpen.value) {
-      sideTab.value = 'overlay'
+      sideTab.value = sketchDraft.value ? 'sketch' : 'overlay'
     }
   }
 
@@ -390,7 +407,7 @@
     mobileToolsOpen.value = !mobileToolsOpen.value
     panelOpen.value = mobileToolsOpen.value
     if (panelOpen.value) {
-      sideTab.value = 'overlay'
+      sideTab.value = sketchDraft.value ? 'sketch' : 'overlay'
     }
   }
   let resizeObs: ResizeObserver | undefined
@@ -414,7 +431,7 @@
     }
   }
 
-  const { bootMap, onBasemapChange, disposeOl, cursorText } = useOpenLayers(
+  const { bootMap, mountOl, onBasemapChange, disposeOl, cursorText } = useOpenLayers(
     workspace,
     history,
     viewer,
@@ -422,7 +439,7 @@
     bindResize
   )
   // 仅调整显示投影。展示模式切换不重新导入草图、重新请求图层或改动历史。
-  const applyView = async (spec: GisSceneSpec): Promise<void> => {
+  const applyView = async (spec: GisSceneSpec, flyToNew = true): Promise<void> => {
     const generation = runtime.loadGeneration
     await nextTick()
     if (generation !== runtime.loadGeneration || viewMode.value !== spec.viewMode) return
@@ -448,7 +465,7 @@
       if (generation !== runtime.loadGeneration || !runtime.cesiumViewer) return
       runtime.cesiumViewer.resize()
       runtime.cesiumApi.scheduleCesiumRender(runtime.cesiumViewer, 120)
-      await syncCesiumTilesets()
+      await syncCesiumTilesets(flyToNew)
     }
   }
   async function onViewModeChange(): Promise<void> {
@@ -489,16 +506,42 @@
     endGesture()
   }
 
-  onActivated(() => {
+  // Keep plain WGS84 data while cached. Do not keep a WebGL context or OL listeners alive.
+  let suspended: { spec: GisSceneSpec; overlays: OverlaySnapshot[] } | undefined
+  async function resumeWorkspace() {
+    if (runtime.workspaceActive || !lifetime.alive()) return
     runtime.workspaceActive = true
-    bindSketchEvents()
-    if (!runtime.olMap) {
+    const saved = suspended
+    if (!saved) {
+      await init()
       return
     }
+    const seq = ++initSeq
+    const current = () => lifetime.alive() && runtime.workspaceActive && seq === initSeq
+    mountOl()
+    if (!current() || !runtime.olMap || !runtime.olApi || !runtime.overlays) return
+    const target = runtime.overlays
+    const { spec } = saved
+    runtime.olApi.setOlView(runtime.olMap, spec.view2d, baseProvider.value)
+    history.renderSketch(featureRows.value, selectedId.value)
+    runtime.sketch?.setHeatmap(heatmapOn.value)
+    if (tool.value !== 'pan') runtime.sketch?.setTool(tool.value)
+    for (const row of saved.overlays) {
+      const { meta } = row
+      if ('url' in row) target.setTiles(meta.id, row.url, meta)
+      else if ('raster' in row) target.setRaster(meta.id, row.raster, meta)
+      else target.set(meta.id, row.features, baseProvider.value, meta)
+    }
+    target.setCluster(clusterOn.value)
+    if (overviewOn.value) runtime.overview?.setEnabled(true)
     runtime.olMap.updateSize()
+    suspended = undefined
+    bindSketchEvents()
     syncHudTopOffset()
-    void applyRouteQuery()
-  })
+    if (spec.viewMode === '3d') await applyView(spec, false)
+    if (current()) await applyRouteQuery()
+  }
+  onActivated(resumeWorkspace)
 
   const closeOverlays = (): void => {
     cancelSceneLoad()
@@ -509,9 +552,32 @@
     ElMessageBox.close()
   }
 
-  onDeactivated(() => {
+  function releaseWorkspace(suspend = false) {
+    ++initSeq
     unbindSketchEvents()
     closeOverlays()
+    resizeObs?.disconnect()
+    hudTopResizeObs?.disconnect()
+    resizeObs = hudTopResizeObs = undefined
+    try {
+      disposeOl(suspend)
+    } finally {
+      installViewer(undefined)
+      pick3d.value = undefined
+    }
+  }
+
+  onDeactivated(() => {
+    try {
+      if (runtime.olMap && runtime.workspaceActive) {
+        suspended = {
+          spec: captureSpec(),
+          overlays: runtime.overlays?.snapshot?.(baseProvider.value) ?? []
+        }
+      }
+    } finally {
+      releaseWorkspace(true)
+    }
   })
 
   onBeforeRouteLeave(async () => {
@@ -528,7 +594,7 @@
   let initSeq = 0
   async function init(): Promise<void> {
     const seq = ++initSeq
-    const current = () => lifetime.alive() && seq === initSeq
+    const current = () => lifetime.alive() && runtime.workspaceActive && seq === initSeq
     statusLoading.value = true
     statusError.value = null
     let next: Awaited<ReturnType<typeof fetchGisStatus>>
@@ -566,13 +632,8 @@
   onMounted(init)
 
   onBeforeUnmount(() => {
-    closeOverlays()
-    mapReady.value = false
-    unbindSketchEvents()
-    resizeObs?.disconnect()
-    hudTopResizeObs?.disconnect()
-    disposeOl()
-    installViewer(undefined)
+    suspended = undefined
+    releaseWorkspace()
   })
 </script>
 
@@ -596,7 +657,7 @@
 <style scoped lang="scss" src="./styles/workspace.scss"></style>
 <style>
   /* 暗黑模式：工作台直达时不依赖 gis-shell.css，兜底 2D 瓦片降亮与 OpenLayers / Cesium 原生控件冷暗表面 */
-  html.dark .gis-workspace .gis-map-shell .ol-layer canvas {
+  html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-layer canvas {
     filter: brightness(0.78) contrast(1.06) saturate(0.88);
   }
 </style>

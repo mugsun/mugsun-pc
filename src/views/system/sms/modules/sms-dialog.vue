@@ -14,6 +14,7 @@
       :model="formData"
       :rules="rules"
       :label-width="formLabelWidth"
+      :label-position="width < 640 ? 'top' : 'right'"
       class="sms-dialog-form"
       autocomplete="off"
     >
@@ -55,19 +56,21 @@
           </ElFormItem>
         </ElCol>
         <ElCol :xs="24" :sm="12">
-          <ElFormItem label="AccessKey" prop="accessKey">
+          <ElFormItem label="AccessKey" prop="accessKey" class="rr-block" data-track-mask>
             <ElInput
               v-model="formData.accessKey"
+              type="password"
+              autocomplete="new-password"
               :placeholder="$t('pages.system.sms.accessKeyPlaceholder')"
             />
           </ElFormItem>
         </ElCol>
         <ElCol :xs="24" :sm="12">
-          <ElFormItem label="SecretKey" prop="secretKey">
+          <ElFormItem label="SecretKey" prop="secretKey" class="rr-block" data-track-mask>
             <ElInput
               v-model="formData.secretKey"
+              type="password"
               :placeholder="$t('pages.system.sms.secretKeyPlaceholder')"
-              show-password
               autocomplete="new-password"
             />
           </ElFormItem>
@@ -80,7 +83,11 @@
             />
           </ElFormItem>
         </ElCol>
-        <ElCol v-if="['qiniu', 'yunpian', 'ctyun'].includes(formData.category)" :xs="24" :sm="12">
+        <ElCol
+          v-if="['qiniu', 'yunpian', 'ctyun'].includes(formData.category ?? '')"
+          :xs="24"
+          :sm="12"
+        >
           <ElFormItem :label="$t('pages.system.sms.colTemplateVar')" prop="templateVar">
             <ElInput
               v-model="formData.templateVar"
@@ -137,16 +144,19 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
+  import { useWindowSize } from '@vueuse/core'
+  import type { SmsConfig } from '../smsConfigInspect'
+  const { width } = useWindowSize()
   interface Props {
     visible: boolean
     type: string
-    smsData?: Record<string, any>
+    smsData?: SmsConfig
     saving?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: SmsConfig): void
   }
 
   const props = withDefaults(defineProps<Props>(), { saving: false })
@@ -162,7 +172,7 @@
 
   const formRef = ref<FormInstance>()
 
-  const defaults = (): Record<string, any> => ({
+  const defaults = (): SmsConfig => ({
     id: undefined,
     name: '',
     smsCode: '',
@@ -177,7 +187,7 @@
     remark: ''
   })
 
-  const formData = reactive<Record<string, any>>(defaults())
+  const formData = reactive<SmsConfig>(defaults())
 
   const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
     enabled: dialogVisible,
@@ -242,7 +252,7 @@
     () => [props.visible, props.smsData],
     ([visible]) => {
       if (visible) {
-        Object.assign(formData, defaults(), props.smsData || {})
+        Object.assign(formData, defaults(), props.smsData || {}, { secretKey: '' })
         markClean()
         nextTick(() => formRef.value?.clearValidate())
       }
@@ -262,7 +272,13 @@
 <style lang="scss" scoped>
   .sms-dialog-form {
     :deep(.el-form-item) {
-      margin-bottom: 18px;
+      margin-bottom: 20px;
+    }
+
+    :deep(.el-form-item__error) {
+      position: static;
+      width: 100%;
+      line-height: 1.4;
     }
   }
 </style>

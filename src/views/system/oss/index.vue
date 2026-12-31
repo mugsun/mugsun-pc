@@ -80,7 +80,16 @@
               {{ categoryLabel(row.category) }}
             </ElTag>
           </template>
-          <template #storagePath="{ row }">{{ row.storagePath || row.ossDomain || '-' }}</template>
+          <template #storagePath="{ row }">
+            <div v-if="row.storagePath || !row.ossDomain" class="oss-location">
+              <span :title="row.storagePath">{{ row.storagePath || '—' }}</span>
+              <CopyUrlButton v-if="isWebPath(row.storagePath)" compact :url="row.storagePath" />
+            </div>
+            <div v-if="row.ossDomain && row.ossDomain !== row.storagePath" class="oss-location">
+              <span :title="row.ossDomain">{{ row.ossDomain }}</span>
+              <CopyUrlButton v-if="isSafeUrl(row.ossDomain)" compact :url="row.ossDomain" />
+            </div>
+          </template>
           <template #status="{ row }">
             <ElTag :type="row.status === 1 ? 'success' : 'info'">
               {{
@@ -127,6 +136,7 @@
         :type="dialogType"
         :oss-data="currentData"
         :saving="dialogSaving"
+        :save-failed="saveFailed"
         @submit="handleDialogSubmit"
       />
     </ElCard>
@@ -152,11 +162,16 @@
     type ButtonMoreItem
   } from '@/components/core/forms/art-button-more/index.vue'
   import { ElMessageBox, ElMessage } from 'element-plus'
-  import { DialogType } from '@/types'
+  import type { DialogType } from '@/types'
+  import CopyUrlButton from '../attach/modules/copy-url-button.vue'
+  import { isSafeUrl } from '../attach/filePreflight'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'Oss' })
 
+  type OssRow = Awaited<ReturnType<typeof fetchOssPage>>['records'][number]
+  type OssForm = Parameters<typeof fetchSaveOss>[0]
+  const isWebPath = (path: unknown) => isSafeUrl(path) && /^https?:\/\//i.test(path)
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
@@ -177,7 +192,7 @@
     }
   }
 
-  const categoryLabel = (category: string): string => {
+  const categoryLabel = (category?: string): string => {
     switch (category) {
       case 'local':
         return t('pages.system.oss.categoryLocal')
@@ -202,7 +217,8 @@
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
-  const currentData = ref<Record<string, any>>({})
+  const saveFailed = ref(false)
+  const currentData = ref<OssForm>({})
 
   const {
     data: tableData,
@@ -300,13 +316,15 @@
     dialogVisible.value = false
   })
 
-  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+  const showDialog = (type: DialogType, row?: OssRow): void => {
+    if (dialogSaving.value) return
     dialogType.value = type
     currentData.value = row ? { ...row } : {}
+    saveFailed.value = false
     dialogVisible.value = true
   }
 
-  const probeRow = async (row: any): Promise<void> => {
+  const probeRow = async (row: OssRow): Promise<void> => {
     try {
       const message = await fetchProbeOss(row.id)
       ElMessage.success(
@@ -317,7 +335,7 @@
     }
   }
 
-  const enableRow = async (row: any): Promise<void> => {
+  const enableRow = async (row: OssRow): Promise<void> => {
     try {
       await fetchEnableOss(row.id)
       ElMessage.success(t('pages.system.oss.enableSuccess'))
@@ -329,7 +347,7 @@
 
   // 后端无独立禁用端点：submit 按 id 全量更新，置 status=0 即禁用
   // 禁用后新附件将无法写入该渠道，属危险操作，须二次确认（启用无风险直接执行）
-  const disableRow = (row: any): void => {
+  const disableRow = (row: OssRow): void => {
     ElMessageBox.confirm(
       t('pages.system.oss.disableConfirm', { name: row.name }),
       t('pages.system.oss.disableTitle'),
@@ -347,7 +365,7 @@
       .catch(() => {})
   }
 
-  const deleteRow = (row: any): void => {
+  const deleteRow = (row: OssRow): void => {
     ElMessageBox.confirm(
       t('pages.system.oss.deleteConfirm', { name: row.name }),
       t('pages.system.oss.deleteTitle'),
@@ -365,7 +383,7 @@
       .catch(() => {})
   }
 
-  const getOssMoreItems = (row: any): ButtonMoreItem[] => {
+  const getOssMoreItems = (row: OssRow): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
     if (hasPerm('sys:oss:edit')) {
       items.push({
@@ -388,7 +406,7 @@
     return items
   }
 
-  const handleOssMore = (item: ButtonMoreItem, row: any): void => {
+  const handleOssMore = (item: ButtonMoreItem, row: OssRow): void => {
     if (item.key === 'toggle') {
       if (row.status === 1) disableRow(row)
       else void enableRow(row)
@@ -397,15 +415,17 @@
     }
   }
 
-  const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const handleDialogSubmit = async (form: OssForm): Promise<void> => {
+    if (dialogSaving.value || !dialogVisible.value) return
     dialogSaving.value = true
+    saveFailed.value = false
     try {
       await fetchSaveOss(form)
       dialogVisible.value = false
       ElMessage.success(t('pages.system.oss.saveSuccess'))
       void (dialogType.value === 'add' ? refreshCreate() : refreshUpdate())
     } catch {
-      /* http 拦截器已弹错 */
+      saveFailed.value = true
     } finally {
       dialogSaving.value = false
     }
@@ -422,9 +442,22 @@
     width: min(220px, 100%);
   }
 
+  .oss-location {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .oss-location span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .oss-row-ops {
     display: inline-flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 6px;
     align-items: center;
     white-space: nowrap;

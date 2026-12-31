@@ -6,6 +6,7 @@
       type="button"
       class="gis-tool"
       :class="{ 'is-on': tool === item }"
+      :aria-pressed="tool === item"
       :title="$t(`pages.gis.tool${capTool(item)}`)"
       :aria-label="$t(`pages.gis.tool${capTool(item)}`)"
       @click="emit('tool', item)"
@@ -28,16 +29,16 @@
             {{ $t(`pages.gis.tool${capTool(item)}`) }}
           </ElDropdownItem>
           <ElDropdownItem command="heatmap" divided>
-            {{ heatmapOn ? '✓ ' : '' }}{{ $t('pages.gis.heatmap') }}
+            <ArtSvgIcon v-if="heatmapOn" icon="ri:check-line" />{{ $t('pages.gis.heatmap') }}
           </ElDropdownItem>
           <ElDropdownItem v-if="trackModuleOn" command="trackHeat">
-            {{ trackHeatOn ? '✓ ' : '' }}{{ $t('pages.gis.trackHeat') }}
+            <ArtSvgIcon v-if="trackHeatOn" icon="ri:check-line" />{{ $t('pages.gis.trackHeat') }}
           </ElDropdownItem>
           <ElDropdownItem command="cluster">
-            {{ clusterOn ? '✓ ' : '' }}{{ $t('pages.gis.cluster') }}
+            <ArtSvgIcon v-if="clusterOn" icon="ri:check-line" />{{ $t('pages.gis.cluster') }}
           </ElDropdownItem>
           <ElDropdownItem command="overview">
-            {{ overviewOn ? '✓ ' : '' }}{{ $t('pages.gis.overview') }}
+            <ArtSvgIcon v-if="overviewOn" icon="ri:check-line" />{{ $t('pages.gis.overview') }}
           </ElDropdownItem>
           <ElDropdownItem command="analyze">{{ $t('pages.gis.openAnalyze') }}</ElDropdownItem>
           <ElDropdownItem command="undo" divided :disabled="!canUndo">{{
@@ -75,6 +76,7 @@
       type="button"
       class="gis-tool"
       :class="{ 'is-on': panelOpen }"
+      :aria-expanded="panelOpen"
       :title="$t('pages.gis.openLayers')"
       :aria-label="$t('pages.gis.openLayers')"
       @click="emit('toggle')"

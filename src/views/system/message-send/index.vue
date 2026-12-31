@@ -152,6 +152,42 @@
               }}</ElButton
             >
           </ElFormItem>
+          <section
+            v-if="lastOutcome"
+            class="send-metrics"
+            role="status"
+            data-test="message-send-metrics"
+          >
+            <div class="metric-heading">
+              <strong>{{ t('c6DashAuth.send.rate') }} {{ metrics.successRate }}%</strong>
+              <span>{{
+                t('c6DashAuth.send.totals', { succeeded: metrics.succeeded, total: metrics.total })
+              }}</span>
+            </div>
+            <ElProgress
+              :percentage="metrics.successRate"
+              :color="metrics.color"
+              :show-text="false"
+              :aria-label="t('c6DashAuth.send.rate')"
+            />
+            <p>{{ t('c6DashAuth.send.scope') }}</p>
+            <p v-if="!lastOutcome.success" class="last-failure">
+              {{
+                t('c6DashAuth.send.lastFailed', {
+                  reason: t('c6DashAuth.failure.' + lastOutcome.reason)
+                })
+              }}
+            </p>
+            <template v-if="metrics.failed">
+              <strong>{{ t('c6DashAuth.send.reasons') }}</strong>
+              <ul>
+                <li v-for="item in metrics.topReasons" :key="item.reason">
+                  <span>{{ t('c6DashAuth.failure.' + item.reason) }}</span>
+                  <span>{{ item.count }}</span>
+                </li>
+              </ul>
+            </template>
+          </section>
         </ElForm>
       </div>
     </ElCard>
@@ -163,6 +199,9 @@
   import { computed, reactive, nextTick, ref, onMounted } from 'vue'
   import type { FormInstance } from 'element-plus'
   import { fetchMsgTemplateList, fetchSendMessage } from '@/api/message'
+  import { describeRequestFailure } from '../message/requestFailure'
+  import { messageSendMetrics, type DeliveryOutcome } from './messageSendMetrics'
+  import { isCanceledError } from '@/utils/sys/error-handle'
   import { useUserSelectSearch } from '@/hooks'
   import { useI18n } from 'vue-i18n'
 
@@ -172,14 +211,20 @@
 
   // 收件人远程搜索：成千账号场景不下全量（默认 50 条 + 关键字防抖查询）
   const { userOptions, userSearching, searchUsers, syncSelected } = useUserSelectSearch()
-  const templateOptions = ref<any[]>([])
+  type Template = Awaited<ReturnType<typeof fetchMsgTemplateList>>[number]
+  type Id = NonNullable<Template['id']>
+  type TemplateOption = Template & { id: Id }
+  const templateOptions = ref<TemplateOption[]>([])
+  const outcomes = ref<DeliveryOutcome[]>([])
+  const metrics = computed(() => messageSendMetrics(outcomes.value))
+  const lastOutcome = computed(() => outcomes.value.at(-1))
   const sending = ref(false)
-  const tplPreview = reactive<any>({ title: '', content: '' })
+  const tplPreview = reactive({ title: '', content: '' })
 
-  const form = reactive<any>({
-    recipientIds: [],
+  const form = reactive({
+    recipientIds: [] as Id[],
     msgType: 'system',
-    templateId: undefined,
+    templateId: undefined as Id | undefined,
     title: '',
     content: '',
     vars: [] as Array<{ key: string; value: string }>
@@ -196,7 +241,7 @@
 
   const stripHtml = (html: string) => (html || '').replace(/<[^>]+>/g, '')
 
-  const onTemplateChange = (id: any) => {
+  const onTemplateChange = (id?: Id) => {
     const tpl = templateOptions.value.find((t) => t.id === id)
     tplPreview.title = tpl?.title || ''
     tplPreview.content = tpl?.content || ''
@@ -207,20 +252,22 @@
     submitted.value = true
     if (Object.values(requiredErrors.value).some(Boolean)) return
     if (!(await formRef.value?.validate().catch(() => false))) return
-    const params: Record<string, string> = {}
-    form.vars.forEach((v: any) => {
+    if (sending.value) return
+    const params: Record<string, string> = Object.create(null)
+    form.vars.forEach((v) => {
       if (v.key?.trim()) params[v.key.trim()] = v.value ?? ''
     })
     sending.value = true
     try {
       await fetchSendMessage({
-        templateId: form.templateId || null,
+        templateId: form.templateId || undefined,
         title: form.title,
         content: form.content,
         msgType: form.msgType,
         params,
         recipientIds: form.recipientIds
       })
+      outcomes.value.push({ success: true })
       Object.assign(form, {
         recipientIds: [],
         msgType: 'system',
@@ -233,15 +280,23 @@
       syncSelected([])
       markClean()
       nextTick(() => formRef.value?.clearValidate())
-    } catch {
-      /* 失败提示由请求层展示 */
+    } catch (error) {
+      if (!isCanceledError(error)) {
+        outcomes.value.push({ success: false, reason: describeRequestFailure(error).reason })
+      }
     } finally {
       sending.value = false
     }
   }
 
   onMounted(async () => {
-    templateOptions.value = (await fetchMsgTemplateList()) || []
+    try {
+      const templates = (await fetchMsgTemplateList()) || []
+      templateOptions.value = templates.filter((row): row is TemplateOption => row.id != null)
+    } catch {
+      // The request layer reports the error. Direct messages remain available.
+      templateOptions.value = []
+    }
   })
 </script>
 
@@ -279,6 +334,28 @@
 
       @media (width <= 640px) {
         padding: 16px;
+      }
+    }
+
+    .send-metrics {
+      display: grid;
+      gap: 8px;
+      padding-top: 16px;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: var(--el-text-color-regular);
+      border-top: 1px solid var(--el-border-color);
+
+      .metric-heading,
+      li {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        justify-content: space-between;
+      }
+
+      .last-failure {
+        color: color-mix(in srgb, var(--el-color-danger) 45%, var(--el-text-color-primary));
       }
     }
 

@@ -21,15 +21,18 @@
 </template>
 
 <script setup lang="ts">
+  import { useActiveMap } from '@/gis/mapLifetime'
   import GisTileErrorHint from './GisTileErrorHint.vue'
-  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   // 设计器 / 填报弹窗里单独使用时也要带上 OpenLayers 控件样式（否则缩放按钮、署名退化成纯文本）
   import 'ol/ol.css'
+  import type { EventsKey } from 'ol/events'
+  import { unByKey } from 'ol/Observable'
   import type Map from 'ol/Map'
   import { fetchGisReverse, fetchGisStatus, type GisProviderStatus } from '@/api/gis'
   import { rememberedOrFirst } from '@/gis/preferProvider'
-  import { applyOlBasemap, createOlMap, pointerWgs84, setOlView } from '@/gis/olMap'
+  import { applyOlBasemap, disposeOlMap, createOlMap, pointerWgs84, setOlView } from '@/gis/olMap'
   import { attachOlOverlays, type OlOverlayHandle } from '@/gis/olOverlay'
   import { geoPointsToSketch } from '@/gis/trackHeat'
   import { DEFAULT_SCENE, type GisProviderCode } from '@/gis/types'
@@ -56,6 +59,8 @@
   const { t } = useI18n()
   const host = ref<HTMLElement>()
   let map: Map | undefined
+  let clickKey: EventsKey | undefined
+  let pickSeq = 0
   let overlays: OlOverlayHandle | undefined
   let provider: GisProviderCode = DEFAULT_SCENE.baseMap.provider
 
@@ -120,7 +125,7 @@
     overlays.set('pick', geoPointsToSketch([{ lon: v.lon, lat: v.lat }]), provider, {
       name: v.address || `${v.lon.toFixed(4)}, ${v.lat.toFixed(4)}`,
       kind: 'vector',
-      color: '#2563eb'
+      themeToken: 'primary'
     })
   }
 
@@ -128,24 +133,27 @@
     return rememberedOrFirst(rows)
   }
 
-  const boot = async (): Promise<void> => {
+  const boot = async (current: () => boolean): Promise<void> => {
     if (!host.value) {
       return
     }
     try {
       // 静默探测：失败时下面退回默认底图，不弹 toast
       const status = await fetchGisStatus({ silent: true })
+      if (!current()) return
       provider = firstProvider(status.providers || [])
     } catch {
+      if (!current()) return
       provider = DEFAULT_SCENE.baseMap.provider
     }
+    if (!host.value) return
     const center: [number, number] = inner.value
       ? [inner.value.lon, inner.value.lat]
       : DEFAULT_SCENE.view2d.center
     map = createOlMap(host.value, { center, zoom: inner.value ? 14 : 11 }, provider)
     applyOlBasemap(map, provider, 'img_label')
     overlays = attachOlOverlays(map)
-    map.on('singleclick', (evt) => {
+    clickKey = map.on('singleclick', (evt) => {
       if (props.disabled || !map) {
         return
       }
@@ -159,6 +167,7 @@
   }
 
   const onPick = async (lon: number, lat: number): Promise<void> => {
+    const seq = ++pickSeq
     const next: GisPickValue = { lon, lat }
     try {
       const rev = await fetchGisReverse(lon, lat, provider)
@@ -168,17 +177,20 @@
     } catch {
       // 无 Key / 逆地理失败仍保留坐标
     }
-    setOlView(map!, { center: [lon, lat], zoom: map?.getView().getZoom() ?? 14 }, provider)
+    if (seq !== pickSeq || !map || props.disabled) return
+    setOlView(map, { center: [lon, lat], zoom: map?.getView().getZoom() ?? 14 }, provider)
     emitValue(next)
   }
 
   const clear = (): void => {
+    ++pickSeq
     emitValue(null)
   }
 
   watch(
     () => props.modelValue ?? props.value,
     (raw) => {
+      ++pickSeq
       const parsed = parse(raw)
       inner.value = parsed
       paint()
@@ -186,13 +198,13 @@
     { immediate: true }
   )
 
-  onMounted(() => {
-    void boot()
-  })
-
-  onBeforeUnmount(() => {
+  useActiveMap(boot, () => {
+    ++pickSeq
+    if (clickKey) unByKey(clickKey)
+    clickKey = undefined
     overlays?.destroy()
-    map?.setTarget(undefined)
+    overlays = undefined
+    if (map) disposeOlMap(map)
     map = undefined
   })
 </script>

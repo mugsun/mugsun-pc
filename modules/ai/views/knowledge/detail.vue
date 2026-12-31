@@ -276,7 +276,7 @@
     fetchUploadKbAssetFile
   } from '../../api'
   import { assetNeedsPoll, checkKbUploadFile, kbUploadAcceptAttr } from './kbUploadFile'
-  import { KB_SEGMENT_EDIT_PERM, kbSegmentColumns } from './kbSegmentColumns'
+  import { KB_SEGMENT_EDIT_PERM, kbSegmentColumns, type KbSegmentRow } from './kbSegmentColumns'
   import {
     KB_SEGMENT_LENGTH_MAX,
     KB_SEGMENT_LENGTH_MIN,
@@ -328,11 +328,6 @@
     retrievalMode?: string
     topK?: number
     minScore?: number
-  }
-  interface Segment {
-    id: string | number
-    content: string
-    enabled: number
   }
   const kb = ref<Knowledge | null>(null)
   const tab = ref('asset')
@@ -501,7 +496,7 @@
   ])
 
   const segLoading = ref(false)
-  const segments = ref<Segment[]>([])
+  const segments = ref<KbSegmentRow[]>([])
   const segPage = ref(1)
   const segSize = ref(20)
   const segTotal = ref(0)
@@ -512,7 +507,7 @@
     total: segTotal.value
   }))
 
-  const segCols = computed<ColumnOption[]>(() =>
+  const segCols = computed<ColumnOption<KbSegmentRow>[]>(() =>
     kbSegmentColumns({
       t,
       canEdit: canEditSeg.value,
@@ -805,7 +800,7 @@
     }
   }
 
-  async function editSeg(row: Segment) {
+  async function editSeg(row: KbSegmentRow) {
     let value: string
     try {
       const res = await ElMessageBox.prompt(
@@ -841,7 +836,7 @@
     }
   }
 
-  async function toggleSeg(row: Segment, enabled: boolean) {
+  async function toggleSeg(row: KbSegmentRow, enabled: boolean) {
     const prev = row.enabled
     try {
       await fetchStatusKbSegment({ id: row.id, enabled: enabled ? 1 : 0 })

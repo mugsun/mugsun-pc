@@ -29,9 +29,29 @@
           $t('pages.system.param.keyLocked')
         }}</div>
       </ElFormItem>
-      <ElFormItem :label="$t('pages.system.param.fields.paramValue')" prop="paramValue">
+      <ElFormItem :label="t('c6JobOss.param.type')">
+        <ElSelect v-model="mode">
+          <ElOption
+            v-for="item in paramModes"
+            :key="item"
+            :value="item"
+            :label="t('c6JobOss.param.' + item)"
+          />
+        </ElSelect>
+        <span v-if="mode === 'auto'" class="param-hint" aria-live="polite">
+          {{ t('c6JobOss.param.detected', { type: t('c6JobOss.param.' + effectiveType) }) }}
+        </span>
+      </ElFormItem>
+      <ElFormItem
+        :label="$t('pages.system.param.fields.paramValue')"
+        prop="paramValue"
+        class="rr-block"
+        data-track-mask
+      >
         <ElInput
           v-model="formData.paramValue"
+          :type="isSensitiveParam(formData) ? 'password' : 'text'"
+          autocomplete="new-password"
           maxlength="255"
           :placeholder="
             formData.sensitive
@@ -67,6 +87,15 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, reactive, ref, watch, nextTick } from 'vue'
+  import {
+    paramModes,
+    inferParamType,
+    validateParamValue,
+    isSensitiveParam,
+    type ParamMode,
+    type ParamForm
+  } from '../paramGuard'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -74,13 +103,13 @@
   interface Props {
     visible: boolean
     type: string
-    paramData?: Record<string, any>
+    paramData?: ParamForm
     saving?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: ParamForm): void
   }
 
   const props = defineProps<Props>()
@@ -106,6 +135,16 @@
     sensitive: false
   })
 
+  const mode = ref<ParamMode>('auto')
+  const effectiveType = computed(() =>
+    mode.value === 'auto' ? inferParamType(formData.paramValue, formData.paramKey) : mode.value
+  )
+  watch([mode, () => formData.paramKey], () => {
+    if (props.visible && formData.paramValue) {
+      void formRef.value?.validateField('paramValue').catch(() => false)
+    }
+  })
+
   const rules = computed<FormRules>(() => ({
     paramName: [
       {
@@ -129,17 +168,28 @@
         trigger: 'blur'
       }
     ],
-    paramValue: formData.sensitive
-      ? [{ max: 255, message: t('pages.system.param.validation.paramValueMax'), trigger: 'blur' }]
-      : [
-          {
-            required: true,
-            whitespace: true,
-            message: t('pages.system.param.placeholder.paramValue'),
-            trigger: 'blur'
-          },
-          { max: 255, message: t('pages.system.param.validation.paramValueMax'), trigger: 'blur' }
-        ]
+    paramValue: [
+      {
+        max: 255,
+        message: t('pages.system.param.validation.paramValueMax'),
+        trigger: ['change', 'blur']
+      },
+      {
+        required: !formData.sensitive,
+        validator: (_rule, value: string, done) => {
+          if (!value?.trim()) {
+            done(
+              formData.sensitive
+                ? undefined
+                : new Error(t('pages.system.param.placeholder.paramValue'))
+            )
+          } else if (!validateParamValue(value, effectiveType.value)) {
+            done(new Error(t('c6JobOss.param.invalid.' + effectiveType.value)))
+          } else done()
+        },
+        trigger: ['change', 'blur']
+      }
+    ]
   }))
 
   const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
@@ -159,7 +209,8 @@
         formData.id = src.id
         formData.paramName = typeof src.paramName === 'string' ? src.paramName : ''
         formData.paramKey = typeof src.paramKey === 'string' ? src.paramKey : ''
-        formData.paramValue = typeof src.paramValue === 'string' ? src.paramValue : ''
+        formData.paramValue = src.sensitive ? '' : (src.paramValue ?? '')
+        mode.value = 'auto'
         formData.remark = typeof src.remark === 'string' ? src.remark : ''
         formData.sensitive = Boolean(src.sensitive)
         markClean()
@@ -170,7 +221,7 @@
   )
 
   const handleSubmit = async () => {
-    if (!formRef.value) return
+    if (!formRef.value || props.saving) return
     await formRef.value.validate((valid) => {
       if (valid) {
         emit('submit', {
@@ -186,6 +237,12 @@
 </script>
 
 <style scoped>
+  :deep(.el-form-item__error) {
+    position: static;
+    width: 100%;
+    line-height: 1.4;
+  }
+
   .param-hint {
     margin-top: 4px;
     font-size: 12px;

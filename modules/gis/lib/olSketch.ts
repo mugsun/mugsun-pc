@@ -1,3 +1,18 @@
+import type { EventsKey } from 'ol/events'
+import { unByKey } from 'ol/Observable'
+import {
+  createVertexHistory,
+  formatGeodesicArea,
+  formatGeodesicDistance,
+  measureSketchGeometry,
+  type SketchDraft
+} from './sketchMeasure'
+import {
+  getGisThemePalette,
+  subscribeGisThemeChange,
+  withGisColorAlpha,
+  type GisThemePalette
+} from './gisThemeColors'
 import type Map from 'ol/Map'
 import Feature from 'ol/Feature'
 import Overlay from 'ol/Overlay'
@@ -6,7 +21,7 @@ import Circle from 'ol/geom/Circle'
 import LineString from 'ol/geom/LineString'
 import Point from 'ol/geom/Point'
 import type Geometry from 'ol/geom/Geometry'
-import { fromCircle } from 'ol/geom/Polygon'
+import Polygon, { fromCircle } from 'ol/geom/Polygon'
 import VectorLayer from 'ol/layer/Vector'
 import Heatmap from 'ol/layer/Heatmap'
 import VectorSource from 'ol/source/Vector'
@@ -20,7 +35,7 @@ import { getArea, getDistance, getLength } from 'ol/sphere'
 import { fromLonLat, toLonLat } from 'ol/proj'
 import type { Coordinate } from 'ol/coordinate'
 import type { FeatureLike } from 'ol/Feature'
-import { fromDisplayLonLat, mapLonLatCoords, toDisplayLonLat } from './coord'
+import { fromDisplayLonLat, mapGisGeometry, mapLonLatCoords, toDisplayLonLat } from './coord'
 import { OL_ROLE_SKETCH } from './olMap'
 import {
   newSketchId,
@@ -31,12 +46,12 @@ import {
 } from './types'
 
 const FORMAT = new GeoJSON()
-const SKETCH_STROKE = '#2563eb'
-const MEASURE_STROKE = '#d97706'
-const SELECT_STROKE = '#f59e0b'
 const HISTORY_MAX = 40
 
 export interface OlSketchHandle {
+  onDraftChange?: (cb: (draft?: SketchDraft) => void) => void
+  undoVertex?: () => void
+  redoVertex?: () => void
   setTool: (tool: GisDrawTool) => void
   exportFeatures: (provider: GisProviderCode) => GisSketchFeature[]
   importFeatures: (features: GisSketchFeature[], provider: GisProviderCode) => void
@@ -69,14 +84,19 @@ export interface OlSketchHandle {
   onChange: (cb: () => void) => void
 }
 
-export function attachOlSketch(map: Map): OlSketchHandle {
+export function attachOlSketch(
+  map: Map,
+  provider: () => GisProviderCode = () => 'tianditu'
+): OlSketchHandle {
+  let theme = getGisThemePalette()
+  let destroyed = false
   const source = new VectorSource()
   const selectedIds = new Set<string>()
   const layer = new VectorLayer({
     className: 'gis-ol-sketch',
     zIndex: 20,
     source,
-    style: (feature) => sketchStyle(feature, selectedIds.has(sketchId(feature)))
+    style: (feature) => sketchStyle(feature, selectedIds.has(sketchId(feature)), theme)
   })
   layer.set('mugsunRole', OL_ROLE_SKETCH)
   map.addLayer(layer)
@@ -85,6 +105,7 @@ export function attachOlSketch(map: Map): OlSketchHandle {
     className: 'gis-ol-sketch-heat',
     source,
     zIndex: 19,
+    gradient: theme.gradient,
     blur: 28,
     radius: 14,
     weight: (feature) => {
@@ -106,7 +127,7 @@ export function attachOlSketch(map: Map): OlSketchHandle {
   const select = new Select({
     layers: [layer],
     condition: click,
-    style: (feature) => sketchStyle(feature, true)
+    style: (feature) => sketchStyle(feature, true, theme)
   })
   const modify = new Modify({ source })
   const snap = new Snap({ source })
@@ -115,6 +136,13 @@ export function attachOlSketch(map: Map): OlSketchHandle {
   map.addInteraction(snap)
   select.setActive(false)
   modify.setActive(false)
+
+  const unsubscribe = subscribeGisThemeChange((next) => {
+    theme = next
+    layer.changed()
+    heat.setGradient(theme.gradient)
+    draw?.getOverlay().changed()
+  })
 
   let draw: Draw | undefined
   let tool: GisDrawTool = 'pan'
@@ -165,27 +193,113 @@ export function attachOlSketch(map: Map): OlSketchHandle {
 
   commit()
 
-  source.on('addfeature', notify)
-  source.on('removefeature', notify)
-  source.on('changefeature', notify)
-  select.on('select', () => {
-    selectedIds.clear()
-    select.getFeatures().forEach((f) => selectedIds.add(sketchId(f)))
-    notify()
-  })
-  modify.on('modifyend', () => {
-    commit()
-    notify()
-  })
+  const eventKeys = [
+    source.on('addfeature', notify),
+    source.on('removefeature', notify),
+    source.on('changefeature', notify),
+    select.on('select', () => {
+      selectedIds.clear()
+      select.getFeatures().forEach((f) => selectedIds.add(sketchId(f)))
+      notify()
+    }),
+    modify.on('modifyend', () => {
+      commit()
+      notify()
+    })
+  ]
+
+  // OL stores one moving cursor and, for polygons, an extra closing position.
+  // Keep only accepted projected coordinates for Draw.removeLastPoint / appendCoordinates.
+  const vertices = createVertexHistory<Coordinate>()
+  let draftCb: ((draft?: SketchDraft) => void) | undefined
+  let geometryKey: EventsKey | undefined
+  let drawKeys: EventsKey[] = []
+  let replaying = false
+  let activeGeometry: Geometry | undefined
+
+  const resetDraft = () => {
+    if (geometryKey) unByKey(geometryKey)
+    geometryKey = undefined
+    activeGeometry = undefined
+    tip.setPosition(undefined)
+    tipEl.textContent = ''
+    if (replaying) return
+    vertices.clear()
+    draftCb?.()
+  }
+
+  const updateDraft = () => {
+    if (replaying) return
+    const geom = activeGeometry
+    const polygon = geom instanceof Polygon
+    const path = polygon
+      ? geom.getCoordinates()[0]
+      : geom instanceof LineString
+        ? geom.getCoordinates()
+        : []
+    const editable =
+      drawingKind === 'line' ||
+      drawingKind === 'measureLength' ||
+      drawingKind === 'polygon' ||
+      drawingKind === 'measureArea'
+    if (editable && path?.length) {
+      const fixed = Math.max(1, path.length - (polygon ? 2 : 1))
+      for (let i = vertices.size(); i < fixed; i++) vertices.push(path[i].slice())
+    }
+    if (!geom && !vertices.canRedo()) return
+    const shape = geom instanceof Circle ? fromCircle(geom, 64) : geom
+    const coords =
+      shape instanceof Polygon || shape instanceof LineString
+        ? mapLonLatCoords(shape.getCoordinates(), (xy) =>
+            fromDisplayLonLat(toLonLat(xy) as [number, number], provider())
+          )
+        : []
+    const geometry = { type: shape?.getType() ?? 'LineString', coordinates: coords }
+    const metrics = measureSketchGeometry(geometry)
+    draftCb?.({
+      geometry,
+      metrics,
+      size: vertices.size(),
+      canUndo: vertices.canUndo(),
+      canRedo: vertices.canRedo()
+    })
+    if (!geom) return
+    const last = lastCoord(geom)
+    const text =
+      geom instanceof LineString
+        ? formatGeodesicDistance(metrics.length)
+        : geom instanceof Polygon
+          ? formatGeodesicArea(metrics.area)
+          : formatGeom(geom, drawingKind)
+    tipEl.textContent = text
+    tip.setPosition(text ? last : undefined)
+  }
+
+  function stepVertex(redo: boolean) {
+    if (!draw) return
+    const vertex = redo ? vertices.redo() : vertices.undo()
+    if (!vertex) return
+    replaying = true
+    try {
+      if (redo) draw.appendCoordinates([vertex.slice()])
+      else if (vertices.size()) draw.removeLastPoint()
+      else draw.abortDrawing()
+    } finally {
+      replaying = false
+      updateDraft()
+    }
+  }
 
   const removeDraw = (): void => {
     if (draw) {
+      unByKey(drawKeys)
+      drawKeys = []
       map.removeInteraction(draw)
+      draw.dispose()
       draw = undefined
     }
     drawingKind = undefined
-    tip.setPosition(undefined)
-    tipEl.textContent = ''
+    resetDraft()
   }
 
   const setTool = (next: GisDrawTool): void => {
@@ -209,23 +323,17 @@ export function attachOlSketch(map: Map): OlSketchHandle {
     draw = new Draw({
       source,
       type,
+      style: (feature) => sketchStyle(feature, false, theme),
       geometryFunction: next === 'rect' ? createBox() : undefined
     })
-    draw.on('drawstart', (evt) => {
-      const geom = evt.feature.getGeometry()
-      if (!geom) {
-        return
-      }
-      geom.on('change', () => {
-        const last = lastCoord(geom)
-        const text = formatGeom(geom, drawingKind)
-        if (last && text) {
-          tipEl.textContent = text
-          tip.setPosition(last)
-        }
-      })
+    const startKey = draw.on('drawstart', (evt) => {
+      resetDraft()
+      activeGeometry = evt.feature.getGeometry()
+      if (!activeGeometry) return
+      geometryKey = activeGeometry.on('change', updateDraft)
+      updateDraft()
     })
-    draw.on('drawend', (evt) => {
+    const endKey = draw.on('drawend', (evt) => {
       const feature = evt.feature
       const kind = drawingKind ?? 'polygon'
       const id = newSketchId()
@@ -241,13 +349,13 @@ export function attachOlSketch(map: Map): OlSketchHandle {
       if (kind === 'text') {
         feature.set('mugsunText', feature.get('mugsunName'))
       }
-      tip.setPosition(undefined)
+      resetDraft()
       // drawend 触发时要素还没进 source，立刻快照会把新点漏掉，撤销后再重做就找不回来
-      queueMicrotask(() => commit())
+      queueMicrotask(() => {
+        if (!destroyed) commit()
+      })
     })
-    draw.on('drawabort', () => {
-      tip.setPosition(undefined)
-    })
+    drawKeys = [startKey, endKey, draw.on('drawabort', resetDraft)]
     map.addInteraction(draw)
   }
 
@@ -271,9 +379,16 @@ export function attachOlSketch(map: Map): OlSketchHandle {
 
   const handle: OlSketchHandle = {
     setTool,
+    onDraftChange: (cb) => {
+      draftCb = cb
+    },
+    undoVertex: () => stepVertex(false),
+    redoVertex: () => stepVertex(true),
     exportFeatures: (provider) =>
       source.getFeatures().map((feature) => toSketchFeature(feature, provider)),
     importFeatures: (features, provider) => {
+      draw?.abortDrawing()
+      resetDraft()
       skipNotify = true
       skipHistory = true
       source.clear()
@@ -385,6 +500,8 @@ export function attachOlSketch(map: Map): OlSketchHandle {
       map.getView().fit(extent, { padding: [56, 56, 56, 56], maxZoom: 14, duration: 280 })
     },
     clear: () => {
+      draw?.abortDrawing()
+      resetDraft()
       commit()
       source.clear()
       select.getFeatures().clear()
@@ -420,13 +537,22 @@ export function attachOlSketch(map: Map): OlSketchHandle {
     },
     heatmapOn: () => heat.getVisible(),
     destroy: () => {
+      if (destroyed) return
+      destroyed = true
+      unsubscribe()
+      unByKey(eventKeys)
+      changeCb = undefined
       removeDraw()
+      draftCb = undefined
       map.removeInteraction(select)
       map.removeInteraction(modify)
       map.removeInteraction(snap)
       map.removeOverlay(tip)
       map.removeLayer(layer)
       map.removeLayer(heat)
+      for (const item of [select, modify, snap, tip, layer, heat]) item.dispose()
+      source.clear(true)
+      past.length = future.length = 0
       map.getViewport()?.removeEventListener('keydown', onKey)
     },
     onChange: (cb) => {
@@ -527,16 +653,16 @@ function formatGeom(geom: Geometry | undefined, kind?: GisFeatureKind): string {
   return ''
 }
 
-function sketchStyle(feature: FeatureLike, selected: boolean): Style[] {
+function sketchStyle(feature: FeatureLike, selected: boolean, theme: GisThemePalette): Style[] {
   if (feature.get('mugsunVisible') === false) {
     return []
   }
   const kind = (feature.get('mugsunKind') as GisFeatureKind) || 'polygon'
   const measure = kind === 'measureLength' || kind === 'measureArea'
   const custom = String(feature.get('mugsunColor') || '')
-  const color = selected ? SELECT_STROKE : custom || (measure ? MEASURE_STROKE : SKETCH_STROKE)
+  const color = selected ? theme.selection : custom || (measure ? theme.measure : theme.sketch)
   const label = String(feature.get('mugsunText') || feature.get('mugsunLabel') || '')
-  const fill = new Fill({ color: hexToRgba(color, kind === 'text' ? 0 : 0.22) })
+  const fill = new Fill({ color: withGisColorAlpha(color, kind === 'text' ? 0 : 0.22) })
   const stroke = new Stroke({ color, width: selected ? 3 : 2 })
   const text = label
     ? new Text({
@@ -545,32 +671,20 @@ function sketchStyle(feature: FeatureLike, selected: boolean): Style[] {
           kind === 'text'
             ? '14px ui-sans-serif, system-ui, sans-serif'
             : '12px ui-sans-serif, system-ui, sans-serif',
-        fill: new Fill({ color: kind === 'text' ? color : '#0f172a' }),
-        stroke: new Stroke({ color: '#ffffff', width: 3 }),
+        fill: new Fill({ color: kind === 'text' ? color : theme.text }),
+        stroke: new Stroke({ color: theme.background, width: 3 }),
         offsetY: kind === 'point' || kind === 'text' ? -16 : 0
       })
     : undefined
   const image = new CircleStyle({
     radius: kind === 'text' ? 4 : 6,
     fill: new Fill({ color }),
-    stroke: new Stroke({ color: '#ffffff', width: 2 })
+    stroke: new Stroke({ color: theme.background, width: 2 })
   })
   return [new Style({ fill, stroke, image, text })]
 }
 
-function hexToRgba(hex: string, alpha: number): string {
-  const raw = hex.startsWith('#') ? hex.slice(1) : hex
-  if (raw.length !== 6) {
-    return `rgba(37, 99, 235, ${alpha})`
-  }
-  const n = Number.parseInt(raw, 16)
-  const r = (n >> 16) & 255
-  const g = (n >> 8) & 255
-  const b = n & 255
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`
-}
-
-function writeGeometry(feature: Feature<Geometry>): { type: string; coordinates: unknown } {
+function writeGeometry(feature: Feature<Geometry>): GisSketchFeature['geometry'] {
   const geom = feature.getGeometry()
   if (!geom) {
     return { type: 'Point', coordinates: [0, 0] }
@@ -583,8 +697,7 @@ function writeGeometry(feature: Feature<Geometry>): { type: string; coordinates:
     dataProjection: 'EPSG:4326',
     featureProjection: 'EPSG:3857'
   })
-  const geometry = obj.geometry as { type: string; coordinates: unknown }
-  return { type: geometry.type, coordinates: geometry.coordinates }
+  return obj.geometry as GisSketchFeature['geometry']
 }
 
 function toSketchFeature(feature: Feature<Geometry>, provider: GisProviderCode): GisSketchFeature {
@@ -601,23 +714,18 @@ function toSketchFeature(feature: Feature<Geometry>, provider: GisProviderCode):
       label: formatGeom(geom, kind) || undefined,
       color: feature.get('mugsunColor') || undefined,
       remark: feature.get('mugsunRemark') || undefined,
-      text: feature.get('mugsunText') || undefined
+      text: feature.get('mugsunText') || undefined,
+      attrs: feature.get('mugsunAttrs') || undefined
     },
-    geometry: {
-      type: written.type,
-      coordinates: mapLonLatCoords(written.coordinates, (ll) => fromDisplayLonLat(ll, provider))
-    }
+    geometry: mapGisGeometry(written, (ll) => fromDisplayLonLat(ll, provider))
   }
 }
 
 function fromSketchFeature(feat: GisSketchFeature, provider: GisProviderCode): Feature<Geometry> {
-  const displayCoords = mapLonLatCoords(feat.geometry.coordinates, (ll) =>
-    toDisplayLonLat(ll, provider)
-  )
   const olFeature = FORMAT.readFeature(
     {
       type: 'Feature',
-      geometry: { type: feat.geometry.type, coordinates: displayCoords },
+      geometry: mapGisGeometry(feat.geometry, (ll) => toDisplayLonLat(ll, provider)),
       properties: {}
     },
     {
@@ -633,6 +741,7 @@ function fromSketchFeature(feat: GisSketchFeature, provider: GisProviderCode): F
   olFeature.set('mugsunColor', feat.properties.color || '')
   olFeature.set('mugsunRemark', feat.properties.remark || '')
   olFeature.set('mugsunText', feat.properties.text || '')
+  olFeature.set('mugsunAttrs', feat.properties.attrs)
   olFeature.set(
     'mugsunLabel',
     feat.properties.text ||

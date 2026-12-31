@@ -57,6 +57,46 @@
             </div>
           </template>
         </ArtTableHeader>
+        <section v-if="target" class="channel-feedback" data-test="channel-feedback">
+          <div role="status" class="test-result">
+            <strong>{{ target.name }}</strong>
+            <span v-if="testing">{{ t('c6DashAuth.notify.testing') }}</span>
+            <template v-else-if="feedback">
+              <ElTag :type="feedback.connected ? 'success' : 'danger'" size="small">
+                {{
+                  feedback.connected
+                    ? t('c6DashAuth.notify.reachable')
+                    : t('c6DashAuth.notify.failed')
+                }}
+              </ElTag>
+              <span v-if="feedback.disabled">{{ t('c6DashAuth.notify.disabled') }}</span>
+              <span>{{ t('c6DashAuth.notify.elapsed', { ms: feedback.durationMs }) }}</span>
+              <span v-if="feedback.code !== null">{{
+                t('c6DashAuth.notify.code', { code: feedback.code })
+              }}</span>
+              <span v-if="feedback.reason">{{ t('c6DashAuth.failure.' + feedback.reason) }}</span>
+              <time :datetime="new Date(feedback.testedAt).toISOString()">
+                {{ new Date(feedback.testedAt).toLocaleString(locale) }}
+              </time>
+            </template>
+          </div>
+          <div class="test-actions">
+            <span>{{ t('c6DashAuth.notify.scope') }}</span>
+            <ElButton
+              data-gate-action="query"
+              size="small"
+              :disabled="testing"
+              @click="testChannel(target)"
+            >
+              <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" aria-hidden="true" />
+              {{ t('c6DashAuth.notify.retest') }}
+            </ElButton>
+            <ElButton data-gate-action="query" size="small" @click="closeTest">
+              <ArtSvgIcon icon="ri:close-line" class="btn-icon" aria-hidden="true" />
+              {{ t('c6DashAuth.notify.close') }}
+            </ElButton>
+          </div>
+        </section>
         <div class="nc-table-wrap">
           <ArtTable
             :data="tableData as CrudRow[]"
@@ -91,6 +131,18 @@
               </ElTag>
             </template>
             <template #operation="{ row }">
+              <ElButton
+                data-gate-action="query"
+                link
+                type="primary"
+                :loading="testing && target?.id === row.id"
+                :disabled="row.id == null"
+                :title="t('c6DashAuth.notify.scope')"
+                @click="testChannel({ id: row.id, name: row.name || channelLabel(row.channel) })"
+              >
+                <ArtSvgIcon icon="ri:time-line" class="btn-icon" aria-hidden="true" />
+                {{ t('c6DashAuth.notify.test') }}
+              </ElButton>
               <ElButton
                 data-gate-action="edit"
                 v-perm="'sys:notify-channel:save'"
@@ -204,6 +256,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useChannelTest } from './useChannelTest'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
@@ -221,7 +274,8 @@
 
   defineOptions({ name: 'NotifyChannel' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const { target, testing, feedback, test: testChannel, close: closeTest } = useChannelTest()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
   const BUILTIN_CHANNELS = ['in_app', 'mail', 'sms'] as const
@@ -257,8 +311,9 @@
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
   const formRef = ref<FormInstance>()
+  type Row = NonNullable<Awaited<ReturnType<typeof fetchNotifyChannelPage>>['records']>[number]
   const form = reactive({
-    id: undefined as string | undefined,
+    id: undefined as Row['id'] | undefined,
     channel: 'in_app',
     name: '',
     status: 1,
@@ -347,7 +402,7 @@
       {
         prop: 'operation',
         label: t('pages.system.notifyChannel.colOperation'),
-        width: 164,
+        width: locale.value === 'en' ? 282 : 252,
         fixed: narrow.value ? false : 'right',
         useSlot: true
       }
@@ -388,6 +443,7 @@
     )
   )
   watch(tableData, (rows) => {
+    closeTest()
     if (
       !error.value &&
       !filtering.value &&
@@ -410,7 +466,7 @@
       dialogVisible.value = false
     })
 
-  const showDialog = (type: 'add' | 'edit', row?: any) => {
+  const showDialog = (...[type, row]: ['add'] | ['edit', Row]) => {
     const missingChannel = BUILTIN_CHANNELS.find((ch) => !existingChannels.value.has(ch)) ?? ''
     Object.assign(form, {
       id: type === 'edit' ? row.id : undefined,
@@ -439,7 +495,7 @@
       dialogSaving.value = false
     }
   }
-  const deleteRow = async (row: any) => {
+  const deleteRow = async (row: Row) => {
     try {
       await ElMessageBox.confirm(
         t('pages.system.notifyChannel.deleteConfirm', { name: row.name }),
@@ -484,6 +540,41 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+  }
+
+  .channel-feedback {
+    flex-shrink: 0;
+    max-height: 40%;
+    padding: 12px 16px;
+    margin: 8px 0;
+    overflow-y: auto;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+    overflow-wrap: anywhere;
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--el-border-color);
+    border-radius: var(--art-radius-md);
+
+    .test-result,
+    .test-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      align-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .test-actions {
+      margin-top: 8px;
+
+      span {
+        margin-inline-end: auto;
+      }
+
+      .el-button {
+        margin: 0;
+      }
+    }
   }
 
   .nc-table-wrap {

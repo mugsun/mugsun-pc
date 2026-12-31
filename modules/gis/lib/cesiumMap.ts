@@ -1,6 +1,8 @@
+import { getGisThemePalette, withGisColorAlpha } from './gisThemeColors'
+import type { TilesetOptions } from './tilesetOptions'
 import type { GisProviderCode, GisSketchFeature, GisStyleCode, GisView3d } from './types'
 import { layersForStyle, tileUrl } from './types'
-import { fromDisplayLonLat, mapLonLatCoords, toDisplayLonLat } from './coord'
+import { fromDisplayLonLat, mapGisGeometry, toDisplayLonLat } from './coord'
 import { useUserStore } from '@/store/modules/user'
 import { attributionOf } from './attribution'
 import { tileHealthFor, watchCesiumImagery } from './tileHealth'
@@ -62,13 +64,29 @@ export async function loadCesium(): Promise<CesiumMod> {
   return Cesium
 }
 
+const stopProgress = new WeakMap<CesiumViewer, () => void>()
+
+export function releaseCesiumResources(viewer: CesiumViewer): void {
+  const state = renderPumpState.get(viewer)
+  if (state) cancelAnimationFrame(state.rafId)
+  renderPumpState.delete(viewer)
+  stopProgress.get(viewer)?.()
+  stopProgress.delete(viewer)
+  if (!viewer.isDestroyed()) {
+    tileHealthFor(viewer.container).setRetry(undefined)
+    viewer.camera.cancelFlight()
+  }
+  const debug = globalThis as typeof globalThis & { __cesiumViewer?: CesiumViewer }
+  if (debug.__cesiumViewer === viewer) delete debug.__cesiumViewer
+}
+
 export function createCesiumViewer(container: HTMLElement, Cesium: CesiumMod): CesiumViewer {
   // 底图版权归属：Cesium 自带的 credit 显示依赖其 lightbox，这里用自己的角标，纯文本显示
   const credit = document.createElement('div')
   credit.className = 'gis-cesium-credit'
   credit.style.cssText =
     'position:absolute;right:4px;bottom:2px;z-index:2;font-size:11px;line-height:16px;' +
-    'padding:0 4px;background:rgba(255,255,255,0.75);color:#333;white-space:nowrap;'
+    'padding:0 4px;background:var(--el-bg-color);color:var(--el-text-color-primary);white-space:nowrap;'
   container.appendChild(credit)
   const viewer = new Cesium.Viewer(container, {
     animation: false,
@@ -87,7 +105,7 @@ export function createCesiumViewer(container: HTMLElement, Cesium: CesiumMod): C
     requestRenderMode: true,
     maximumRenderTimeChange: Infinity
   })
-  viewer.scene.globe?.tileLoadProgressEvent.addEventListener((queueLen: number) => {
+  const stop = viewer.scene.globe?.tileLoadProgressEvent.addEventListener((queueLen: number) => {
     if (viewer.isDestroyed()) {
       return
     }
@@ -97,6 +115,7 @@ export function createCesiumViewer(container: HTMLElement, Cesium: CesiumMod): C
       viewer.scene.requestRender()
     }
   })
+  if (stop) stopProgress.set(viewer, stop)
   if (import.meta.env.DEV) {
     // 三维问题只能靠相机与切片状态定位，开发态挂个句柄给调试和 e2e 用
     ;(globalThis as unknown as { __cesiumViewer?: CesiumViewer }).__cesiumViewer = viewer
@@ -217,18 +236,16 @@ export async function syncCesiumSketch(
   }
   const display = visible.map((feat) => ({
     ...feat,
-    geometry: {
-      type: feat.geometry.type,
-      coordinates: mapLonLatCoords(feat.geometry.coordinates, (ll) => toDisplayLonLat(ll, provider))
-    }
+    geometry: mapGisGeometry(feat.geometry, (ll) => toDisplayLonLat(ll, provider))
   }))
+  const theme = getGisThemePalette()
   const ds = await Cesium.GeoJsonDataSource.load(
     { type: 'FeatureCollection', features: display },
     {
       clampToGround: true,
-      stroke: Cesium.Color.fromCssColorString('#2563eb'),
+      stroke: Cesium.Color.fromCssColorString(theme.sketch),
       strokeWidth: 3,
-      fill: Cesium.Color.fromCssColorString('#2563eb').withAlpha(0.28)
+      fill: Cesium.Color.fromCssColorString(withGisColorAlpha(theme.sketch, 0.28))
     }
   )
   if (!owns()) return
@@ -237,8 +254,8 @@ export async function syncCesiumSketch(
       entity.billboard = undefined
       entity.point = new Cesium.PointGraphics({
         pixelSize: 10,
-        color: Cesium.Color.fromCssColorString('#2563eb'),
-        outlineColor: Cesium.Color.WHITE,
+        color: Cesium.Color.fromCssColorString(theme.sketch),
+        outlineColor: Cesium.Color.fromCssColorString(theme.background),
         outlineWidth: 2
       })
     }
@@ -317,9 +334,11 @@ export async function loadCesiumTileset(
     url: spec.url,
     headers: token ? { Authorization: token } : {}
   })
-  const tileset = await Cesium.Cesium3DTileset.fromUrl(resource, {
-    maximumScreenSpaceError: spec.maximumScreenSpaceError
-  })
+  const options = {
+    maximumScreenSpaceError: spec.maximumScreenSpaceError,
+    enableDebugWireframe: true
+  }
+  const tileset = await Cesium.Cesium3DTileset.fromUrl(resource, options)
   let attached = false
   try {
     if (!current() || viewer.isDestroyed()) return
@@ -343,10 +362,35 @@ export function applyTilesetHeightOffset(
     return
   }
   const center = Cesium.Cartographic.fromCartesian(tileset.boundingSphere.center)
+  if (!center) {
+    tileset.modelMatrix = Cesium.Matrix4.fromTranslation(new Cesium.Cartesian3(0, 0, offset))
+    return
+  }
   const surface = Cesium.Cartesian3.fromRadians(center.longitude, center.latitude, 0)
   const target = Cesium.Cartesian3.fromRadians(center.longitude, center.latitude, offset)
   const translation = Cesium.Cartesian3.subtract(target, surface, new Cesium.Cartesian3())
   tileset.modelMatrix = Cesium.Matrix4.fromTranslation(translation)
+}
+
+const appearances = new WeakMap<CesiumTileset, TilesetOptions>()
+
+/** Apply absolute offsets and a neutral alpha multiplier without reloading tile content. */
+export function applyTilesetAppearance(
+  Cesium: CesiumMod,
+  tileset: CesiumTileset,
+  options: TilesetOptions
+): void {
+  const previous = appearances.get(tileset)
+  if (previous?.heightOffset !== options.heightOffset) {
+    applyTilesetHeightOffset(Cesium, tileset, options.heightOffset)
+  }
+  if (previous?.wireframe !== options.wireframe) tileset.debugWireframe = options.wireframe
+  if ((previous?.opacity ?? 1) !== options.opacity) {
+    tileset.style = new Cesium.Cesium3DTileStyle({
+      color: `color('white', ${options.opacity})`
+    })
+  }
+  appearances.set(tileset, { ...options })
 }
 
 export function removeCesiumTileset(viewer: CesiumViewer, tileset: CesiumTileset): void {

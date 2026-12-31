@@ -80,6 +80,9 @@
               {{ categoryLabel(row.category) }}
             </ElTag>
           </template>
+          <template #inspection="{ row }">
+            <SmsConfigBadge :row="row" />
+          </template>
           <template #status="{ row }">
             <ElTag :type="row.status === 1 ? 'success' : 'info'">
               {{
@@ -149,6 +152,8 @@
           >
             <ElInput
               v-model.trim="debugPhone"
+              class="rr-block"
+              data-track-mask
               maxlength="11"
               :placeholder="$t('pages.system.sms.debugPhonePlaceholder')"
             />
@@ -196,6 +201,8 @@
     fetchEnableSms,
     fetchDebugSms
   } from '@/api/system-manage'
+  import SmsConfigBadge from './modules/sms-config-badge.vue'
+  import type { SmsConfig, SmsRow } from './smsConfigInspect'
   import SmsDialog from './modules/sms-dialog.vue'
   import { hasPerm } from '@/utils/permission'
   import ArtButtonMore, {
@@ -250,12 +257,12 @@
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
-  const currentData = ref<Record<string, any>>({})
+  const currentData = ref<SmsConfig>({})
   const debugVisible = ref(false)
   const debugSending = ref(false)
   const debugFormRef = ref<import('element-plus').FormInstance>()
   const debugPhone = ref('')
-  const debugRow = ref<Record<string, any> | null>(null)
+  const debugRow = ref<Pick<SmsRow, 'id'> | null>(null)
 
   const {
     data: tableData,
@@ -301,14 +308,14 @@
       {
         prop: 'name',
         label: t('pages.system.sms.colName'),
-        minWidth: 116,
+        minWidth: 100,
         fixed: narrow.value ? false : 'left',
         showOverflowTooltip: true
       },
       {
         prop: 'smsCode',
         label: t('pages.system.sms.colCode'),
-        minWidth: 120,
+        minWidth: 116,
         className: 'font-mono-code',
         showOverflowTooltip: true
       },
@@ -326,6 +333,7 @@
         className: 'font-mono-code',
         showOverflowTooltip: true
       },
+      { prop: 'inspection', label: t('c6JobOss.sms.config'), width: 108, useSlot: true },
       { prop: 'status', label: t('pages.system.sms.colStatus'), width: 84, useSlot: true },
       {
         prop: 'operation',
@@ -368,8 +376,9 @@
       debugVisible.value = false
     })
 
-  const openDebug = (row: Record<string, any>): void => {
-    debugRow.value = row
+  const openDebug = (row: SmsRow): void => {
+    if (debugSending.value) return
+    debugRow.value = { id: row.id }
     debugPhone.value = ''
     markClean()
     debugVisible.value = true
@@ -377,9 +386,9 @@
 
   const submitDebug = async (): Promise<void> => {
     if (debugSending.value || !debugRow.value) return
-    if (!(await debugFormRef.value?.validate().catch(() => false))) return
     debugSending.value = true
     try {
+      if (!(await debugFormRef.value?.validate().catch(() => false)) || !debugVisible.value) return
       const message = await fetchDebugSms({ id: debugRow.value.id, phone: debugPhone.value.trim() })
       ElMessage.success(
         typeof message === 'string' && message ? message : t('pages.system.sms.debugBtn')
@@ -392,13 +401,13 @@
     }
   }
 
-  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+  const showDialog = (type: DialogType, row?: SmsRow): void => {
     dialogType.value = type
-    currentData.value = row ? { ...row } : {}
+    currentData.value = row ? { ...row, secretKey: '' } : {}
     dialogVisible.value = true
   }
 
-  const enableRow = async (row: any): Promise<void> => {
+  const enableRow = async (row: SmsRow): Promise<void> => {
     try {
       await fetchEnableSms(row.id)
       ElMessage.success(t('pages.system.sms.enableSuccess'))
@@ -410,7 +419,7 @@
 
   // 后端无独立禁用端点：submit 按 id 全量更新，置 status=0 即禁用
   // 禁用后短信发送将不可用，属危险操作，须二次确认（启用无风险直接执行）
-  const disableRow = (row: any): void => {
+  const disableRow = (row: SmsRow): void => {
     ElMessageBox.confirm(
       t('pages.system.sms.disableConfirm', { name: row.name }),
       t('pages.system.sms.disableTitle'),
@@ -428,7 +437,7 @@
       .catch(() => {})
   }
 
-  const deleteRow = (row: any): void => {
+  const deleteRow = (row: SmsRow): void => {
     ElMessageBox.confirm(
       t('pages.system.sms.deleteConfirm', { name: row.name }),
       t('pages.system.sms.deleteTitle'),
@@ -446,7 +455,7 @@
       .catch(() => {})
   }
 
-  const getSmsMoreItems = (row: any): ButtonMoreItem[] => {
+  const getSmsMoreItems = (row: SmsRow): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
     if (hasPerm('sys:sms:edit')) {
       items.push({
@@ -469,7 +478,7 @@
     return items
   }
 
-  const handleSmsMore = (item: ButtonMoreItem, row: any): void => {
+  const handleSmsMore = (item: ButtonMoreItem, row: SmsRow): void => {
     if (item.key === 'toggle') {
       if (row.status === 1) disableRow(row)
       else void enableRow(row)
@@ -478,7 +487,8 @@
     }
   }
 
-  const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const handleDialogSubmit = async (form: SmsConfig): Promise<void> => {
+    if (dialogSaving.value) return
     dialogSaving.value = true
     try {
       await fetchSaveSms(form)

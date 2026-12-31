@@ -57,7 +57,7 @@
     min-height: 100dvh;
     padding: 72px 16px 48px;
     overflow-x: hidden;
-    background: #f6f8fc;
+    background: var(--el-bg-color-page);
 
     .policy-card {
       position: relative;
@@ -138,7 +138,7 @@
   }
 
   .dark .privacy-policy-page {
-    background: #0b0f19;
+    background: var(--el-bg-color-page);
 
     .policy-card {
       background: rgb(17 22 34 / 88%);

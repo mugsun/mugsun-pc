@@ -132,6 +132,9 @@
 
   defineOptions({ name: 'Customer' })
 
+  type CustomerRow = Awaited<ReturnType<typeof fetchCustomerPage>>['records'][number]
+  type CustomerForm = Parameters<typeof fetchSubmitCustomer>[0]
+
   const { t, locale } = useI18n()
 
   const keyword = ref('')
@@ -142,7 +145,12 @@
   const dialogSaving = ref(false)
   const formRef = ref<FormInstance>()
 
-  const form = reactive<Record<string, any>>({ id: undefined, name: '', phone: '', remark: '' })
+  const form = reactive<CustomerForm>({
+    id: undefined,
+    name: '',
+    phone: '',
+    remark: ''
+  })
 
   const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
     enabled: dialogVisible
@@ -263,7 +271,7 @@
     dialogVisible.value = true
   }
 
-  const showEdit = (row: Record<string, any>): void => {
+  const showEdit = (row: CustomerRow): void => {
     Object.assign(form, {
       id: row.id,
       name: row.name,
@@ -295,7 +303,7 @@
     }
   }
 
-  const remove = (row: any): void => {
+  const remove = (row: CustomerRow): void => {
     ElMessageBox.confirm(
       t('pages.system.customer.confirmDelete', { name: row.name }),
       t('pages.system.customer.deleteTitle'),

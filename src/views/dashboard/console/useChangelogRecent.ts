@@ -15,12 +15,16 @@ export interface ChangelogItem {
   date: string
 }
 
-type FetchRecent = (limit: number, opts: { traceId: string }) => Promise<any[] | null | undefined>
+type FetchRecent = (
+  limit: number,
+  opts: { traceId: string }
+) => Promise<unknown[] | null | undefined>
 
 const KNOWN_TYPES = new Set<ChangelogType>(['feature', 'optimize', 'fix'])
 
 /** 后端行 → 卡片条目。publishTime 是 "yyyy-MM-dd HH:mm:ss"，只取日期部分 */
-export function toChangelogItem(row: any, index: number): ChangelogItem {
+export function toChangelogItem(value: unknown, index: number): ChangelogItem {
+  const row = value && typeof value === 'object' ? (value as Record<string, unknown>) : null
   const changeType = String(row?.changeType ?? '') as ChangelogType
   return {
     id: String(row?.id ?? `row-${index}`),

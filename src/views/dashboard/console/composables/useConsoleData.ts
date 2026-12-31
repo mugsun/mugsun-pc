@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fetchFlowMyTodo, fetchMyNoticePage, fetchTenantList } from '@/api/system-manage'
 import {
@@ -9,8 +9,21 @@ import {
   type WorkbenchRecentOp
 } from '@/api/workbench'
 
-import { buildRankedBars, workbenchSummary } from '../workbenchUtils'
-import { cardState, FRESH_MS, loadCard, type CardState } from './consoleCard'
+import {
+  buildRankedBars,
+  formatCalendarDate,
+  workbenchCount,
+  workbenchSummary
+} from '../workbenchUtils'
+import { calculateKpiDelta, isStale, overviewDeltas, type KpiDelta } from './consoleMetrics'
+import {
+  cardState,
+  changelogRetryKey,
+  FRESH_MS,
+  loadCard,
+  type CardState,
+  type ChangelogRetry
+} from './consoleCard'
 import { useConsoleCharts } from './useConsoleCharts'
 import { useConsoleShortcuts } from './useConsoleShortcuts'
 
@@ -34,6 +47,9 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
   const { t, locale } = useI18n()
   // ===== 概览与 Tier-2 聚合数据 =====
   const overview = reactive(workbenchSummary())
+
+  const deltas = ref(overviewDeltas(overview))
+  const activityDeltas = ref<Record<'login' | 'oper', KpiDelta | null>>({ login: null, oper: null })
 
   const userStatusRaw = ref<WorkbenchChartItem[]>([])
   const tenantRaw = ref<WorkbenchChartItem[]>([])
@@ -107,9 +123,28 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
   const overviewLoading = initialLoading(overviewState)
   const shortcutsLoading = initialLoading(shortcutsState)
   const refreshing = computed(() => states.some((state) => state.pending))
-  const updatedAt = computed(() => {
-    const oldest = Math.min(...states.map((state) => state.lastSuccess ?? 0))
-    return oldest ? new Date(oldest).toLocaleTimeString(locale.value) : ''
+  // Use the oldest displayed data, including retained data after a failed refresh.
+  const oldestSuccess = computed(() => {
+    const times = states.flatMap(({ lastSuccess }) => (lastSuccess === null ? [] : [lastSuccess]))
+    return times.length ? Math.min(...times) : null
+  })
+  const updatedAt = computed(() =>
+    oldestSuccess.value === null
+      ? ''
+      : new Date(oldestSuccess.value).toLocaleTimeString(locale.value)
+  )
+  const stale = ref(false)
+  watch(oldestSuccess, (time, _, onCleanup) => {
+    const now = Date.now()
+    stale.value = isStale(time, now, FRESH_MS)
+    if (time === null || stale.value) return
+    const timer = setTimeout(
+      () => {
+        stale.value = true
+      },
+      time + FRESH_MS - now
+    )
+    onCleanup(() => clearTimeout(timer))
   })
 
   const distributionTabs = computed(() => [
@@ -205,11 +240,23 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
         const days = d.activityDays
         activityDays.value = days === 7 || days === 14 || days === 30 ? days : selectedDays.value
         selectedDays.value = activityDays.value
-        Object.assign(overview, workbenchSummary(d))
+        const now = new Date()
+        const summary = workbenchSummary(d, now)
+        deltas.value = overviewDeltas(summary, overview)
+        Object.assign(overview, summary)
 
         const charts = d.charts || {}
         userStatusRaw.value = Array.isArray(charts.userStatus) ? charts.userStatus : []
         activityData.value = Array.isArray(charts.activity7d) ? charts.activity7d : []
+        // Match the previous calendar day even when the series is sparse or unordered.
+        const yesterday = new Date(now)
+        yesterday.setDate(now.getDate() - 1)
+        const date = formatCalendarDate(yesterday)
+        const prior = activityData.value.find((day) => day?.date === date)
+        activityDeltas.value = {
+          login: calculateKpiDelta(summary.todayLoginCount, workbenchCount(prior?.loginCount)),
+          oper: calculateKpiDelta(summary.todayOperCount, workbenchCount(prior?.operCount))
+        }
         recentOpsList.value = Array.isArray(d.myRecentOps) ? d.myRecentOps.slice(0, 6) : []
 
         hasTenantField.value = Object.prototype.hasOwnProperty.call(charts, 'tenantUser')
@@ -257,22 +304,40 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
 
   const shortcuts = useConsoleShortcuts(canOpen, shortcutsState)
   const { saving, loadShortcuts } = shortcuts
+  const widgets = [
+    { key: 'overview', state: overviewState, load: loadOverview },
+    { key: 'todo', state: todoState, load: loadTodo },
+    { key: 'notice', state: noticeState, load: loadNotice },
+    { key: 'shortcuts', state: shortcutsState, load: loadShortcuts }
+  ] as const
+  const changelogRetry = shallowRef<ChangelogRetry>(null)
+  provide(changelogRetryKey, changelogRetry)
+
+  const failedWidgets = computed(() => {
+    const failed = widgets.filter(({ state }) => state.failed && !state.pending)
+    return changelogRetry.value
+      ? [...failed, { key: 'changelog', load: changelogRetry.value }]
+      : failed
+  })
+  const retryFailedWidgets = () => {
+    for (const { key, load } of failedWidgets.value) {
+      if (key !== 'shortcuts' || !saving.value) void load()
+    }
+  }
   const refreshBusiness = (force = false) => {
-    const refresh = (state: CardState, load: () => Promise<void>) => {
-      if (state.pending) return
+    const now = Date.now()
+    for (const { key, state, load } of widgets) {
+      if (state.pending || (key === 'shortcuts' && saving.value)) continue
       if (
         force ||
         state.failed ||
         state.lastSuccess === null ||
-        Date.now() - state.lastSuccess >= FRESH_MS
+        isStale(state.lastSuccess, now, FRESH_MS)
       ) {
         void load()
       }
     }
-    refresh(overviewState, loadOverview)
-    refresh(todoState, loadTodo)
-    refresh(noticeState, loadNotice)
-    if (!saving.value) refresh(shortcutsState, loadShortcuts)
+    if (force) void changelogRetry.value?.()
   }
 
   const invalidatePending = () => {
@@ -320,6 +385,11 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
     shortcutsLoading,
     refreshing,
     updatedAt,
+    stale,
+    deltas,
+    activityDeltas,
+    failedWidgets,
+    retryFailedWidgets,
     loadTodo,
     loadNotice,
     refreshBusiness,

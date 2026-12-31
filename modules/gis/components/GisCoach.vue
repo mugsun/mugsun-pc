@@ -10,12 +10,13 @@
       :title="$t('pages.gis.coachClose')"
       @click="closed = true"
     >
-      ×
+      <ArtSvgIcon icon="ri:close-line" />
     </button>
   </p>
 </template>
 
 <script setup lang="ts">
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { ref } from 'vue'
 
   defineOptions({ name: 'GisCoach' })

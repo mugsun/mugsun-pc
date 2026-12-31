@@ -48,18 +48,117 @@
         </div>
 
         <div class="crypto-composer">
+          <div class="sandbox-grid">
+            <label>
+              {{ t('c6LogsSec.crypto.inputFormat') }}
+              <ElSelect
+                v-model="inputFormat"
+                :disabled="loading"
+                :aria-label="t('c6LogsSec.crypto.inputFormat')"
+              >
+                <ElOption
+                  v-for="fmt in inputFormats"
+                  :key="fmt"
+                  :label="formatName(fmt)"
+                  :value="fmt"
+                />
+              </ElSelect>
+            </label>
+            <ElCheckbox v-model="checkKey" :disabled="loading">
+              {{ t('c6LogsSec.crypto.checkKey') }}
+            </ElCheckbox>
+          </div>
+          <template v-if="checkKey">
+            <p class="sandbox-note">{{ t('c6LogsSec.crypto.localOnly') }}</p>
+            <div class="sandbox-grid">
+              <label>
+                {{ t('c6LogsSec.crypto.algorithm') }}
+                <ElSelect
+                  v-model="algorithm"
+                  :disabled="loading"
+                  :aria-label="t('c6LogsSec.crypto.algorithm')"
+                >
+                  <ElOption v-for="item in algorithms" :key="item" :value="item" />
+                </ElSelect>
+              </label>
+              <label v-if="symmetric">
+                {{ t('c6LogsSec.crypto.mode') }}
+                <ElSelect
+                  v-model="mode"
+                  :disabled="loading"
+                  :aria-label="t('c6LogsSec.crypto.mode')"
+                >
+                  <ElOption v-for="item in modes" :key="item" :value="item" />
+                </ElSelect>
+              </label>
+              <label>
+                {{ t('c6LogsSec.crypto.keyFormat') }}
+                <ElSelect
+                  v-model="keyFormat"
+                  :disabled="loading"
+                  :aria-label="t('c6LogsSec.crypto.keyFormat')"
+                >
+                  <ElOption
+                    v-for="fmt in keyFormats"
+                    :key="fmt"
+                    :label="formatName(fmt)"
+                    :value="fmt"
+                  />
+                </ElSelect>
+              </label>
+            </div>
+            <div class="sandbox-grid">
+              <label>
+                {{ t('c6LogsSec.crypto.key') }}
+                <ElInput
+                  v-model="sampleKey"
+                  type="password"
+                  show-password
+                  autocomplete="new-password"
+                  :disabled="loading"
+                />
+                <span v-if="validation" class="sandbox-meter">{{ meter(validation.key) }}</span>
+              </label>
+              <label v-if="symmetric && mode !== 'ECB'">
+                {{ t('c6LogsSec.crypto.iv') }}
+                <ElInput v-model="iv" autocomplete="off" :disabled="loading" />
+                <span v-if="validation" class="sandbox-meter">{{ meter(validation.iv) }}</span>
+              </label>
+            </div>
+          </template>
           <ElInput
             v-model="inputText"
+            :disabled="loading"
+            :aria-label="t('pages.system.crypto.labelPlain')"
             type="textarea"
             :rows="3"
             :placeholder="$t('pages.system.crypto.inputPlaceholder')"
           />
+          <div aria-live="polite" class="sandbox-feedback">
+            <span class="sandbox-meter">{{ meter(payloadInfo) }}</span>
+            <ElAlert
+              v-for="issue in errors"
+              :key="issue"
+              type="error"
+              show-icon
+              :closable="false"
+              :title="t('c6LogsSec.crypto.' + issue)"
+            />
+            <ElAlert
+              v-for="issue in validation?.warnings"
+              :key="issue"
+              type="warning"
+              show-icon
+              :closable="false"
+              :title="t('c6LogsSec.crypto.' + issue)"
+            />
+          </div>
           <div class="crypto-actions">
             <ElButton
               data-gate-action="edit"
               type="primary"
               :loading="loading"
-              :disabled="!!keyErrorKey || !keyReady"
+              :disabled="!!keyErrorKey || !keyReady || errors.length > 0"
               :aria-describedby="keyErrorKey ? KEY_ERROR_ID : undefined"
               @click="handleSend"
             >
@@ -67,12 +166,15 @@
                 $t('pages.system.crypto.sendBtn')
               }}
             </ElButton>
-            <ElButton data-gate-ignore="shell" @click="fillSampleJson"
+            <ElButton data-gate-ignore="shell" :disabled="loading" @click="fillSampleJson"
               ><ArtSvgIcon icon="ri:code-box-line" class="btn-icon" />{{
                 $t('pages.system.crypto.fillSampleBtn')
               }}</ElButton
             >
-            <ElButton data-gate-ignore="shell" :disabled="!requestCipher" @click="clearInput"
+            <ElButton
+              data-gate-ignore="shell"
+              :disabled="loading || !requestCipher"
+              @click="clearInput"
               ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
                 $t('pages.system.crypto.clearResultBtn')
               }}</ElButton
@@ -100,7 +202,7 @@
         <div v-if="requestCipher" class="result">
           <ElDescriptions :column="1" border label-width="112px" class="crypto-desc">
             <ElDescriptionsItem :label="$t('pages.system.crypto.labelPlain')">
-              <pre class="art-code-pre crypto-code-pre">{{ inputText }}</pre>
+              <pre class="art-code-pre crypto-code-pre">{{ sentText }}</pre>
             </ElDescriptionsItem>
             <ElDescriptionsItem :label="$t('pages.system.crypto.labelRequestCipher')">
               <div class="crypto-code-block">
@@ -173,6 +275,16 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, onDeactivated, onMounted, ref, watch } from 'vue'
+  import {
+    measurePayloadBytes,
+    validateCryptoInputs,
+    type CryptoAlgorithm,
+    type CipherMode,
+    type InputEncoding,
+    type KeyEncoding,
+    type CryptoIssue
+  } from './cryptoSandboxUtils'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useClipboard } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
@@ -210,6 +322,62 @@
   const keyReady = ref(false)
 
   const inputText = ref(t('pages.system.crypto.defaultText'))
+  const sentText = ref('')
+  const algorithms: CryptoAlgorithm[] = ['SM4', 'AES', 'SM2', 'RSA']
+  const modes: CipherMode[] = ['CBC', 'ECB', 'CTR', 'CFB', 'OFB', 'GCM']
+  const inputFormats: InputEncoding[] = ['utf8', 'hex', 'base64']
+  const checkKey = ref(false)
+  const algorithm = ref<CryptoAlgorithm>('SM4')
+  const mode = ref<CipherMode>('CBC')
+  const keyFormat = ref<KeyEncoding>('hex')
+  const inputFormat = ref<InputEncoding>('utf8')
+  const sampleKey = ref('')
+  const iv = ref('')
+  const symmetric = computed(() => algorithm.value === 'SM4' || algorithm.value === 'AES')
+  const keyFormats = computed<KeyEncoding[]>(() => {
+    if (algorithm.value === 'RSA') return ['pem', 'base64']
+    if (algorithm.value === 'SM2') return ['hex', 'base64']
+    return ['hex', 'base64', 'utf8']
+  })
+  const clearSamples = () => {
+    sampleKey.value = ''
+    iv.value = ''
+  }
+  watch(algorithm, () => {
+    if (!keyFormats.value.includes(keyFormat.value)) keyFormat.value = keyFormats.value[0]
+    if (!symmetric.value) iv.value = ''
+  })
+  watch(checkKey, clearSamples)
+  onDeactivated(clearSamples)
+
+  const validation = computed(() =>
+    checkKey.value
+      ? validateCryptoInputs({
+          algorithm: algorithm.value,
+          mode: mode.value,
+          key: sampleKey.value,
+          iv: iv.value,
+          payload: inputText.value,
+          inputFormat: inputFormat.value,
+          keyFormat: keyFormat.value
+        })
+      : undefined
+  )
+  const payloadInfo = computed(
+    () => validation.value?.payload ?? measurePayloadBytes(inputText.value, inputFormat.value)
+  )
+  const errors = computed<CryptoIssue[]>(() => {
+    if (validation.value) return validation.value.errors
+    if (!inputText.value) return ['payloadRequired']
+    return payloadInfo.value.valid ? [] : ['payloadFormat']
+  })
+  const formatName = (format: KeyEncoding) => t('c6LogsSec.crypto.' + format)
+  const meter = (info: ReturnType<typeof measurePayloadBytes>) =>
+    t('c6LogsSec.crypto.meter', {
+      format: formatName(info.encoding),
+      chars: info.chars,
+      bytes: info.valid ? info.bytes : '—'
+    })
   const requestCipher = ref('')
   const responseCipher = ref('')
   const decrypted = ref('')
@@ -217,10 +385,12 @@
   const specVisible = ref(false)
 
   const fillSampleJson = () => {
+    inputFormat.value = 'utf8'
     inputText.value = '{"orderNo":"ORD-2026-SM4","amount":12800,"currency":"CNY"}'
   }
 
   const clearInput = () => {
+    sentText.value = ''
     requestCipher.value = ''
     responseCipher.value = ''
     decrypted.value = ''
@@ -243,7 +413,15 @@
   })
 
   const sendOnce = async (apiKey: number[]) => {
-    const plainJson = JSON.stringify({ text: inputText.value })
+    if (errors.value.length) return
+    if (apiKey.length !== 16) {
+      keyErrorKey.value = 'c6LogsSec.crypto.transportLength'
+      keyErrorShown.value = true
+      return
+    }
+    // 沙箱参数只参与本地格式检查。回显协议固定使用协商的 SM4-GCM 密钥和原始文本。
+    sentText.value = inputText.value
+    const plainJson = JSON.stringify({ text: sentText.value })
     const encryptData = encryptSm4Gcm(plainJson, apiKey)
     requestCipher.value = encryptData
     responseCipher.value = ''
@@ -291,10 +469,7 @@
   }
 
   const handleSend = async () => {
-    if (!inputText.value) {
-      ElMessage.warning(t('pages.system.crypto.inputRequired'))
-      return
-    }
+    if (loading.value || errors.value.length || keyErrorKey.value || !keyReady.value) return
     loading.value = true
     try {
       if (!isTransportEncryptionEnabled()) {
@@ -390,6 +565,35 @@
       background: color-mix(in srgb, var(--el-fill-color-light) 55%, var(--default-box-color));
       border: 1px solid var(--default-border);
       border-radius: 10px;
+    }
+
+    .sandbox-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+      gap: 12px;
+      align-items: end;
+      margin-bottom: 12px;
+
+      label:not(.el-checkbox) {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+        color: var(--el-text-color-regular);
+      }
+    }
+
+    .sandbox-note,
+    .sandbox-meter {
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--el-text-color-regular);
+      overflow-wrap: anywhere;
+    }
+
+    .sandbox-feedback {
+      display: grid;
+      gap: 8px;
+      margin-top: 8px;
     }
 
     .crypto-actions {

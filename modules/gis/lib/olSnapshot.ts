@@ -1,9 +1,14 @@
 import type OlMap from 'ol/Map'
 
 /** 把当前视口所有 canvas 合成 PNG，供下载或剪贴板。 */
-export function snapshotOlMap(map: OlMap): Promise<string> {
+export function snapshotOlMap(map: OlMap, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
-    map.once('rendercomplete', () => {
+    function cancel() {
+      map.un('rendercomplete', capture)
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+    function capture() {
+      signal?.removeEventListener('abort', cancel)
       try {
         // 审计 96：鹰眼控件（.ol-overviewmap）内嵌一张小地图 canvas，合成时会叠到左上角
         // ——只画视口主画布，控件画布不进导出图。
@@ -36,9 +41,30 @@ export function snapshotOlMap(map: OlMap): Promise<string> {
       } catch (err) {
         reject(err)
       }
-    })
-    map.renderSync()
+    }
+    if (signal?.aborted) {
+      cancel()
+      return
+    }
+    signal?.addEventListener('abort', cancel, { once: true })
+    map.once('rendercomplete', capture)
+    try {
+      map.renderSync()
+    } catch (error) {
+      signal?.removeEventListener('abort', cancel)
+      map.un('rendercomplete', capture)
+      reject(error)
+    }
   })
+}
+
+export function downloadGisText(text: string, name: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
+  try {
+    downloadDataUrl(url, name)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 export function downloadDataUrl(dataUrl: string, name: string): void {

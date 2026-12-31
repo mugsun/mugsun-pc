@@ -1,0 +1,148 @@
+.form-fill-dialog .el-dialog__body {
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+.el-dialog.is-fullscreen.fd-designer-dialog {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0;
+  border-radius: 0 !important;
+}
+
+.fd-designer-dialog .el-dialog__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+
+  .el-button + .el-button {
+    margin-left: 0;
+  }
+}
+
+.el-dialog.is-fullscreen.fd-designer-dialog .el-dialog__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 消除 FcDesigner 预览弹窗空标题头在右上角关闭按钮下方残留的 60px 分割线 */
+.el-dialog._fd-preview-dialog .el-dialog__header,
+.el-dialog._fd-preview-dialog .el-dialog__header.show-close {
+  padding: 0;
+  border-bottom: none;
+}
+
+.el-dialog._fd-preview-dialog .el-dialog__headerbtn {
+  top: 10px;
+  right: 12px;
+  transform: none;
+}
+
+.el-dialog._fd-preview-dialog .el-dialog__body {
+  padding-top: 12px;
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code {
+  color: var(--el-text-color-primary);
+  background-color: var(--el-bg-color-page);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code code.hljs {
+  color: var(--el-text-color-primary);
+  background-color: var(--el-bg-color-page);
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-keyword,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-built_in,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-literal,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-type,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-tag,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-id,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-class,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-attr,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-selector-pseudo,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-meta .hljs-keyword {
+  color: var(--el-color-danger);
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-name,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-tag {
+  color: var(--el-color-success);
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-attr,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-attribute,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-property,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-section,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-number,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-regexp,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-symbol,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-template-variable,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-variable.language_ {
+  color: var(--art-primary-text, var(--el-color-primary));
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-string,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-meta .hljs-string {
+  color: color-mix(in srgb, var(--el-color-primary) 36%, var(--el-color-white));
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-title,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-title.class_,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-title.function_,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-subst {
+  color: var(--el-color-warning);
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-comment,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-quote,
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-code {
+  color: var(--el-text-color-secondary);
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-meta {
+  color: var(--el-color-warning);
+}
+
+html.dark .el-dialog._fd-preview-dialog ._fd-preview-code .hljs-link {
+  color: var(--art-primary-text, var(--el-color-primary));
+}
+
+html.dark ._fd-struct-con .CodeMirror,
+html.dark ._fd-struct-con .CodeMirror-scroll {
+  color: var(--el-text-color-primary);
+  background-color: var(--el-bg-color-page);
+}
+
+html.dark ._fd-struct-con .CodeMirror-gutters {
+  background-color: var(--el-bg-color);
+  border-right-color: var(--el-border-color-light);
+}
+
+html.dark ._fd-struct-con .cm-s-default .cm-property,
+html.dark ._fd-struct-con .cm-s-default .cm-attribute {
+  color: var(--art-primary-text, var(--el-color-primary));
+}
+
+html.dark ._fd-struct-con .cm-s-default .cm-string,
+html.dark ._fd-struct-con .cm-s-default .cm-string-2 {
+  color: color-mix(in srgb, var(--el-color-primary) 36%, var(--el-color-white));
+}
+
+html.dark ._fd-struct-con .cm-s-default .cm-atom,
+html.dark ._fd-struct-con .cm-s-default .cm-number {
+  color: var(--el-color-warning);
+}
+
+html.dark ._fd-struct-con .cm-s-default .cm-keyword {
+  color: var(--el-color-danger);
+}

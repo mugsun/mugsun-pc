@@ -6356,5 +6356,735 @@
       "logError": "Could not load the logs. Please try again.",
       "retry": "Retry"
     }
+  },
+  "c6TrackRum": {
+    "copied": "Copied to clipboard",
+    "copyFailed": "Copy failed. Check clipboard permissions in your browser.",
+    "issue": {
+      "title": "Fingerprint and impact",
+      "report": "Redacted incident report",
+      "copy": "Copy redacted report",
+      "environment": "Environment breakdown",
+      "sample": "Based on {count} events on this page. Missing values count as unknown.",
+      "unknown": "Unknown",
+      "browser": "Browser",
+      "os": "OS",
+      "release": "Release",
+      "first": "First seen",
+      "noSample": "No error events on this page to summarize.",
+      "eventsFailed": "Could not load the error events. Try again."
+    },
+    "stack": {
+      "stats": "{matched} mapped · {missed} unmapped · {ms} ms",
+      "noFrames": "No frames include a file URL, line and column. Check the recorded stack.",
+      "failed": "Could not read or parse a source map. Check access and file contents, then retry.",
+      "check": "Check that the release and bundle names match the uploaded source maps."
+    },
+    "replay": {
+      "pause": "Pause",
+      "seek": "Seek in replay",
+      "speed": "Playback speed",
+      "skip": "Skip idle time",
+      "share": "Copy link at current time",
+      "markers": "Diagnostic markers",
+      "error": "Error",
+      "click": "Click",
+      "route": "Route",
+      "eventsFailed": "Could not load markers. Playback is still available."
+    },
+    "user": {
+      "start": "Session start",
+      "end": "Session end",
+      "vitals": "Web vitals",
+      "exposure": "Exposure",
+      "copyPreview": "Copy truncated preview",
+      "copyJson": "Copy response",
+      "truncated": "Preview limit reached ({kb} KiB or 64 levels). Only the visible portion can be copied.",
+      "filter": "Filter by event type",
+      "search": "Search loaded events, summaries or paths",
+      "noMatch": "No matching events in the loaded results. Try another filter.",
+      "clear": "Clear filters",
+      "replayPage": "Go to replay page"
+    },
+    "exportCsv": "Export CSV",
+    "queryFailed": "The query failed. Try again.",
+    "funnel": {
+      "step": "Step {n}",
+      "transitions": "Conversion and drop-off between steps",
+      "edge": "Steps {from} → {to}",
+      "biggest": "Highest drop-off",
+      "converted": "Conversion",
+      "dropped": "Drop-off",
+      "delta": "Drop-off vs. previous transition: {value} pp",
+      "deltaCol": "Drop-off change (pp)"
+    },
+    "retention": {
+      "day1": "Day 1 retention",
+      "day7": "Day 7 retention",
+      "last": "Last observed day (D+{day})",
+      "count": "{retained} of {total} retained",
+      "biggest": "Largest daily drop",
+      "points": "{value} pp",
+      "size": "New users",
+      "method": "Rates are weighted by eligible cohort size. Daily drops compare the same cohorts on consecutive days. A dash indicates an unavailable day or no decline."
+    }
+  },
+  "c6AiGen": {
+    "gen": {
+      "history": "History",
+      "emptyHistory": "No generations in this session yet.",
+      "limit": "This mode keeps the last {limit} completed results until you refresh or change sessions.",
+      "compare": "Compare",
+      "restore": "Restore",
+      "snapshot": "Saved version",
+      "current": "Current version",
+      "stats": "{chars} characters · {lines} lines",
+      "prompt": "Prompt",
+      "stop": "Stop",
+      "server": "Export in original format",
+      "starters": "Quick starts",
+      "noContent": "No content remains after sanitizing.",
+      "exportFailed": "Export failed. Please try again."
+    },
+    "status": {
+      "idle": "Idle",
+      "streaming": "Generating",
+      "completed": "Completed",
+      "aborted": "Stopped",
+      "error": "Failed"
+    },
+    "starters": {
+      "outline": {
+        "label": "Article plan",
+        "text": "Draft a three-level outline for beginners with one example per section."
+      },
+      "opening": {
+        "label": "Story lead",
+        "text": "Open with an everyday scene and end the introduction with the reader’s problem."
+      },
+      "review": {
+        "label": "Commentary",
+        "text": "Develop a claim with evidence, a counterexample and a conclusion."
+      },
+      "report": {
+        "label": "Report cover",
+        "text": "Lay out a report title, date and abstract with a clear hierarchy."
+      },
+      "newsletter": {
+        "label": "Newsletter",
+        "text": "Design two columns with one lead story and space for three short updates."
+      },
+      "flyer": {
+        "label": "Event flyer",
+        "text": "Place the hero image, date, venue and registration link above a spacious footer."
+      },
+      "launch": {
+        "label": "Launch",
+        "text": "Write three launch lines covering a problem, a benefit and a next step."
+      },
+      "social": {
+        "label": "Social post",
+        "text": "Offer three opening lines and one specific question to start a discussion."
+      },
+      "mail": {
+        "label": "Win-back email",
+        "text": "Write a subject line, short body and one action button for inactive users."
+      },
+      "study": {
+        "label": "Study path",
+        "text": "Map a beginner-to-advanced path with an exercise at each node."
+      },
+      "plan": {
+        "label": "Project map",
+        "text": "Branch by milestone and include deliverables, dependencies and risks."
+      },
+      "retro": {
+        "label": "Retrospective",
+        "text": "Group actions into keep, stop and try branches."
+      },
+      "exhibit": {
+        "label": "Spring gallery",
+        "text": "Use an asymmetric composition to highlight the exhibition, dates and venue."
+      },
+      "festival": {
+        "label": "City festival",
+        "text": "Center a stage silhouette and reserve space for the lineup and tickets."
+      },
+      "meetup": {
+        "label": "Weekend meetup",
+        "text": "Use a bold headline and one visual for the topic, speaker and time."
+      },
+      "features": {
+        "label": "Key benefits",
+        "text": "Turn three features into concrete use cases and benefits."
+      },
+      "compare": {
+        "label": "Spec comparison",
+        "text": "Compare variants by use case and flag missing specifications for review."
+      },
+      "faq": {
+        "label": "Buyer FAQ",
+        "text": "Build an FAQ about fit, usage and maintenance costs."
+      },
+      "icon": {
+        "label": "Line icon",
+        "text": "Create a 24×24 SVG icon with consistent rounded corners and stroke widths."
+      },
+      "diagram": {
+        "label": "Flow diagram",
+        "text": "Draw three steps with SVG arrows and readable labels."
+      },
+      "pattern": {
+        "label": "Tile pattern",
+        "text": "Make a seamless repeating pattern with basic SVG shapes."
+      }
+    },
+    "dash": {
+      "undo": "Undo",
+      "redo": "Redo",
+      "import": "Import JSON",
+      "export": "Export JSON",
+      "viewport": "Preview viewport",
+      "desktop": "Desktop",
+      "tablet": "Tablet",
+      "mobile": "Mobile",
+      "editor": "Dashboard layout JSON",
+      "chooseFile": "Choose JSON file",
+      "fileError": "Could not read the file. Try again or paste JSON.",
+      "preview": "Canvas · {width} px · {count} components",
+      "empty": "Add charts in JSON or import a layout to preview it.",
+      "help": "Paste JSON with a charts or components array. Each item needs a unique id, type, coordinates x and y, width w and height h. The grid has {cols} columns and {rows} rows, starting at 0.",
+      "apply": "Apply layout",
+      "errors": {
+        "syntax": "Invalid JSON. Check the quotes, brackets and commas.",
+        "root": "The root must be an object.",
+        "list": "A charts or components array is required.",
+        "item": "Each component must be an object.",
+        "id": "Use a nonempty string or safe integer as the ID.",
+        "duplicate": "Duplicate component ID.",
+        "type": "The component type must be a nonempty string.",
+        "title": "The title must be a string.",
+        "coordinate": "Use nonnegative integer coordinates with x below {cols} and y below {rows}.",
+        "size": "Use positive integers for size, up to {cols} columns and {rows} rows.",
+        "bounds": "The component extends beyond the grid.",
+        "unsafeKey": "This property name is blocked.",
+        "depth": "Nesting cannot exceed 64 levels.",
+        "ambiguous": "Use only one spelling of this field.",
+        "number": "The number is out of range."
+      }
+    },
+    "model": {
+      "price": "Input {input} / Output {output} CNY per 1K tokens",
+      "context": "Context {size}",
+      "vision": "Vision",
+      "tools": "Tool calling",
+      "reasoning": "Reasoning",
+      "structured": "Structured output",
+      "streaming": "Streaming"
+    },
+    "probe": {
+      "fast": "Fast",
+      "normal": "Normal",
+      "slow": "Slow",
+      "critical": "Critical",
+      "errors": {
+        "auth": "Authorization failed",
+        "rate_limit": "Rate limited",
+        "timeout": "Timed out or aborted",
+        "network": "Network error",
+        "http_client": "Client error",
+        "http_server": "Server error",
+        "unknown": "Unknown error"
+      },
+      "tips": {
+        "auth": "Check credential expiry and resource permissions.",
+        "rate_limit": "Check quotas and concurrency limits, then retry later.",
+        "timeout": "Check response times and timeout settings.",
+        "network": "Check the endpoint, DNS and network connectivity.",
+        "http_client": "Verify the request path, parameters and API version.",
+        "http_server": "Check the upstream service status and retry later.",
+        "unknown": "Review service settings and probe logs."
+      }
+    },
+    "conversation": {
+      "filter": "Filter by role or message",
+      "matches": "{count} of {total} messages",
+      "clear": "Clear filter",
+      "export": "Export results (.md)",
+      "empty": "No matching messages."
+    },
+    "secret": {
+      "rotation": "Rotation status",
+      "hint": "Rotate every {cycle} days with a {warning}-day warning.",
+      "age": "{days} / {cycle} days used",
+      "unknown": "Unknown",
+      "healthy": "Healthy",
+      "due_soon": "Due soon",
+      "overdue": "Overdue",
+      "expired": "Expired",
+      "disabled": "Disabled"
+    }
+  },
+  "c6Gis3d": {
+    "snapshotFailed": "Could not capture the map.",
+    "copyFailed": "Copy failed. Check clipboard permissions.",
+    "copy": "Copy {format}",
+    "export": "Export {format}",
+    "copied": "{format} copied",
+    "outputFailed": "Export failed. Check the geometry coordinates.",
+    "sketch": {
+      "measure": "Geodesic measurements",
+      "vertices": "Vertices placed · {n}",
+      "length": "Length / perimeter",
+      "area": "Area",
+      "bearing": "Last bearing",
+      "undo": "Undo vertex",
+      "redo": "Redo vertex",
+      "completed": "Completed sketches ({n} features)"
+    },
+    "query": {
+      "radius": "Buffer radius (m)",
+      "invalidRadius": "Enter a radius between 10 and 200000 meters.",
+      "guide": "Spatial predicate guide",
+      "intersects": "The feature shares at least one point with the query area. Touching the boundary counts.",
+      "contains": "The feature encloses the query geometry and their interiors intersect.",
+      "within": "The feature lies entirely in the query geometry and their interiors intersect.",
+      "dwithin": "The shortest distance from the feature to the query center is at most the selected radius.",
+      "lastResult": "Last query result",
+      "count": "Matching features",
+      "predicate": "Spatial relation",
+      "nearest": "Nearest neighbors",
+      "distance": "Buffer distance",
+      "geometry": "Returned geometries"
+    },
+    "layer": {
+      "search": "Search layers by name or type",
+      "showAll": "Show all",
+      "hideAll": "Hide all",
+      "noMatch": "No loaded layers match",
+      "solo": "Solo",
+      "restore": "Restore"
+    },
+    "tiles": {
+      "bounds": "Zoom to bounds",
+      "height": "Height offset (m)",
+      "opacity": "Opacity",
+      "wireframe": "Debug wireframe"
+    }
+  },
+  "c6CoreUi": {
+    "searchBar": {
+      "count": "Active filters ({count})",
+      "remove": "Remove filter “{label}”"
+    },
+    "table": {
+      "loadFailed": "Could not load the data. Try again.",
+      "retry": "Retry",
+      "clearFilters": "Clear filters",
+      "fullscreen": "View table in full screen",
+      "exitFullscreen": "Exit full screen (Esc)",
+      "results": "Rows displayed: {count}",
+      "pageResults": "Showing {count} of {total} rows"
+    },
+    "captcha": {
+      "ready": "Challenge ready. Follow the instructions to verify.",
+      "sliderValue": "{value} of {max} pixels",
+      "rotationValue": "Rotated {degrees} degrees",
+      "rotateKeys": "Use Left and Right to rotate. Hold Shift for larger steps. Press Enter to submit.",
+      "clickKeys": "Move the cursor with the arrow keys. Hold Shift for larger steps. Press Enter to mark each point. The last point submits your answer.",
+      "cursorPosition": "Cursor at {x} pixels across and {y} pixels down",
+      "jigsawKeys": "Move with the arrow keys. Hold Shift to jump to an edge. Press Space on two tiles to swap them. Press Enter when finished.",
+      "swapped": "Swapped tiles {first} and {second}. Press Enter to submit or select more tiles.",
+      "deselected": "Selection cleared."
+    },
+    "screenLock": {
+      "cleared": "Password cleared. The screen is still locked.",
+      "hint": "Enter your screen lock password and press Enter to unlock."
+    }
+  },
+  "c6OrgDict": {
+    "user": {
+      "allDepts": "All departments",
+      "countHint": "Where totals are unavailable, counts use users on this page, including subdepartments.",
+      "loaded": "{count} known users including subdepartments, partly based on this page",
+      "total": "{count} users including subdepartments",
+      "enable": "Enable accounts",
+      "disable": "Disable accounts",
+      "addRoles": "Add roles",
+      "appendHint": "Each account will keep its current roles and gain the selected roles.",
+      "selectRoles": "Select at least one role to add.",
+      "roles": "Add {roles} and keep all existing roles.",
+      "selfDisable": "You cannot disable your own account. Remove it from the selection.",
+      "impact": "Affected accounts ({count}) — {names}{more}.",
+      "more": " and {count} more",
+      "unchanged": "All selected accounts already have this status.",
+      "failed": "These updates failed. {users}",
+      "completed": "Accounts processed ({count})."
+    },
+    "dept": {
+      "search": "Search department names",
+      "expand": "Expand to level",
+      "all": "All",
+      "reset": "Clear filters",
+      "impact": "Departments selected for deletion ({count}) — {names}. Affected subdepartments ({children}).",
+      "children": "Subdepartments include {names}.",
+      "members": "Known member count is {count}.",
+      "unknown": "Departments with unknown membership ({count}). Check assignments before deleting."
+    },
+    "post": {
+      "impact": "Positions selected for deletion ({count}) — {names}. Check member assignments before deleting.",
+      "unknown": "Member count unavailable",
+      "members": "{count} assigned"
+    },
+    "dict": {
+      "copy": "Copy dictionary code",
+      "copied": "Dictionary code copied",
+      "copyFailed": "Copy failed. Select and copy the dictionary code manually.",
+      "custom": "Custom",
+      "preview": "Tag preview",
+      "tags": {
+        "primary": "Primary",
+        "success": "Success",
+        "warning": "Warning",
+        "danger": "Danger",
+        "info": "Info"
+      },
+      "duplicate": {
+        "code": "This dictionary code is already in use.",
+        "dictKey": "Another entry under this parent uses the same key.",
+        "dictValue": "Another entry under this parent uses the same value."
+      }
+    },
+    "region": {
+      "search": "Search loaded regions by name or code",
+      "path": "Region path",
+      "empty": "No matches among loaded regions. Clear the search and expand more regions.",
+      "placeholder": "Enter 2, 4, 6, 9 or 12 digits",
+      "invalid": "Use 2, 4, 6, 9 or 12 digits starting with a valid province code.",
+      "province": "Enter a two-digit province code for a top-level region.",
+      "parent": "Enter a code for the next level starting with {code}."
+    }
+  },
+  "c6JobOss": {
+    "param": {
+      "type": "Validation type",
+      "auto": "Automatic",
+      "json": "JSON",
+      "boolean": "Boolean",
+      "integer": "Integer",
+      "text": "Text",
+      "detected": "Checking as {type} for this edit only.",
+      "show": "Show",
+      "hide": "Hide",
+      "invalid": {
+        "json": "Enter valid JSON.",
+        "boolean": "Enter true or false.",
+        "integer": "Enter a whole number without a decimal point or exponent."
+      }
+    },
+    "sms": {
+      "config": "Config",
+      "accessKey": "AccessKey",
+      "secretKey": "SecretKey",
+      "complete": "Complete",
+      "missing": "{count} missing",
+      "fields": "Missing fields include {fields}.",
+      "ready": "All {total} required fields are present.",
+      "secretHint": "The server may hide a saved secret. Check the provider settings."
+    },
+    "serial": {
+      "title": "Sample numbers",
+      "note": "Examples start at the initial value and use the maximum step of {step} within one cycle. No numbers are reserved.",
+      "syntax": "Use a pattern such as ORD-[yyyy][mm][dd]-[nnnn], with n for each serial digit."
+    },
+    "holiday": {
+      "year": "Full year {year}",
+      "total": "Configured days",
+      "duplicate": "An entry already exists for {date}. Choose another date.",
+      "occupied": "There are {count} entries for {year}. To avoid conflicts, add missing dates individually.",
+      "checkFailed": "Could not check this date. Submit again to retry."
+    },
+    "cron": {
+      "heading": "Schedule",
+      "invalid": "Invalid or unsupported expression. Check the fields and their ranges.",
+      "days": "Sunday Monday Tuesday Wednesday Thursday Friday Saturday",
+      "months": "January February March April May June July August September October November December",
+      "ordinals": "first second third fourth fifth",
+      "everySecond": "Every second",
+      "everyMinute": "Every minute",
+      "everyHour": "Every hour",
+      "everyDay": "Every day",
+      "seconds": "Every {n} seconds",
+      "minutes": "Every {n} minutes",
+      "hours": "Every {n} hours",
+      "atSecond": "at second {n}",
+      "atMinute": "at minute {n}",
+      "atHour": "hours {n}",
+      "day": "Day {n} of the month",
+      "year": "Year {n}",
+      "lastDay": "Last day of the month",
+      "lastOffset": "{n} day(s) before the end of the month",
+      "lastWeekday": "Last weekday of the month",
+      "nearWeekday": "Weekday nearest day {n} of the month",
+      "lastOfMonth": "Last {day} of the month",
+      "nthOfMonth": "The {ordinal} {day} of the month",
+      "step": "{range} in steps of {n}",
+      "range": "{from}–{to}",
+      "weekdayRule": "Numeric weekdays use {rule}",
+      "spring": "0 or 7 for Sunday",
+      "quartz": "1 for Sunday"
+    },
+    "job": {
+      "resumeTitle": "Enable job",
+      "resumeConfirm": "Enabling “{name}” allows the scheduler to trigger it as configured.",
+      "target": "Job ID {id} · Server {server}",
+      "defaultServer": "Default server",
+      "duration": "Run duration",
+      "trend": "Run duration trend (ms)",
+      "samples": "Latest {count} completed runs in start-time order",
+      "min": "Min",
+      "avg": "Average",
+      "max": "Max",
+      "latest": "Latest",
+      "noSamples": "Durations appear once runs have finished.",
+      "ms": "{value} ms",
+      "syncOne": "Sync the app registration with “{name}”.",
+      "syncAll": "Sync app registrations with all registered job servers, including those outside the current filter.",
+      "removeOne": "After “{name}” is deleted, scheduled jobs can no longer switch to this server.",
+      "saveFailed": "Could not save. Check the form and try again."
+    },
+    "url": {
+      "copy": "Copy URL",
+      "copied": "URL copied",
+      "failed": "Could not copy. Select and copy the URL manually.",
+      "unsafe": "This URL is missing or unsafe. It cannot be opened or copied."
+    },
+    "upload": {
+      "empty": "The file is empty. Choose a different file.",
+      "size": "Invalid file size or file exceeds the {limit} upload limit.",
+      "extension": "Choose a file with a valid name and extension.",
+      "blocked": "Executable files, scripts and active content cannot be uploaded.",
+      "mime": "The file type does not match the extension. Check the file and try again.",
+      "limit": "Maximum file size {limit}"
+    },
+    "preview": {
+      "title": "Attachment preview",
+      "open": "Preview",
+      "openPdf": "Open PDF in a new tab",
+      "mime": "Media type",
+      "url": "File URL",
+      "unavailable": "Storage is unavailable. Preview is disabled.",
+      "loadFailed": "Could not read the file. Retry or download it to view it.",
+      "invalidJson": "Could not parse JSON. Showing the original text.",
+      "tooLarge": "This file exceeds the {limit} preview limit. Download it to view it.",
+      "unsupported": "This file type has no inline preview. Download it to view it.",
+      "image": "Image",
+      "json": "JSON",
+      "text": "Text",
+      "pdf": "PDF",
+      "other": "Other"
+    }
+  },
+  "c6LogsSec": {
+    "logs": {
+      "15m": "Last 15 minutes",
+      "1h": "Last hour",
+      "24h": "Last 24 hours",
+      "7d": "Last 7 days",
+      "exportPage": "Export page as CSV"
+    },
+    "online": {
+      "batch": "Sign out selected ({count})",
+      "self": "All sessions for your account are protected.",
+      "unavailable": "Unable to verify the account or session. Refresh and try again.",
+      "confirm": "You are about to sign out {count} sessions. Unsaved changes may be lost. Accounts and IP addresses – {targets}.",
+      "failed": "Failed to sign out {failed} of {total} sessions. Refresh the list and try again."
+    },
+    "crypto": {
+      "inputFormat": "Input format",
+      "checkKey": "Validate sample key",
+      "localOnly": "Use sample values only. Key and IV checks run locally. The echo sends the original text using the negotiated SM4-GCM key.",
+      "algorithm": "Algorithm",
+      "mode": "Cipher mode",
+      "keyFormat": "Key and IV format",
+      "key": "Sample key",
+      "iv": "Initialization vector (IV)",
+      "utf8": "UTF-8",
+      "hex": "Hex",
+      "base64": "Base64",
+      "pem": "PEM",
+      "meter": "{format} · {chars} characters · {bytes} bytes",
+      "payloadRequired": "Enter a payload.",
+      "payloadFormat": "Invalid payload. Use an even number of hex digits or standard Base64 with correct padding.",
+      "keyRequired": "Enter a sample key.",
+      "keyEncoding": "Invalid key encoding. Check the format and padding.",
+      "sm4Length": "An SM4 key must be 16 bytes.",
+      "aesLength": "An AES key must be 16, 24 or 32 bytes.",
+      "sm2Length": "An SM2 private key is 32 bytes. Public keys are typically 33, 64 or 65 bytes.",
+      "sm2Unusual": "Unusual SM2 key length. Check the public or private key format.",
+      "rsaLength": "The decoded RSA key must be between 128 and 16,384 bytes.",
+      "ivFormat": "Invalid IV encoding. Check the format and padding.",
+      "ivLength": "This mode requires a 16-byte IV.",
+      "gcmLength": "This sandbox uses a 12-byte IV for GCM.",
+      "ivIgnored": "This mode does not use an IV.",
+      "transportLength": "Invalid negotiated SM4 key length. Refresh and try again."
+    },
+    "pkce": {
+      "generate": "Generate PKCE pair",
+      "hint": "Generate before authorization. A new pair requires a new authorization code.",
+      "verifier": "Verifier (code_verifier)",
+      "challenge": "S256 challenge (code_challenge)",
+      "unavailable": "Unable to generate or save PKCE values. Use a secure context with Web Crypto and enable session storage.",
+      "expired": "This request expired or does not match the current tab. Authorize again."
+    }
+  },
+  "c6LowcodeSlim": {
+    "form": {
+      "diffSummary": "Field change summary",
+      "draftStatus": "Draft and validation status"
+    },
+    "approval": {
+      "history": "Approval history",
+      "runId": "Run ID",
+      "workflow": "Workflow ID"
+    },
+    "flow": {
+      "approvalPath": "Approval path",
+      "publishCheck": "Pre-publish checks",
+      "removeCandidate": "Remove candidate",
+      "removeInput": "Remove input mapping",
+      "removeOutput": "Remove output mapping",
+      "removeBranch": "Remove branch",
+      "removeRule": "Remove condition"
+    },
+    "model": {
+      "columns": "Column settings",
+      "plan": "Table and column changes"
+    }
+  },
+  "c6DashAuth": {
+    "console": {
+      "stale": "Out of date",
+      "refreshHint": "Press R to refresh",
+      "retryFailed": "Retry failed sections",
+      "flat": "No change",
+      "vsYesterday": "Change since yesterday {value}",
+      "vsPrevious": "Change since last update {value}",
+      "separator": ", ",
+      "widgets": {
+        "overview": "Overview and charts",
+        "todo": "My tasks",
+        "notice": "Notices",
+        "shortcuts": "Shortcuts",
+        "changelog": "Changelog"
+      }
+    },
+    "auth": {
+      "capsLock": "Caps Lock is on",
+      "strength": "Password strength",
+      "policy": "Use at least 8 characters and 3 of these groups — uppercase letters, lowercase letters, numbers and symbols.",
+      "level": {
+        "weak": "Weak",
+        "fair": "Fair",
+        "strong": "Strong",
+        "very-strong": "Very strong"
+      },
+      "checks": {
+        "length": "8+ characters",
+        "uppercase": "Uppercase",
+        "lowercase": "Lowercase",
+        "digit": "Number",
+        "special": "Symbol",
+        "matches": "Passwords match"
+      },
+      "met": "Met",
+      "unmet": "Unmet",
+      "retryCallback": "Retry verification",
+      "callbackTimeout": "Verification timed out. Retry or return to sign in again if authorization has expired."
+    },
+    "iframe": {
+      "title": "External page",
+      "blocked": "Link blocked. Only absolute HTTP or HTTPS addresses are allowed.",
+      "invalid": "Invalid address blocked. Check the link and try again.",
+      "timeout": "This page is taking too long to load. Retry or open it in a new tab.",
+      "failed": "Unable to load the external page.",
+      "retry": "Reload",
+      "open": "Open in new tab"
+    },
+    "exception": {
+      "home": "Home",
+      "back": "Back",
+      "retry": "Retry"
+    },
+    "send": {
+      "rate": "Send request success rate",
+      "totals": "{succeeded} of {total} batches accepted",
+      "scope": "Counts batches submitted on this page. Individual delivery receipts are unavailable.",
+      "lastFailed": "Last submission unsuccessful. {reason}",
+      "reasons": "Top reasons for failed batches"
+    },
+    "notify": {
+      "test": "Test",
+      "retest": "Test again",
+      "close": "Close",
+      "testing": "Testing channel API…",
+      "reachable": "Channel API reachable",
+      "failed": "Channel check failed",
+      "disabled": "Channel disabled",
+      "elapsed": "{ms} ms",
+      "code": "Status code {code}",
+      "scope": "Checks access to the channel configuration. Delivery through the provider is untested."
+    },
+    "failure": {
+      "timeout": "Request timed out. Outcome unknown",
+      "network": "Network error",
+      "denied": "Access denied",
+      "business": "Request rejected",
+      "server": "Service unavailable",
+      "missing": "No matching channel found",
+      "unknown": "Outcome unknown"
+    }
+  },
+  "c6CloudCi": {
+    "logs": {
+      "title": "Logger level history",
+      "source": "Shows the initial logger levels and subsequent changes on each overview refresh. Keeps the last {count} lines.",
+      "level": "Filter by effective level",
+      "keyword": "Filter and highlight keyword",
+      "pause": "Pause tail",
+      "resume": "Resume tail",
+      "pending": "{count} new lines",
+      "empty": "No matching lines. Change the level or run the query again.",
+      "refreshFailed": "Could not refresh logger levels. Previous lines are still available. Run the query again.",
+      "numbers": "Include line numbers",
+      "copy": "Copy visible lines",
+      "copied": "Visible lines copied",
+      "copyFailed": "Could not copy. Check clipboard permissions.",
+      "download": "Download .log",
+      "downloadFailed": "Download failed. Please try again."
+    },
+    "charts": {
+      "failed": "Could not load health charts",
+      "retryHint": "Could not draw the charts. Please retry.",
+      "ratio": "Usage",
+      "used": "Used (%)",
+      "free": "Free (%)",
+      "sla": "SLA threshold {value}%"
+    },
+    "fleet": {
+      "title": "Fleet summary",
+      "healthy": "Healthy services {count}",
+      "offline": "Offline services {count}",
+      "degraded": "Degraded services {count}",
+      "alerts": "Metric alerts {count}"
+    },
+    "poll": {
+      "running": "Refreshes every {seconds}s",
+      "paused": "Paused manually",
+      "hidden": "Paused while hidden",
+      "updated": "Last updated {time}",
+      "pause": "Pause polling",
+      "resume": "Resume polling"
+    }
   }
 }

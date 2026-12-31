@@ -51,6 +51,20 @@ export function createOlMap(
   return map
 }
 
+export function disposeOlMap(map: Map): void {
+  const host = map.getTargetElement()
+  if (host) tileHealthFor(host).setRetry(undefined)
+  const debug = globalThis as typeof globalThis & { __olMap?: Map }
+  if (debug.__olMap === map) delete debug.__olMap
+  map.getView().cancelAnimations()
+  map.setTarget(undefined)
+  for (const layer of map.getLayers().getArray().slice()) {
+    map.removeLayer(layer)
+    layer.dispose()
+  }
+  map.dispose()
+}
+
 /** 失败原因码优先级：后端原因头 > 空白瓦片占位 > 网络错误 */
 export function tileFailReason(e: unknown): string {
   if (e instanceof TileHttpError) return e.reason
@@ -63,7 +77,10 @@ export function applyOlBasemap(map: Map, provider: GisProviderCode, style: GisSt
     .getLayers()
     .getArray()
     .filter((layer) => layer.get('mugsunRole') === OL_ROLE_BASEMAP)
-    .forEach((layer) => map.removeLayer(layer))
+    .forEach((layer) => {
+      map.removeLayer(layer)
+      layer.dispose()
+    })
   let z = 0
   const credit = attributionOf(provider)
   const target = map.getTargetElement()
@@ -84,7 +101,7 @@ export function applyOlBasemap(map: Map, provider: GisProviderCode, style: GisSt
             .then((objectUrl) => {
               health?.success()
               const img = imageTile.getImage() as HTMLImageElement
-              img.onload = () => URL.revokeObjectURL(objectUrl)
+              img.onload = img.onerror = () => URL.revokeObjectURL(objectUrl)
               img.src = objectUrl
             })
             .catch((e: unknown) => {
@@ -95,7 +112,7 @@ export function applyOlBasemap(map: Map, provider: GisProviderCode, style: GisSt
                 health?.fail(tileFailReason(e))
               }
               if (e instanceof TileEmptyError) {
-                img.onload = () => URL.revokeObjectURL(e.objectUrl)
+                img.onload = img.onerror = () => URL.revokeObjectURL(e.objectUrl)
                 img.src = e.objectUrl
               } else {
                 img.src = ''

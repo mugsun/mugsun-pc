@@ -4,7 +4,7 @@
     <!-- 开发者工具警告覆盖层 -->
     <div
       v-if="showDevToolsWarning"
-      class="fixed top-0 left-0 z-[999999] flex-cc w-full h-full text-white bg-gradient-to-br from-[#1e1e1e] to-black animate-fade-in"
+      class="fixed top-0 left-0 z-[999999] flex-cc w-full h-full text-white lock-warning animate-fade-in"
     >
       <div class="p-5 text-center select-none">
         <div class="mb-7.5 text-5xl"><ArtSvgIcon icon="ri:lock-2-line" /></div>
@@ -23,38 +23,42 @@
     <div v-if="!isLock">
       <ElDialog
         v-model="visible"
-        :width="370"
+        width="min(370px, calc(100vw - 32px))"
+        :title="t('lockScreen.lock.btnText')"
         :show-close="false"
-        @open="handleDialogOpen"
+        @open-auto-focus="handleDialogOpen"
+        @opened="handleDialogOpen"
+        @closed="handleDialogClosed"
         :close-on-click-modal="false"
       >
         <div class="flex-c flex-col">
           <ArtAvatar :src="userInfo.avatar" :name="userInfo.userName" :size="64" />
           <div class="mt-7.5 mb-3.5 text-base font-medium">{{ userInfo.userName }}</div>
-          <ElForm
-            ref="formRef"
-            :model="formData"
-            :rules="rules"
-            class="w-[90%]"
-            @submit.prevent="handleLock"
-          >
-            <ElFormItem prop="password">
+          <ElForm :model="formData" class="w-[90%]" @submit.prevent="handleLock">
+            <ElFormItem
+              prop="password"
+              :error="missingPassword ? t('lockScreen.lock.inputPlaceholder') : ''"
+            >
               <ElInput
                 v-model="formData.password"
+                aria-required="true"
+                :aria-invalid="missingPassword"
+                @input="clearFeedback"
                 type="password"
+                :aria-label="t('lockScreen.lock.inputPlaceholder')"
                 :placeholder="$t('lockScreen.lock.inputPlaceholder')"
                 :show-password="true"
                 autocomplete="new-password"
                 ref="lockInputRef"
                 class="w-full mt-9"
-                @keyup.enter="handleLock"
+                @keydown.enter="submitLockKey"
               >
                 <template #suffix>
-                  <ArtSvgIcon icon="ri:lock-line" class="c-p text-base" @click="handleLock" />
+                  <ArtSvgIcon icon="ri:lock-line" class="text-base" aria-hidden="true" />
                 </template>
               </ElInput>
             </ElFormItem>
-            <ElButton type="primary" class="w-full mt-0.5" @click="handleLock" v-ripple>
+            <ElButton type="primary" class="w-full mt-0.5" @click="handleLock" :loading="locking">
               {{ $t('lockScreen.lock.btnText') }}
             </ElButton>
           </ElForm>
@@ -68,18 +72,19 @@
       ref="unlockOverlayRef"
       class="unlock-content"
       role="dialog"
+      tabindex="-1"
       aria-modal="true"
       :aria-label="t('components.screenLock.lockedTitle')"
       @keydown="handleUnlockTrapKeydown"
     >
-      <ArtAmbientBackdrop />
+      <ArtAmbientBackdrop v-if="!reducedMotion" />
       <div class="unlock-stage">
         <div class="unlock-brand">
           <ArtLogo
             :size="40"
             wordmark
             :on-dark="isDark"
-            :word-color="isDark ? '#f1f5f9' : '#0f172a'"
+            word-color="var(--el-text-color-primary)"
           />
         </div>
         <div class="unlock-card">
@@ -89,32 +94,41 @@
           <div class="unlock-username">
             {{ userInfo.userName }}
           </div>
-          <ElForm
-            ref="unlockFormRef"
-            :model="unlockForm"
-            :rules="rules"
-            class="w-full"
-            @submit.prevent="handleUnlock"
-          >
-            <ElFormItem prop="password">
+          <ElForm :model="unlockForm" class="w-full" @submit.prevent="handleUnlock">
+            <ElFormItem
+              prop="password"
+              :error="missingPassword ? t('lockScreen.unlock.inputPlaceholder') : ''"
+            >
               <ElInput
                 v-model="unlockForm.password"
+                aria-required="true"
+                :aria-invalid="missingPassword"
+                @input="clearFeedback"
                 type="password"
+                :aria-label="t('lockScreen.unlock.inputPlaceholder')"
                 :placeholder="$t('lockScreen.unlock.inputPlaceholder')"
                 :show-password="true"
                 autocomplete="new-password"
                 ref="unlockInputRef"
                 class="unlock-input"
+                :class="{ 'shake-animation': shaking && !reducedMotion }"
+                @animationend="shaking = false"
               >
                 <template #suffix>
-                  <ArtSvgIcon icon="ri:lock-2-line" class="c-p text-base" @click="handleUnlock" />
+                  <ArtSvgIcon icon="ri:lock-2-line" class="text-base" aria-hidden="true" />
                 </template>
               </ElInput>
             </ElFormItem>
 
-            <ElButton type="primary" class="w-full unlock-submit" @click="handleUnlock" v-ripple>
+            <ElButton
+              type="primary"
+              class="w-full unlock-submit"
+              @click="handleUnlock"
+              :loading="unlocking"
+            >
               {{ $t('lockScreen.unlock.btnText') }}
             </ElButton>
+            <p class="unlock-feedback" role="status" aria-live="polite">{{ feedback }}</p>
             <div class="w-full text-center">
               <ElButton
                 text
@@ -134,7 +148,9 @@
 <script setup lang="ts">
   import ArtAvatar from '@/components/core/base/art-avatar/index.vue'
   import ArtAmbientBackdrop from '@/components/core/others/art-ambient-backdrop/index.vue'
-  import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+  import { storeToRefs } from 'pinia'
+  import { useMediaQuery } from '@vueuse/core'
+  import { ElMessage, type InputInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { setLockSecret, verifyAndClearLockSecret } from '@/utils/lock/lockSecret'
   import { lockFlow, unlockFlow } from '@/utils/lock/lockFlow'
@@ -153,13 +169,24 @@
   const { info: userInfo, isLock } = storeToRefs(userStore)
 
   const visible = ref<boolean>(false)
-  const lockInputRef = ref<any>(null)
-  const unlockInputRef = ref<any>(null)
+  const lockInputRef = ref<InputInstance | null>(null)
+  const unlockInputRef = ref<InputInstance | null>(null)
   const unlockOverlayRef = ref<HTMLElement | null>(null)
   const showDevToolsWarning = ref<boolean>(false)
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const locking = ref(false)
+  const unlocking = ref(false)
+  const shaking = ref(false)
+  const feedback = ref('')
+  let previousFocus: HTMLElement | null = null
+  let previousOverflow: string | undefined
 
-  const formRef = ref<FormInstance>()
-  const unlockFormRef = ref<FormInstance>()
+  // 两个界面互斥，必填提示由实际输入值控制，避免校验与清空之间出现竞态。
+  const missingPassword = ref(false)
+  const clearFeedback = () => {
+    missingPassword.value = false
+    feedback.value = ''
+  }
 
   const formData = reactive({
     password: ''
@@ -168,16 +195,6 @@
   const unlockForm = reactive({
     password: ''
   })
-
-  const rules = computed<FormRules>(() => ({
-    password: [
-      {
-        required: true,
-        message: t('lockScreen.lock.inputPlaceholder'),
-        trigger: 'blur'
-      }
-    ]
-  }))
 
   const isMobile = () => {
     return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
@@ -290,7 +307,12 @@
   }
 
   const handleKeydown = (event: KeyboardEvent) => {
-    if (isLock.value) return
+    if (isLock.value) {
+      if (!(event.target instanceof Node && unlockOverlayRef.value?.contains(event.target))) {
+        handleUnlockTrapKeydown(event)
+      }
+      return
+    }
     const isAltL =
       event.altKey &&
       !event.ctrlKey &&
@@ -298,35 +320,88 @@
       (event.code === 'KeyL' || event.key.toLowerCase() === 'l')
     if (!isAltL || isEditableElement(event.target)) return
     event.preventDefault()
-    visible.value = true
+    openLockScreen()
+  }
+
+  const rememberFocus = () => {
+    const current = document.activeElement
+    if (!previousFocus && current instanceof HTMLElement && current !== document.body) {
+      previousFocus = current
+    }
+  }
+
+  const restoreFocus = () => {
+    const target = previousFocus
+    previousFocus = null
+    nextTick(() => {
+      if (!isLock.value && !visible.value && target?.isConnected)
+        target.focus({ preventScroll: true })
+    })
+  }
+
+  const focusUnlockInput = () => {
+    if (!isLock.value) return
+    const target = unlockInputRef.value?.input ?? unlockOverlayRef.value
+    target?.focus({ preventScroll: true })
+  }
+
+  // 处理页面脚本或传送到 body 的浮层把焦点移出锁屏的情况。
+  const keepFocusInside = (event: FocusEvent) => {
+    const overlay = unlockOverlayRef.value
+    if (overlay && event.target instanceof Node && !overlay.contains(event.target)) {
+      focusUnlockInput()
+    }
   }
 
   const FOCUSABLE_SELECTOR =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    'a[href], button, input, select, textarea, [tabindex], [contenteditable]'
+
+  const isTabStop = (element: HTMLElement) => {
+    if (element.tabIndex < 0 || element.matches(':disabled, input[type="hidden"]')) return false
+    if (element.closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]'))
+      return false
+    for (let el: HTMLElement | null = element; el; el = el.parentElement) {
+      const style = getComputedStyle(el)
+      if (style.display === 'none' || style.visibility === 'hidden') return false
+      if (el === unlockOverlayRef.value) break
+    }
+    return true
+  }
 
   const handleUnlockTrapKeydown = (event: KeyboardEvent) => {
-    if (event.key !== 'Tab' || !unlockOverlayRef.value) return
-    const focusables = Array.from(
-      unlockOverlayRef.value.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-    ).filter((el) => !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true')
-    if (focusables.length === 0) {
+    const overlay = unlockOverlayRef.value
+    if (!overlay || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+    if (event.key === 'Escape') {
       event.preventDefault()
+      event.stopPropagation()
+      const hadValue = !!unlockForm.password
+      unlockForm.password = ''
+      missingPassword.value = false
+      feedback.value = hadValue ? t('c6CoreUi.screenLock.cleared') : t('c6CoreUi.screenLock.hint')
+      focusUnlockInput()
       return
     }
-    const first = focusables[0]
-    const last = focusables[focusables.length - 1]
-    const active = document.activeElement as HTMLElement | null
-    const inside = active ? unlockOverlayRef.value.contains(active) : false
-
-    if (event.shiftKey) {
-      if (!inside || active === first) {
-        event.preventDefault()
-        last.focus()
-      }
-    } else if (!inside || active === last) {
+    if (event.key === 'Enter' && event.target === unlockInputRef.value?.input) {
       event.preventDefault()
-      first.focus()
+      if (!event.repeat) void handleUnlock()
+      return
     }
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return
+    event.preventDefault()
+    const stops = Array.from(overlay.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+      isTabStop
+    )
+    if (!stops.length) {
+      overlay.focus()
+      return
+    }
+    const index = stops.findIndex((el) => el === document.activeElement)
+    const next = event.shiftKey
+      ? index <= 0
+        ? stops.length - 1
+        : index - 1
+      : (index + 1) % stops.length
+    stops[next].focus()
   }
 
   const savedInertStates = new Map<HTMLElement, boolean>()
@@ -338,16 +413,16 @@
       const el = document.getElementById(id)
       if (!el || (overlay && el.contains(overlay))) continue
       if (!savedInertStates.has(el)) {
-        savedInertStates.set(el, Boolean((el as HTMLElement & { inert?: boolean }).inert))
+        savedInertStates.set(el, el.inert || el.hasAttribute('inert'))
       }
-      ;(el as HTMLElement & { inert?: boolean }).inert = true
+      el.inert = true
       el.setAttribute('inert', '')
     }
   }
 
   const restoreBackgroundInert = () => {
     savedInertStates.forEach((prevInert, el) => {
-      ;(el as HTMLElement & { inert?: boolean }).inert = prevInert
+      el.inert = prevInert
       if (!prevInert) {
         el.removeAttribute('inert')
       }
@@ -356,60 +431,68 @@
   }
 
   const handleDialogOpen = () => {
-    setTimeout(() => {
-      lockInputRef.value?.input?.focus()
-    }, 100)
+    nextTick(() => {
+      if (visible.value && !isLock.value) lockInputRef.value?.focus()
+    })
+  }
+
+  const handleDialogClosed = () => {
+    formData.password = ''
+    clearFeedback()
+    if (!isLock.value) restoreFocus()
+  }
+
+  const submitLockKey = (event: Event) => {
+    if (!(event instanceof KeyboardEvent)) return
+    if (event.isComposing || event.keyCode === 229) return
+    event.preventDefault()
+    if (!event.repeat) void handleLock()
   }
 
   const handleLock = async () => {
-    if (!formRef.value) return
-
-    await formRef.value.validate(async (valid, fields) => {
-      if (valid) {
-        // lockFlow 先清空明文再算 hash；setLockSecret 失败时不锁屏
-        const ok = await lockFlow(formData, setLockSecret)
-        if (!ok) {
-          ElMessage.error(t('lockScreen.lockFailed'))
-          return
-        }
-        userStore.setLockStatus(true)
-        visible.value = false
-      } else {
-        console.error('表单验证失败:', fields)
+    if (!visible.value || locking.value || isLock.value) return
+    missingPassword.value = !formData.password
+    if (missingPassword.value) {
+      lockInputRef.value?.focus()
+      return
+    }
+    locking.value = true
+    try {
+      const ok = await lockFlow(formData, setLockSecret)
+      if (!ok) {
+        ElMessage.error(t('lockScreen.lockFailed'))
+        lockInputRef.value?.focus()
+        return
       }
-    })
+      userStore.setLockStatus(true)
+      visible.value = false
+    } finally {
+      locking.value = false
+    }
   }
 
   const handleUnlock = async () => {
-    if (!unlockFormRef.value) return
-
-    await unlockFormRef.value.validate(async (valid, fields) => {
-      if (valid) {
-        const isValid = await unlockFlow(unlockForm, verifyAndClearLockSecret)
-
-        if (isValid) {
-          try {
-            userStore.setLockStatus(false)
-            visible.value = false
-            showDevToolsWarning.value = false
-          } catch (error) {
-            console.error('更新store失败:', error)
-          }
-        } else {
-          // 触发抖动动画
-          const inputElement = unlockInputRef.value?.$el
-          if (inputElement) {
-            inputElement.classList.add('shake-animation')
-            setTimeout(() => {
-              inputElement.classList.remove('shake-animation')
-            }, 300)
-          }
-          ElMessage.error(t('lockScreen.pwdError'))
-        }
+    if (!isLock.value || unlocking.value) return
+    feedback.value = ''
+    shaking.value = false
+    missingPassword.value = !unlockForm.password
+    if (missingPassword.value) {
+      focusUnlockInput()
+      return
+    }
+    unlocking.value = true
+    try {
+      const isValid = await unlockFlow(unlockForm, verifyAndClearLockSecret)
+      if (isValid) {
+        userStore.setLockStatus(false)
       } else {
-        console.error('表单验证失败:', fields)
+        shaking.value = !reducedMotion.value
+        feedback.value = t('lockScreen.pwdError')
+        focusUnlockInput()
       }
-    })
+    } finally {
+      unlocking.value = false
+    }
   }
 
   const toLogin = () => {
@@ -417,6 +500,8 @@
   }
 
   const openLockScreen = () => {
+    if (isLock.value || visible.value) return
+    rememberFocus()
     visible.value = true
   }
 
@@ -435,19 +520,32 @@
   }
 
   const activateLockEffects = () => {
+    clearFeedback()
+    if (!visible.value) rememberFocus()
+    previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     startDevToolsGuard()
+    document.addEventListener('focusin', keepFocusInside, true)
     nextTick(() => {
+      if (!isLock.value || !unlockOverlayRef.value) return
       applyBackgroundInert()
-      unlockInputRef.value?.input?.focus()
+      focusUnlockInput()
     })
   }
 
   const deactivateLockEffects = () => {
-    document.body.style.overflow = 'auto'
+    document.removeEventListener('focusin', keepFocusInside, true)
+    if (previousOverflow !== undefined) {
+      document.body.style.overflow = previousOverflow
+      previousOverflow = undefined
+    }
     showDevToolsWarning.value = false
     stopDevToolsGuard()
     restoreBackgroundInert()
+    unlockForm.password = ''
+    clearFeedback()
+    shaking.value = false
+    restoreFocus()
   }
 
   watch(isLock, (newValue) => {
@@ -463,7 +561,6 @@
     document.addEventListener('keydown', handleKeydown)
 
     if (isLock.value) {
-      visible.value = true
       activateLockEffects()
     }
   })
@@ -480,6 +577,22 @@
     border-radius: 10px;
   }
 
+  .lock-warning {
+    background: linear-gradient(135deg, var(--el-color-info-dark-2), var(--el-color-black));
+  }
+
+  .unlock-feedback {
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--el-text-color-regular);
+    text-align: center;
+
+    &:empty {
+      margin: 0;
+    }
+  }
+
   .unlock-content {
     position: fixed;
     inset: 0;
@@ -487,8 +600,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
-    background-color: #f6f8fc;
+    overflow: auto;
+    background-color: var(--el-bg-color-page);
     transition: opacity 0.25s ease;
   }
 
@@ -500,6 +613,8 @@
     gap: 22px;
     align-items: center;
     width: min(380px, calc(100vw - 32px));
+    padding-block: 16px;
+    margin-block: auto;
     animation: fade-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
@@ -535,8 +650,8 @@
 
   @supports (color: color-mix(in srgb, red, blue)) {
     .unlock-avatar-ring {
-      background-color: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 10%, transparent);
-      border-color: color-mix(in srgb, var(--el-color-primary, #2b5ae0) 24%, transparent);
+      background-color: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+      border-color: color-mix(in srgb, var(--el-color-primary) 24%, transparent);
     }
   }
 
@@ -560,18 +675,12 @@
     border-radius: 8px;
   }
 
-  .dark {
-    .unlock-content {
-      background-color: #0b0f19;
-    }
-
-    .unlock-card {
-      background-color: rgb(17 22 34 / 86%);
-      border-color: rgb(255 255 255 / 9%);
-      box-shadow:
-        0 28px 64px -20px rgb(0 0 0 / 70%),
-        inset 0 1px 0 rgb(255 255 255 / 8%);
-    }
+  html.dark .unlock-card {
+    background-color: rgb(17 22 34 / 86%);
+    border-color: rgb(255 255 255 / 9%);
+    box-shadow:
+      0 28px 64px -20px rgb(0 0 0 / 70%),
+      inset 0 1px 0 rgb(255 255 255 / 8%);
   }
 
   @keyframes fade-in {
@@ -614,5 +723,17 @@
 
   .shake-animation {
     animation: shake 0.5s ease-in-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .layout-lock-screen,
+    .layout-lock-screen :deep(*),
+    .unlock-stage,
+    .shake-animation,
+    .animate-fade-in {
+      scroll-behavior: auto !important;
+      transition: none !important;
+      animation: none !important;
+    }
   }
 </style>

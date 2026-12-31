@@ -64,6 +64,17 @@
         v-if="scopeReady && formData.allVisible === 0"
         :label="$t('pages.system.notice.scopeTargetLabel')"
       >
+        <ElAlert
+          v-if="deptLoadState === 'failed'"
+          type="error"
+          :closable="false"
+          :title="$t('common.session.loadFailed')"
+          class="notice-dept-error"
+        >
+          <ElButton data-gate-action="query" link @click="retryDeptSelect">
+            {{ $t('common.session.retry') }}
+          </ElButton>
+        </ElAlert>
         <ElTransfer
           v-model="selectedKeys"
           :data="transferData"
@@ -106,22 +117,28 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
   import ArtWangEditor from '@/components/core/forms/art-wang-editor/index.vue'
-  import { fetchDeptSelect, fetchNoticeDetail, type NoticeScope } from '@/api/system-manage'
+  import {
+    fetchDeptSelect,
+    fetchNoticeDetail,
+    type NoticeScope,
+    type fetchSaveNotice
+  } from '@/api/system-manage'
   import { useUserSelectSearch } from '@/hooks'
   import { useI18n } from 'vue-i18n'
 
+  type NoticeForm = Parameters<typeof fetchSaveNotice>[0]
   type ApiId = NoticeScope['scopeId']
 
   interface Props {
     visible: boolean
     type: string
-    noticeData?: Record<string, any>
+    noticeData?: NoticeForm
     saving?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: NoticeForm): void
   }
 
   const props = withDefaults(defineProps<Props>(), { saving: false })
@@ -151,12 +168,13 @@
     allVisible: 1,
     content: ''
   })
-  const formData = reactive<Record<string, any>>(defaultForm())
+  const formData = reactive(defaultForm())
 
   // 穿梭框：员工(u:)与部门(d:)合并为一个数据源，key 前缀区分类型。
   // 员工成千账号场景不下全量：远程搜索（默认 50 条 + 关键字防抖），部门量小全量本地过滤
   const { userOptions, searchUsers, syncSelected, ensureUsers } = useUserSelectSearch()
   const deptOptions = ref<Array<{ label: string; value: ApiId }>>([])
+  const deptLoadState = ref<'idle' | 'loading' | 'ready' | 'failed'>('idle')
   const selectedKeys = ref<string[]>([])
 
   const { markClean, beforeClose } = useFormDirtyGuard(
@@ -194,7 +212,7 @@
 
   /** 穿梭框过滤：部门本地过滤；关键字变化时防抖触发员工远程搜索（远程结果本身即匹配，直接放行） */
   let lastFilterQuery = ''
-  const onTransferFilter = (query: string, item: Record<string, any>): boolean => {
+  const onTransferFilter = (query: string, item: Record<string, unknown>): boolean => {
     if (query !== lastFilterQuery) {
       lastFilterQuery = query
       searchUsers(query)
@@ -214,7 +232,7 @@
     return (
       html
         .replace(/<[^>]*>/g, ' ')
-        .replace(/&nbsp;|&#160;/gi, ' ')
+        .replace(/&(nbsp|#(?:0*160|x0*a0));/gi, ' ')
         .trim() === ''
     )
   }
@@ -250,14 +268,34 @@
   }))
 
   let cachedDepts: Array<{ label: string; value: ApiId }> | null = null
+  let deptRequestSeq = 0
   const loadTransferSource = async () => {
     if (cachedDepts) {
       deptOptions.value = cachedDepts
+      deptLoadState.value = 'ready'
       return
     }
     if (deptOptions.value.length) return
-    cachedDepts = (await fetchDeptSelect().catch(() => [])) || []
-    deptOptions.value = cachedDepts
+    const request = ++deptRequestSeq
+    deptLoadState.value = 'loading'
+    try {
+      const loaded = await fetchDeptSelect()
+      if (request !== deptRequestSeq) return
+      cachedDepts = loaded || []
+      deptOptions.value = cachedDepts
+      deptLoadState.value = 'ready'
+    } catch {
+      if (request !== deptRequestSeq) return
+      cachedDepts = null
+      deptOptions.value = []
+      deptLoadState.value = 'failed'
+    }
+  }
+
+  const retryDeptSelect = () => {
+    cachedDepts = null
+    deptOptions.value = []
+    void loadTransferSource()
   }
 
   const detailState = ref<'loading' | 'ready' | 'failed'>('ready')

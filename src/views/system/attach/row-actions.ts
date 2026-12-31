@@ -11,15 +11,19 @@ import { h, type VNode } from 'vue'
 import { ElButton } from 'element-plus'
 import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
 import { hasPerm } from '@/utils/permission'
+import type { AttachmentRow } from './previewFile'
+import CopyUrlButton from './modules/copy-url-button.vue'
+import { isSafeUrl } from './filePreflight'
 
 export interface AttachRowActionOptions {
   t: (key: string) => string
-  onDownload: (row: any) => void
-  onDelete: (row: any) => void
+  onDownload: (row: AttachmentRow) => void
+  onDelete: (row: AttachmentRow) => void
 }
 
-export function renderAttachRowActions(row: any, opts: AttachRowActionOptions): VNode {
-  return h('div', { class: 'flex gap-1' }, [
+export function renderAttachRowActions(row: AttachmentRow, opts: AttachRowActionOptions): VNode {
+  return h('div', { class: 'attach-row-actions' }, [
+    isSafeUrl(row.url) ? h(CopyUrlButton, { url: row.url, compact: true }) : null,
     h(
       ElButton,
       {

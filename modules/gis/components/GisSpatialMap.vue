@@ -9,7 +9,8 @@
 </template>
 
 <script setup lang="ts">
-  import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { ref, watch } from 'vue'
+  import { useActiveMap } from '@/gis/mapLifetime'
   import GisTileErrorHint from './GisTileErrorHint.vue'
   import type Map from 'ol/Map'
   import type { EventsKey } from 'ol/events'
@@ -25,7 +26,18 @@
   import 'ol/ol.css'
   import { fetchGisStatus, type GisProviderStatus } from '@/api/gis'
   import { rememberedOrFirst } from '@/gis/preferProvider'
-  import { applyOlBasemap, createOlMap, OL_ROLE_OVERLAY, readOlExtentLonLat } from '@/gis/olMap'
+  import {
+    applyOlBasemap,
+    disposeOlMap,
+    createOlMap,
+    OL_ROLE_OVERLAY,
+    readOlExtentLonLat
+  } from '@/gis/olMap'
+  import {
+    getGisThemePalette,
+    subscribeGisThemeChange,
+    withGisColorAlpha
+  } from '@/gis/gisThemeColors'
   import { isWebglAvailable } from '@/gis/olOverlay'
   import { toDisplayLonLat } from '@/gis/coord'
   import {
@@ -61,8 +73,8 @@
   let fittedForMode = false
   let lastMode: 'agg' | 'points' | undefined
 
-  const POINT_ACTIVE = '#ef4444'
-  const POINT_DIM = '#94a3b8'
+  let theme = getGisThemePalette()
+  let unsubscribe: (() => void) | undefined
 
   function firstProvider(rows: GisProviderStatus[]): GisProviderCode {
     return rememberedOrFirst(rows)
@@ -74,10 +86,12 @@
     }
     if (heatLayer) {
       map.removeLayer(heatLayer)
+      heatLayer.dispose()
       heatLayer = undefined
     }
     if (pointLayer) {
       map.removeLayer(pointLayer)
+      pointLayer.dispose()
       pointLayer = undefined
     }
     dataSource?.clear()
@@ -128,6 +142,7 @@
         className: 'gis-spatial-heat',
         source: dataSource,
         zIndex: 17,
+        gradient: theme.gradient,
         blur: 28,
         radius: 16,
         weight: 'weight'
@@ -146,13 +161,13 @@
             new Style({
               image: new CircleStyle({
                 radius: 16 * w,
-                fill: new Fill({ color: 'rgba(249, 115, 22, 0.24)' })
+                fill: new Fill({ color: withGisColorAlpha(theme.warning, 0.24) })
               })
             }),
             new Style({
               image: new CircleStyle({
                 radius: 8 * w,
-                fill: new Fill({ color: 'rgba(239, 68, 68, 0.6)' })
+                fill: new Fill({ color: withGisColorAlpha(theme.heat, 0.6) })
               })
             })
           ]
@@ -169,8 +184,8 @@
     return new Style({
       image: new CircleStyle({
         radius: 7,
-        fill: new Fill({ color: dim ? POINT_DIM : POINT_ACTIVE }),
-        stroke: new Stroke({ color: '#ffffff', width: 1.5 })
+        fill: new Fill({ color: dim ? theme.info : theme.danger }),
+        stroke: new Stroke({ color: theme.background, width: 1.5 })
       })
     })
   }
@@ -257,24 +272,33 @@
     }
   }
 
-  onMounted(async () => {
+  const boot = async (current: () => boolean): Promise<void> => {
     if (!host.value) {
       return
     }
     try {
       // 静默探测：失败时退回默认底图，不弹 toast（同 GisHeatMap）
       const status = await fetchGisStatus({ silent: true })
+      if (!current()) return
       provider = firstProvider(status.providers || [])
     } catch {
+      if (!current()) return
       provider = DEFAULT_SCENE.baseMap.provider
     }
+    if (!host.value) return
+    theme = getGisThemePalette()
+    unsubscribe = subscribeGisThemeChange((next) => {
+      theme = next
+      pointLayer?.changed()
+      heatLayer?.setGradient(theme.gradient)
+    })
     map = createOlMap(host.value, DEFAULT_SCENE.view2d, provider, { zoomControl: true })
     applyOlBasemap(map, provider, 'img_label')
     paint()
     eventKeys.push(map.on('singleclick', onMapClick))
     eventKeys.push(map.on('moveend', scheduleViewport))
     scheduleViewport()
-  })
+  }
 
   watch(
     () => [props.mode, props.cells, props.points] as const,
@@ -282,14 +306,18 @@
     { deep: true }
   )
 
-  onBeforeUnmount(() => {
+  useActiveMap(boot, () => {
     if (viewportTimer) {
       clearTimeout(viewportTimer)
     }
+    viewportTimer = undefined
+    unsubscribe?.()
+    unsubscribe = undefined
+    fittedForMode = false
     unByKey(eventKeys)
     eventKeys = []
     clearDataLayers()
-    map?.setTarget(undefined)
+    if (map) disposeOlMap(map)
     map = undefined
   })
 </script>

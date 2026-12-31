@@ -6,7 +6,7 @@
       class="cp-stage cp-jigsaw"
       role="group"
       :aria-label="t('pages.auth.slider.jigsawHint')"
-      aria-describedby="cp-jigsaw-note"
+      :aria-describedby="hintId"
       :style="{
         width: `${width}px`,
         height: `${bgHeight}px`,
@@ -21,6 +21,10 @@
         class="cp-tile"
         :class="{ 'is-selected': selected === pos, 'is-over': overPos === pos }"
         :data-pos="pos"
+        :tabindex="pos === focusIndex ? 0 : -1"
+        @focus="focusIndex = pos"
+        @keydown="onKeydown($event, pos)"
+        @click="onTileClick($event, pos)"
         :aria-label="t('pages.auth.slider.jigsawTile', { n: pos + 1 })"
         :aria-pressed="selected === pos"
         :disabled="disabled"
@@ -43,13 +47,16 @@
         {{ t('pages.auth.slider.jigsawSubmit') }}
       </button>
     </div>
-    <p id="cp-jigsaw-note" class="cp-sr-only">{{ t('pages.auth.slider.jigsawKeyboardNote') }}</p>
-    <div class="cp-sr-only" aria-live="polite">{{ live }}</div>
+    <p :id="hintId" class="cp-sr-only">{{ t('c6CoreUi.captcha.jigsawKeys') }}</p>
+    <div class="cp-sr-only" role="status" aria-live="polite">{{ live }}</div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useId } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { getCaptchaKeyAction } from './captchaAccessibility'
+  import { moveTile } from './captchaInteraction'
   import type { JigsawChallenge } from '@/api/captcha'
   import {
     buildJigsawAnswer,
@@ -79,6 +86,8 @@
   const selected = ref<number | null>(null)
   const overPos = ref<number | null>(null)
   const moved = ref(false)
+  const hintId = useId()
+  const focusIndex = ref(0)
   const live = ref('')
   const stageRef = ref<HTMLElement>()
   // bgDisplayWidth = 整个网格显示宽度；高度按原始网格比例
@@ -103,13 +112,15 @@
   function swap(a: number, b: number) {
     order.value = swapTiles(order.value, a, b)
     moved.value = true
+    live.value = t('c6CoreUi.captcha.swapped', { first: a + 1, second: b + 1 })
     record(b)
     selected.value = null
   }
 
   function posAt(x: number, y: number): number | null {
     const el = document.elementFromPoint(x, y) as HTMLElement | null
-    const v = el?.closest<HTMLElement>('.cp-tile')?.dataset.pos
+    if (!el || !stageRef.value?.contains(el)) return null
+    const v = el.closest<HTMLElement>('.cp-tile')?.dataset.pos
     return v === undefined ? null : Number(v)
   }
 
@@ -135,13 +146,49 @@
       if (to !== null && to !== d.from) swap(d.from, to)
       return
     }
-    // 点击：先选再换
+    selectTile(pos)
+  }
+
+  function focusTile(pos: number) {
+    focusIndex.value = pos
+    nextTick(() => stageRef.value?.querySelector<HTMLElement>(`[data-pos="${pos}"]`)?.focus())
+  }
+
+  function onKeydown(event: KeyboardEvent, pos: number) {
+    if (props.disabled || drag) return
+    const action = getCaptchaKeyAction(event, 'jigsaw')
+    if (!action) {
+      if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
+      return
+    }
+    event.preventDefault()
+    if (action.type === 'move') {
+      focusTile(moveTile(pos, action, rows.value, cols.value))
+    } else if (action.type === 'submit' && moved.value && selected.value === null) {
+      submit()
+    } else {
+      selectTile(pos)
+      focusTile(pos)
+    }
+  }
+
+  // 读屏器会直接派发 click。真实指针由上面的 pointerup 处理，不能再交换一次。
+  function onTileClick(event: MouseEvent, pos: number) {
+    if (event.detail === 0 && !props.disabled) {
+      selectTile(pos)
+      focusTile(pos)
+    }
+  }
+
+  function selectTile(pos: number) {
+    if (props.disabled) return
     if (selected.value === null) {
       selected.value = pos
       record(pos)
       live.value = t('pages.auth.slider.jigsawSelected', { n: pos + 1 })
     } else if (selected.value === pos) {
       selected.value = null
+      live.value = t('c6CoreUi.captcha.deselected')
     } else {
       swap(selected.value, pos)
     }
@@ -162,5 +209,5 @@
     })
   }
 
-  defineExpose({ focus: () => stageRef.value?.querySelector<HTMLElement>('.cp-tile')?.focus() })
+  defineExpose({ focus: () => focusTile(focusIndex.value) })
 </script>

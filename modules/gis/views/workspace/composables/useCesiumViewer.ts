@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n'
 import { nextTick, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { normalizeTilesetOptions, type TilesetOptions } from '@/gis/tilesetOptions'
 import { createMapLifetime, createLayerQueue } from '@/gis/mapLifetime'
 import type { GisSceneSpec, GisSketchFeature, GisView3d } from '@/gis/types'
 import type { CesiumMod, CesiumViewer, CesiumTileset } from '@/gis/cesiumMap'
@@ -65,7 +66,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
       const next = await runtime.cesiumApi.syncCesiumSketch(
         runtime.cesiumMod,
         viewer,
-        [...featureRows.value, ...(runtime.overlays?.exportAll(baseProvider.value) ?? [])],
+        [...featureRows.value, ...(runtime.overlays?.exportAll(baseProvider.value, true) ?? [])],
         baseProvider.value,
         undefined,
         current
@@ -102,7 +103,10 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
     viewer.scene.requestRender()
   }
 
-  watch(palette, () => applyCesiumBackdrop())
+  watch(palette, () => {
+    applyCesiumBackdrop()
+    void refreshCesiumSketch()
+  })
 
   function cancelPendingViewer() {
     pendingViewer?.dispose()
@@ -118,19 +122,24 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
   ) => {
     const api = await import('@/gis/cesiumMap')
     const mod = await api.loadCesium()
-    if (!current() || !cesiumHost.value) return
+    if (!current() || !runtime.workspaceActive || !cesiumHost.value) return
     const container = document.createElement('div')
     container.style.cssText = 'position:absolute;inset:0'
     const viewer = api.createCesiumViewer(container, mod)
     const resources = createMapLifetime()
     pendingViewer = resources
     resources.own(() => {
-      if (!viewer.isDestroyed()) viewer.destroy()
+      try {
+        api.releaseCesiumResources(viewer)
+      } finally {
+        if (!viewer.isDestroyed()) viewer.destroy()
+      }
     })
     let ready = false
     try {
       api.applyCesiumBasemap(mod, viewer, spec.baseMap.provider, spec.baseMap.style)
       api.flyCesiumTo(mod, viewer, spec.view3d, spec.baseMap.provider)
+      const sourcePalette = palette.value
       const source = await api.syncCesiumSketch(
         mod,
         viewer,
@@ -148,6 +157,11 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
         if (!current() || !tileset) return
         specs.set(row.id, JSON.stringify(row.spec))
         tileset.show = row.visible
+        api.applyTilesetAppearance(
+          mod,
+          tileset,
+          normalizeTilesetOptions(row, row.spec.heightOffset)
+        )
         tilesets.set(row.id, tileset)
       }
       if (spec.terrain && terrainReady.value) {
@@ -166,6 +180,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
         mod,
         viewer,
         container,
+        sourcePalette,
         source,
         tilesets,
         specs,
@@ -191,16 +206,28 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
     runtime.cesiumViewer = next?.viewer
     viewerContainer.value = next?.container
     runtime.cesiumSketch = next?.source
-    if (!next) return
+    if (!next) {
+      runtime.cesiumApi = undefined
+      runtime.cesiumMod = undefined
+      return
+    }
     runtime.cesiumApi = next.api
     runtime.cesiumMod = next.mod
+    applyCesiumBackdrop(next.mod, next.viewer)
     for (const [id, tileset] of next.tilesets) loadedTilesets.set(id, tileset)
     cesiumHost.value?.appendChild(next.container)
     for (const [id, key] of next.specs) loadedSpecs.set(id, key)
+    if (next.sourcePalette !== palette.value) void refreshCesiumSketch()
   }
 
   const ensureCesium = async (initialView?: GisView3d): Promise<boolean> => {
-    if (runtime.cesiumViewer || !cesiumHost.value || loading3d.value || sceneLoading.value)
+    if (
+      !runtime.workspaceActive ||
+      runtime.cesiumViewer ||
+      !cesiumHost.value ||
+      loading3d.value ||
+      sceneLoading.value
+    )
       return false
     const generation = runtime.loadGeneration
     const ownsView = () =>
@@ -216,7 +243,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
           spec,
           featureRows.value,
           {
-            vectors: runtime.overlays?.exportAll(spec.baseMap.provider) ?? [],
+            vectors: runtime.overlays?.exportAll(spec.baseMap.provider, true) ?? [],
             tilesets: [],
             paint: []
           },
@@ -260,7 +287,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
 
   /** 让 Cesium 侧的切片与 tilesetRows 对齐：缺的加载、多的移除、显隐同步 */
 
-  const syncCesiumTilesets = async (): Promise<void> => {
+  const syncCesiumTilesets = async (flyToNew = true): Promise<void> => {
     const generation = runtime.loadGeneration
     if (!tilesetRows.value.length && !loadedTilesets.size) {
       return
@@ -299,6 +326,12 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
       const existing = loadedTilesets.get(row.id)
       if (existing) {
         existing.show = row.visible
+        api.applyTilesetAppearance(
+          mod,
+          existing,
+          normalizeTilesetOptions(row, row.spec.heightOffset)
+        )
+        viewer.scene.requestRender()
         continue
       }
       const spec = { ...row.spec }
@@ -321,7 +354,13 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
           loadedTilesets.set(row.id, tileset)
           loadedSpecs.set(row.id, fingerprint)
           tileset.show = latest.visible
-          api.flyToCesiumTileset(mod, viewer, tileset)
+          api.applyTilesetAppearance(
+            mod,
+            tileset,
+            normalizeTilesetOptions(latest, latest.spec.heightOffset)
+          )
+          viewer.scene.requestRender()
+          if (flyToNew && latest.visible) api.flyToCesiumTileset(mod, viewer, tileset)
         } catch {
           if (current()) ElMessage.error(t('pages.gis.tilesetFailed', { name: row.name }))
         }
@@ -338,6 +377,20 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
     const tileset = loadedTilesets.get(id)
     if (tileset) {
       tileset.show = visible
+      runtime.cesiumViewer?.scene.requestRender()
+    }
+  }
+
+  const updateTileset = (id: string, patch: Partial<TilesetOptions>): void => {
+    const row = tilesetRows.value.find((item) => item.id === id)
+    if (!row || sceneLoading.value) return
+    // Leave the resource fingerprint untouched, even when a load is still pending.
+    const options = normalizeTilesetOptions({ ...row, ...patch }, row.spec.heightOffset)
+    Object.assign(row, options)
+    const tileset = loadedTilesets.get(id)
+    if (tileset && runtime.cesiumViewer && runtime.cesiumApi && runtime.cesiumMod) {
+      runtime.cesiumApi.applyTilesetAppearance(runtime.cesiumMod, tileset, options)
+      runtime.cesiumViewer.scene.requestRender()
     }
   }
 
@@ -355,6 +408,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
     }
     loadedTilesets.delete(id)
     loadedSpecs.delete(id)
+    runtime.cesiumViewer?.scene.requestRender()
     tilesetRows.value = tilesetRows.value.filter((row) => row.id !== id)
     pick3d.value = undefined
   }
@@ -416,6 +470,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
     ensureCesium,
     syncCesiumTilesets,
     setTilesetVisible,
+    updateTileset,
     fitTileset,
     dropTileset,
     onTerrainChange,

@@ -46,7 +46,7 @@ export async function paintLayerOnMap(
     layerId: detail.id,
     name: detail.name,
     kind: overlayKindOf(detail.kind),
-    color: '#2563eb'
+    themeToken: 'primary'
   })
   if (opts?.fit !== false) {
     overlays.fit(slotId)
@@ -73,7 +73,7 @@ export async function paintSceneOnMap(
     overlays.set('scene-sketch', sketch, provider, {
       name: scene.name,
       kind: 'vector',
-      color: '#2563eb'
+      themeToken: 'primary'
     })
   }
   for (const ref of spec.overlayLayers || []) {

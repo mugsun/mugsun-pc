@@ -1,4 +1,4 @@
-html.dark .gis-workspace .gis-map-shell .ol-zoom {
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-zoom {
   padding: 2px;
   background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
   border: 1px solid var(--el-border-color);
@@ -8,20 +8,20 @@ html.dark .gis-workspace .gis-map-shell .ol-zoom {
   backdrop-filter: blur(8px);
 }
 
-html.dark .gis-workspace .gis-map-shell .ol-zoom button {
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-zoom button {
   color: var(--art-gray-700);
   background: var(--el-bg-color-overlay);
   border: 1px solid var(--el-border-color-light);
 }
 
-html.dark .gis-workspace .gis-map-shell .ol-zoom button:hover,
-html.dark .gis-workspace .gis-map-shell .ol-zoom button:focus-visible {
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-zoom button:hover,
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-zoom button:focus-visible {
   color: var(--art-gray-900);
   outline: 1px solid var(--el-border-color-dark);
   background: var(--art-hover-color);
 }
 
-html.dark .gis-workspace .gis-map-shell .ol-scale-line {
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-scale-line {
   background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
   border: 1px solid var(--el-border-color);
   border-radius: 6px;
@@ -29,13 +29,16 @@ html.dark .gis-workspace .gis-map-shell .ol-scale-line {
   backdrop-filter: blur(8px);
 }
 
-html.dark .gis-workspace .gis-map-shell .ol-scale-line-inner {
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-scale-line-inner {
   color: var(--art-gray-700);
   border-color: var(--art-gray-600);
 }
 
-html.dark .gis-workspace .gis-map-shell .ol-attribution,
-html.dark .gis-workspace .gis-map-shell .ol-attribution:not(.ol-collapsed) {
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-attribution,
+html:is(.dark, [data-theme='dark'])
+  .gis-workspace
+  .gis-map-shell
+  .ol-attribution:not(.ol-collapsed) {
   background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
   border-top: 1px solid var(--el-border-color);
   border-left: 1px solid var(--el-border-color);
@@ -43,16 +46,16 @@ html.dark .gis-workspace .gis-map-shell .ol-attribution:not(.ol-collapsed) {
   backdrop-filter: blur(8px);
 }
 
-html.dark .gis-workspace .gis-map-shell .ol-attribution ul {
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-attribution ul {
   color: var(--art-gray-700);
   text-shadow: none;
 }
 
-html.dark .gis-workspace .gis-map-shell .ol-attribution a {
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .ol-attribution a {
   color: var(--art-primary-text, var(--el-color-primary));
 }
 
-html.dark .gis-workspace .gis-map-shell .gis-cesium-credit {
+html:is(.dark, [data-theme='dark']) .gis-workspace .gis-map-shell .gis-cesium-credit {
   color: var(--art-gray-700) !important;
   background: color-mix(in srgb, var(--el-bg-color) 88%, transparent) !important;
   border-top: 1px solid var(--el-border-color);

@@ -75,67 +75,75 @@
                   type="warning"
                   link
                   :loading="row.retrying"
-                  @click="retryActions(row)"
+                  @click="retryActions(row as TodoRow)"
                 >
                   <ArtSvgIcon v-if="!row.retrying" icon="ri:refresh-line" class="btn-icon" />
                   {{ t('pages.system.flowTodo.retryActions') }}
                 </ElButton>
                 <ElButton
                   data-gate-action="edit"
-                  v-if="can(row, 'pass')"
+                  v-if="can(row as TodoRow, 'pass')"
                   link
                   type="success"
-                  @click="open('pass', row)"
+                  @click="open('pass', row as TodoRow)"
                   ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
                     $t('pages.system.flowTodo.pass')
                   }}</ElButton
                 >
                 <ElButton
                   data-gate-action="delete"
-                  v-if="can(row, 'reject')"
+                  v-if="can(row as TodoRow, 'reject')"
                   link
                   type="warning"
-                  @click="open('reject', row)"
+                  @click="open('reject', row as TodoRow)"
                   ><ArtSvgIcon icon="ri:close-circle-line" class="btn-icon" />{{
                     $t('pages.system.flowTodo.reject')
                   }}</ElButton
                 >
-                <ElButton data-gate-action="edit" link type="primary" @click="showHistory(row)"
+                <ElButton
+                  data-gate-action="edit"
+                  link
+                  type="primary"
+                  @click="showHistory(row as FlowTask)"
                   ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
                     $t('pages.system.flowTodo.progress')
                   }}</ElButton
                 >
                 <ElDropdown
-                  v-if="hasMore(row)"
+                  v-if="hasMore(row as TodoRow)"
                   class="flow-more"
-                  @command="(c: string) => open(c, row)"
+                  @command="(c: string) => open(c, row as TodoRow)"
                 >
                   <ElButton data-gate-ignore="shell" link type="info"
-                    >{{ $t('pages.system.flowTodo.more') }}<ElIcon><ArrowDown /></ElIcon
-                  ></ElButton>
+                    >{{ $t('pages.system.flowTodo.more') }}<ArtSvgIcon icon="ri:arrow-down-s-line"
+                  /></ElButton>
                   <template #dropdown>
                     <ElDropdownMenu>
-                      <ElDropdownItem v-if="can(row, 'rejectNode')" command="rejectNode">{{
-                        $t('pages.system.flowTodo.rejectNode')
-                      }}</ElDropdownItem>
-                      <ElDropdownItem v-if="can(row, 'transfer')" command="transfer">{{
+                      <ElDropdownItem
+                        v-if="can(row as TodoRow, 'rejectNode')"
+                        command="rejectNode"
+                        >{{ $t('pages.system.flowTodo.rejectNode') }}</ElDropdownItem
+                      >
+                      <ElDropdownItem v-if="can(row as TodoRow, 'transfer')" command="transfer">{{
                         $t('pages.system.flowTodo.transfer')
                       }}</ElDropdownItem>
-                      <ElDropdownItem v-if="can(row, 'depute')" command="depute">{{
+                      <ElDropdownItem v-if="can(row as TodoRow, 'depute')" command="depute">{{
                         $t('pages.system.flowTodo.depute')
                       }}</ElDropdownItem>
-                      <ElDropdownItem v-if="can(row, 'addSignature')" command="addSignature">{{
-                        $t('pages.system.flowTodo.addSignature')
-                      }}</ElDropdownItem>
                       <ElDropdownItem
-                        v-if="can(row, 'reductionSignature')"
+                        v-if="can(row as TodoRow, 'addSignature')"
+                        command="addSignature"
+                        >{{ $t('pages.system.flowTodo.addSignature') }}</ElDropdownItem
+                      >
+                      <ElDropdownItem
+                        v-if="can(row as TodoRow, 'reductionSignature')"
                         command="reductionSignature"
                         >{{ $t('pages.system.flowTodo.reductionSignature') }}</ElDropdownItem
                       >
-                      <ElDropdownItem v-if="can(row, 'copy')" command="copy">{{
+                      <ElDropdownItem v-if="can(row as TodoRow, 'copy')" command="copy">{{
                         $t('pages.system.flowTodo.copy')
                       }}</ElDropdownItem>
-                      <ElDropdownItem v-if="can(row, 'terminate')" command="terminate">{{
+                      <ElDropdownItem v-if="can(row as TodoRow, 'terminate')" command="terminate">{{
                         $t('pages.system.flowTodo.terminate')
                       }}</ElDropdownItem>
                     </ElDropdownMenu>
@@ -198,7 +206,11 @@
               :fixed="fixedRight"
             >
               <template #default="{ row }">
-                <ElButton data-gate-action="edit" link type="primary" @click="showHistory(row)"
+                <ElButton
+                  data-gate-action="edit"
+                  link
+                  type="primary"
+                  @click="showHistory(row as FlowTask)"
                   ><ArtSvgIcon icon="ri:file-list-3-line" class="btn-icon" />{{
                     $t('pages.system.flowTodo.progress')
                   }}</ElButton
@@ -291,7 +303,7 @@
           :closable="false"
           :title="t('common.session.loadFailed')"
         >
-          <ElButton data-gate-action="query" @click="showHistory(historyRow)">{{
+          <ElButton data-gate-action="query" @click="historyRow && showHistory(historyRow)">{{
             t('common.session.retry')
           }}</ElButton>
         </ElAlert>
@@ -338,7 +350,8 @@
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { ArrowDown } from '@element-plus/icons-vue'
+  import type { FlowTask, FlowNode, FlowHistory } from '@/api/system-manage'
+  type TodoRow = FlowTask & { buttons: string[]; retrying?: boolean; actionsFailed: boolean }
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
   import { useDictStore } from '@/store/modules/dict'
@@ -382,26 +395,26 @@
   const pendingRetryTaskId = ref('')
   const taskMissing = ref(false)
   let historySeq = 0
-  const historyRow = ref<any>()
+  const historyRow = ref<FlowTask>()
   const historyLoading = ref(false)
   const historyError = ref(false)
 
   const dictStore = useDictStore()
 
   const tab = ref('todo')
-  const todo = ref<any[]>([])
-  const copyList = ref<any[]>([])
+  const todo = ref<TodoRow[]>([])
+  const copyList = ref<FlowTask[]>([])
   const loading = ref(false)
   const historyVisible = ref(false)
-  const history = ref<any[]>([])
+  const history = ref<FlowHistory[]>([])
 
   // 动作对话框
   const opVisible = ref(false)
   const opAction = ref('')
-  const opRow = ref<any>(null)
-  const nodes = ref<any[]>([])
+  const opRow = ref<FlowTask | null>(null)
+  const nodes = ref<FlowNode[]>([])
   const submitting = ref(false)
-  const opForm = reactive<{ message: string; handlers: any[]; nodeCode: string }>({
+  const opForm = reactive<{ message: string; handlers: Array<string | number>; nodeCode: string }>({
     message: '',
     handlers: [],
     nodeCode: ''
@@ -418,14 +431,19 @@
     syncSelected
   } = useUserSelectSearch({
     immediate: false,
-    fetcher: (keyword) => fetchFlowTaskUserSelect(opRow.value?.taskId, keyword)
+    fetcher: (keyword) =>
+      opRow.value ? fetchFlowTaskUserSelect(opRow.value.taskId, keyword) : Promise.resolve([])
   })
 
   // 动作元数据：kind 决定对话框字段，run 分派 API
   const ACTIONS = computed<
     Record<
       string,
-      { title: string; kind: 'message' | 'node' | 'user'; run: (row: any) => Promise<any> }
+      {
+        title: string
+        kind: 'message' | 'node' | 'user'
+        run: (row: FlowTask) => Promise<string | void>
+      }
     >
   >(() => ({
     pass: {
@@ -493,7 +511,7 @@
   }
 
   /** 动作显隐与审批中心共用后端口径（taskButtons）：办理人不是发起人时撤回等动作不出现，点了也不会过 */
-  const can = (row: any, code: string): boolean =>
+  const can = (row: TodoRow, code: string): boolean =>
     Array.isArray(row?.buttons) && row.buttons.includes(code)
   const MORE_ACTIONS = [
     'rejectNode',
@@ -504,9 +522,9 @@
     'copy',
     'terminate'
   ] as const
-  const hasMore = (row: any): boolean => MORE_ACTIONS.some((code) => can(row, code))
+  const hasMore = (row: TodoRow): boolean => MORE_ACTIONS.some((code) => can(row, code))
 
-  const retryActions = async (row: any) => {
+  const retryActions = async (row: TodoRow) => {
     if (row.retrying || loading.value || !todo.value.includes(row)) return
     const seq = loadSeq
     row.retrying = true
@@ -592,7 +610,7 @@
     else loadTodo()
   }
 
-  const open = async (action: string, row: any): Promise<void> => {
+  const open = async (action: string, row: TodoRow): Promise<void> => {
     historyVisible.value = false
     opAction.value = action
     opRow.value = row
@@ -613,7 +631,7 @@
   }
 
   const submitOp = async (): Promise<void> => {
-    if (submitting.value) return
+    if (submitting.value || !opRow.value) return
     if (opKind.value === 'user' && !opForm.handlers.length) {
       ElMessage.warning(t('pages.system.flowTodo.selectUserWarn'))
       return
@@ -641,7 +659,7 @@
     }
   }
 
-  const showHistory = async (row: any): Promise<void> => {
+  const showHistory = async (row: FlowTask): Promise<void> => {
     const seq = ++historySeq
     opVisible.value = false
     historyRow.value = row
@@ -660,12 +678,12 @@
   }
 
   // 字典运行时驱动：状态文案取 flow_status 字典（时间线纯文本场景用），不再手写 map
-  const statusText = (h: any): string =>
+  const statusText = (h: FlowHistory): string =>
     dictStore.getItem(DICT_CODE.FLOW_STATUS, h.flowStatus)?.dictValue ||
     h.skipType ||
     t('pages.system.flowTodo.statusFallback')
 
-  const timelineType = (h: any): 'primary' | 'success' | 'warning' | 'danger' => {
+  const timelineType = (h: FlowHistory): 'primary' | 'success' | 'warning' | 'danger' => {
     const s = String(h.flowStatus)
     if (s === '9' || s === '11') return 'warning'
     if (s === '4' || s === '5') return 'danger'

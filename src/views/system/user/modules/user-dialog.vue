@@ -192,7 +192,12 @@
         </ElCol>
         <ElCol :xs="24" :sm="12">
           <ElFormItem :label="$t('pages.system.user.fields.status')">
-            <ElSwitch v-model="formData.status" :active-value="1" :inactive-value="0" />
+            <ElSwitch
+              v-model="formData.status"
+              :before-change="allowStatusChange"
+              :active-value="1"
+              :inactive-value="0"
+            />
           </ElFormItem>
         </ElCol>
       </ElRow>
@@ -216,9 +221,12 @@
 
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
-  import type { FormInstance, FormRules } from 'element-plus'
+  import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+  import { useUserStore } from '@/store/modules/user'
+  import { wouldDisableSelf } from '../userOrgTreeUtils'
   import { fetchUserDetail, fetchLeaderList, fetchLeaderInfo } from '@/api/user'
-  import { fetchDeptOptions, fetchPostSelect } from '@/api/system-manage'
+  import type { UserVO } from '@/api/user/type'
+  import { fetchDeptOptions, fetchPostSelect, type DeptTreeNode } from '@/api/system-manage'
   import { fetchRoleSelect } from '@/api/role'
   import { useDict } from '@/hooks'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
@@ -227,14 +235,14 @@
   interface Props {
     visible: boolean
     type: string
-    userData?: Record<string, any>
+    userData?: UserVO
     /** 父级保存进行中（防重复提交） */
     saving?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: UserVO): void
   }
 
   const props = defineProps<Props>()
@@ -251,7 +259,7 @@
   })
 
   const formRef = ref<FormInstance>()
-  const deptTree = ref<any[]>([])
+  const deptTree = ref<DeptTreeNode[]>([])
   const postOptions = ref<Array<{ label: string; value: number | string }>>([])
   const roleOptions = ref<Array<{ label: string; value: number | string }>>([])
   const leaderOptions = ref<Array<{ label: string; value: number | string }>>([])
@@ -259,7 +267,7 @@
   const leaderCache = new Map<number | string, { label: string; value: number | string }>()
   let leaderDebounce: ReturnType<typeof setTimeout> | undefined
 
-  const emptyForm = (): Record<string, any> => ({
+  const emptyForm = (): UserVO => ({
     id: undefined,
     username: '',
     nickname: '',
@@ -278,7 +286,14 @@
     status: 1
   })
 
-  const formData = reactive<Record<string, any>>(emptyForm())
+  const formData = reactive<UserVO>(emptyForm())
+  const userStore = useUserStore()
+  const allowStatusChange = () => {
+    if (formData.id == null || Number(formData.status) !== 1) return true
+    if (!wouldDisableSelf([{ id: formData.id }], userStore.getUserInfo.userId, 0)) return true
+    ElMessage.warning(t('c6OrgDict.user.selfDisable'))
+    return false
+  }
 
   const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
     enabled: () => props.visible

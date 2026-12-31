@@ -189,6 +189,9 @@
 
   defineOptions({ name: 'Client' })
 
+  type ClientRow = Awaited<ReturnType<typeof fetchClientPage>>['records'][number]
+  type ClientForm = Parameters<typeof fetchSaveClient>[0]
+
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
@@ -218,7 +221,7 @@
   const dialogType = ref<'add' | 'edit'>('add')
   const submitLoading = ref(false)
   const formRef = ref<FormInstance>()
-  const form = reactive<any>({
+  const form = reactive<ClientForm>({
     id: undefined,
     clientId: '',
     clientName: '',
@@ -375,7 +378,7 @@
     nextTick(() => formRef.value?.clearValidate())
   }
 
-  const openEdit = (row: any): void => {
+  const openEdit = (row: ClientRow): void => {
     dialogType.value = 'edit'
     Object.assign(form, row)
     markClean()
@@ -391,14 +394,14 @@
       try {
         // 提交只带表单字段：编辑时整行带进来的 status/remark/创建时间等不许借道进新建
         // （先编辑一条停用的客户端再新增，会把启停与备注一起带过去）
-        const payload: Record<string, any> = {
+        const payload: ClientForm = {
           clientId: form.clientId,
           clientName: form.clientName,
           captchaEnabled: form.captchaEnabled,
           maxOnline: form.maxOnline,
           tokenTimeout: form.tokenTimeout
         }
-        if (form.id) payload.id = form.id
+        if (form.id != null) payload.id = form.id
         await fetchSaveClient(payload)
         ElMessage.success(t('pages.system.client.saveSuccess'))
         dialogVisible.value = false
@@ -411,7 +414,7 @@
     })
   }
 
-  const toggleStatus = async (row: any): Promise<void> => {
+  const toggleStatus = async (row: ClientRow): Promise<void> => {
     // 启用无风险直接执行；停用后该客户端将无法登录，属危险操作须二次确认
     if (row.status !== 1) {
       try {
@@ -448,7 +451,7 @@
       .catch(() => {})
   }
 
-  const remove = (row: any): void => {
+  const remove = (row: ClientRow): void => {
     confirmRemove(t('pages.system.client.deleteConfirm', { name: row.clientName }), [row.id])
   }
 
@@ -463,7 +466,7 @@
     )
   }
 
-  const getClientMoreItems = (row: any): ButtonMoreItem[] => {
+  const getClientMoreItems = (row: ClientRow): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
     if (hasPerm('sys:client:edit')) {
       items.push({
@@ -486,7 +489,7 @@
     return items
   }
 
-  const handleClientMore = (item: ButtonMoreItem, row: any): void => {
+  const handleClientMore = (item: ButtonMoreItem, row: ClientRow): void => {
     if (item.key === 'toggle') void toggleStatus(row)
     else if (item.key === 'delete') remove(row)
   }

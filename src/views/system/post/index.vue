@@ -74,7 +74,9 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import { fetchGetPostList, fetchSavePost, fetchRemovePost } from '@/api/system-manage'
   import PostDialog from './modules/post-dialog.vue'
-  import { ElMessageBox, ElMessage } from 'element-plus'
+  import { ElMessage } from 'element-plus'
+  import { confirmDangerAction } from '@/utils/ui/confirmDanger'
+  import { analyzePostDeleteImpact, type PostForm, type PostRow } from '../dept/deptTreeUtils'
   import { hasPerm } from '@/utils/permission'
   import { DialogType } from '@/types'
 
@@ -84,7 +86,7 @@
 
   // ===== 查询栏 =====
   const tableRef = ref<{ elTableRef?: { clearSelection: () => void } }>()
-  const selectedRows = ref<any[]>([])
+  const selectedRows = ref<PostRow[]>([])
   const searchForm = ref({
     postName: '',
     postCode: '',
@@ -130,7 +132,7 @@
 
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
-  const currentData = ref<Record<string, any>>({})
+  const currentData = ref<PostForm>({})
   const dialogSaving = ref(false)
 
   const {
@@ -177,7 +179,7 @@
         prop: 'category',
         label: t('pages.system.post.fields.category'),
         width: 120,
-        formatter: (row: CrudRow) => categoryLabel(String(row.category ?? ''))
+        formatter: (row: PostRow) => categoryLabel(String(row.category ?? ''))
       },
       {
         prop: 'sort',
@@ -191,7 +193,7 @@
         width: 168,
         fixed: 'right',
         // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
-        formatter: (row: CrudRow) =>
+        formatter: (row: PostRow) =>
           h('div', [
             hasPerm('sys:post:save')
               ? h(ArtButtonTable, {
@@ -225,7 +227,7 @@
   )
 
   // ===== 查询栏联动 =====
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
+  const handleSearch = async (params: Record<string, unknown>): Promise<void> => {
     // 替换全部查询参数（防旧条件残留），回到第一页并保留用户所选每页条数
     replaceSearchParams({ ...params, pageNum: 1, pageSize: pagination.size || 20 })
     await fetchData()
@@ -241,7 +243,7 @@
     await resetSearchParams()
   }
 
-  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+  const showDialog = (type: DialogType, row?: PostRow): void => {
     dialogType.value = type
     currentData.value = row ? { ...row } : {}
     nextTick(() => {
@@ -249,65 +251,46 @@
     })
   }
 
-  const onSelectionChange = (rows: any[]): void => {
+  const onSelectionChange = (rows: PostRow[]): void => {
     selectedRows.value = rows || []
   }
 
-  const deleteRow = async (row: any): Promise<void> => {
-    try {
-      await ElMessageBox.confirm(
-        t('pages.system.post.deleteConfirm', { name: row.postName || '' }),
-        t('pages.system.post.deletePost'),
-        {
-          confirmButtonText: t('common.confirm'),
-          cancelButtonText: t('common.cancel'),
-          type: 'warning'
-        }
-      )
-    } catch {
-      return
-    }
-    try {
-      await fetchRemovePost(row.id)
-      ElMessage.success(t('pages.system.post.deleteSuccess'))
-      selectedRows.value = []
-      tableRef.value?.elTableRef?.clearSelection()
-      await refreshRemove()
-    } catch {
-      // 业务/网络错误已由 HTTP 拦截器统一提示，防止未捕获 Promise Rejection 泄漏
-    }
-  }
-
-  const deleteSelected = async (): Promise<void> => {
-    if (!selectedRows.value.length) {
+  const deleteRow = (row: PostRow) => removePosts([row])
+  const deleteSelected = () => removePosts(selectedRows.value)
+  const removePosts = async (rows: PostRow[]) => {
+    if (!rows.length) {
       ElMessage.warning(t('pages.system.post.deleteEmpty'))
       return
     }
-    try {
-      await ElMessageBox.confirm(
-        t('pages.system.post.deleteBatchConfirm', { count: selectedRows.value.length }),
-        t('pages.system.post.deletePost'),
-        {
-          confirmButtonText: t('common.confirm'),
-          cancelButtonText: t('common.cancel'),
-          type: 'warning'
-        }
-      )
-    } catch {
+    const ids = rows.map((row) => row.id)
+    const names = analyzePostDeleteImpact(rows).map(({ name, memberCount: count }) => {
+      const members =
+        count === undefined ? t('c6OrgDict.post.unknown') : t('c6OrgDict.post.members', { count })
+      return `${name} (${members})`
+    })
+    if (
+      !(await confirmDangerAction({
+        title: t('pages.system.post.deletePost'),
+        description: t('c6OrgDict.post.impact', { count: ids.length, names: names.join(', ') }),
+        expectedText:
+          ids.length === 1
+            ? rows[0].postCode || rows[0].postName || String(ids[0])
+            : `DELETE ${ids.length}`
+      }))
+    )
       return
-    }
     try {
-      await fetchRemovePost(selectedRows.value.map((row) => row.id))
+      await fetchRemovePost(ids)
       ElMessage.success(t('pages.system.post.deleteSuccess'))
       selectedRows.value = []
       tableRef.value?.elTableRef?.clearSelection()
       await refreshRemove()
     } catch {
-      // 业务/网络错误已由 HTTP 拦截器统一提示，防止未捕获 Promise Rejection 泄漏
+      // The HTTP interceptor reports server-side dependency conflicts.
     }
   }
 
-  const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const handleDialogSubmit = async (form: PostForm): Promise<void> => {
     dialogSaving.value = true
     try {
       await fetchSavePost(form)

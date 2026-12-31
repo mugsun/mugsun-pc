@@ -10,7 +10,19 @@
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData" />
+      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
+        <template #left>
+          <LogWorkbenchActions
+            v-model="searchForm.timeRange"
+            filename="login-log"
+            permission="sys:login-log:list"
+            :columns="columns"
+            :rows="data as CrudRow[]"
+            :loading="loading"
+            @apply="handleSearch(searchForm)"
+          />
+        </template>
+      </ArtTableHeader>
 
       <ArtTable
         :loading="loading"
@@ -102,6 +114,7 @@
     rangeQuery,
     readLogRange
   } from '../log/shared/useLogPage'
+  import LogWorkbenchActions from '../log/shared/LogWorkbenchActions.vue'
   import LogPayloadViewer from '../log/shared/LogPayloadViewer.vue'
   import { fetchLoginLogDetail, fetchLoginLogPage } from '@/api/system-manage'
   import { unlockLoginAccount } from '@/api/log'

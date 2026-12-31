@@ -19,11 +19,17 @@ export interface GisSketchProps {
   attrs?: Record<string, unknown>
 }
 
+export interface GisGeometry {
+  type: string
+  coordinates: unknown
+  geometries?: GisGeometry[]
+}
+
 export interface GisSketchFeature {
   type: 'Feature'
   id: string
   properties: GisSketchProps
-  geometry: { type: string; coordinates: unknown }
+  geometry: GisGeometry
 }
 
 export interface GisSketchLayer {
@@ -60,6 +66,8 @@ export interface GisOverlayRef {
   visible: boolean
   color?: string
   opacity?: number
+  heightOffset?: number
+  wireframe?: boolean
 }
 
 export interface GisSceneSpec {
@@ -146,6 +154,12 @@ export function overlayRefsFromUnknown(raw: unknown): GisOverlayRef[] {
       kind: overlayKind(rec.kind),
       visible: rec.visible !== false,
       color: rec.color,
+      ...(rec.kind === '3dtiles'
+        ? {
+            heightOffset: Number.isFinite(rec.heightOffset) ? rec.heightOffset : undefined,
+            wireframe: rec.wireframe === true
+          }
+        : {}),
       opacity:
         typeof rec.opacity === 'number' && Number.isFinite(rec.opacity) ? rec.opacity : undefined
     })
@@ -201,11 +215,13 @@ export function sketchFeaturesFromLayers(raw: unknown): GisSketchFeature[] {
           label: props.label,
           color: props.color,
           remark: props.remark,
-          text: props.text
+          text: props.text,
+          attrs: props.attrs
         },
         geometry: {
           type: String(feat.geometry.type || 'Point'),
-          coordinates: feat.geometry.coordinates
+          coordinates: feat.geometry.coordinates,
+          geometries: feat.geometry.geometries
         }
       })
     }
@@ -250,7 +266,10 @@ function asFeature(raw: unknown): GisSketchFeature | undefined {
     geometry?: { type?: string; coordinates?: unknown }
   }
   const geom = feat.geometry
-  if (!geom || typeof geom !== 'object' || geom.coordinates == null) {
+  if (!geom || typeof geom !== 'object') return
+  if (
+    geom.type === 'GeometryCollection' ? !Array.isArray(geom.geometries) : geom.coordinates == null
+  ) {
     return undefined
   }
   const geomType = String(geom.type || 'Point')
@@ -286,7 +305,7 @@ function asFeature(raw: unknown): GisSketchFeature | undefined {
           ? (extra.attrs as Record<string, unknown>)
           : undefined
     },
-    geometry: { type: geomType, coordinates: geom.coordinates }
+    geometry: { type: geomType, coordinates: geom.coordinates, geometries: geom.geometries }
   }
 }
 
@@ -311,12 +330,14 @@ export function featuresFromImportJson(raw: unknown): GisSketchFeature[] {
   if (rec.type === 'FeatureCollection' && Array.isArray(rec.features)) {
     return rec.features.map(asFeature).filter((f): f is GisSketchFeature => !!f)
   }
-  const one = asFeature(rec)
+  const one = asFeature(rec.type === 'GeometryCollection' ? { geometry: rec } : rec)
   return one ? [one] : []
 }
 
+let sketchSequence = 0
+
 export function newSketchId(): string {
-  return `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  return `s-${Date.now().toString(36)}-${(++sketchSequence).toString(36)}`
 }
 
 /** 样式对应的瓦片图层（影像注记 = 底图 + 注记叠层；Google/百度/自定义瓦片仅单层） */

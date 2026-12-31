@@ -69,17 +69,19 @@
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
 
+  import type { PostForm } from '../../dept/deptTreeUtils'
+
   interface Props {
     visible: boolean
     type: string
-    postData?: Record<string, any>
+    postData?: PostForm
     /** 父级保存进行中（防重复提交） */
     saving?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: PostForm): void
   }
 
   const props = defineProps<Props>()

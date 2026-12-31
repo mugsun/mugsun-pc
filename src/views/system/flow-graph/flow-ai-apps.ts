@@ -14,13 +14,20 @@ function isFlowAiMockOn(): boolean {
 
 const ALLOWED = new Set(['workflow', 'chatflow'])
 
-function normalize(row: any): FlowAiAppOption | null {
-  if (!row || row.id == null) return null
+interface AppPage {
+  records?: unknown[]
+  data?: { records?: unknown[] }
+}
+function isAppRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+function normalize(row: unknown): FlowAiAppOption | null {
+  if (!isAppRecord(row) || (typeof row.id !== 'string' && typeof row.id !== 'number')) return null
   const appType = String(row.appType || '')
   const status = Number(row.status)
   if (status !== 1 || !ALLOWED.has(appType)) return null
   return {
-    id: row.id as number | string,
+    id: row.id,
     name: String(row.name || row.id),
     appType,
     status,
@@ -37,7 +44,7 @@ export async function loadPublishedAiFlows(signal?: AbortSignal): Promise<FlowAi
   // page 无 status 过滤：多取后前端筛；workflow/chatflow 各拉一页合并
   const pages = await Promise.all(
     ['workflow', 'chatflow'].map((appType) =>
-      request.get<any>({
+      request.get<AppPage>({
         url: '/api/system/ai/app/page',
         signal,
         dedupe: false,
@@ -48,7 +55,8 @@ export async function loadPublishedAiFlows(signal?: AbortSignal): Promise<FlowAi
   const seen = new Set<string>()
   const out: FlowAiAppOption[] = []
   for (const res of pages) {
-    const records = (res?.records ?? res?.data?.records ?? []) as any[]
+    const records = res?.records ?? res?.data?.records
+    if (!Array.isArray(records)) continue
     for (const row of records) {
       const opt = normalize(row)
       if (!opt) continue

@@ -7,7 +7,7 @@
       :items="searchItems"
       :span="6"
       :button-left-limit="0"
-      @search="handleSearch"
+      @search="expandMatches"
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
@@ -43,15 +43,44 @@
         </template>
       </ArtTableHeader>
 
+      <div class="dept-controls">
+        <span>{{ $t('c6OrgDict.dept.expand') }}</span>
+        <ElRadioGroup v-model="expandLevel" size="small" :aria-label="$t('c6OrgDict.dept.expand')">
+          <ElRadioButton :value="1">1</ElRadioButton>
+          <ElRadioButton :value="2">2</ElRadioButton>
+          <ElRadioButton value="all">{{ $t('c6OrgDict.dept.all') }}</ElRadioButton>
+        </ElRadioGroup>
+        <ElButton
+          v-if="searched"
+          link
+          type="primary"
+          data-gate-action="query"
+          @click="handleResetSearch"
+        >
+          <ArtSvgIcon icon="ri:close-line" class="btn-icon" />
+          {{ $t('c6OrgDict.dept.reset') }}
+        </ElButton>
+      </div>
+      <ElAlert
+        v-if="failed"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton link data-gate-action="query" @click="reloadAll">{{
+          $t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
+
       <!-- 树表为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下深层节点被切断且不可达（同 track/user 修法） -->
       <div v-loading="loading" class="dept-table-wrap">
         <ElTable
           ref="tableRef"
-          :data="treeData"
+          :data="visibleTree"
           height="100%"
           row-key="id"
-          default-expand-all
+          :expand-row-keys="expandedKeys"
           :border="isBorder"
           :stripe="isZebra"
           :size="tableSize"
@@ -74,14 +103,14 @@
             show-overflow-tooltip
           />
           <ElTableColumn :label="$t('pages.system.dept.fields.category')" width="80">
-            <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
+            <template v-slot:default="{ row }">{{ categoryLabel(row.category) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.dept.fields.leader')"
             min-width="84"
             show-overflow-tooltip
           >
-            <template #default="{ row }">{{ row.leaderName || '—' }}</template>
+            <template v-slot:default="{ row }">{{ row.leaderName || '—' }}</template>
           </ElTableColumn>
           <ElTableColumn
             prop="sort"
@@ -95,14 +124,14 @@
             width="168"
             class-name="tabular-nums"
           >
-            <template #default="{ row }">{{ formatTableTime(row.createTime) }}</template>
+            <template v-slot:default="{ row }">{{ formatTableTime(row.createTime) }}</template>
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.dept.fields.operation')"
             width="216"
             :fixed="narrow ? false : 'right'"
           >
-            <template #default="{ row }">
+            <template v-slot:default="{ row }">
               <ElButton
                 data-gate-action="create"
                 v-perm="'sys:dept:save'"
@@ -152,7 +181,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, onMounted } from 'vue'
+  import { computed, ref, onMounted, watch } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -167,7 +196,17 @@
     fetchRemoveDept
   } from '@/api/system-manage'
   import DeptDialog from './modules/dept-dialog.vue'
-  import { ElMessageBox, ElMessage } from 'element-plus'
+  import { ElMessage, type TableInstance } from 'element-plus'
+  import { confirmDangerAction } from '@/utils/ui/confirmDanger'
+  import {
+    analyzeDeptDeleteImpact,
+    collectExpandedKeysByLevel,
+    filterDeptTreeWithAncestors,
+    selectedDeptRoots,
+    type DeptForm,
+    type DeptNode,
+    type ExpandLevel
+  } from './deptTreeUtils'
   import { DialogType } from '@/types'
   import { formatTableTime } from '@/utils/date'
 
@@ -182,8 +221,8 @@
   }))
 
   // ===== 查询栏 =====
-  const tableRef = ref()
-  const selectedRows = ref<any[]>([])
+  const tableRef = ref<TableInstance>()
+  const selectedRows = ref<DeptNode[]>([])
   const searchForm = ref({
     deptName: '',
     fullName: ''
@@ -207,29 +246,44 @@
       props: { placeholder: t('pages.system.dept.placeholder.fullName'), clearable: true }
     }
   ])
-  const searched = computed(() => !!searchForm.value.deptName || !!searchForm.value.fullName)
+  const searched = computed(
+    () => !!searchForm.value.deptName?.trim() || !!searchForm.value.fullName?.trim()
+  )
   const emptyText = computed(() =>
     searched.value ? t('pages.system.dept.emptySearch') : t('pages.system.dept.emptyList')
   )
   const categoryLabel = (value: string) =>
     categoryOptions.value.find((item) => item.value === value)?.label || '—'
 
-  const treeData = ref<any[]>([])
+  const treeData = ref<DeptNode[]>([])
   const deptOptions = ref<Array<{ label: string; value: string }>>([])
   const leaderOptions = ref<Array<{ label: string; value: string }>>([])
   const loading = ref(true)
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
-  const currentData = ref<Record<string, any>>({})
+  const currentData = ref<DeptNode>({})
   const dialogSaving = ref(false)
 
-  // 查询条件以 searchForm 为唯一事实源（v-model 已同步），CRUD 刷新后过滤仍生效
-  const currentParams = (): Record<string, any> | undefined => {
-    const params: Record<string, any> = {}
-    if (searchForm.value.deptName) params.deptName = searchForm.value.deptName
-    if (searchForm.value.fullName) params.fullName = searchForm.value.fullName
-    return Object.keys(params).length ? params : undefined
+  const failed = ref(false)
+  const expandLevel = ref<ExpandLevel>('all')
+  const visibleTree = computed(() =>
+    filterDeptTreeWithAncestors(
+      treeData.value,
+      searchForm.value.deptName ?? '',
+      searchForm.value.fullName ?? ''
+    )
+  )
+  const expandedKeys = computed(() =>
+    collectExpandedKeysByLevel(visibleTree.value, expandLevel.value).map(String)
+  )
+  const expandMatches = () => {
+    if (searched.value) expandLevel.value = 'all'
   }
+  watch(visibleTree, () => {
+    tableRef.value?.clearSelection()
+    selectedRows.value = []
+    expandMatches()
+  })
 
   const loadOptions = async (): Promise<void> => {
     const [depts, leaders] = await Promise.all([
@@ -242,10 +296,11 @@
 
   const loadData = async (): Promise<void> => {
     loading.value = true
+    failed.value = false
     try {
-      treeData.value = (await fetchDeptTree(currentParams())) || []
-      selectedRows.value = []
-      tableRef.value?.clearSelection?.()
+      treeData.value = (await fetchDeptTree()) || []
+    } catch {
+      failed.value = true
     } finally {
       loading.value = false
     }
@@ -257,67 +312,66 @@
 
   onMounted(reloadAll)
 
-  // ===== 查询栏联动 =====
-  const handleSearch = async (): Promise<void> => {
-    // 后端过滤命中节点及其祖先后重新建树
-    await loadData()
+  const handleResetSearch = () => {
+    searchForm.value = { deptName: '', fullName: '' }
   }
 
-  const handleResetSearch = async (): Promise<void> => {
-    searchForm.value = {
-      deptName: '',
-      fullName: ''
-    }
-    await loadData()
-  }
-
-  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+  const showDialog = (type: DialogType, row?: DeptNode): void => {
     dialogType.value = type
     currentData.value = type === 'add' ? { parentId: row?.id ?? 0 } : { ...row }
     dialogVisible.value = true
   }
 
-  const onSelectionChange = (rows: any[]): void => {
+  const onSelectionChange = (rows: DeptNode[]): void => {
     selectedRows.value = rows
   }
 
-  const deleteRow = (row: any): void => {
-    ElMessageBox.confirm(t('pages.system.dept.deleteConfirm'), t('pages.system.dept.deleteDept'), {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning'
-    })
-      .then(async () => {
-        await fetchRemoveDept(row.id)
-        ElMessage.success(t('pages.system.dept.deleteSuccess'))
-        reloadAll()
-      })
-      .catch(() => {})
-  }
-
-  const deleteSelected = (): void => {
-    if (!selectedRows.value.length) {
+  const deleteRow = (row: DeptNode) => removeDepts([row])
+  const deleteSelected = () => removeDepts(selectedRows.value)
+  const removeDepts = async (rows: DeptNode[]) => {
+    const ids = rows.flatMap((row) => (row.id == null ? [] : [row.id]))
+    if (!ids.length || ids.length !== rows.length) {
       ElMessage.warning(t('pages.system.dept.deleteEmpty'))
       return
     }
-    ElMessageBox.confirm(
-      t('pages.system.dept.deleteBatchConfirm', { count: selectedRows.value.length }),
-      t('pages.system.dept.deleteDept'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
+    const roots = selectedDeptRoots(treeData.value, new Set(ids.map(String)))
+    const impacts = roots.map(analyzeDeptDeleteImpact)
+    const descendants = impacts.flatMap((impact) => impact.descendantNames)
+    const known = impacts.reduce((sum, impact) => sum + impact.memberCount, 0)
+    const unknown = impacts.reduce((sum, impact) => sum + impact.unknownCount, 0)
+    const names = rows.map((row) => row.deptName || row.fullName || String(row.id))
+    const description = [
+      t('c6OrgDict.dept.impact', {
+        count: ids.length,
+        names: names.join(', '),
+        children: descendants.length
+      }),
+      descendants.length
+        ? t('c6OrgDict.dept.children', { names: descendants.slice(0, 5).join(', ') })
+        : '',
+      t('c6OrgDict.dept.members', { count: known }),
+      unknown ? t('c6OrgDict.dept.unknown', { count: unknown }) : ''
+    ]
+      .filter(Boolean)
+      .join(' ')
+    if (
+      !(await confirmDangerAction({
+        title: t('pages.system.dept.deleteDept'),
+        description,
+        expectedText: ids.length === 1 ? names[0] : `DELETE ${ids.length}`
+      }))
     )
-      .then(async () => {
-        await fetchRemoveDept(selectedRows.value.map((row) => row.id))
-        ElMessage.success(t('pages.system.dept.deleteSuccess'))
-        reloadAll()
-      })
-      .catch(() => {})
+      return
+    try {
+      await fetchRemoveDept(ids)
+      ElMessage.success(t('pages.system.dept.deleteSuccess'))
+      await reloadAll()
+    } catch {
+      // The server remains authoritative for dependencies.
+    }
   }
 
-  const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const handleDialogSubmit = async (form: DeptForm): Promise<void> => {
     dialogSaving.value = true
     try {
       await fetchSaveDept(form)
@@ -337,6 +391,15 @@
   .dept-page :deep(.art-table-card > .el-card__body) {
     display: flex;
     flex-direction: column;
+  }
+
+  .dept-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+    color: var(--el-text-color-regular);
   }
 
   .dept-header {
