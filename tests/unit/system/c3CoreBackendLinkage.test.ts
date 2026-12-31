@@ -391,8 +391,8 @@ describe('workbench', () => {
       '81'
     )
     expect(document.querySelector('.unread-pill')?.textContent?.trim()).toBe('42')
-    await click('[data-test="todo-list"] li')
-    await click('[data-test="notice-list"] li')
+    await click('[data-test="todo-list"] li > button')
+    await click('[data-test="notice-list"] li > button')
     expect(router.push.mock.calls).toEqual([
       [{ path: '/system/flow-todo', query: { taskId: '1' } }],
       [{ path: '/system/my-notice', query: { noticeId: 'n1' } }]

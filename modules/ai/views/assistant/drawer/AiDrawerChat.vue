@@ -336,7 +336,7 @@
     activeId.value = null
     activeSession.value = null
     messages.value = []
-    senderRef.value?.focus?.('end')
+    nextTick(() => senderRef.value?.focus?.('end'))
   }
 
   async function ensureSession(acceptDraft?: () => void): Promise<boolean> {
@@ -402,7 +402,44 @@
   }
 
   // —— 输入 ——
-  watch(activeId, () => nextTick(onSenderChange), { flush: 'post' })
+  type SwapFocusTarget = { kind: 'editor' } | { kind: 'chip'; index: number } | null
+  let pendingSwapFocus: SwapFocusTarget = null
+  watch(
+    activeId,
+    () => {
+      const active =
+        typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null
+      if (!active || !composerRef.value?.contains(active)) return
+      if (active.isContentEditable || active.tagName === 'TEXTAREA') {
+        pendingSwapFocus = { kind: 'editor' }
+        return
+      }
+      const chips = Array.from(
+        composerRef.value.querySelectorAll<HTMLElement>('.ai-dchat__chips button')
+      )
+      const index = chips.indexOf(active)
+      if (index >= 0) pendingSwapFocus = { kind: 'chip', index }
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    activeId,
+    async () => {
+      await nextTick()
+      onSenderChange()
+      const restore = pendingSwapFocus
+      pendingSwapFocus = null
+      if (!restore) return
+      if (restore.kind === 'editor') {
+        senderRef.value?.focus?.('end')
+      } else {
+        composerRef.value
+          ?.querySelectorAll<HTMLElement>('.ai-dchat__chips button')
+          [restore.index]?.focus()
+      }
+    },
+    { flush: 'post' }
+  )
   function onSenderChange() {
     const v = senderRef.value?.getModelValue?.()
     senderEmpty.value = !v?.text?.trim()

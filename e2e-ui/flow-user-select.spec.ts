@@ -34,6 +34,15 @@ async function mockFlow(page: Page, opts: { deny?: boolean } = {}) {
   await page.route('**/api/system/flow/my-todo**', (r) =>
     r.fulfill(json({ code: 200, msg: 'ok', data: [TASK] }))
   )
+  await page.route('**/api/system/flow/task/batch-actions**', (r) =>
+    r.fulfill(
+      json({
+        code: 200,
+        msg: 'ok',
+        data: { [TASK.taskId]: ['pass', 'reject', 'transfer', 'depute', 'copy'] }
+      })
+    )
+  )
   await page.route('**/api/system/flow/task-buttons**', (r) =>
     r.fulfill(
       json({ code: 200, msg: 'ok', data: ['pass', 'reject', 'transfer', 'depute', 'copy'] })

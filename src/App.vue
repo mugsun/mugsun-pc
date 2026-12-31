@@ -35,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+  import { defineAsyncComponent } from 'vue'
   import { useUserStore } from './store/modules/user'
   import { systemUpgrade } from './utils/sys'
   import { toggleTransition } from './utils/ui/animation'
@@ -43,8 +44,13 @@
   import { initializeTheme } from './hooks/core/useTheme'
   import { installElementPlusA11yObserver } from './utils/sys/a11y'
   import { startVersionCheck, stopVersionCheck } from './utils/sys/version-check'
-  import ArtNetworkBanner from './components/core/layouts/art-network-banner/index.vue'
-  import ArtSessionIdleModal from './components/core/layouts/art-session-idle-modal/index.vue'
+
+  const ArtNetworkBanner = defineAsyncComponent(
+    () => import('./components/core/layouts/art-network-banner/index.vue')
+  )
+  const ArtSessionIdleModal = defineAsyncComponent(
+    () => import('./components/core/layouts/art-session-idle-modal/index.vue')
+  )
 
   const userStore = useUserStore()
   const { language } = storeToRefs(userStore)

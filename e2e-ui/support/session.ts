@@ -20,7 +20,11 @@ const INFO = {
   buttons: ['*:*:*'],
   perms: ['*:*:*'],
   permissions: ['*:*:*'],
-  menus: null
+  menus: null,
+  gisEnabled: true,
+  aiEnabled: true,
+  trackEnabled: true,
+  cloudEnabled: true
 }
 const ROW = {
   id: '1',
@@ -67,8 +71,37 @@ export async function mockAll(page: Page) {
         return r.fulfill(
           ok({ enabled: true, providers: [{ code: 'mock', configured: true, enabled: true }] })
         )
+      // 工作台概览与快捷入口：与后端真实契约对齐（shortcuts 为 JSON 字符串或空串，overview 为聚合对象）
+      if (u.includes('/system/workbench/shortcuts')) return r.fulfill(ok(''))
+      if (u.includes('/system/workbench/overview'))
+        return r.fulfill(
+          ok({
+            userCount: 12,
+            deptCount: 4,
+            roleCount: 3,
+            todoCount: 1,
+            noticeUnread: 1,
+            todayLoginCount: 5,
+            todayOperCount: 8,
+            logAvailable: true,
+            myRecentOps: [],
+            charts: {
+              userStatus: [{ name: '正常', key: '1', value: 12 }],
+              deptUser: [{ name: '研发部', value: 8 }],
+              activity7d: [{ date: '2026-01-01', loginCount: 5, operCount: 8 }]
+            }
+          })
+        )
+      // 报表列表：parseCharts 严格校验单图字段（reportName / reportKey / chartType）
+      if (/\/system\/report\/list\b/.test(u))
+        return r.fulfill(
+          ok([{ ...ROW, reportName: 'mock', reportKey: 'user_stats', chartType: 'bar' }])
+        )
+      // 通知公告详情：CR1-04 严格校验 allVisible 为 0 或 1 且 scopeList 为数组
+      if (u.includes('/system/notice/detail'))
+        return r.fulfill(ok({ ...ROW, allVisible: 1, scopeList: [] }))
       // 返回纯数组的 /list 接口（ElTable 直接消费数组，避免被分页包装对象触发 data is not iterable）
-      if (/\/system\/(gen|job|report)\/list\b/.test(u)) return r.fulfill(ok([ROW]))
+      if (/\/system\/(gen|job)\/list\b/.test(u)) return r.fulfill(ok([ROW]))
       if (/\/(page|list)\b/.test(u))
         return r.fulfill(
           ok({ records: [ROW], list: [ROW], rows: [ROW], total: 1, current: 1, size: 10 })

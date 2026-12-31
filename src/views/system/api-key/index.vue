@@ -489,14 +489,14 @@
     {
       prop: 'accessKey',
       label: 'AccessKey',
-      minWidth: 96,
+      minWidth: 88,
       className: 'font-mono-code',
       showOverflowTooltip: true
     },
     {
       prop: 'secretKey',
       label: 'SecretKey',
-      minWidth: 116,
+      minWidth: 108,
       className: 'font-mono-code',
       useSlot: true
     },
@@ -511,7 +511,7 @@
     {
       prop: 'apiPath',
       label: t('pages.system.apiKey.colPath'),
-      minWidth: 88,
+      minWidth: 82,
       className: 'font-mono-code',
       showOverflowTooltip: true,
       useSlot: true
@@ -533,7 +533,7 @@
     {
       prop: 'operation',
       label: t('pages.system.apiKey.colOperation'),
-      width: 160,
+      width: 188,
       fixed: narrow.value ? false : 'right',
       useSlot: true
     }

@@ -43,6 +43,7 @@
 
     <ElAlert
       v-if="overviewState.failed || shortcutsState.failed"
+      class="console-partial-alert"
       type="warning"
       :closable="false"
       :title="t('pages.dashboard.console.partialFailure')"
@@ -201,23 +202,17 @@
             />
 
             <ul v-if="!todoLoading && todoList.length" class="queue-list" data-test="todo-list">
-              <li
-                v-for="item in todoList"
-                :key="item.taskId"
-                role="button"
-                tabindex="0"
-                @keydown.enter.prevent="openTask(item.taskId)"
-                @keydown.space.prevent="openTask(item.taskId)"
-                @click="openTask(item.taskId)"
-              >
-                <div class="queue-item__main">
-                  <span class="queue-dot queue-dot--todo" aria-hidden="true"></span>
-                  <span class="queue-item__title">{{ item.flowName }} · {{ item.nodeName }}</span>
-                  <span v-if="item.businessId" class="mono-chip">#{{ item.businessId }}</span>
-                </div>
-                <span class="queue-item__meta tabular-nums">{{
-                  fmtRelative(item.createTime)
-                }}</span>
+              <li v-for="item in todoList" :key="item.taskId">
+                <button type="button" class="queue-row-btn" @click="openTask(item.taskId)">
+                  <span class="queue-item__main">
+                    <span class="queue-dot queue-dot--todo" aria-hidden="true"></span>
+                    <span class="queue-item__title">{{ item.flowName }} · {{ item.nodeName }}</span>
+                    <span v-if="item.businessId" class="mono-chip">#{{ item.businessId }}</span>
+                  </span>
+                  <span class="queue-item__meta tabular-nums">{{
+                    fmtRelative(item.createTime)
+                  }}</span>
+                </button>
               </li>
             </ul>
           </template>
@@ -347,30 +342,24 @@
             class="notice-list"
             data-test="notice-list"
           >
-            <li
-              v-for="n in noticeList"
-              :key="n.id"
-              role="button"
-              tabindex="0"
-              @keydown.enter.prevent="openNotice(n.id)"
-              @keydown.space.prevent="openNotice(n.id)"
-              @click="openNotice(n.id)"
-            >
-              <div class="notice-title-row">
-                <ElTag
-                  v-if="n.isTop === 1"
-                  type="danger"
-                  size="small"
-                  disable-transitions
-                  class="top-tag"
-                >
-                  {{ $t('pages.dashboard.console.topTag') }}
-                </ElTag>
-                <span class="notice-title-text" :title="n.title">{{ n.title }}</span>
-              </div>
-              <span class="notice-time tabular-nums">{{
-                fmtRelative(n.releaseTime || n.createTime)
-              }}</span>
+            <li v-for="n in noticeList" :key="n.id">
+              <button type="button" class="notice-row-btn" @click="openNotice(n.id)">
+                <span class="notice-title-row">
+                  <ElTag
+                    v-if="n.isTop === 1"
+                    type="danger"
+                    size="small"
+                    disable-transitions
+                    class="top-tag"
+                  >
+                    {{ $t('pages.dashboard.console.topTag') }}
+                  </ElTag>
+                  <span class="notice-title-text" :title="n.title">{{ n.title }}</span>
+                </span>
+                <span class="notice-time tabular-nums">{{
+                  fmtRelative(n.releaseTime || n.createTime)
+                }}</span>
+              </button>
             </li>
           </ul>
         </section>
@@ -604,6 +593,17 @@
       border-radius: 10px !important;
     }
 
+    .console-partial-alert {
+      --el-alert-bg-color: color-mix(in srgb, var(--el-color-warning) 10%, var(--el-bg-color));
+
+      border: 1px solid color-mix(in srgb, var(--el-color-warning) 32%, transparent);
+
+      :deep(.el-alert__title),
+      :deep(.el-alert__icon) {
+        color: color-mix(in srgb, var(--el-color-warning-dark-2) 68%, var(--el-color-black));
+      }
+    }
+
     /* 修复双行标题时 [顶] 标签居中悬空问题：顶齐第一行 */
     .notice-title-row {
       display: flex;
@@ -612,8 +612,8 @@
       min-width: 0;
     }
 
-    .queue-list li[role='button']:focus-visible,
-    .notice-list li[role='button']:focus-visible {
+    .queue-row-btn:focus-visible,
+    .notice-row-btn:focus-visible {
       outline: 2px solid var(--el-color-primary);
       outline-offset: -2px;
       background: var(--art-hover-color);
@@ -621,6 +621,21 @@
   }
 
   html.dark .console-page {
+    .console-partial-alert {
+      --el-alert-bg-color: color-mix(
+        in srgb,
+        var(--el-color-warning) 14%,
+        var(--el-bg-color-overlay)
+      );
+
+      border-color: color-mix(in srgb, var(--el-color-warning) 36%, transparent);
+
+      :deep(.el-alert__title),
+      :deep(.el-alert__icon) {
+        color: color-mix(in srgb, var(--el-color-warning) 62%, var(--el-color-white));
+      }
+    }
+
     .art-card {
       box-shadow:
         var(--art-card-shadow),

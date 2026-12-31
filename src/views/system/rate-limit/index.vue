@@ -837,6 +837,7 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
+    overflow: visible;
   }
 
   .rl-tabs :deep(.el-tab-pane) {
@@ -919,12 +920,18 @@
   @media (width <= 640px) {
     .rl-toolbar,
     .rl-filters {
+      box-sizing: border-box;
       width: 100%;
       min-width: 0;
     }
 
+    .rl-toolbar {
+      padding-inline: 2px;
+    }
+
     .rl-input,
     .rl-select {
+      box-sizing: border-box;
       width: 100%;
       min-width: 0;
       max-width: 100%;

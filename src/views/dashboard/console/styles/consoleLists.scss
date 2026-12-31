@@ -9,26 +9,37 @@
     list-style: none;
 
     li {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-      justify-content: space-between;
-      padding: 9px 8px;
       margin: 0 -8px;
-      cursor: pointer;
       border-bottom: 1px solid var(--default-border);
-      border-radius: 6px;
-      transition:
-        background-color 0.15s ease,
-        border-color 0.15s ease;
+      transition: border-color 0.15s ease;
 
       &:last-child {
         border-bottom: none;
       }
 
+      &:has(.queue-row-btn:hover) {
+        border-bottom-color: transparent;
+      }
+    }
+
+    .queue-row-btn {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 9px 8px;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      background: transparent;
+      border: 0;
+      border-radius: 6px;
+      transition: background-color 0.15s ease;
+
       &:hover {
         background-color: var(--art-hover-color);
-        border-bottom-color: transparent;
 
         .queue-item__title {
           color: var(--art-primary-text);
@@ -37,10 +48,24 @@
     }
 
     &.ops-list li {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 8px;
       cursor: default;
+      border-radius: 6px;
+      transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
 
-      &:hover .queue-item__title {
-        color: var(--art-gray-800);
+      &:hover {
+        background-color: var(--art-hover-color);
+        border-bottom-color: transparent;
+
+        .queue-item__title {
+          color: var(--art-gray-800);
+        }
       }
     }
   }
@@ -181,25 +206,36 @@
     list-style: none;
 
     li {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      padding: 9px 8px;
       margin: 0 -8px;
-      cursor: pointer;
       border-bottom: 1px solid var(--default-border);
-      border-radius: 6px;
-      transition:
-        background-color 0.15s ease,
-        border-color 0.15s ease;
+      transition: border-color 0.15s ease;
 
       &:last-child {
         border-bottom: none;
       }
 
+      &:has(.notice-row-btn:hover) {
+        border-bottom-color: transparent;
+      }
+    }
+
+    .notice-row-btn {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+      padding: 9px 8px;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      background: transparent;
+      border: 0;
+      border-radius: 6px;
+      transition: background-color 0.15s ease;
+
       &:hover {
         background-color: var(--art-hover-color);
-        border-bottom-color: transparent;
 
         .notice-title-text {
           color: var(--art-primary-text);

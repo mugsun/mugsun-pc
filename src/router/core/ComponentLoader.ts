@@ -12,11 +12,39 @@ export class ComponentLoader {
   private modules: Record<string, () => Promise<any>>
 
   constructor() {
-    const core = import.meta.glob('../../views/**/*.vue')
-    const gis = import.meta.glob('../../../modules/gis/views/**/*.vue')
-    const track = import.meta.glob('../../../modules/track/views/**/*.vue')
-    const ai = import.meta.glob('../../../modules/ai/views/**/*.vue')
-    const cloud = import.meta.glob('../../../modules/cloud/views/**/*.vue')
+    // 排除页面私有子目录（components/modules/shared/drawer），避免非路由子组件被拆成独立入口并膨胀首屏清单
+    const core = import.meta.glob([
+      '../../views/**/*.vue',
+      '!../../views/**/components/**/*.vue',
+      '!../../views/**/modules/**/*.vue',
+      '!../../views/**/shared/**/*.vue',
+      '!../../views/**/drawer/**/*.vue'
+    ])
+    const gis = import.meta.glob([
+      '../../../modules/gis/views/**/*.vue',
+      '!../../../modules/gis/views/**/components/**/*.vue',
+      '!../../../modules/gis/views/**/modules/**/*.vue',
+      '!../../../modules/gis/views/**/shared/**/*.vue'
+    ])
+    const track = import.meta.glob([
+      '../../../modules/track/views/**/*.vue',
+      '!../../../modules/track/views/**/components/**/*.vue',
+      '!../../../modules/track/views/**/modules/**/*.vue',
+      '!../../../modules/track/views/**/shared/**/*.vue'
+    ])
+    const ai = import.meta.glob([
+      '../../../modules/ai/views/**/*.vue',
+      '!../../../modules/ai/views/**/components/**/*.vue',
+      '!../../../modules/ai/views/**/modules/**/*.vue',
+      '!../../../modules/ai/views/**/shared/**/*.vue',
+      '!../../../modules/ai/views/**/drawer/**/*.vue'
+    ])
+    const cloud = import.meta.glob([
+      '../../../modules/cloud/views/**/*.vue',
+      '!../../../modules/cloud/views/**/components/**/*.vue',
+      '!../../../modules/cloud/views/**/modules/**/*.vue',
+      '!../../../modules/cloud/views/**/shared/**/*.vue'
+    ])
     this.modules = { ...core }
     for (const [k, loader] of Object.entries(gis)) {
       const rel = k.replace('../../../modules/gis/views', '../../views/gis')

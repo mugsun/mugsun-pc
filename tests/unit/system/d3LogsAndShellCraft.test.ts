@@ -36,6 +36,7 @@ const api = vi.hoisted(() => ({
   save: vi.fn(),
   shortcuts: vi.fn(),
   createSession: vi.fn(),
+  sessions: vi.fn(async () => ({ records: [] as Array<{ id: number | string; title: string }> })),
   stream: vi.fn()
 }))
 vi.mock('@vueuse/core', async (importOriginal) => ({
@@ -86,7 +87,8 @@ vi.mock('../../../modules/ai/api', () => ({
   fetchAiChatStop: vi.fn(async () => {}),
   fetchAiChatStream: api.stream,
   fetchAiModelPage: async () => ({ records: [{ id: 1 }] }),
-  fetchAiSessionPage: async () => ({ records: [] }),
+  fetchAiSessionPage: api.sessions,
+  fetchAiMessageList: async () => [],
   fetchAiKnowledgePage: async () => ({ records: [] })
 }))
 vi.mock('vue-element-plus-x', async () => {
@@ -99,14 +101,19 @@ vi.mock('vue-element-plus-x', async () => {
       emits: ['submit', 'change'],
       setup(_, { expose, emit }) {
         const text = ref('')
+        const el = ref<HTMLTextAreaElement | null>(null)
         expose({
           getModelValue: () => ({ text: text.value }),
           onClear: () => {
             text.value = ''
+          },
+          focus: () => {
+            el.value?.focus()
           }
         })
         return () =>
           h('textarea', {
+            ref: el,
             value: text.value,
             onInput: (e: Event) => {
               text.value = (e.target as HTMLTextAreaElement).value
@@ -499,15 +506,14 @@ describe('D3 壳层交互', () => {
     mount(ConsolePage)
     await flush()
     expect(find('.quick-item').textContent).toContain(zh.pages.dashboard.console.catalog.myNotice)
-    for (const [list, path, key] of [
-      ['todo', '/system/flow-todo', 'Enter'],
-      ['notice', '/system/my-notice', ' ']
+    for (const [list, path] of [
+      ['todo', '/system/flow-todo'],
+      ['notice', '/system/my-notice']
     ]) {
-      const el = find('[data-test="' + list + '-list"] li[role="button"]')
+      const el = find('[data-test="' + list + '-list"] li > button[type="button"]')
+      expect(el.closest('li')?.getAttribute('role')).toBeNull()
       expect(el.tabIndex).toBe(0)
-      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
-      el.dispatchEvent(event)
-      expect(event.defaultPrevented).toBe(true)
+      el.click()
       expect(push).toHaveBeenLastCalledWith({
         path,
         query: path === '/system/flow-todo' ? { taskId: '1' } : { noticeId: '1' }
@@ -587,6 +593,23 @@ describe('D3 AI 对话', () => {
     expect(api.createSession).toHaveBeenCalledTimes(2)
     expect(api.stream).toHaveBeenCalledOnce()
     expect(input.value).toBe('')
+  })
+  it('首次加载会话切换 KeepAlive XSender 实例时不丢失输入框焦点', async () => {
+    let resolveSessions!: (value: { records: Array<{ id: number; title: string }> }) => void
+    api.sessions.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSessions = resolve
+      })
+    )
+    mount(AiDrawerChat)
+    await flush()
+    const initialInput = find('textarea')
+    expect(document.activeElement).toBe(initialInput)
+    resolveSessions({ records: [{ id: 9, title: 'History' }] })
+    await flush()
+    const swappedInput = find('textarea')
+    expect(swappedInput).not.toBe(initialInput)
+    expect(document.activeElement).toBe(swappedInput)
   })
 })
 
