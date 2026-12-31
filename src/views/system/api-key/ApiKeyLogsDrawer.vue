@@ -38,12 +38,10 @@
         t('c5CloudOpen.keys.retry')
       }}</ElButton>
     </ElAlert>
-    <ElTable
-      v-else
-      :data="logRows"
-      v-loading="logLoading"
-      :empty-text="$t('pages.system.apiKey.empty')"
-    >
+    <ElTable v-else :data="logRows" v-loading="logLoading">
+      <template #empty>
+        <span v-if="!logLoading">{{ $t('pages.system.apiKey.empty') }}</span>
+      </template>
       <ElTableColumn
         prop="method"
         :label="$t('pages.system.apiKey.method')"

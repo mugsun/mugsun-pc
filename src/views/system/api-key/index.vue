@@ -212,7 +212,8 @@
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import { ref, reactive, computed, onDeactivated, onBeforeUnmount, watch } from 'vue'
-  import { useIntervalFn, useWindowSize } from '@vueuse/core'
+  import { useWindowSize } from '@vueuse/core'
+  import { useApiKeyClock } from './useApiKeyClock'
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
   import ArtButtonMore, {
@@ -245,10 +246,7 @@
 
   const logs = ref<InstanceType<typeof ApiKeyLogsDrawer>>()
   const loadDetail = (id: string | number) => fetchApiKeyLogDetail(id)
-  const clock = ref(Date.now())
-  useIntervalFn(() => {
-    clock.value = Date.now()
-  }, 30_000)
+  const clock = useApiKeyClock()
   const summaryStates = ['expiring', 'expired', 'permanent'] as const
   const moreActions = computed<ButtonMoreItem[]>(() => {
     const items: ButtonMoreItem[] = []

@@ -1,3 +1,4 @@
+import type { RoleForm } from '@/api/role/type'
 import {
   isButton,
   permissionCode,
@@ -7,7 +8,11 @@ import {
 
 export { permissionCode, type MenuNode }
 
-// Reject malformed or ambiguous node keys before applying any selection to ElTree.
+export type RoleRow = ApiRow<'SysRole'>
+export type RoleDialogRow = Partial<ApiEntity<'SysRole'>>
+export type RoleDialogForm = Pick<RoleForm, 'id'> & Required<Omit<RoleForm, 'id'>>
+
+// Reject malformed or ambiguous node keys before applying selections to ElTree.
 export function checkedGrantTree(value: unknown): MenuNode[] {
   const seen = new Set<string>()
   function valid(nodes: unknown): nodes is MenuNode[] {
@@ -16,7 +21,7 @@ export function checkedGrantTree(value: unknown): MenuNode[] {
       nodes.every((node: unknown) => {
         if (!node || typeof node !== 'object' || !('id' in node)) return false
         const { id } = node
-        if (typeof id !== 'string' && typeof id !== 'number') return false
+        if (typeof id !== 'string' && !(typeof id === 'number' && Number.isFinite(id))) return false
         if (!String(id).trim() || seen.has(String(id))) return false
         seen.add(String(id))
         return !('children' in node) || node.children == null || valid(node.children)

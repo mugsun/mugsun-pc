@@ -12,7 +12,7 @@
     align-center
     :close-on-click-modal="false"
   >
-    <ElForm ref="formRef" :model="formData" :rules="rules" label-width="auto">
+    <ElForm ref="formRef" :model="formData" :rules="rules" :disabled="saving" label-width="auto">
       <ElFormItem :label="$t('pages.system.mailTemplate.colCode')" prop="code">
         <ElInput
           v-model="formData.code"
@@ -74,15 +74,7 @@
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-
-  type MailTemplate = {
-    id?: string | number
-    code: string
-    name: string
-    subject: string
-    content: string
-    status: number
-  }
+  import { mailForm, type MailTemplate } from '../mailTemplate'
 
   interface Props {
     visible: boolean
@@ -108,19 +100,18 @@
 
   const formRef = ref<FormInstance>()
 
-  const formData = reactive<MailTemplate>({
-    id: undefined,
-    code: '',
-    name: '',
-    subject: '',
-    content: '',
-    status: 1
-  })
+  const formData = reactive(mailForm())
+  let revision = 0
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+  const { markClean, confirmDiscard } = useFormDirtyGuard(() => formData, {
     enabled: dialogVisible,
     watchRouteLeave: true
   })
+  const beforeClose = async (done: () => void) => {
+    const session = revision
+    if (props.saving || !(await confirmDiscard())) return
+    if (session === revision && !props.saving) done()
+  }
   const handleCancel = () =>
     beforeClose(() => {
       dialogVisible.value = false
@@ -157,16 +148,9 @@
   watch(
     () => [props.visible, props.templateData],
     ([visible]) => {
+      revision++
       if (visible) {
-        const d = props.templateData || {}
-        Object.assign(formData, {
-          id: d.id ?? undefined,
-          code: d.code ?? '',
-          name: d.name ?? '',
-          subject: d.subject ?? '',
-          content: d.content ?? '',
-          status: d.status ?? 1
-        })
+        Object.assign(formData, mailForm(props.templateData))
         markClean()
         nextTick(() => formRef.value?.clearValidate())
       }
@@ -175,11 +159,12 @@
   )
 
   const handleSubmit = async () => {
-    if (props.saving || !formRef.value) return
-    await formRef.value.validate((valid) => {
-      if (valid) {
-        emit('submit', { ...formData })
-      }
-    })
+    const editor = formRef.value
+    if (!props.visible || props.saving || !editor) return
+    const session = revision
+    const valid = await editor.validate().catch(() => false)
+    if (valid && session === revision && editor === formRef.value && !props.saving) {
+      emit('submit', { ...formData })
+    }
   }
 </script>

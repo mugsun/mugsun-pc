@@ -98,7 +98,13 @@
       class="tpkg-dialog"
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" :label-width="formLabelWidth">
+      <ElForm
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        :label-width="formLabelWidth"
+        :disabled="dialogSaving"
+      >
         <ElRow :gutter="16">
           <ElCol :xs="24" :sm="16">
             <ElFormItem :label="$t('pages.system.tenantPackage.name')" prop="name">
@@ -150,6 +156,8 @@
             </div>
             <div class="art-tree-panel__body tpkg-tree-body">
               <ElTree
+                v-if="menuTree.length"
+                :aria-label="$t('pages.system.menu.fields.menuName')"
                 ref="treeRef"
                 :data="menuTree"
                 show-checkbox
@@ -159,6 +167,7 @@
                 :props="{ label: 'label', children: 'children' }"
                 @check="syncCheckedMenuCount"
               />
+              <p v-else role="status">{{ $t('common.noData') }}</p>
             </div>
           </div>
         </ElFormItem>
@@ -200,6 +209,7 @@
             data-gate-action="edit"
             type="primary"
             :loading="dialogSaving"
+            :disabled="!menuTree.length"
             @click="submit"
             >{{ $t('pages.system.tenantPackage.save') }}</ElButton
           >
@@ -213,12 +223,14 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import type { ColumnOption } from '@/types/component'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import { computed, ref, reactive, watch, nextTick, onDeactivated, onBeforeUnmount } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { packageImpact } from '../tenant/modules/tenantHealthUtils'
+  import type { TenantPackageRow, TenantPackageForm } from '../tenant/modules/tenantTypes'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import {
     fetchTenantPackagePage,
@@ -266,6 +278,12 @@
     label: string
     children?: TreeNode[]
   }
+  interface MenuTreeInstance {
+    getCheckedKeys(leafOnly?: boolean): string[]
+    setCheckedKeys(keys: string[]): void
+    filter(value: string): void
+    store?: { nodesMap?: Record<string, { expanded: boolean }> }
+  }
 
   // 由前端路由构建可绑定菜单树（以路由 name 为键）
   const buildTree = (routes: AppRouteRecord[]): TreeNode[] =>
@@ -285,7 +303,7 @@
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
   const formRef = ref<FormInstance>()
-  const treeRef = ref<any>()
+  const treeRef = ref<MenuTreeInstance>()
   const treeFilter = ref('')
   const allExpanded = ref(true)
   const checkedMenuKeys = ref<string[]>([])
@@ -304,7 +322,7 @@
     checkedMenuKeys.value = [...(treeRef.value?.getCheckedKeys(true) ?? [])].sort()
   }
 
-  const filterMenuNode = (value: string, data: Record<string, any>): boolean => {
+  const filterMenuNode = (value: string, data: Record<string, unknown>): boolean => {
     const keyword = value.trim().toLowerCase()
     if (!keyword) return true
     return String(data.label || '')
@@ -339,18 +357,26 @@
     const next = !allExpanded.value
     allExpanded.value = next
     const nodesMap = treeRef.value?.store?.nodesMap || {}
-    Object.values(nodesMap).forEach((node: any) => {
+    Object.values(nodesMap).forEach((node) => {
       node.expanded = next
     })
   }
 
-  const form = reactive<Record<string, any>>({ id: null, name: '', status: 1, remark: '' })
+  const form = reactive<TenantPackageForm>({
+    id: null,
+    name: '',
+    status: 1,
+    remark: '',
+    menuKeys: ''
+  })
 
-  const { markClean, beforeClose } = useFormDirtyGuard(
-    () => ({ form, menuKeys: checkedMenuKeys.value }),
-    {
-      enabled: dialogVisible
-    }
+  const dirtyGuard = useFormDirtyGuard(() => ({ form, menuKeys: checkedMenuKeys.value }), {
+    enabled: dialogVisible
+  })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    dialogVisible,
+    dirtyGuard,
+    formRef
   )
   const handleCancel = () =>
     beforeClose(() => {
@@ -460,47 +486,60 @@
     return resetSearchParams()
   }
 
-  const showCreate = (): void => {
-    Object.assign(form, { id: null, name: '', status: 1, remark: '' })
+  const openPackage = (keys: string[]): void => {
     treeFilter.value = ''
     allExpanded.value = true
-    initialKeys.value = []
-    checkedMenuKeys.value = []
+    initialKeys.value = keys
+    checkedMenuKeys.value = [...keys].sort()
+    dialogSaving.value = false
     dialogVisible.value = true
+    const current = beginOpen()
+    const baseline = { ...form }
+    markClean()
     nextTick(() => {
-      treeRef.value?.setCheckedKeys([])
+      if (!current() || !treeRef.value) return
+      treeRef.value.setCheckedKeys(keys)
       syncCheckedMenuCount()
-      markClean()
+      markClean({ form: baseline, menuKeys: checkedMenuKeys.value })
     })
   }
 
-  const showEdit = (row: any): void => {
-    Object.assign(form, { id: row.id, name: row.name, status: row.status, remark: row.remark })
-    treeFilter.value = ''
-    allExpanded.value = true
-    dialogVisible.value = true
-    const keys = String(row.menuKeys || '')
-      .split(',')
-      .map((key) => key.trim())
-      .filter(Boolean)
-    initialKeys.value = keys
-    checkedMenuKeys.value = [...keys]
-    nextTick(() => {
-      treeRef.value?.setCheckedKeys(keys)
-      syncCheckedMenuCount()
-      markClean()
+  const showCreate = (): void => {
+    Object.assign(form, { id: null, name: '', status: 1, remark: '' })
+    openPackage([])
+  }
+
+  const showEdit = (row: TenantPackageRow): void => {
+    Object.assign(form, {
+      id: row.id,
+      name: row.name ?? '',
+      status: row.status ?? 1,
+      remark: row.remark ?? ''
     })
+    openPackage(
+      String(row.menuKeys || '')
+        .split(',')
+        .map((key) => key.trim())
+        .filter(Boolean)
+    )
   }
 
   const submit = async (): Promise<void> => {
     if (!formRef.value || !treeRef.value || dialogSaving.value) return
+    const current = captureOpen()
     dialogSaving.value = true
     try {
       const valid = await formRef.value.validate().catch(() => false)
-      if (!valid) return
+      if (!valid || !current()) return
       // 仅收集叶子（勾选）节点名作为菜单标识
       const keys: string[] = treeRef.value?.getCheckedKeys(true) ?? []
-      const payload = { ...form, id: form.id, menuKeys: keys.join(',') }
+      const payload: Parameters<typeof fetchSubmitTenantPackage>[0] = {
+        ...(form.id == null ? {} : { id: form.id }),
+        name: form.name,
+        status: form.status,
+        remark: form.remark,
+        menuKeys: keys.join(',')
+      }
       const delta = packageImpact(initialKeys.value, keys, menuTree.value)
       if (form.id && delta.removed.length) {
         const details = impactSides.map((side) => {
@@ -524,16 +563,17 @@
         } catch {
           return
         }
-        if (!dialogVisible.value || payload.id !== form.id) return
+        if (!current() || (payload.id ?? null) !== form.id) return
       }
       await fetchSubmitTenantPackage(payload)
+      if (!current()) return
       ElMessage.success(t('pages.system.tenantPackage.msgSaved'))
       dialogVisible.value = false
       await (form.id ? refreshUpdate() : refreshCreate())
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {
-      dialogSaving.value = false
+      if (current()) dialogSaving.value = false
     }
   }
 
@@ -553,7 +593,7 @@
       })
   }
 
-  const remove = (row: any): void => {
+  const remove = (row: TenantPackageRow): void => {
     confirmRemove(t('pages.system.tenantPackage.confirmDelete', { name: row.name }), [row.id])
   }
 

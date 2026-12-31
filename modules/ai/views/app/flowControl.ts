@@ -35,33 +35,55 @@ export type ParallelBranch = {
   outputVar?: string
 }
 
-export function isControlType(type: string | undefined | null): boolean {
-  const t = (type || '').toLowerCase()
+export function flowRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function textValue(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+export function flowNodeType(value: unknown): string {
+  return textValue(value).toLowerCase()
+}
+
+export function isControlType(type: unknown): boolean {
+  const t = flowNodeType(type)
   return t === TYPE_FOREACH || t === TYPE_PARALLEL
 }
 
+function numberValue(value: unknown): number {
+  return typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN
+}
+
+function limit(value: unknown, fallback: number, max: number): number {
+  const n = numberValue(value)
+  return Number.isFinite(n) && n >= 1 ? Math.min(Math.floor(n), max) : fallback
+}
+
+function exceedsLimit(value: unknown, max: number): boolean {
+  if (value == null || value === '') return false
+  const n = numberValue(value)
+  return !Number.isInteger(n) || n < 0 || n > max
+}
+
 export function clampMaxIterations(configured: number): number {
-  const v = !configured || configured <= 0 ? FOREACH_DEFAULT_MAX_ITERATIONS : configured
-  return Math.min(v, FOREACH_HARD_MAX_ITERATIONS)
+  return limit(configured, FOREACH_DEFAULT_MAX_ITERATIONS, FOREACH_HARD_MAX_ITERATIONS)
 }
 
 export function clampMaxBranches(configured: number): number {
-  const v = !configured || configured <= 0 ? PARALLEL_DEFAULT_MAX_BRANCHES : configured
-  return Math.min(v, PARALLEL_HARD_MAX_BRANCHES)
+  return limit(configured, PARALLEL_DEFAULT_MAX_BRANCHES, PARALLEL_HARD_MAX_BRANCHES)
 }
 
 export function clampTimeoutMs(timeoutMs: number): number {
-  if (!timeoutMs || timeoutMs <= 0) return DEFAULT_TIMEOUT_MS
-  return Math.min(timeoutMs, MAX_TIMEOUT_MS)
+  return limit(timeoutMs, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS)
 }
 
 /** 有序合并：保留旧序，再追加新选 */
 export function syncOrderedIds(prev: string[] | undefined, next: string[]): string[] {
-  const prevArr = Array.isArray(prev) ? prev : []
-  const set = new Set(next)
-  const kept = prevArr.filter((id) => set.has(id))
-  const added = next.filter((id) => !prevArr.includes(id))
-  return [...kept, ...added]
+  const pending = new Set(next)
+  const kept = (prev ?? []).filter((id) => pending.delete(id))
+  return [...kept, ...pending]
 }
 
 export function defaultForeachData(): Record<string, unknown> {
@@ -120,11 +142,7 @@ export function bodyCandidateNodes(
   nodes: FlowNodeLike[],
   selfId: string | undefined
 ): FlowNodeLike[] {
-  return nodes.filter((n) => {
-    if (selfId && n.id === selfId) return false
-    const t = (n.data?.type || '').toLowerCase()
-    return t !== TYPE_FOREACH && t !== TYPE_PARALLEL
-  })
+  return nodes.filter((n) => n.id !== selfId && !isControlType(n.data?.type))
 }
 
 export type ControlValidateMsg = {
@@ -134,28 +152,34 @@ export type ControlValidateMsg = {
   params?: Record<string, string | number>
 }
 
-function asStringArray(v: unknown): string[] {
-  if (!Array.isArray(v)) return []
-  return v.map((x) => String(x ?? '').trim()).filter(Boolean)
+function nodeId(value: unknown): string {
+  return typeof value === 'number' && Number.isFinite(value) ? String(value) : textValue(value)
 }
 
-function readBranches(data: Record<string, any> | undefined): ParallelBranch[] {
-  const raw = data?.branches
-  if (!Array.isArray(raw)) return []
-  return raw.map((b: any, i: number) => ({
-    id: String(b?.id ?? `b${i + 1}`).trim(),
-    label: typeof b?.label === 'string' ? b.label : '',
-    bodyNodeIds: asStringArray(b?.bodyNodeIds ?? b?.data?.bodyNodeIds),
-    outputVar: typeof b?.outputVar === 'string' ? b.outputVar : `branch_${b?.id || i + 1}`
-  }))
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(nodeId).filter(Boolean) : []
+}
+
+export function readBranches(data: Record<string, unknown>): ParallelBranch[] {
+  const raw: unknown[] = Array.isArray(data.branches) ? data.branches : []
+  return raw.map((entry) => {
+    const branch = flowRecord(entry) ? entry : {}
+    const nested = flowRecord(branch.data) ? branch.data : {}
+    return {
+      id: nodeId(branch.id),
+      label: typeof branch.label === 'string' ? branch.label : '',
+      bodyNodeIds: asStringArray(branch.bodyNodeIds ?? nested.bodyNodeIds),
+      outputVar: textValue(branch.outputVar)
+    }
+  })
 }
 
 /** 收集 foreach/parallel 引用的 body 节点 id（画布可无边，不算孤立） */
 export function collectControlBodyNodeIds(nodes: FlowNodeLike[]): Set<string> {
   const ids = new Set<string>()
   for (const n of nodes) {
-    const type = (n.data?.type || '').toLowerCase()
-    const data = (n.data || {}) as Record<string, any>
+    const type = flowNodeType(n.data?.type)
+    const data = n.data ?? {}
     if (type === TYPE_FOREACH) {
       for (const id of asStringArray(data.bodyNodeIds)) ids.add(id)
     } else if (type === TYPE_PARALLEL) {
@@ -176,26 +200,26 @@ export function findLooseFlowNodes(
   edges: Array<{ source: string; target: string }>
 ): FlowNodeLike[] {
   const bodyIds = collectControlBodyNodeIds(nodes)
-  const noIn = nodes.filter(
-    (n) =>
-      (n.data?.type || '').toLowerCase() !== 'start' &&
-      !bodyIds.has(n.id) &&
-      !edges.some((e) => e.target === n.id)
-  )
-  const noOut = nodes.filter(
-    (n) =>
-      (n.data?.type || '').toLowerCase() !== 'end' &&
-      !bodyIds.has(n.id) &&
-      !edges.some((e) => e.source === n.id)
-  )
-  const seen = new Set<string>()
-  const loose: FlowNodeLike[] = []
-  for (const n of [...noIn, ...noOut]) {
-    if (seen.has(n.id)) continue
-    seen.add(n.id)
-    loose.push(n)
+  const ids = new Set(nodes.map((node) => node.id))
+  const incoming = new Set<string>()
+  const outgoing = new Set<string>()
+  for (const { source, target } of edges) {
+    if (!ids.has(source) || !ids.has(target)) continue
+    incoming.add(target)
+    outgoing.add(source)
   }
-  return loose
+  const loose = new Set<FlowNodeLike>()
+  for (const node of nodes) {
+    if (bodyIds.has(node.id)) continue
+    const type = flowNodeType(node.data?.type)
+    if (
+      (type !== 'start' && !incoming.has(node.id)) ||
+      (type !== 'end' && !outgoing.has(node.id))
+    ) {
+      loose.add(node)
+    }
+  }
+  return [...loose]
 }
 
 /**
@@ -206,10 +230,10 @@ export function validateControlNode(
   node: FlowNodeLike,
   nodesById: Map<string, FlowNodeLike>
 ): ControlValidateMsg | null {
-  const type = (node.data?.type || '').toLowerCase()
-  const data = (node.data || {}) as Record<string, any>
+  const type = flowNodeType(node.data?.type)
+  const data = node.data ?? {}
   if (type === TYPE_FOREACH) {
-    const inputPath = String(data.inputPath ?? '').trim()
+    const inputPath = textValue(data.inputPath)
     if (!inputPath) {
       return {
         code: ERR_FOREACH_INPUT_NOT_ARRAY,
@@ -220,18 +244,16 @@ export function validateControlNode(
     if (!bodyIds.length) {
       return { code: ERR_FOREACH_BODY_INVALID, messageKey: 'aiAppDesign.errCtrlEmptyBody' }
     }
-    const nest = checkBodyNoNest(bodyIds, nodesById)
+    const nest = checkBodyNoNest(node.id, bodyIds, nodesById)
     if (nest) return { code: ERR_FOREACH_BODY_INVALID, ...nest }
-    const maxIter = Number(data.maxIterations)
-    if (Number.isFinite(maxIter) && maxIter > FOREACH_HARD_MAX_ITERATIONS) {
+    if (exceedsLimit(data.maxIterations, FOREACH_HARD_MAX_ITERATIONS)) {
       return {
         code: ERR_FOREACH_MAX_ITERATIONS,
         messageKey: 'aiAppDesign.errCtrlMaxIterations',
         params: { n: FOREACH_HARD_MAX_ITERATIONS }
       }
     }
-    const timeout = Number(data.timeoutMs)
-    if (Number.isFinite(timeout) && timeout > MAX_TIMEOUT_MS) {
+    if (exceedsLimit(data.timeoutMs, MAX_TIMEOUT_MS)) {
       return {
         code: ERR_FOREACH_TIMEOUT,
         messageKey: 'aiAppDesign.errCtrlTimeout',
@@ -242,11 +264,21 @@ export function validateControlNode(
   }
   if (type === TYPE_PARALLEL) {
     const branches = readBranches(data)
-    const maxBranches = clampMaxBranches(Number(data.maxBranches) || 0)
+    const maxBranches = clampMaxBranches(numberValue(data.maxBranches))
     if (branches.length < 2) {
       return {
         code: ERR_PARALLEL_BRANCH_INVALID,
         messageKey: 'aiAppDesign.errCtrlParallelMinBranches'
+      }
+    }
+    if (
+      branches.length > PARALLEL_HARD_MAX_BRANCHES ||
+      exceedsLimit(data.maxBranches, PARALLEL_HARD_MAX_BRANCHES)
+    ) {
+      return {
+        code: ERR_PARALLEL_BRANCH_INVALID,
+        messageKey: 'aiAppDesign.errCtrlParallelHardBranches',
+        params: { n: PARALLEL_HARD_MAX_BRANCHES }
       }
     }
     if (branches.length > maxBranches) {
@@ -254,13 +286,6 @@ export function validateControlNode(
         code: ERR_PARALLEL_BRANCH_INVALID,
         messageKey: 'aiAppDesign.errCtrlParallelMaxBranches',
         params: { n: maxBranches }
-      }
-    }
-    if (branches.length > PARALLEL_HARD_MAX_BRANCHES) {
-      return {
-        code: ERR_PARALLEL_BRANCH_INVALID,
-        messageKey: 'aiAppDesign.errCtrlParallelHardBranches',
-        params: { n: PARALLEL_HARD_MAX_BRANCHES }
       }
     }
     const seen = new Set<string>()
@@ -286,11 +311,10 @@ export function validateControlNode(
           params: { id: b.id }
         }
       }
-      const nest = checkBodyNoNest(b.bodyNodeIds, nodesById)
+      const nest = checkBodyNoNest(node.id, b.bodyNodeIds, nodesById)
       if (nest) return { code: ERR_PARALLEL_BRANCH_INVALID, ...nest }
     }
-    const timeout = Number(data.timeoutMs)
-    if (Number.isFinite(timeout) && timeout > MAX_TIMEOUT_MS) {
+    if (exceedsLimit(data.timeoutMs, MAX_TIMEOUT_MS)) {
       return {
         code: ERR_PARALLEL_TIMEOUT,
         messageKey: 'aiAppDesign.errCtrlTimeout',
@@ -303,10 +327,12 @@ export function validateControlNode(
 }
 
 function checkBodyNoNest(
+  ownerId: string,
   bodyIds: string[],
   nodesById: Map<string, FlowNodeLike>
 ): Pick<ControlValidateMsg, 'messageKey' | 'params'> | null {
   for (const id of bodyIds) {
+    if (id === ownerId) return { messageKey: 'aiAppDesign.errCtrlBodyNest', params: { id } }
     const n = nodesById.get(id)
     if (!n) return { messageKey: 'aiAppDesign.errCtrlBodyMissing', params: { id } }
     if (isControlType(n.data?.type))
@@ -318,40 +344,39 @@ function checkBodyNoNest(
 /** 规范化写入 DSL 的 data（补默认、钳位） */
 export function normalizeControlData(
   type: string | undefined,
-  data: Record<string, any> | undefined
-): Record<string, any> {
-  const t = (type || data?.type || '').toLowerCase()
+  data: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  const t = flowNodeType(type || data?.type)
   const d = { ...(data || {}) }
   if (t === TYPE_FOREACH) {
     d.type = TYPE_FOREACH
-    d.inputPath = String(d.inputPath ?? '').trim()
-    d.itemVar = String(d.itemVar || 'item').trim() || 'item'
-    d.indexVar = String(d.indexVar || 'index').trim() || 'index'
-    d.maxIterations = clampMaxIterations(Number(d.maxIterations) || 0)
-    d.timeoutMs = clampTimeoutMs(Number(d.timeoutMs) || 0)
-    const agg = String(d.aggregate || AGG_ARRAY).toLowerCase()
+    d.inputPath = textValue(d.inputPath)
+    d.itemVar = textValue(d.itemVar) || 'item'
+    d.indexVar = textValue(d.indexVar) || 'index'
+    d.maxIterations = clampMaxIterations(numberValue(d.maxIterations))
+    d.timeoutMs = clampTimeoutMs(numberValue(d.timeoutMs))
+    const agg = flowNodeType(d.aggregate)
     d.aggregate = [AGG_ARRAY, AGG_LAST, AGG_NONE].includes(agg) ? agg : AGG_ARRAY
-    const onFail = String(d.onItemFailure || ON_FAIL_CONTINUE).toLowerCase()
+    const onFail = flowNodeType(d.onItemFailure)
     d.onItemFailure = onFail === ON_FAIL_ABORT ? ON_FAIL_ABORT : ON_FAIL_CONTINUE
     d.bodyMode = 'nodeIds'
     d.bodyNodeIds = asStringArray(d.bodyNodeIds)
-    d.outputVar = String(d.outputVar || 'foreachResults').trim() || 'foreachResults'
+    d.outputVar = textValue(d.outputVar) || 'foreachResults'
     return d
   }
   if (t === TYPE_PARALLEL) {
     d.type = TYPE_PARALLEL
     d.waitAll = true // P0 boot 唯一 waitAll，面板禁用不可关
     d.onBranchFailure = ON_FAIL_CONTINUE
-    d.maxBranches = clampMaxBranches(Number(d.maxBranches) || 0)
-    d.timeoutMs = clampTimeoutMs(Number(d.timeoutMs) || 0)
-    const branches = readBranches(d).map((b, i) => ({
-      id: b.id || `b${i + 1}`,
-      label: b.label || '',
-      bodyNodeIds: b.bodyNodeIds,
-      outputVar: (b.outputVar || `branch_${b.id || i + 1}`).trim()
-    }))
-    d.branches =
-      branches.length >= 2 ? branches : (defaultParallelData().branches as ParallelBranch[])
+    d.maxBranches = clampMaxBranches(numberValue(d.maxBranches))
+    d.timeoutMs = clampTimeoutMs(numberValue(d.timeoutMs))
+    const branches = readBranches(d)
+    d.branches = branches.length
+      ? branches.map((branch, index) => {
+          const id = branch.id || `b${index + 1}`
+          return { ...branch, id, outputVar: branch.outputVar || `branch_${id}` }
+        })
+      : defaultParallelData().branches
     return d
   }
   return d
@@ -373,39 +398,43 @@ export type ControlNodeOutput = {
   raw?: unknown
 }
 
-/** 从 runDetail.nodes[].outputJson 或 mock nodeOutputs 抽出可展示控制节点结果 */
-export function extractControlOutputs(
-  nodes: Array<{ nodeId?: string; nodeType?: string; type?: string; outputJson?: string | object }>
-): ControlNodeOutput[] {
-  const out: ControlNodeOutput[] = []
-  for (const n of nodes || []) {
-    const nodeType = String(n.nodeType || n.type || '').toLowerCase()
-    if (!isControlType(nodeType)) continue
-    let parsed: any = n.outputJson
-    if (typeof parsed === 'string') {
-      try {
-        parsed = JSON.parse(parsed)
-      } catch {
-        parsed = {}
-      }
+function count(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+}
+
+function parseOutput(value: unknown): Record<string, unknown> {
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value)
+    } catch {
+      return {}
     }
-    if (!parsed || typeof parsed !== 'object') parsed = {}
+  }
+  return flowRecord(value) ? value : {}
+}
+
+/** 运行失败时 outputJson 可能为空，仍保留节点本身的状态和错误码。 */
+export function extractControlOutputs(nodes: readonly unknown[]): ControlNodeOutput[] {
+  const out: ControlNodeOutput[] = []
+  if (!Array.isArray(nodes)) return out
+  for (const n of nodes) {
+    if (!flowRecord(n)) continue
+    const nodeType = flowNodeType(n.nodeType) || flowNodeType(n.type)
+    if (!isControlType(nodeType)) continue
+    const parsed = parseOutput(n.outputJson)
     out.push({
-      nodeId: String(n.nodeId || ''),
+      nodeId: nodeId(n.nodeId),
       nodeType,
-      status: parsed.status,
-      truncated: Boolean(parsed.truncated),
-      partial: Boolean(parsed.partial),
+      status: textValue(n.status) || textValue(parsed.status) || undefined,
+      truncated: parsed.truncated === true,
+      partial: parsed.partial === true,
       iterations: Array.isArray(parsed.iterations) ? parsed.iterations : undefined,
       branches: Array.isArray(parsed.branches) ? parsed.branches : undefined,
-      parallelResults:
-        parsed.parallelResults && typeof parsed.parallelResults === 'object'
-          ? parsed.parallelResults
-          : undefined,
-      inputCount: parsed.inputCount,
-      ranCount: parsed.ranCount,
-      errorCode: parsed.errorCode,
-      output: parsed.output,
+      parallelResults: flowRecord(parsed.parallelResults) ? parsed.parallelResults : undefined,
+      inputCount: count(parsed.inputCount),
+      ranCount: count(parsed.ranCount),
+      errorCode: textValue(n.errorCode) || textValue(parsed.errorCode) || undefined,
+      output: typeof parsed.output === 'string' ? parsed.output : undefined,
       raw: parsed
     })
   }

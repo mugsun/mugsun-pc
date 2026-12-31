@@ -7,6 +7,7 @@
     width="min(820px, 94vw)"
     align-center
     class="notice-dialog"
+    destroy-on-close
     :close-on-click-modal="false"
   >
     <ElForm ref="formRef" :model="formData" :rules="rules" :label-width="formLabelWidth">
@@ -89,7 +90,13 @@
         />
       </ElFormItem>
       <ElFormItem :label="$t('pages.system.notice.contentLabel')" prop="content">
-        <ArtWangEditor v-model="formData.content" height="300px" />
+        <ArtWangEditor
+          v-if="visible"
+          :key="editorKey"
+          :inert="saving"
+          v-model="formData.content"
+          height="300px"
+        />
       </ElFormItem>
     </ElForm>
     <template #footer>
@@ -116,6 +123,7 @@
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
+  import { sanitizeSafeHtml } from '@/directives/business/safeHtml'
   import ArtWangEditor from '@/components/core/forms/art-wang-editor/index.vue'
   import {
     fetchDeptSelect,
@@ -301,6 +309,7 @@
   const detailState = ref<'loading' | 'ready' | 'failed'>('ready')
   const scopeReady = computed(() => detailState.value === 'ready')
   let revision = 0
+  const editorKey = ref(0)
   let initial = defaultForm()
 
   const loadDetail = async () => {
@@ -341,12 +350,14 @@
 
   onBeforeUnmount(() => {
     revision++
+    deptRequestSeq++
   })
 
   watch(
     [() => props.visible, () => props.type, () => props.noticeData?.id],
     ([visible, type]) => {
       revision++
+      editorKey.value++
       if (!visible) return
       const d = props.noticeData || {}
       initial = {
@@ -355,7 +366,7 @@
         category: d.category || 'notice',
         isTop: d.isTop ?? 0,
         allVisible: d.allVisible ?? 1,
-        content: d.content ?? ''
+        content: sanitizeSafeHtml(d.content)
       }
       Object.assign(formData, initial)
       detailIds.clear()

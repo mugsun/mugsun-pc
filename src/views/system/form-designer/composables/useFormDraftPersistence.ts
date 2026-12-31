@@ -93,7 +93,9 @@ export function useFormDraftPersistence(ready: Ref<boolean>, capture: () => Form
       const value = capture()
       if (!value) return
       const key = snapshotKey(value)
-      if (key === previous) return
+      // A failed capture or write leaves the last successful key unchanged.
+      // Recheck even that key after an undo so the guard can return to clean.
+      if (key === previous && state.value !== 'failed') return
       const clean = key === initial || key === snapshotKey(baseline.value)
       const ok = clean
         ? clearFormDraft(identity)

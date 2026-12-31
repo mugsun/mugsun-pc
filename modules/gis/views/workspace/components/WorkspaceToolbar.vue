@@ -54,6 +54,7 @@
     >
       <span class="gis-search-wrap">
         <ElAutocomplete
+          :key="baseProvider"
           ref="searchRef"
           v-model="searchText"
           class="gis-search"

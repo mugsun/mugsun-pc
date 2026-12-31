@@ -1,8 +1,8 @@
 /**
  * 多标签页状态同步工具
  *
- * 优先使用 BroadcastChannel('mugsun-pc-sync')，不支持时自动降级到
- * localStorage 的 storage 事件；每条消息携带随机 senderId 以过滤自身回环。
+ * BroadcastChannel 和 storage 同时收发，兼容仅支持其中一种的标签页。
+ * 通过 senderId 过滤自身回环，按消息 ID 去重。
  *
  * @module utils/sys/tab-sync
  */
@@ -25,6 +25,7 @@ export interface TabSyncMessage<T extends TabSyncEventType = TabSyncEventType> {
   payload?: TabSyncPayloadMap[T]
   senderId: string
   timestamp: number
+  messageId?: string
 }
 
 export type TabSyncHandler = (message: TabSyncMessage) => void
@@ -77,7 +78,8 @@ export interface TabSyncClientOptions {
 /** 创建独立的多标签页同步实例（便于单元测试注入 transport 与 senderId） */
 export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSyncClient {
   const channelName = options.channelName ?? TAB_SYNC_CHANNEL_NAME
-  const storageKey = options.storageKey ?? TAB_SYNC_STORAGE_KEY
+  const storageKey =
+    options.storageKey ?? (options.channelName ? `${channelName}-event` : TAB_SYNC_STORAGE_KEY)
   const senderId = options.senderId ?? generateSenderId()
 
   const resolvedBroadcastCtor =
@@ -87,12 +89,14 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
         ? (globalThis.BroadcastChannel as unknown as new (name: string) => BroadcastChannelLike)
         : null
 
-  const resolvedStorage =
-    options.storage !== undefined
-      ? options.storage
-      : typeof globalThis.localStorage !== 'undefined'
-        ? globalThis.localStorage
-        : null
+  const resolvedStorage = (() => {
+    if (options.storage !== undefined) return options.storage
+    try {
+      return globalThis.localStorage ?? null
+    } catch {
+      return null
+    }
+  })()
 
   const resolvedWindow =
     options.eventTarget !== undefined
@@ -103,13 +107,11 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
 
   let channel: BroadcastChannelLike | null = null
   const handlers = new Set<TabSyncHandler>()
+  const received = new Set<string>()
   let listening = false
 
-  const transport: 'broadcast' | 'storage' | 'none' = resolvedBroadcastCtor
-    ? 'broadcast'
-    : resolvedStorage && resolvedWindow
-      ? 'storage'
-      : 'none'
+  const fallback = resolvedStorage && resolvedWindow ? 'storage' : 'none'
+  let transport: TabSyncClient['transport'] = resolvedBroadcastCtor ? 'broadcast' : fallback
 
   const ensureChannel = (): BroadcastChannelLike | null => {
     if (!resolvedBroadcastCtor) return null
@@ -117,7 +119,7 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
       try {
         channel = new resolvedBroadcastCtor(channelName)
       } catch {
-        channel = null
+        transport = fallback
       }
     }
     return channel
@@ -126,6 +128,13 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
   const dispatch = (raw: unknown): void => {
     if (!isTabSyncMessage(raw)) return
     if (raw.senderId === senderId) return
+    // 兼容没有消息 ID 的旧标签页。只保留最近的消息，限制长期驻留的内存。
+    if (typeof raw.messageId === 'string') {
+      const key = JSON.stringify([raw.senderId, raw.messageId])
+      if (received.has(key)) return
+      received.add(key)
+      if (received.size > 256) received.delete(received.values().next().value!)
+    }
     handlers.forEach((handler) => {
       try {
         handler(raw)
@@ -156,7 +165,8 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
         ch.addEventListener('message', onBroadcastMessage)
         listening = true
       }
-    } else if (transport === 'storage' && resolvedWindow) {
+    }
+    if (resolvedStorage && resolvedWindow) {
       resolvedWindow.addEventListener('storage', onStorageEvent)
       listening = true
     }
@@ -166,7 +176,8 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
     if (!listening) return
     if (transport === 'broadcast' && channel) {
       channel.removeEventListener('message', onBroadcastMessage)
-    } else if (transport === 'storage' && resolvedWindow) {
+    }
+    if (resolvedStorage && resolvedWindow) {
       resolvedWindow.removeEventListener('storage', onStorageEvent)
     }
     listening = false
@@ -177,14 +188,14 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
       type,
       payload,
       senderId,
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      messageId: newTraceId()
     }
     if (transport === 'broadcast') {
       const ch = ensureChannel()
       if (ch) {
         try {
           ch.postMessage(message)
-          return
         } catch {
           /* 广播通道异常时降级尝试 storage */
         }
@@ -213,6 +224,7 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
 
   const dispose = (): void => {
     handlers.clear()
+    received.clear()
     detach()
     if (channel) {
       try {
@@ -226,7 +238,9 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
 
   return {
     senderId,
-    transport,
+    get transport() {
+      return transport
+    },
     broadcast,
     subscribe,
     dispose

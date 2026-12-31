@@ -1,8 +1,9 @@
+import { useLocalStorage } from '@vueuse/core'
 import { computed, onActivated, onDeactivated, onMounted, ref, watch, type WatchSource } from 'vue'
 import { fetchTrackAppPage } from '@/api/track'
 
 // 模块级单例：12 个埋点页共享同一份应用列表缓存 + 选中态，防每次切换路由重复打 app/page?pageSize=100。
-const appRecords = ref<Array<Record<string, any>>>([])
+const appRecords = ref<ApiRow<'TrackApp'>[]>([])
 const appOptions = ref<Array<{ label: string; value: string }>>([])
 const appKey = useLocalStorage('track:appKey', '')
 const days = useLocalStorage('track:days', 7)
@@ -10,6 +11,7 @@ const appsLoading = ref(false)
 /** 应用列表加载失败（页面据此显示错误态而不是引导空态） */
 const appsError = ref<unknown>(null)
 let inflightApps: Promise<void> | null = null
+let appsGeneration = 0
 let loadedAt = 0
 const APPS_TTL_MS = 30_000
 
@@ -69,23 +71,27 @@ export function useTrackApp() {
     if (!forceRefresh && inflightApps) {
       return inflightApps
     }
+    const generation = ++appsGeneration
     appsLoading.value = true
     appsError.value = null
     const req = (async () => {
       try {
-        const resp: any = await fetchTrackAppPage({ pageNum: 1, pageSize: 100 })
+        const resp = await fetchTrackAppPage({ pageNum: 1, pageSize: 100 })
+        if (generation !== appsGeneration) return
         const records = resp?.records ?? []
         appRecords.value = records
-        appOptions.value = records.map((r: any) => ({ label: r.appName, value: r.appKey }))
+        appOptions.value = records.flatMap(({ appName, appKey }) =>
+          appKey ? [{ label: appName || appKey, value: appKey }] : []
+        )
         loadedAt = Date.now()
         if (!appOptions.value.some((o) => o.value === appKey.value)) {
           appKey.value = appOptions.value[0]?.value ?? ''
         }
       } catch (err) {
         // 请求层已 toast；这里只记下错误供页面显示错误态，不再上抛成未处理的 Promise
-        appsError.value = err
+        if (generation === appsGeneration) appsError.value = err
       } finally {
-        appsLoading.value = false
+        if (generation === appsGeneration) appsLoading.value = false
       }
     })()
     inflightApps = req

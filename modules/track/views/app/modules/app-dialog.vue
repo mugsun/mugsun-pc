@@ -223,18 +223,19 @@
 </template>
 
 <script setup lang="ts">
+  import type { fetchSaveTrackApp } from '@/api/track'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
   interface Props {
     visible: boolean
     type: string
-    appData?: Record<string, any>
+    appData?: FormDataModel
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: FormDataModel): void
   }
 
   const props = defineProps<Props>()
@@ -250,7 +251,8 @@
 
   const formRef = ref<FormInstance>()
 
-  const formData = reactive<Record<string, any>>({
+  type FormDataModel = Parameters<typeof fetchSaveTrackApp>[0]
+  const formData = reactive<FormDataModel>({
     id: undefined,
     appName: '',
     sampleRate: 100,

@@ -96,7 +96,7 @@
             <dt>{{ t('pages.system.userCenter.labelRoles') }}</dt>
             <dd>{{ roleNames || '—' }}</dd>
             <dt>{{ t('c5RbacTenant.uc.tenant') }}</dt>
-            <dd>{{ info.tenantName || info.tenantCode || info.tenantId || '—' }}</dd>
+            <dd>{{ info.tenantName || info.tenantId || '—' }}</dd>
             <dt>{{ t('c5RbacTenant.uc.contacts') }} {{ security.bound }}/2</dt>
             <dd>
               <ElTag
@@ -275,7 +275,7 @@
   import { resolveAvatarUrl } from '@/utils/avatar'
   import ArtSensitiveText from '@/components/core/others/art-sensitive-text/index.vue'
   import { watch, nextTick, ref, reactive, computed, onMounted, onDeactivated } from 'vue'
-  import type { FormInstance, FormRules, UploadFile } from 'element-plus'
+  import type { FormInstance, FormRules, InputInstance, UploadFile } from 'element-plus'
   import { useUserStore } from '@/store/modules/user'
   import { useSettingStore } from '@/store/modules/setting'
   import { fetchUpdateInfo, fetchUpdatePassword, uploadAvatarFile } from '@/api/system-manage'
@@ -298,9 +298,9 @@
   const userStore = useUserStore()
   const settingStore = useSettingStore()
   const needChangePassword = computed(() => !!userStore.getUserInfo?.needChangePassword)
-  const info = computed<any>(() => userStore.getUserInfo || {})
-  const pwdCardRef = ref<any>()
-  const oldPwdInputRef = ref<any>()
+  const info = computed<Partial<Api.Auth.UserInfo>>(() => userStore.getUserInfo)
+  const pwdCardRef = ref<{ $el?: HTMLElement }>()
+  const oldPwdInputRef = ref<InputInstance>()
 
   /** 强制改密：关掉顶栏新手引导；滚到改密卡并聚焦原密码 */
   const focusForceChangePassword = async (): Promise<void> => {
@@ -330,7 +330,7 @@
     if (!needChangePassword.value && canFetchRoles) {
       try {
         const options = (await fetchRoleCodeSelect()) || []
-        roleNameMap.value = Object.fromEntries(options.map((o: any) => [String(o.value), o.label]))
+        roleNameMap.value = Object.fromEntries(options.map((o) => [String(o.value), o.label]))
       } catch {
         roleNameMap.value = {}
       }
@@ -367,7 +367,7 @@
     infoForm.nickname = savedProfile.value.nickname
     infoRef.value?.clearValidate()
   }
-  watch(() => info.value.id ?? info.value.userName, resetDraftProfile)
+  watch(() => info.value.userId ?? info.value.userName, resetDraftProfile)
   watch(savedProfile, (saved, previous) => {
     if (!isProfileDirty(previous, infoForm)) infoForm.nickname = saved.nickname
   })
@@ -448,7 +448,9 @@
         return
       }
       // 后端上传成功即已更新本人头像，前端仅同步本地状态
-      userStore.setUserInfo({ ...(userStore.getUserInfo as any), avatar: attach.url })
+      userStore.setUserInfo({ ...userStore.getUserInfo, avatar: attach.url } as Parameters<
+        typeof userStore.setUserInfo
+      >[0])
       ElMessage.success(t('pages.system.userCenter.avatarUpdated'))
     } catch (error) {
       // 错误提示（后端 msg）已由 http 层 HttpError + showError 统一弹出，此处仅记录
@@ -558,8 +560,10 @@
       const { authorizeUrl } = await fetchSocialBindRender(source)
       rememberSocialFlow('bind', source, authorizeUrl)
       window.location.href = authorizeUrl
-    } catch (e: any) {
-      ElMessage.error(e?.message || t('pages.system.userCenter.bindFailed'))
+    } catch (error: unknown) {
+      ElMessage.error(
+        error instanceof Error ? error.message : t('pages.system.userCenter.bindFailed')
+      )
     }
   }
 

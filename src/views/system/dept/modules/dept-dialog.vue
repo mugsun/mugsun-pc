@@ -85,6 +85,7 @@
 
 <script setup lang="ts">
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
 
@@ -143,16 +144,21 @@
     (props.deptOptions || []).filter((opt) => String(opt.value) !== String(formData.id ?? ''))
   )
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+  const dirtyGuard = useFormDirtyGuard(() => formData, {
     enabled: dialogVisible
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    dialogVisible,
+    dirtyGuard,
+    formRef
+  )
   const handleCancel = () =>
     beforeClose(() => {
       dialogVisible.value = false
     })
 
   watch(
-    () => [props.visible, props.deptData],
+    () => [props.visible, props.type, props.deptData] as const,
     ([visible]) => {
       if (visible) {
         const d = props.deptData || {}
@@ -166,16 +172,17 @@
           sort: d.sort ?? 0
         })
         markClean()
-        nextTick(() => formRef.value?.clearValidate())
+        beginOpen()
       }
     },
     { immediate: true }
   )
 
   const handleSubmit = async () => {
-    if (!formRef.value) return
+    if (!formRef.value || props.saving) return
+    const current = captureOpen()
     await formRef.value.validate((valid) => {
-      if (valid) {
+      if (valid && current()) {
         emit('submit', { ...formData })
       }
     })

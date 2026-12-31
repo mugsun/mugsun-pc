@@ -142,7 +142,7 @@
       v-model="dialogVisible"
       :before-close="beforeClose"
       :title="
-        form.id
+        editing
           ? $t('pages.system.tenantDatasource.editTitle')
           : $t('pages.system.tenantDatasource.create')
       "
@@ -153,6 +153,7 @@
       :close-on-click-modal="false"
     >
       <ElForm
+        :disabled="dialogSaving"
         ref="formRef"
         :model="form"
         :rules="rules"
@@ -169,7 +170,7 @@
                 allow-create
                 default-first-option
                 :placeholder="$t('pages.system.tenantDatasource.tenantCodePlaceholder')"
-                :disabled="!!form.id"
+                :disabled="editing"
                 style="width: 100%"
               >
                 <ElOption
@@ -218,7 +219,7 @@
                 autocomplete="new-password"
                 show-password
                 :placeholder="
-                  form.id
+                  editing
                     ? $t('pages.system.tenantDatasource.passwordEditPlaceholder')
                     : $t('pages.system.tenantDatasource.passwordPlaceholder')
                 "
@@ -263,6 +264,7 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import type { ColumnOption } from '@/types/component'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import { computed, ref, reactive, onMounted, onDeactivated, onBeforeUnmount, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
@@ -277,6 +279,7 @@
   } from '@/api/datasource'
   import { fetchTenantList } from '@/api/system-manage'
   import { targetSummary, type TenantTarget } from '../tenant/modules/tenantHealthUtils'
+  import type { DatasourceRow } from '../tenant/modules/tenantTypes'
   import { confirmDangerAction } from '@/utils/ui/confirmDanger'
 
   defineOptions({ name: 'TenantDatasource' })
@@ -286,6 +289,19 @@
 
   const searchForm = ref({ tenantCode: '' })
   type SelectedRow = TenantTarget & { id: string | number; tenantCode: string }
+  type TenantOption = { tenantCode: string; tenantName?: string }
+  type DatasourcePayload = Parameters<typeof fetchSubmitTenantDatasource>[0]
+  type DatasourceForm = {
+    id: DatasourceRow['id'] | null
+    tenantCode: string
+    isolationType: number
+    schemaName: string
+    dsUrl: string
+    dsUsername: string
+    dsPassword: string
+    status: number
+    remark: string
+  }
   const selectedRows = ref<SelectedRow[]>([])
   const searchItems = computed(() => [
     {
@@ -326,13 +342,13 @@
       : t('pages.system.tenantDatasource.empty')
   )
 
-  const tenantOptions = ref<any[]>([])
+  const tenantOptions = ref<TenantOption[]>([])
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
   const testing = ref(false)
   const formRef = ref<FormInstance>()
 
-  const form = reactive<Record<string, any>>({
+  const form = reactive<DatasourceForm>({
     id: null,
     tenantCode: '',
     isolationType: 1,
@@ -344,9 +360,15 @@
     remark: ''
   })
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+  const editing = computed(() => form.id != null)
+  const dirtyGuard = useFormDirtyGuard(() => form, {
     enabled: dialogVisible
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    dialogVisible,
+    dirtyGuard,
+    formRef
+  )
   const handleCancel = () =>
     beforeClose(() => {
       dialogVisible.value = false
@@ -403,7 +425,7 @@
         trigger: 'blur'
       }
     ],
-    dsPassword: form.id
+    dsPassword: editing.value
       ? []
       : [
           {
@@ -418,7 +440,9 @@
   const loadTenants = async (): Promise<void> => {
     try {
       const list = (await fetchTenantList({})) || []
-      tenantOptions.value = list.filter((x: any) => x.tenantCode && x.tenantCode !== '000000')
+      tenantOptions.value = list
+        .filter((x) => !!x.tenantCode && x.tenantCode !== '000000')
+        .map((x) => ({ tenantCode: x.tenantCode!, tenantName: x.tenantName }))
     } catch {
       tenantOptions.value = []
     }
@@ -545,9 +569,12 @@
     })
     markClean()
     dialogVisible.value = true
+    dialogSaving.value = false
+    testing.value = false
+    beginOpen()
   }
 
-  const showEdit = (row: any): void => {
+  const showEdit = (row: DatasourceRow): void => {
     Object.assign(form, {
       id: row.id,
       tenantCode: row.tenantCode,
@@ -561,32 +588,45 @@
     })
     markClean()
     dialogVisible.value = true
+    dialogSaving.value = false
+    testing.value = false
+    beginOpen()
   }
 
-  const buildPayload = (): Record<string, any> => {
+  const buildPayload = (): DatasourcePayload => {
     // 编辑时密码留空 = 不改密码：不带这个字段提交，后端按“不传即保留原密码”处理（不把库密码写空）
-    const payload: Record<string, any> = { ...form }
-    if (payload.id && (!payload.dsPassword || payload.dsPassword === '******')) {
-      delete payload.dsPassword
+    const payload: DatasourcePayload = {
+      ...(form.id == null ? {} : { id: form.id }),
+      tenantCode: form.tenantCode,
+      isolationType: form.isolationType,
+      schemaName: form.schemaName,
+      dsUrl: form.dsUrl,
+      dsUsername: form.dsUsername,
+      status: form.status,
+      remark: form.remark
+    }
+    if (form.id == null || (form.dsPassword && form.dsPassword !== '******')) {
+      payload.dsPassword = form.dsPassword
     }
     return payload
   }
 
   const testForm = async (): Promise<void> => {
-    if (!formRef.value) return
+    if (!formRef.value || testing.value) return
+    const current = captureOpen()
     const valid = await formRef.value.validate().catch(() => false)
-    if (!valid) return
+    if (!valid || !current() || testing.value) return
     testing.value = true
     try {
       await fetchTestTenantDatasource(buildPayload())
     } catch {
       /* 失败提示由请求层展示 */
     } finally {
-      testing.value = false
+      if (current()) testing.value = false
     }
   }
 
-  const testRow = async (row: any): Promise<void> => {
+  const testRow = async (row: DatasourceRow): Promise<void> => {
     try {
       await fetchTestTenantDatasource({ id: row.id })
     } catch {
@@ -611,15 +651,15 @@
 
   const submit = async (): Promise<void> => {
     if (!formRef.value || dialogSaving.value) return
+    const current = captureOpen()
     dialogSaving.value = true
     try {
       const valid = await formRef.value.validate().catch(() => false)
-      if (!valid) return
+      if (!valid || !current()) return
       const payload = buildPayload()
-      const action = t(payload.id ? 'c5RbacTenant.source.change' : 'c5RbacTenant.source.assign')
-      const previous = payload.id
-        ? tableData.value.find((item) => item.id === payload.id)
-        : undefined
+      const isEdit = payload.id != null
+      const action = t(isEdit ? 'c5RbacTenant.source.change' : 'c5RbacTenant.source.assign')
+      const previous = isEdit ? tableData.value.find((item) => item.id === payload.id) : undefined
       const summary = describeTarget(payload, action)
       const before = previous ? describeTarget(previous, '') : ''
       try {
@@ -635,24 +675,27 @@
       } catch {
         return
       }
-      if (!dialogVisible.value || payload.id !== form.id || payload.tenantCode !== form.tenantCode)
+      if (!current() || (payload.id ?? null) !== form.id || payload.tenantCode !== form.tenantCode)
         return
       await fetchSubmitTenantDatasource(payload)
+      if (!current()) return
       ElMessage.success(t('pages.system.tenantDatasource.msgSaved'))
       dialogVisible.value = false
-      await (form.id ? refreshUpdate() : refreshCreate())
+      await (isEdit ? refreshUpdate() : refreshCreate())
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正，避免未捕获 [VueError] HttpError */
     } finally {
-      dialogSaving.value = false
+      if (current()) dialogSaving.value = false
     }
   }
 
+  let removalSeq = 0
   const confirmRemove = async (
     message: string,
     rows: SelectedRow[],
     expectedText: string
   ): Promise<void> => {
+    const seq = ++removalSeq
     const ids = rows.map((row) => row.id)
     const targets = rows.map((row) => describeTarget(row, t('c5RbacTenant.source.remove')))
     try {
@@ -668,14 +711,16 @@
     } catch {
       return
     }
+    if (seq !== removalSeq) return
     const confirmed = await confirmDangerAction({
       title: t('pages.system.tenantDatasource.deleteTitle'),
       description: message,
       expectedText
     })
-    if (!confirmed) return
+    if (!confirmed || seq !== removalSeq) return
     try {
       await fetchRemoveTenantDatasource(ids)
+      if (seq !== removalSeq) return
       ElMessage.success(t('pages.system.tenantDatasource.msgDeleted'))
       await refreshRemove()
     } catch {
@@ -683,7 +728,7 @@
     }
   }
 
-  const remove = (row: any): void => {
+  const remove = (row: DatasourceRow): void => {
     void confirmRemove(
       t('pages.system.tenantDatasource.confirmDelete', { code: row.tenantCode }),
       [row],
@@ -710,6 +755,7 @@
   }
 
   const closeOverlays = (): void => {
+    removalSeq++
     dialogVisible.value = false
     ElMessageBox.close()
   }
@@ -732,11 +778,15 @@
     margin-bottom: 12px;
   }
 
-  .tds-table :deep(.el-table__header .cell) {
-    white-space: nowrap;
+  :global(.art-table.tds-table .el-table .el-table__header th.el-table__cell .cell) {
+    text-overflow: clip;
+    line-height: 1.35;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
-  .tds-table :deep(.el-table__cell .cell) {
+  :global(.tds-table.el-table .el-table__cell .cell) {
     padding: 0 8px;
   }
 

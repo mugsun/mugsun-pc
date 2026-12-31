@@ -10,6 +10,8 @@ import { tileHealthFor, watchCesiumImagery } from './tileHealth'
 type CesiumMod = typeof import('cesium')
 type CesiumViewer = InstanceType<CesiumMod['Viewer']>
 
+const released = new WeakSet<CesiumViewer>()
+const imageryVersion = new WeakMap<CesiumViewer, number>()
 const renderPumpState = new WeakMap<CesiumViewer, { rafId: number; remaining: number }>()
 
 /**
@@ -17,11 +19,14 @@ const renderPumpState = new WeakMap<CesiumViewer, { rafId: number; remaining: nu
  * Cesium 四叉树持续细化并把新到达的瓦片绘出，瓦片就绪后自动停泵节省 GPU。
  */
 export function scheduleCesiumRender(viewer: CesiumViewer, maxFrames = 180): void {
-  if (viewer.isDestroyed()) {
-    return
-  }
+  if (released.has(viewer) || viewer.isDestroyed()) return
   viewer.scene.requestRender()
-  if (typeof requestAnimationFrame !== 'function') {
+  if (
+    released.has(viewer) ||
+    !Number.isFinite(maxFrames) ||
+    maxFrames <= 0 ||
+    typeof requestAnimationFrame !== 'function'
+  ) {
     return
   }
   const existing = renderPumpState.get(viewer)
@@ -33,11 +38,13 @@ export function scheduleCesiumRender(viewer: CesiumViewer, maxFrames = 180): voi
   renderPumpState.set(viewer, state)
   let settledFrames = 0
   const tick = () => {
+    if (renderPumpState.get(viewer) !== state) return
     if (viewer.isDestroyed()) {
       renderPumpState.delete(viewer)
       return
     }
     viewer.scene.requestRender()
+    if (renderPumpState.get(viewer) !== state) return
     state.remaining -= 1
     if (viewer.scene.globe?.tilesLoaded) {
       settledFrames += 1
@@ -67,6 +74,9 @@ export async function loadCesium(): Promise<CesiumMod> {
 const stopProgress = new WeakMap<CesiumViewer, () => void>()
 
 export function releaseCesiumResources(viewer: CesiumViewer): void {
+  if (released.has(viewer)) return
+  released.add(viewer)
+  imageryVersion.delete(viewer)
   const state = renderPumpState.get(viewer)
   if (state) cancelAnimationFrame(state.rafId)
   renderPumpState.delete(viewer)
@@ -74,6 +84,7 @@ export function releaseCesiumResources(viewer: CesiumViewer): void {
   stopProgress.delete(viewer)
   if (!viewer.isDestroyed()) {
     tileHealthFor(viewer.container).setRetry(undefined)
+    viewer.container.querySelector('.gis-cesium-credit')?.remove()
     viewer.camera.cancelFlight()
   }
   const debug = globalThis as typeof globalThis & { __cesiumViewer?: CesiumViewer }
@@ -87,7 +98,6 @@ export function createCesiumViewer(container: HTMLElement, Cesium: CesiumMod): C
   credit.style.cssText =
     'position:absolute;right:4px;bottom:2px;z-index:2;font-size:11px;line-height:16px;' +
     'padding:0 4px;background:var(--el-bg-color);color:var(--el-text-color-primary);white-space:nowrap;'
-  container.appendChild(credit)
   const viewer = new Cesium.Viewer(container, {
     animation: false,
     timeline: false,
@@ -105,10 +115,9 @@ export function createCesiumViewer(container: HTMLElement, Cesium: CesiumMod): C
     requestRenderMode: true,
     maximumRenderTimeChange: Infinity
   })
+  container.appendChild(credit)
   const stop = viewer.scene.globe?.tileLoadProgressEvent.addEventListener((queueLen: number) => {
-    if (viewer.isDestroyed()) {
-      return
-    }
+    if (released.has(viewer) || viewer.isDestroyed()) return
     if (queueLen > 0) {
       scheduleCesiumRender(viewer, 120)
     } else {
@@ -129,6 +138,9 @@ export function applyCesiumBasemap(
   provider: GisProviderCode,
   style: GisStyleCode
 ): void {
+  const version = (imageryVersion.get(viewer) ?? 0) + 1
+  imageryVersion.set(viewer, version)
+  const current = () => imageryVersion.get(viewer) === version && !viewer.isDestroyed()
   viewer.imageryLayers.removeAll()
   const health = tileHealthFor(viewer.container)
   health.reset()
@@ -145,10 +157,10 @@ export function applyCesiumBasemap(
       tilingScheme: new Cesium.WebMercatorTilingScheme(),
       maximumLevel: 18
     })
-    watchCesiumImagery(imagery, health)
+    watchCesiumImagery(imagery, health, current)
     const trackedReq = imagery.requestImage.bind(imagery)
     const triggerRender = () => {
-      if (!viewer.isDestroyed()) {
+      if (current()) {
         viewer.scene.requestRender()
       }
     }
@@ -415,9 +427,12 @@ export function flyToCesiumTileset(
       )
     : undefined
   scheduleCesiumRender(viewer, 90)
-  void viewer
-    .flyTo(tileset, offset ? { duration: 1.2, offset } : { duration: 1.2 })
-    .then(() => scheduleCesiumRender(viewer, 45))
+  void viewer.flyTo(tileset, offset ? { duration: 1.2, offset } : { duration: 1.2 }).then(
+    () => scheduleCesiumRender(viewer, 45),
+    () => {
+      /* viewer 关闭时飞行可能被取消 */
+    }
+  )
 }
 
 /**

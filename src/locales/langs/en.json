@@ -186,7 +186,8 @@
       "title": "Unsaved Changes",
       "message": "You have unsaved changes. Are you sure you want to discard them?",
       "discard": "Discard Changes",
-      "keepEditing": "Keep Editing"
+      "keepEditing": "Keep Editing",
+      "changedDuringSave": "Your earlier changes were saved. Save again to include your latest edits."
     },
     "dangerConfirm": {
       "expectedLabel": "Type the following text to confirm",

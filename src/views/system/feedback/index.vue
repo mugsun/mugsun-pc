@@ -138,10 +138,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useFeedbackAttachment } from './useFeedbackAttachment'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import { computed, onBeforeUnmount, ref, watch } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ElImageViewer, ElMessage, ElMessageBox } from 'element-plus'
   import ArtButtonMore, {
@@ -149,13 +150,7 @@
   } from '@/components/core/forms/art-button-more/index.vue'
   import { hasPerm } from '@/utils/permission'
   import { formatTableTime } from '@/utils/date'
-  import {
-    downloadFeedbackAttachment,
-    fetchFeedbackAttachment,
-    fetchFeedbackPage,
-    fetchFeedbackStatus,
-    fetchRemoveFeedback
-  } from '@/api/feedback'
+  import { fetchFeedbackPage, fetchFeedbackStatus, fetchRemoveFeedback } from '@/api/feedback'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'Feedback' })
@@ -279,46 +274,7 @@
     return resetSearchParams()
   }
 
-  // 图片附件通过受鉴权的下载接口预览。
-  const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']
-  const openingId = ref<number | string>()
-  const viewerUrl = ref('')
-
-  const isImageName = (name?: string) =>
-    IMAGE_EXTS.includes(
-      String(name || '')
-        .split('.')
-        .pop()!
-        .toLowerCase()
-    )
-
-  const closeViewer = () => {
-    if (viewerUrl.value) URL.revokeObjectURL(viewerUrl.value)
-    viewerUrl.value = ''
-  }
-
-  const openAttachment = async (row: FeedbackRow) => {
-    if (openingId.value !== undefined) return
-    openingId.value = row.id
-    try {
-      if (!isImageName(row.attachName)) {
-        await downloadFeedbackAttachment(row.id, row.attachName)
-        return
-      }
-      const blob = await fetchFeedbackAttachment(row.id)
-      // 出错时后端回的不是图片字节，这种内容不拿来显示
-      if (!(blob instanceof Blob) || !blob.type.startsWith('image/'))
-        throw new Error('not an image')
-      closeViewer()
-      viewerUrl.value = URL.createObjectURL(blob)
-    } catch {
-      ElMessage.error(t('pages.system.feedback.attachOpenFailed'))
-    } finally {
-      openingId.value = undefined
-    }
-  }
-
-  onBeforeUnmount(closeViewer)
+  const { openingId, viewerUrl, openAttachment, closeViewer } = useFeedbackAttachment()
 
   const toggleStatus = async (row: FeedbackRow) => {
     try {

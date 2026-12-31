@@ -7,7 +7,7 @@
  */
 
 import type { RouteRecordRaw } from 'vue-router'
-import type { AppRouteRecord } from '@/types/router'
+import type { AppRouteLoader, AppRouteRecord } from '@/types/router'
 import { ComponentLoader } from './ComponentLoader'
 import { IframeRouteManager } from './IframeRouteManager'
 import { RoutesAlias } from '../routesAlias'
@@ -15,7 +15,7 @@ import { RoutesAlias } from '../routesAlias'
 interface ConvertedRoute extends Omit<RouteRecordRaw, 'children'> {
   id?: number
   children?: ConvertedRoute[]
-  component?: RouteRecordRaw['component'] | (() => Promise<any>)
+  component?: RouteRecordRaw['component'] | AppRouteLoader
 }
 
 export class RouteTransformer {

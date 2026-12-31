@@ -4,10 +4,10 @@ import TileLayer from 'ol/layer/Tile'
 import XYZ from 'ol/source/XYZ'
 import { fromLonLat, toLonLat } from 'ol/proj'
 import { ScaleLine, defaults as defaultControls } from 'ol/control'
-import type ImageTile from 'ol/ImageTile'
+import { createTileImageLoader } from './olTileImages'
 import type { GisProviderCode, GisStyleCode, GisView2d } from './types'
 import { layersForStyle, tileUrl } from './types'
-import { loadAuthedTileBlob, TileEmptyError, TileHttpError } from './authTile'
+import { TileEmptyError, TileHttpError } from './authTile'
 import { isNeutralTileReason, tileHealthFor } from './tileHealth'
 import { attributionOf, escapeAttribution } from './attribution'
 
@@ -51,7 +51,11 @@ export function createOlMap(
   return map
 }
 
+// 旧底图请求在切换供应商之后也可能返回。每个底图独占重试回调和未解码的 Blob。
+const basemapCleanup = new WeakMap<Map, () => void>()
+
 export function disposeOlMap(map: Map): void {
+  basemapCleanup.get(map)?.()
   const host = map.getTargetElement()
   if (host) tileHealthFor(host).setRetry(undefined)
   const debug = globalThis as typeof globalThis & { __olMap?: Map }
@@ -73,6 +77,7 @@ export function tileFailReason(e: unknown): string {
 }
 
 export function applyOlBasemap(map: Map, provider: GisProviderCode, style: GisStyleCode): void {
+  basemapCleanup.get(map)?.()
   map
     .getLayers()
     .getArray()
@@ -87,6 +92,20 @@ export function applyOlBasemap(map: Map, provider: GisProviderCode, style: GisSt
   const health = target ? tileHealthFor(target) : undefined
   health?.reset()
   const sources: XYZ[] = []
+  const images = createTileImageLoader({
+    start: () => health?.start(),
+    cancel: () => health?.neutral(),
+    success: () => health?.success(),
+    fail: (error) => {
+      if (error instanceof TileHttpError && isNeutralTileReason(error.reason)) health?.neutral()
+      else health?.fail(tileFailReason(error))
+    }
+  })
+  basemapCleanup.set(map, () => {
+    images.dispose()
+    health?.setRetry(undefined)
+    basemapCleanup.delete(map)
+  })
   for (const layer of layersForStyle(style, provider)) {
     const tile = new TileLayer({
       zIndex: z++,
@@ -94,31 +113,7 @@ export function applyOlBasemap(map: Map, provider: GisProviderCode, style: GisSt
         // 叠层只署名一次（注记层与底图同一家）
         attributions: credit && z === 1 ? escapeAttribution(credit) : undefined,
         url: tileUrl(provider, layer, '{z}', '{x}', '{y}'),
-        tileLoadFunction: (tileItem, src) => {
-          const imageTile = tileItem as ImageTile
-          health?.start()
-          loadAuthedTileBlob(src)
-            .then((objectUrl) => {
-              health?.success()
-              const img = imageTile.getImage() as HTMLImageElement
-              img.onload = img.onerror = () => URL.revokeObjectURL(objectUrl)
-              img.src = objectUrl
-            })
-            .catch((e: unknown) => {
-              const img = imageTile.getImage() as HTMLImageElement
-              if (e instanceof TileHttpError && isNeutralTileReason(e.reason)) {
-                health?.neutral()
-              } else {
-                health?.fail(tileFailReason(e))
-              }
-              if (e instanceof TileEmptyError) {
-                img.onload = img.onerror = () => URL.revokeObjectURL(e.objectUrl)
-                img.src = e.objectUrl
-              } else {
-                img.src = ''
-              }
-            })
-        },
+        tileLoadFunction: images.load,
         wrapX: true,
         maxZoom: 18
       })

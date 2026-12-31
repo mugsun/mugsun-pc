@@ -101,6 +101,7 @@
         />
         <template #empty
           ><ArtEmptyState
+            v-if="!realtimeLoading || realtimeLoaded"
             scene="empty-chart"
             size="compact"
             :description="$t('pages.track.event.noRealtimeEvents')"

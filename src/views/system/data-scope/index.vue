@@ -93,7 +93,13 @@
       :close-on-click-modal="false"
     >
       <p class="hint">{{ $t('pages.system.dataScope.hint') }}</p>
-      <ElForm ref="formRef" :model="form" :label-width="formLabelWidth" class="ds-dialog-form">
+      <ElForm
+        :disabled="saving"
+        ref="formRef"
+        :model="form"
+        :label-width="formLabelWidth"
+        class="ds-dialog-form"
+      >
         <ElRow :gutter="16">
           <ElCol :xs="24" :sm="12">
             <ElFormItem
@@ -238,8 +244,9 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import type { ColumnOption } from '@/types/component'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import type { FormInstance } from 'element-plus'
-  import { computed, onDeactivated, reactive, ref, nextTick, watch } from 'vue'
+  import { computed, onDeactivated, reactive, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
@@ -275,9 +282,14 @@
     remark: ''
   })
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+  const dirtyGuard = useFormDirtyGuard(() => form, {
     enabled: editOpen
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    editOpen,
+    dirtyGuard,
+    formRef
+  )
   // 表单提交由业务逻辑关闭，取消与弹窗关闭按钮共用放弃确认。
   const editVisible = computed({
     get: () => editOpen.value,
@@ -435,11 +447,14 @@
     form.remark = row?.remark ?? ''
     markClean()
     editOpen.value = true
-    nextTick(() => formRef.value?.clearValidate())
+    saving.value = false
+    beginOpen()
   }
 
   async function save() {
-    if (!(await formRef.value?.validate().catch(() => false))) return
+    if (!editOpen.value || saving.value) return
+    const current = captureOpen()
+    if (!(await formRef.value?.validate().catch(() => false)) || !current()) return
     if (!form.tableName.trim() || !form.deptColumn.trim() || !form.userColumn.trim()) {
       ElMessage.warning(t('pages.system.dataScope.tableRequired'))
       return
@@ -458,12 +473,13 @@
         status: form.status,
         remark: form.remark.trim()
       })
+      if (!current()) return
       editOpen.value = false
       await (form.id ? refreshUpdate() : refreshCreate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      saving.value = false
+      if (current()) saving.value = false
     }
   }
 

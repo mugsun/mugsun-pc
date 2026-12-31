@@ -105,7 +105,7 @@
         <ArtEmptyState
           scene="empty-chart"
           size="compact"
-          v-if="!result && !errorText"
+          v-if="!loading && !result && !errorText"
           :description="$t('pages.track.ask.emptyIdle')"
         />
 
@@ -117,7 +117,7 @@
           class="track-ask-alert"
         />
 
-        <template v-if="result">
+        <template v-if="result && !loading">
           <div class="art-card track-ask-result">
             <div class="ask-actions">
               <p class="track-card-title">{{ $t('pages.track.ask.result') }}</p>
@@ -244,6 +244,7 @@
                 </ElTableColumn>
                 <template #empty>
                   <ArtEmptyState
+                    v-if="!loading"
                     scene="empty-chart"
                     size="compact"
                     :description="$t('pages.track.shared.noData')"
@@ -273,6 +274,14 @@
                 >
                   <template v-slot:default="{ row }">{{ formatTableCell(col, row[col]) }}</template>
                 </ElTableColumn>
+                <template #empty>
+                  <ArtEmptyState
+                    v-if="!loading"
+                    scene="empty-chart"
+                    size="compact"
+                    :description="$t('pages.track.shared.noData')"
+                  />
+                </template>
               </ElTable>
               <pre v-else class="art-code-pre track-ask-raw-json">{{ rawPreview.text }}</pre>
             </div>
@@ -290,7 +299,7 @@
             <ArtEmptyState
               scene="empty-chart"
               size="compact"
-              v-else-if="result.replayEmpty || !result.replays?.length"
+              v-else-if="!loading && (result.replayEmpty || !result.replays?.length)"
               :description="$t('pages.track.ask.replayEmpty')"
             />
             <ElTable v-else :data="result.replays" size="default">
@@ -341,6 +350,14 @@
                   >
                 </template>
               </ElTableColumn>
+              <template #empty>
+                <ArtEmptyState
+                  v-if="!loading"
+                  scene="empty-chart"
+                  size="compact"
+                  :description="$t('pages.track.shared.noData')"
+                />
+              </template>
             </ElTable>
           </div>
         </template>
@@ -624,6 +641,13 @@
     }
   )
   const { loading } = askQuery
+  watch(
+    days,
+    () => {
+      if (loading.value) askQuery.invalidate()
+    },
+    { flush: 'sync' }
+  )
   function restoreQuestion(item: Question, retry = false) {
     if (loading.value || item.appKey !== appKey.value) return
     question.value = item.question

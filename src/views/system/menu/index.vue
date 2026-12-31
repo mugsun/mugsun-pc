@@ -90,6 +90,7 @@
         >
           <template #empty>
             <span v-if="!loading">{{ emptyText }}</span>
+            <span v-else aria-hidden="true"></span>
           </template>
           <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
@@ -232,23 +233,32 @@
 
 <script setup lang="ts">
   import { computed, ref, onMounted, watch } from 'vue'
-  import { auditPermissions, filterMenuTree, permissionCode } from './modules/menuWorkbenchUtils'
+  import {
+    auditPermissions,
+    filterMenuTree,
+    permissionCode,
+    type MenuNode
+  } from './modules/menuWorkbenchUtils'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
+  import { useDeleteConfirmation } from '../shared/useDeleteConfirmation'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { useTableStore } from '@/store/modules/table'
-  import { fetchMenuTree } from '@/api/menu'
+  import { fetchMenuTree, type MenuTreeNode, type MenuTreeQuery } from '@/api/menu'
   import { fetchSaveMenu, fetchRemoveMenu } from '@/api/system-manage'
   import MenuDialog from './modules/menu-dialog.vue'
-  import { ElMessageBox, ElMessage } from 'element-plus'
+  import type { MenuForm } from './modules/menuWorkbenchUtils'
+  import { ElMessage } from 'element-plus'
   import { DialogType } from '@/types'
 
   defineOptions({ name: 'Menus' })
 
   const { t } = useI18n()
+  type ManagedMenuNode = Omit<MenuNode, 'children'> & { children?: ManagedMenuNode[] }
+  type MenuRowInput = Partial<ManagedMenuNode>
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
   const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
@@ -292,11 +302,12 @@
   const tableRef = ref()
   const expandAll = ref(true)
   const tableKey = ref(0)
-  const treeData = ref<any[]>([])
+  const treeData = ref<ManagedMenuNode[]>([])
   /** 全量未过滤菜单树：供新增/编辑弹窗的上级菜单选择，避免搜索后编辑把 parentId 展示成原始 19 位雪花 ID */
-  const fullTreeData = ref<any[]>([])
+  const fullTreeData = ref<ManagedMenuNode[]>([])
   const loading = ref(true)
-  const selectedRows = ref<any[]>([])
+  let loadSeq = 0
+  const selectedRows = ref<ManagedMenuNode[]>([])
   const filtering = ref(false)
   const quickSearch = ref('')
   const auditOnly = ref(false)
@@ -332,7 +343,7 @@
   )
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
-  const currentData = ref<Record<string, any>>({})
+  const currentData = ref<Partial<MenuForm>>({})
   const dialogSaving = ref(false)
 
   const toggleExpandAll = (): void => {
@@ -342,7 +353,8 @@
 
   const loadData = async (refreshFullTree = false): Promise<void> => {
     // 仅携带已填条件（空值不下发，后端按非空拼条件）
-    const params: Record<string, any> = {}
+    const seq = ++loadSeq
+    const params: MenuTreeQuery = {}
     if (searchForm.value.menuName) params.menuName = searchForm.value.menuName
     if (searchForm.value.isHide !== undefined && searchForm.value.isHide !== null) {
       params.isHide = searchForm.value.isHide
@@ -351,15 +363,31 @@
     loading.value = true
     try {
       const list = (await fetchMenuTree(params)) || []
-      treeData.value = list
+      if (seq !== loadSeq) return
+      const normalize = (nodes: MenuTreeNode[]): ManagedMenuNode[] =>
+        nodes.flatMap((node) =>
+          node.id == null
+            ? []
+            : [
+                {
+                  ...node,
+                  id: node.id,
+                  children: node.children ? normalize(node.children) : undefined
+                }
+              ]
+        )
+      const normalized = normalize(list)
+      treeData.value = normalized
       if (isUnfiltered) {
-        fullTreeData.value = list
+        fullTreeData.value = normalized
       } else if (refreshFullTree || !fullTreeData.value.length) {
-        fullTreeData.value = (await fetchMenuTree()) || []
+        const fullTree = await fetchMenuTree()
+        if (seq !== loadSeq) return
+        fullTreeData.value = normalize(fullTree || [])
       }
       tableRef.value?.clearSelection?.()
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 
@@ -378,69 +406,63 @@
     loadData()
   }
 
-  const onSelectionChange = (rows: any[]): void => {
+  const onSelectionChange = (rows: ManagedMenuNode[]): void => {
     selectedRows.value = rows || []
   }
 
-  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+  let editSeq = 0
+  const showDialog = (type: DialogType, row?: MenuRowInput): void => {
+    editSeq++
+    dialogSaving.value = false
     dialogType.value = type
-    currentData.value = type === 'add' ? { parentId: row?.id ?? 0 } : { ...row }
+    currentData.value =
+      type === 'add' ? { parentId: row?.id ?? 0 } : row ? (row as Partial<MenuForm>) : {}
     dialogVisible.value = true
   }
 
-  const deleteRow = (row: any): void => {
-    ElMessageBox.confirm(
-      t('pages.system.menu.deleteConfirm', { name: row.menuName }),
-      t('pages.system.menu.deleteMenu'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
+  const confirmRemoval = useDeleteConfirmation('pages.system.menu.deleteMenu')
+  const afterRemove = () => {
+    ElMessage.success(t('pages.system.menu.deleteSuccess'))
+    selectedRows.value = []
+    return loadData(true)
+  }
+
+  const deleteRow = ({ id, menuName }: MenuRowInput): void => {
+    if (id == null) return
+    void confirmRemoval(
+      t('pages.system.menu.deleteConfirm', { name: menuName }),
+      () => fetchRemoveMenu(id),
+      afterRemove
     )
-      .then(async () => {
-        await fetchRemoveMenu(row.id)
-        ElMessage.success(t('pages.system.menu.deleteSuccess'))
-        selectedRows.value = []
-        loadData(true)
-      })
-      .catch(() => {})
   }
 
   const deleteSelected = (): void => {
-    if (!selectedRows.value.length) {
+    const ids = selectedRows.value.map((row) => row.id)
+    if (!ids.length) {
       ElMessage.warning(t('pages.system.menu.deleteEmpty'))
       return
     }
-    ElMessageBox.confirm(
-      t('pages.system.menu.deleteBatchConfirm', { count: selectedRows.value.length }),
-      t('pages.system.menu.deleteMenu'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
+    void confirmRemoval(
+      t('pages.system.menu.deleteBatchConfirm', { count: ids.length }),
+      () => fetchRemoveMenu(ids),
+      afterRemove
     )
-      .then(async () => {
-        await fetchRemoveMenu(selectedRows.value.map((row) => row.id))
-        ElMessage.success(t('pages.system.menu.deleteSuccess'))
-        selectedRows.value = []
-        loadData(true)
-      })
-      .catch(() => {})
   }
 
-  const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const handleDialogSubmit = async (form: MenuForm): Promise<void> => {
+    if (!dialogVisible.value || dialogSaving.value) return
+    const seq = editSeq
     dialogSaving.value = true
     try {
       await fetchSaveMenu(form)
+      if (seq !== editSeq) return
       dialogVisible.value = false
       ElMessage.success(t('pages.system.menu.saveSuccess'))
       loadData(true)
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {
-      dialogSaving.value = false
+      if (seq === editSeq) dialogSaving.value = false
     }
   }
 </script>

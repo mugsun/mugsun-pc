@@ -154,18 +154,24 @@
             v-if="!mapAvailable"
             :description="$t('pages.track.spatial.mapUnavailable')"
           />
+          <ElAlert v-else-if="queryError" type="error" :closable="false">
+            {{ $t('pages.track.shared.loadFailed') }}
+            <ElButton data-gate-action="query" @click="search">{{
+              $t('common.session.retry')
+            }}</ElButton>
+          </ElAlert>
           <ArtEmptyState
             scene="empty-chart"
-            v-else-if="!searched"
+            v-else-if="!loading && !searched"
             :description="$t('pages.track.spatial.emptyIdle')"
           />
           <ArtEmptyState
             scene="empty-chart"
-            v-else-if="emptyResult"
+            v-else-if="!loading && emptyResult"
             :description="emptyNoDataText"
           />
           <GisSpatialMap
-            v-else-if="result"
+            v-else-if="result && !emptyResult"
             :mode="normalizeSpatialMode(result.mode)"
             :cells="result.cells"
             :points="result.points"
@@ -408,7 +414,7 @@
     selected.value = null
     selectionSource.value = undefined
   })
-  const { loading } = spatial
+  const { loading, error: queryError } = spatial
   watch(
     [appKey, days, mode, eventNames, funnelId, funnelStepsText, windowHours],
     () => {

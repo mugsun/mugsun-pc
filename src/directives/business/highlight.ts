@@ -207,6 +207,8 @@ function retryProcessing(el: HTMLElement, maxRetries: number = 3, delay: number 
   void tryProcess()
 }
 
+const highlightObservers = new WeakMap<HTMLElement, MutationObserver>()
+
 const highlightDirective: HighlightDirective = {
   mounted(el: HTMLElement) {
     processAllCodeBlocks(el)
@@ -243,7 +245,7 @@ const highlightDirective: HighlightDirective = {
       childList: true,
       subtree: true
     })
-    ;(el as any)._highlightObserver = observer
+    highlightObservers.set(el, observer)
   },
 
   updated(el: HTMLElement) {
@@ -253,10 +255,10 @@ const highlightDirective: HighlightDirective = {
   },
 
   unmounted(el: HTMLElement) {
-    const observer = (el as any)._highlightObserver
+    const observer = highlightObservers.get(el)
     if (observer) {
       observer.disconnect()
-      delete (el as any)._highlightObserver
+      highlightObservers.delete(el)
     }
   }
 }

@@ -42,7 +42,17 @@
             >
           </div>
         </div>
-        <div v-if="!sessionLoading && !sessions.length" class="ai-chat-sessions__empty">
+        <ElAlert
+          v-if="sessionListError"
+          type="error"
+          :closable="false"
+          :title="$t('common.session.loadFailed')"
+        >
+          <ElButton data-gate-action="query" link @click="loadSessions(false)">{{
+            $t('common.session.retry')
+          }}</ElButton>
+        </ElAlert>
+        <div v-else-if="!sessionLoading && !sessions.length" class="ai-chat-sessions__empty">
           <ArtSvgIcon icon="ri:chat-history-line" class="ai-chat-sessions__empty-icon" />
           <span>{{ $t('aiChat.emptySessions') }}</span>
         </div>
@@ -207,6 +217,7 @@
       <footer class="ai-chat-input">
         <div class="ai-chat-composer">
           <ElInput
+            ref="composerInput"
             v-model="input"
             type="textarea"
             resize="none"
@@ -221,7 +232,7 @@
               v-if="streaming"
               type="danger"
               size="small"
-              @click="stopStream"
+              @click="stopAndFocus"
               ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                 $t('aiChat.stop')
               }}</ElButton
@@ -248,7 +259,7 @@
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
   import { displaySessionTitle, newSessionTitle } from './sessionTitle'
-  import { computed, onMounted, ref, watch } from 'vue'
+  import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
 
@@ -279,7 +290,6 @@
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 640)
   watch(narrow, (v) => (collapsed.value = v), { immediate: true })
-  const sessionLoading = ref(false)
   const input = ref('')
   let inputRevision = 0
   watch(
@@ -301,6 +311,7 @@
     knowledgeList,
     preparing,
     nextUid,
+    beginPreparation,
     loadModels,
     loadKnowledge,
     selectSession,
@@ -317,6 +328,9 @@
     historyError,
     clear,
     current,
+    sessionLoading,
+    sessionListError,
+    refreshSessionList,
     streaming,
     stopStream,
     messageBox: msgBoxRef,
@@ -343,25 +357,37 @@
     return String(v).replace('T', ' ').slice(0, 16)
   }
 
+  const composerInput = ref<{ focus: () => void }>()
+  function stopAndFocus() {
+    const owns = current()
+    stopStream()
+    void nextTick(() => {
+      if (owns() && !streaming.value) composerInput.value?.focus()
+    })
+  }
+
+  let creationSeq = 0
+  let interruptedList = false
   async function loadSessions(autoSelect = true) {
-    sessionLoading.value = true
-    try {
-      const res = await fetchAiSessionPage({
-        pageNum: 1,
-        pageSize: 50,
-        source: 'assistant'
-      })
-      sessions.value = res?.records ?? []
-      if (autoSelect && !activeId.value && sessions.value[0]) {
-        await selectSession(sessions.value[0])
+    const owns = current()
+    const creation = creationSeq
+    return await refreshSessionList(
+      () => fetchAiSessionPage({ pageNum: 1, pageSize: 50, source: 'assistant' }),
+      async (res) => {
+        sessions.value = res?.records ?? []
+        // 点击新对话后，保存请求返回前 activeId 仍可能为空。
+        if (!owns() || creation !== creationSeq || preparing.value) return
+        if (autoSelect && !activeId.value && sessions.value[0]) {
+          await selectSession(sessions.value[0])
+        }
       }
-    } finally {
-      sessionLoading.value = false
-    }
+    )
   }
 
   async function createSession(draft?: string) {
-    const owns = current()
+    const creation = ++creationSeq
+    const ownsSession = current()
+    const owns = () => creation === creationSeq && ownsSession()
     const sourceRevision = inputRevision
     const row = await fetchSaveAiSession({
       title: newSessionTitle(sessions.value.length + 1),
@@ -374,7 +400,7 @@
       await loadSessions(false)
       return
     }
-    await loadSessions(!row?.id)
+    if (!(await loadSessions(!row?.id))) return
     if (!owns() || !row?.id) return
     const found = sessions.value.find((x) => x.id === row.id) || row
 
@@ -471,7 +497,7 @@
     const text = draft.trim()
     if (!text || streaming.value || preparing.value || historyLoading.value) return
     if (!activeId.value) {
-      preparing.value = true
+      const release = beginPreparation()
       try {
         const ownsTarget = await createSession(draft)
         if (!ownsTarget?.()) return
@@ -479,7 +505,7 @@
         // 建会话或刷新列表失败，原稿仍保留在输入框。
         return
       } finally {
-        preparing.value = false
+        release()
       }
     } else {
       input.value = ''
@@ -587,6 +613,14 @@
 
   onMounted(async () => {
     await Promise.all([loadModels(), loadKnowledge(), loadSessions()])
+  })
+  onDeactivated(() => {
+    interruptedList = sessionLoading.value || sessionListError.value
+  })
+  onActivated(() => {
+    if (!interruptedList) return
+    interruptedList = false
+    return loadSessions()
   })
 </script>
 
@@ -768,82 +802,5 @@
     background: var(--el-fill-color);
     border-radius: 50%;
   }
-
-  .ai-msg__body {
-    max-width: 78%;
-    padding: 10px 12px;
-    background: var(--el-fill-color-blank);
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 10px;
-  }
-
-  .ai-msg.user .ai-msg__body {
-    background: var(--el-color-primary-light-9);
-  }
-
-  .ai-msg__foot {
-    display: flex;
-    gap: 10px;
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .ai-msg__err {
-    margin-top: 8px;
-  }
-
-  .ai-chat-sessions__empty {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    align-items: center;
-    padding: 28px 12px;
-    font-size: 12px;
-    color: var(--art-gray-500);
-    text-align: center;
-  }
-
-  .ai-chat-sessions__empty-icon {
-    font-size: 22px;
-    color: var(--art-gray-400);
-  }
-
-  .ai-chat-input {
-    padding: 12px 16px;
-    background: var(--default-box-color);
-    border-top: 1px solid var(--default-border);
-  }
-
-  .ai-chat-composer {
-    padding: 8px 10px;
-    background: var(--art-surface-subtle);
-    border: 1px solid var(--default-border);
-    border-radius: 10px;
-    transition:
-      border-color 0.16s ease,
-      box-shadow 0.16s ease;
-
-    &:focus-within {
-      background: var(--default-box-color);
-      border-color: var(--el-color-primary);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-    }
-
-    :deep(.el-textarea__inner) {
-      padding: 4px 2px;
-      resize: none;
-      background: transparent;
-      border: none;
-      box-shadow: none !important;
-    }
-  }
-
-  .ai-chat-input__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-end;
-    margin-top: 6px;
-  }
 </style>
+<style lang="scss" src="./chatComposer.scss" scoped></style>

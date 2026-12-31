@@ -93,11 +93,12 @@
       </div>
       <div v-loading="loading" class="art-tree-panel__body perm-tree-body">
         <ElTree
+          v-if="menuTree.length"
           :key="generation"
           ref="treeRef"
           class="perm-tree"
           :data="menuTree"
-          :empty-text="loading ? '' : undefined"
+          :aria-label="$t('pages.system.menu.fields.menuName')"
           node-key="id"
           show-checkbox
           check-strictly
@@ -114,6 +115,7 @@
             <code v-if="permissionCode(data)" class="grant-code">{{ permissionCode(data) }}</code>
           </template>
         </ElTree>
+        <p v-else-if="!loading" role="status">{{ $t('common.noData') }}</p>
       </div>
     </div>
     <template #footer>
@@ -122,7 +124,7 @@
         <ElButton
           data-gate-action="edit"
           type="primary"
-          :disabled="!canSave"
+          :disabled="!canSave || !menuTree.length"
           :loading="submitting"
           @click="handleSubmit"
           >{{ $t('pages.system.role.save') }}</ElButton
@@ -247,7 +249,7 @@
           }
           if (signal.aborted) return []
           options.value = value.options
-          if (restore) {
+          if (restore && (value.options.length || value.checked.length)) {
             await nextTick()
             if (signal.aborted) return []
             const actual = new Set(restore(value.checked).map(String))
@@ -314,12 +316,13 @@
     grantCategory,
     permissionCode,
     visibleGrantIds,
+    type RoleDialogRow,
     type MenuNode
   } from './roleGrantDiff'
 
   interface Props {
     visible: boolean
-    roleData?: Record<string, any>
+    roleData?: Pick<RoleDialogRow, 'id' | 'roleName'>
   }
 
   interface Emits {
@@ -348,7 +351,23 @@
   })
 
   const baseline = shallowRef<GrantId[]>([])
-  const treeRef = ref<any>()
+  interface TreeNodeInstance {
+    data: MenuNode
+    checked: boolean
+    expanded: boolean
+    level: number
+    childNodes: TreeNodeInstance[]
+    parent?: TreeNodeInstance
+  }
+  interface TreeInstance {
+    getCheckedKeys(leafOnly?: boolean): Array<number | string>
+    setCheckedKeys(keys: Array<number | string>, leafOnly?: boolean): void
+    getNode(id: number | string): TreeNodeInstance | undefined
+    setChecked(id: number | string, checked: boolean, deep?: boolean): void
+    filter(value: string): void
+    store?: { nodesMap?: Record<string, TreeNodeInstance> }
+  }
+  const treeRef = ref<TreeInstance>()
   const {
     options: menuTree,
     checked,
@@ -429,7 +448,7 @@
     if (props.visible) dialogVisible.value = false
   })
 
-  const collectNodeIds = (nodes: any[], out: Array<number | string>): void => {
+  const collectNodeIds = (nodes: MenuNode[], out: Array<number | string>): void => {
     for (const item of nodes || []) {
       if (item.id != null) out.push(item.id)
       if (item.children?.length) collectNodeIds(item.children, out)
@@ -452,7 +471,7 @@
     const next = !allExpanded.value
     allExpanded.value = next
     const nodesMap = treeRef.value?.store?.nodesMap || {}
-    Object.values(nodesMap).forEach((node: any) => {
+    Object.values(nodesMap).forEach((node: TreeNodeInstance) => {
       node.expanded = next
     })
   }
@@ -461,10 +480,11 @@
   // 联动只在用户点击时手动做：勾上带上全部下级和上级；取消带走下级，上级下面没有勾选时一并取消。
   const handleCheck = (data: Record<string, unknown>) => {
     const tree = treeRef.value
-    const node = tree?.getNode(data.id)
+    if (!tree || (typeof data.id !== 'string' && typeof data.id !== 'number')) return
+    const node = tree.getNode(data.id)
     if (!node) return
     const checked: boolean = node.checked
-    const setDescendants = (parent: any) => {
+    const setDescendants = (parent: TreeNodeInstance): void => {
       for (const child of parent.childNodes) {
         tree.setChecked(child.data.id, checked, false)
         setDescendants(child)
@@ -473,7 +493,7 @@
     setDescendants(node)
     for (let p = node.parent; p && p.level > 0; p = p.parent) {
       if (checked) tree.setChecked(p.data.id, true, false)
-      else if (!p.childNodes.some((c: any) => c.checked)) tree.setChecked(p.data.id, false, false)
+      else if (!p.childNodes.some((c) => c.checked)) tree.setChecked(p.data.id, false, false)
       else break
     }
     syncCheckedCount()

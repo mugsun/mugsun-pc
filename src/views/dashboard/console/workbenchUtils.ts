@@ -289,9 +289,17 @@ export function shouldShowRoleBadge(displayName: string, roleLabel: string): boo
 
 // 缺省、空串和非法值都不能当作统计值 0。
 export function workbenchCount(value: unknown): number | null {
-  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return null
+  if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+$/.test(value.trim())))
+    return null
   const count = Number(value)
-  return Number.isFinite(count) && count >= 0 ? count : null
+  return Number.isSafeInteger(count) && count >= 0 ? count : null
+}
+
+/** 可选图表允许缺行。剔除破损行，避免异步渲染或租户名称补全时访问空对象。 */
+export function workbenchRows<T extends object>(rows?: T[] | null): T[] {
+  return Array.isArray(rows)
+    ? rows.filter((row) => row !== null && typeof row === 'object' && !Array.isArray(row))
+    : []
 }
 
 export function formatCalendarDate(now: Date, timeZone?: string): string {
@@ -324,8 +332,8 @@ export function workbenchSummary(
     userCount: workbenchCount(data.userCount),
     deptCount: workbenchCount(data.deptCount),
     roleCount: workbenchCount(data.roleCount),
-    todoCount: workbenchCount(data.pendingTodoCount ?? data.todoCount),
-    noticeUnread: workbenchCount(data.unreadNoticeCount ?? data.noticeUnread),
+    todoCount: workbenchCount(data.pendingTodoCount) ?? workbenchCount(data.todoCount),
+    noticeUnread: workbenchCount(data.unreadNoticeCount) ?? workbenchCount(data.noticeUnread),
     todayLoginCount: logAvailable
       ? (workbenchCount(data.todayLoginCount) ?? workbenchCount(todayRow?.loginCount))
       : null,

@@ -141,22 +141,25 @@
 <script setup lang="ts">
   import { parentBreadcrumb } from './menuWorkbenchUtils'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import type { MenuId, MenuForm } from './menuWorkbenchUtils'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
   import IconSelector from './icon-selector.vue'
+  import type { MenuNode } from './menuWorkbenchUtils'
 
   interface Props {
     visible: boolean
     type: string
-    menuData?: Record<string, any>
-    menuTree?: any[]
+    menuData?: Partial<MenuForm>
+    menuTree?: MenuNode[]
     /** 父级保存进行中（防重复提交） */
     saving?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: MenuForm): void
   }
 
   const props = defineProps<Props>()
@@ -178,12 +181,12 @@
   // 上级菜单选项：菜单树扁平化（按层级缩进）；编辑态剔除自身及全部后代（防父级成环致子树蒸发）
   const menuOptions = computed(() => {
     const selfId = formData.id
-    const exclude = new Set<any>()
+    const exclude = new Set<MenuId>()
     if (selfId != null) {
-      const mark = (nodes: any[]) => {
+      const mark = (nodes: MenuNode[]) => {
         ;(nodes || []).forEach((node) => {
           if (node.id === selfId) {
-            const all = (ns: any[]) =>
+            const all = (ns: MenuNode[]) =>
               ns.forEach((n) => {
                 exclude.add(n.id)
                 if (n.children?.length) all(n.children)
@@ -196,8 +199,8 @@
       }
       mark(props.menuTree || [])
     }
-    const out: Array<{ label: string; value: any }> = []
-    const walk = (nodes: any[], prefix: string) => {
+    const out: Array<{ label: string; value: MenuId }> = []
+    const walk = (nodes: MenuNode[], prefix: string) => {
       ;(nodes || []).forEach((node) => {
         if (!exclude.has(node.id)) {
           out.push({ label: prefix + node.menuName, value: node.id })
@@ -211,7 +214,7 @@
 
   const formRef = ref<FormInstance>()
 
-  const formData = reactive<Record<string, any>>({
+  const formData = reactive<MenuForm>({
     id: undefined,
     parentId: 0,
     menuName: '',
@@ -236,16 +239,21 @@
     ]
   }))
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+  const dirtyGuard = useFormDirtyGuard(() => formData, {
     enabled: dialogVisible
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    dialogVisible,
+    dirtyGuard,
+    formRef
+  )
   const handleCancel = () =>
     beforeClose(() => {
       dialogVisible.value = false
     })
 
   watch(
-    () => [props.visible, props.menuData],
+    () => [props.visible, props.type, props.menuData] as const,
     ([visible]) => {
       if (visible) {
         const d = props.menuData || {}
@@ -265,16 +273,17 @@
           isPublic: d.isPublic ?? 0
         })
         markClean()
-        nextTick(() => formRef.value?.clearValidate())
+        beginOpen()
       }
     },
     { immediate: true }
   )
 
   const handleSubmit = async () => {
-    if (!formRef.value) return
+    if (!formRef.value || props.saving) return
+    const current = captureOpen()
     await formRef.value.validate((valid) => {
-      if (valid) {
+      if (valid && current()) {
         emit('submit', { ...formData })
       }
     })

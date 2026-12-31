@@ -30,7 +30,8 @@
           >
         </div>
       </div>
-      <div v-loading="loading" class="art-card-grid">
+      <AiLoadError v-if="failed" :loading="loading" @retry="reload" />
+      <div v-else v-loading="loading" class="art-card-grid">
         <div v-for="row in records" :key="row.id" class="art-resource-card">
           <div class="art-resource-card__head">
             <div class="art-resource-card__icon">
@@ -89,12 +90,15 @@
     </ElCard>
     <ElDialog
       v-model="visible"
+      :before-close="beforeClose"
+      :show-close="!saving"
+      :close-on-press-escape="!saving"
       class="ai-dataset-dialog"
       :title="form.id ? $t('aiForm.editDataset') : $t('aiForm.newDataset')"
       width="min(560px, 94vw)"
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" label-width="auto">
+      <ElForm :disabled="saving" ref="formRef" :model="form" label-width="auto">
         <ElFormItem :label="$t('aiForm.name')" prop="name" :rules="requiredRule($t('aiForm.name'))">
           <ElInput
             v-model="form.name"
@@ -115,7 +119,7 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="visible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="cancel">{{
           $t('aiForm.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
@@ -126,6 +130,9 @@
   </div>
 </template>
 <script setup lang="ts">
+  import AiLoadError from '../datasource/AiLoadError.vue'
+  import { useLatestRequest } from '../datasource/useLatestRequest'
+  import { useEditDialog } from '../datasource/useEditDialog'
   import ArtButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/art-button-more/index.vue'
@@ -133,7 +140,7 @@
   import type { FormInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { requiredRule } from '../shared/formRules'
-  import { computed, onMounted, reactive, ref, nextTick } from 'vue'
+  import { computed, onBeforeMount, reactive, ref, nextTick } from 'vue'
   import { useRouter } from 'vue-router'
   import { ElMessageBox } from 'element-plus'
   import {
@@ -148,58 +155,66 @@
   const router = useRouter()
   const keyword = ref('')
   const searched = ref(false)
-  const loading = ref(false)
-  const records = ref<any[]>([])
+  const list = useLatestRequest()
+  const { loading, failed } = list
+  type Row = { id: string | number; name?: string; description?: string }
+  const records = ref<Row[]>([])
   const visible = ref(false)
-  const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
+  const form = reactive<Partial<Row>>({})
+  const { beforeClose, saving, confirming, resetForm, submit } = useEditDialog(form, [
+    'name',
+    'description'
+  ])
+  function cancel() {
+    void beforeClose(() => {
+      visible.value = false
+    })
+  }
   function onReset() {
     keyword.value = ''
     void reload()
   }
   async function reload() {
-    loading.value = true
     searched.value = !!keyword.value.trim()
-    try {
-      const res = await fetchAiDatasetPage({
-        pageNum: 1,
-        pageSize: 50,
-        name: keyword.value || undefined
-      })
-      records.value = res?.records ?? []
-    } finally {
-      loading.value = false
-    }
+    return list.load(
+      () =>
+        fetchAiDatasetPage({
+          pageNum: 1,
+          pageSize: 50,
+          name: keyword.value || undefined
+        }),
+      (res) => {
+        records.value = res?.records ?? []
+      }
+    )
   }
-  function goConfig(row: any) {
+  function goConfig(row: Row) {
     router.push(`/ai/dataset/config/${row.id}`)
   }
-  function goRun(row: any) {
+  function goRun(row: Row) {
     router.push(`/ai/dataset/run/${row.id}`)
   }
-  function goDash(row: any) {
+  function goDash(row: Row) {
     router.push(`/ai/dashboard/design/${row.id}`)
   }
-  function openEdit(row?: any) {
-    Object.keys(form).forEach((k) => delete form[k])
-    Object.assign(form, row ? { ...row } : {})
+  function openEdit(row?: Row) {
+    if (visible.value || saving.value || confirming.value) return
+    resetForm(row ?? {})
     visible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
-  async function save() {
-    if (!(await formRef.value?.validate().catch(() => false))) return
-    saving.value = true
-    try {
-      await fetchSaveAiDataset({ id: form.id, name: form.name, description: form.description })
-      visible.value = false
-      await reload()
-    } catch {
-      /* 失败时弹窗留着，方便改完再保存 */
-    } finally {
-      saving.value = false
-    }
+  function save() {
+    if (!visible.value) return
+    return submit(
+      () => formRef.value?.validate(),
+      () => fetchSaveAiDataset({ id: form.id, name: form.name, description: form.description }),
+      () => {
+        visible.value = false
+        void reload()
+      }
+    )
   }
-  async function copy(row: any) {
+  async function copy(row: Row) {
     try {
       await fetchCopyAiDataset(row.id)
       await reload()
@@ -207,7 +222,7 @@
       /* 失败提示由请求层展示 */
     }
   }
-  async function remove(row: any) {
+  async function remove(row: Row) {
     try {
       await ElMessageBox.confirm(
         t('aiDatasetList.removeConfirm', { name: row.name }),
@@ -216,6 +231,7 @@
     } catch {
       return
     }
+    if (!list.active()) return
     try {
       await fetchRemoveAiDataset(row.id)
       await reload()
@@ -233,12 +249,12 @@
       color: 'var(--el-color-danger)'
     }
   ])
-  function onCardMore(item: ButtonMoreItem, row: any) {
+  function onCardMore(item: ButtonMoreItem, row: Row) {
     if (item.key === 'edit') openEdit(row)
     else if (item.key === 'copy') void copy(row)
     else if (item.key === 'remove') void remove(row)
   }
-  onMounted(reload)
+  onBeforeMount(reload)
 </script>
 <style scoped>
   .art-resource-card__footer {

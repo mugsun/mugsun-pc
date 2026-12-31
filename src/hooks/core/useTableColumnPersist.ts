@@ -9,7 +9,7 @@
  * @module useTableColumnPersist
  */
 
-import { watch, nextTick, onUnmounted, type Ref } from 'vue'
+import { watch, nextTick, onScopeDispose, type Ref } from 'vue'
 import type { ColumnOption } from '@/types/component'
 import { getColumnKey, getColumnVisibility } from '@/hooks/core/useTableColumns'
 import {
@@ -57,7 +57,7 @@ export function mergePersistedColumns(
   ): number | string | undefined => {
     if (savedWidth == null || savedWidth === '') return col.width
     const savedNum = toPositiveNumber(savedWidth)
-    if (savedNum == null) return savedWidth
+    if (savedNum == null) return col.width
     const factoryNum = toPositiveNumber(col.width)
     const factoryMinNum = toPositiveNumber(col.minWidth)
     const floor = Math.max(factoryNum ?? 0, factoryMinNum ?? 0)
@@ -66,6 +66,7 @@ export function mergePersistedColumns(
 
   // 1. 按保存的顺序恢复仍存在的列
   for (const s of saved) {
+    if (!s || typeof s.key !== 'string' || typeof s.visible !== 'boolean') continue
     const col = byKey.get(s.key)
     if (!col) continue // 代码已移除的列，丢弃
     const width = resolveWidth(s.width, col)
@@ -137,8 +138,8 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
   const debounce = options.debounce ?? 600
   // 加载 / 恢复期间抑制自动保存，避免回写刚拉取的配置
   let applying = false
+  let disposed = false
   let operationSeq = 0
-  let revision = 0
 
   /** 序列化当前列状态：顺序即数组序 */
   const serialize = (): PersistedColumn[] =>
@@ -149,6 +150,10 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
     })
 
   /** 将保存的配置合并进出厂默认列（兼容代码侧新增/删除列的演进） */
+  const snapshot = () => JSON.stringify(serialize())
+  const defaults = snapshot()
+  let baseline = defaults
+
   const merge = (saved: PersistedColumn[]): ColumnOption[] =>
     mergePersistedColumns(saved, columnsFactory())
 
@@ -156,31 +161,45 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
   const load = async () => {
     if (!validTableKey) return
     const mine = ++operationSeq
-    const revisionAtStart = revision
-    const columnsAtStart = JSON.stringify(serialize())
+    const columnsAtStart = baseline
     applying = true
-    let appliedRemote = false
     try {
       const record = await fetchGetTableColumn(tableKey)
       if (mine !== operationSeq || !record?.configJson) return
-      const saved = JSON.parse(record.configJson) as PersistedColumn[]
+      const saved: unknown = JSON.parse(record.configJson)
       if (!Array.isArray(saved) || !saved.length) return
       // 用户在请求期间已经调整过列时，迟到的旧配置不得覆盖本地操作。
-      if (revision !== revisionAtStart || JSON.stringify(serialize()) !== columnsAtStart) return
+      if (snapshot() !== columnsAtStart) return
       setColumns(merge(saved))
-      appliedRemote = true
+      baseline = snapshot()
       await nextTick()
     } catch (e) {
       console.warn('[表格列配置] 加载失败', e)
     } finally {
       if (mine === operationSeq) {
         applying = false
-        if (!appliedRemote && JSON.stringify(serialize()) !== columnsAtStart) save()
+        if (snapshot() !== baseline) save()
       }
     }
   }
 
   /** 防抖保存 */
+  // 保存与恢复共用同一写入顺序。失败不会阻塞后续操作，基线仅在保存成功后推进。
+  let pendingWrite: Promise<void> | undefined
+  let pendingValue: string | undefined
+  const enqueueWrite = (write: () => Promise<void>, value?: string) => {
+    const next = pendingWrite ? pendingWrite.then(write, write) : write()
+    pendingWrite = next
+    pendingValue = value
+    const release = () => {
+      if (pendingWrite !== next) return
+      pendingWrite = undefined
+      pendingValue = undefined
+    }
+    void next.then(release, release)
+    return next
+  }
+
   let timer: ReturnType<typeof setTimeout> | null = null
   const flushSave = () => {
     if (timer) {
@@ -188,9 +207,13 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
       timer = null
     }
     if (!validTableKey) return
-    fetchSaveTableColumn(tableKey, JSON.stringify(serialize())).catch((e) =>
-      console.warn('[表格列配置] 保存失败', e)
-    )
+    const value = snapshot()
+    if (value === (pendingValue ?? baseline)) return
+    enqueueWrite(async () => {
+      await fetchSaveTableColumn(tableKey, value)
+      // 写入严格串行，即使后续重置已排队，这仍是最近一次成功持久化的值。
+      baseline = value
+    }, value).catch((e) => console.warn('[表格列配置] 保存失败', e))
   }
   const save = () => {
     if (applying || !validTableKey) return
@@ -199,23 +222,19 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
   }
 
   // 列状态变化即保存（顺序 / 显隐 / 列宽）
-  watch(
-    columnChecks,
-    () => {
-      if (!applying) revision += 1
-      save()
-    },
-    { deep: true }
-  )
+  watch(columnChecks, save, { deep: true })
 
   // 卸载时兜底 flush 未决的防抖保存，避免改动后 debounce 窗内立即离开路由丢失最后一次
-  onUnmounted(() => {
+  onScopeDispose(() => {
+    disposed = true
     operationSeq++
-    if (timer) flushSave()
+    // 加载或恢复期间以及本轮 watch 执行前的本地修改也需要保存。
+    flushSave()
   })
 
   /** 恢复默认：删后端记录成功后才回出厂默认列 */
   const resetToDefault = async () => {
+    if (disposed) return
     if (!validTableKey) {
       resetColumns()
       return
@@ -225,21 +244,26 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
       clearTimeout(timer)
       timer = null
     }
-    const revisionAtStart = revision
-    const columnsAtStart = JSON.stringify(serialize())
+    const columnsAtStart = snapshot()
     applying = true
-    let resetApplied = false
     try {
-      await fetchResetTableColumn(tableKey)
-      if (mine !== operationSeq) return
-      if (revision !== revisionAtStart || JSON.stringify(serialize()) !== columnsAtStart) return
+      // 重置未决时，卸载不应把即将被重置的列再写回去。
+      await enqueueWrite(async () => {
+        await fetchResetTableColumn(tableKey)
+        baseline = defaults
+      }, columnsAtStart)
+      if (mine !== operationSeq || snapshot() !== columnsAtStart) return
       resetColumns()
-      resetApplied = true
+      baseline = snapshot()
       await nextTick()
+    } catch (error) {
+      // 若等待重置时已经卸载，失败后补做被挂起的兜底保存。
+      if (disposed && !pendingWrite) flushSave()
+      throw error
     } finally {
       if (mine === operationSeq) {
         applying = false
-        if (!resetApplied && JSON.stringify(serialize()) !== columnsAtStart) save()
+        if (snapshot() !== baseline) save()
       }
     }
   }
@@ -247,7 +271,7 @@ export function useTableColumnPersist(options: UseTableColumnPersistOptions) {
   /** el-table 表头拖拽结束：写回列宽（经 setColumns 保证与顺序一致） */
   const onHeaderDragend = (newWidth: number, _oldWidth: number, column: { property?: string }) => {
     const key = column?.property
-    if (!key) return
+    if (disposed || !key || !Number.isFinite(newWidth) || newWidth <= 0) return
     setColumns(
       columnChecks.value.map((c) =>
         getColumnKey(c) === key ? { ...c, width: newWidth } : { ...c }

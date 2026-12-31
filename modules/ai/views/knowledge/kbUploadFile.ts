@@ -65,6 +65,8 @@ export function checkKbUploadFile(file: { name: string; size: number }): KbUploa
 
 /** 列表里是否还有处理中（需轮询） */
 export function assetNeedsPoll(status: unknown): boolean {
-  const s = String(status || '').toLowerCase()
+  const s = String(status || '')
+    .trim()
+    .toLowerCase()
   return s === 'pending'
 }

@@ -61,6 +61,7 @@
                 keyword || publishFilter !== 'all' ? defText('noMatches') : $t('common.noData')
               "
             />
+            <span v-else aria-hidden="true" />
           </template>
           <ElTableColumn
             type="index"
@@ -679,16 +680,16 @@
   const submitDesign = async (): Promise<void> => {
     if (!designerVisible.value || deploying.value) return
     const seq = designerSeq
-    runPrePublishCheck()
-    const valid = await designFormRef.value?.validate().catch(() => false)
-    if (seq !== designerSeq || !valid || !publishReport.value.valid || deploying.value) return
-    const nodes = design.nodes.map((n) => ({
-      name: n.name.trim(),
-      candidates: n.candidates.map(candidateToken).filter(Boolean),
-      fieldPerms: n.fieldPerms
-    }))
     deploying.value = true
     try {
+      runPrePublishCheck()
+      const valid = await designFormRef.value?.validate().catch(() => false)
+      if (seq !== designerSeq || !valid || !publishReport.value.valid) return
+      const nodes = design.nodes.map((n) => ({
+        name: n.name.trim(),
+        candidates: n.candidates.map(candidateToken).filter(Boolean),
+        fieldPerms: n.fieldPerms
+      }))
       await fetchFlowDesign({
         flowCode: design.flowCode.trim(),
         flowName: design.flowName.trim(),

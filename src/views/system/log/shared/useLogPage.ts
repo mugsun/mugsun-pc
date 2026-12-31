@@ -20,8 +20,13 @@ export function readLogRange(params: Record<string, unknown>) {
 }
 
 // 采用 useCrud 的列持久化与快捷键注册，筛选参数只同步本页声明的字段。
-export function logListOptions(persistKey: string, fields: string[], shortcuts = true) {
-  return { persistKey, shortcuts, urlSync: { keys: [...fields, 'beginTime', 'endTime'] } }
+export function logListOptions(key: string, fields: string[], shortcuts = true) {
+  const persistKey = key.trim().replace(/:/g, '-')
+  return {
+    persistKey: /^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(persistKey) ? persistKey : undefined,
+    shortcuts,
+    urlSync: { keys: [...fields, 'beginTime', 'endTime'] }
+  }
 }
 
 export function bindLogFilters(

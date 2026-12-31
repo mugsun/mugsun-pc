@@ -1,5 +1,6 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
 import type { FormInstance, FormRules } from 'element-plus'
 import { fetchJobCronPreview, fetchSaveJob, type JobCronPreview } from '@/api/system-manage'
 
@@ -33,7 +34,12 @@ export function useJobEditor(
   const saveFailed = ref(false)
   const formRef = ref<FormInstance>()
   const form = reactive(initialForm())
+  const { markClean, confirmDiscard } = useFormDirtyGuard(() => form, {
+    enabled: dialogVisible,
+    watchRouteLeave: true
+  })
   let editing: JobTarget | undefined
+  let openSeq = 0
   const expression = computed(() =>
     dialogVisible.value && form.timeExpressionType === 'CRON' ? form.timeExpression.trim() : ''
   )
@@ -116,17 +122,34 @@ export function useJobEditor(
   }))
 
   function closeEditor() {
+    openSeq++
     editing = undefined
     saving.value = false
     dialogVisible.value = false
   }
 
+  async function beforeClose(done?: () => void) {
+    const seq = openSeq
+    const target = editing
+    if (!target || saving.value || !(await confirmDiscard())) return
+    if (seq !== openSeq || saving.value || !isCurrent(target)) return
+    closeEditor()
+    done?.()
+  }
+
+  const cancelEditor = () => beforeClose()
+
   function openEditor(target: JobTarget) {
+    if (!isCurrent(target)) return
+    if (editing) closeEditor()
+    openSeq++
     editing = target
     cronTouched.value = false
     saveFailed.value = false
     formRef.value?.clearValidate()
     Object.assign(form, initialForm(target.row))
+    // Capture the baseline synchronously, before the first keystroke.
+    markClean()
     dialogVisible.value = true
   }
 
@@ -134,14 +157,15 @@ export function useJobEditor(
     const target = editing
     const editor = formRef.value
     if (!target || !editor || !dialogVisible.value || saving.value || !isCurrent(target)) return
+    const seq = openSeq
+    const current = () => seq === openSeq && isCurrent(target)
     const generation = previewGeneration
     const trigger = form.timeExpressionType
     if (trigger === 'CRON') cronTouched.value = true
     const value = expression.value
     const stillEditing = () =>
       dialogVisible.value &&
-      editing === target &&
-      isCurrent(target) &&
+      current() &&
       generation === previewGeneration &&
       trigger === form.timeExpressionType &&
       value === expression.value
@@ -162,11 +186,14 @@ export function useJobEditor(
         id: target.id,
         serverId: target.serverId
       })
-      if (editing === target && isCurrent(target)) await reload()
+      if (current()) {
+        markClean()
+        await reload()
+      }
     } catch {
-      if (editing === target) saveFailed.value = true
+      if (current()) saveFailed.value = true
     } finally {
-      if (editing === target) saving.value = false
+      if (seq === openSeq) saving.value = false
     }
   }
 
@@ -184,6 +211,8 @@ export function useJobEditor(
     ensurePreview,
     openEditor,
     closeEditor,
+    beforeClose,
+    cancelEditor,
     submit
   }
 }

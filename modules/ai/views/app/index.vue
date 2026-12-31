@@ -134,7 +134,7 @@
   import { useI18n } from 'vue-i18n'
   import type { FormInstance } from 'element-plus'
   import { requiredRule } from '../shared/formRules'
-  import { computed, onMounted, reactive, ref, nextTick } from 'vue'
+  import { computed, onMounted, ref, nextTick } from 'vue'
   import { useRouter } from 'vue-router'
   import { ElMessageBox } from 'element-plus'
   import {
@@ -142,7 +142,8 @@
     fetchCopyAiApp,
     fetchExportAiApp,
     fetchRemoveAiApp,
-    fetchSaveAiApp
+    fetchSaveAiApp,
+    type AiId
   } from '../../api'
   defineOptions({ name: 'AiApp' })
   const { t } = useI18n()
@@ -152,30 +153,30 @@
   const keyword = ref('')
   const searching = ref(false)
   const loading = ref(false)
-  const records = ref<any[]>([])
+  type AppForm = Parameters<typeof fetchSaveAiApp>[0]
+  type AppRow = AppForm & { id: AiId }
+  const records = ref<AppRow[]>([])
+  let reloadSeq = 0
   const visible = ref(false)
   const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
-  function appTypeTag(type: string): 'primary' | 'success' | 'warning' | 'info' {
+  const form = ref<AppForm>({})
+  function appTypeTag(type = ''): 'primary' | 'success' | 'warning' | 'info' {
     const map: Record<string, 'primary' | 'success' | 'warning' | 'info'> = {
       workflow: 'primary',
       chatflow: 'success',
       chat: 'warning',
       text: 'info'
     }
-    return map[type] || 'info'
+    return Object.hasOwn(map, type) ? map[type] : 'info'
   }
-  function typeLabel(type: string) {
-    return (
-      (
-        {
-          workflow: t('aiAppList.typeWorkflow'),
-          text: t('aiAppList.typeText'),
-          chat: t('aiAppList.typeChat'),
-          chatflow: t('aiAppList.typeChatflow')
-        } as any
-      )[type] || type
-    )
+  function typeLabel(type = '') {
+    const labels: Record<string, string> = {
+      workflow: t('aiAppList.typeWorkflow'),
+      text: t('aiAppList.typeText'),
+      chat: t('aiAppList.typeChat'),
+      chatflow: t('aiAppList.typeChatflow')
+    }
+    return Object.hasOwn(labels, type) ? labels[type] : type
   }
   const emptyText = computed(() =>
     searching.value ? t('aiAppList.emptySearched') : t('aiAppList.empty')
@@ -185,6 +186,7 @@
     void reload()
   }
   async function reload() {
+    const seq = ++reloadSeq
     loading.value = true
     searching.value = !!keyword.value.trim()
     try {
@@ -194,17 +196,17 @@
         appType: appType.value || undefined,
         name: keyword.value.trim() || undefined
       })
+      if (seq !== reloadSeq) return
       records.value = res?.records ?? []
     } finally {
-      loading.value = false
+      if (seq === reloadSeq) loading.value = false
     }
   }
-  function design(row: any) {
+  function design(row: AppRow) {
     router.push(`/ai/app/design/${row.id}`)
   }
-  function openEdit(row?: any) {
-    Object.keys(form).forEach((k) => delete form[k])
-    Object.assign(form, row ? { ...row } : { appType: appType.value || 'workflow' })
+  function openEdit(row?: AppRow) {
+    form.value = row ? { ...row } : { appType: appType.value || 'workflow' }
     visible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
@@ -212,7 +214,7 @@
     if (!(await formRef.value?.validate().catch(() => false))) return
     saving.value = true
     try {
-      await fetchSaveAiApp({ ...form })
+      await fetchSaveAiApp({ ...form.value })
       visible.value = false
       await reload()
     } catch {
@@ -221,7 +223,7 @@
       saving.value = false
     }
   }
-  async function copy(row: any) {
+  async function copy(row: AppRow) {
     try {
       await fetchCopyAiApp(row.id)
       await reload()
@@ -229,14 +231,14 @@
       /* 失败提示由请求层展示 */
     }
   }
-  async function doExport(row: any) {
+  async function doExport(row: AppRow) {
     try {
       await fetchExportAiApp(row.id)
     } catch {
       /* 失败提示由请求层展示 */
     }
   }
-  async function remove(row: any) {
+  async function remove(row: AppRow) {
     try {
       await ElMessageBox.confirm(
         t('aiAppList.removeConfirm', { name: row.name }),
@@ -262,7 +264,7 @@
       color: 'var(--el-color-danger)'
     }
   ])
-  function onCardMore(item: ButtonMoreItem, row: any) {
+  function onCardMore(item: ButtonMoreItem, row: AppRow) {
     if (item.key === 'copy') void copy(row)
     else if (item.key === 'export') void doExport(row)
     else if (item.key === 'delete') void remove(row)

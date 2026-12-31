@@ -41,7 +41,9 @@
       >
         {{ diagnostic(latest.outcome) }}
       </ElAlert>
+      <AiLoadError v-if="failed" :loading="loading" @retry="reload" />
       <ArtTable
+        v-else
         :loading="loading"
         :data="records"
         :columns="columns"
@@ -110,6 +112,8 @@
   </div>
 </template>
 <script setup lang="ts">
+  import AiLoadError from './AiLoadError.vue'
+  import { useLatestRequest } from './useLatestRequest'
   import { useConnectionOps } from './useConnectionOps'
   import type { DatasourceRow } from './datasourceOps'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
@@ -117,7 +121,7 @@
   import { useI18n } from 'vue-i18n'
   import { requiredRule } from '../shared/formRules'
   import type { ColumnOption } from '@/types/component'
-  import { computed, h, onMounted, reactive, ref, nextTick } from 'vue'
+  import { computed, h, onBeforeMount, reactive, ref, nextTick } from 'vue'
   import { ElButton, ElTag } from 'element-plus'
   import {
     fetchAiDatasourcePage,
@@ -143,7 +147,8 @@
   }
   const keyword = ref('')
   const searched = ref(false)
-  const loading = ref(false)
+  const list = useLatestRequest()
+  const { loading, failed } = list
   const records = ref<DatasourceRow[]>([])
   const pageNum = ref(1)
   const pageSize = ref(20)
@@ -158,10 +163,12 @@
     saving,
     dirty,
     confirming,
+    submit,
     busy,
     resetForm,
     beforeClose,
     clearOutcome,
+    invalidateTests,
     runTest,
     runRemove,
     statusText,
@@ -296,27 +303,32 @@
     pageNum.value = 1
     void reload()
   }
+  let lastQuery = ''
   async function reload() {
-    loading.value = true
     const name = keyword.value.trim()
+    const query = JSON.stringify([name, pageNum.value, pageSize.value])
+    if (query !== lastQuery) invalidateTests()
+    lastQuery = query
     searched.value = name.length > 0
-    try {
-      const res = await fetchAiDatasourcePage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: name || undefined
-      })
-      records.value = (res?.records ?? []).map((row) => ({
-        ...row,
-        name: row.name || String(row.id),
-        dbType: row.dbType ?? ''
-      }))
-      total.value = res?.totalRow ?? res?.total ?? 0
-    } finally {
-      loading.value = false
-    }
+    return list.load(
+      () =>
+        fetchAiDatasourcePage({
+          pageNum: pageNum.value,
+          pageSize: pageSize.value,
+          name: name || undefined
+        }),
+      (res) => {
+        records.value = (res?.records ?? []).map((row) => ({
+          ...row,
+          name: row.name || String(row.id),
+          dbType: row.dbType ?? ''
+        }))
+        total.value = res?.totalRow ?? res?.total ?? 0
+      }
+    )
   }
   function onSize(s: number) {
+    pageNum.value = 1
     pageSize.value = s
     reload()
   }
@@ -325,27 +337,22 @@
     reload()
   }
   function openEdit(row?: DatasourceRow) {
-    if (saving.value || (row && busy(row.id))) return
+    if (visible.value || confirming.value || saving.value || (row && busy(row.id))) return
     resetForm(row ? { ...row, password: '' } : { dbType: 'postgresql' })
     visible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
-  async function save() {
-    if (saving.value || confirming.value) return
-    saving.value = true
-    try {
-      if (!(await formRef.value?.validate().catch(() => false))) return
-      const payload = { ...form }
-      if (!payload.password) delete payload.password
-      await fetchSaveAiDatasource(payload)
-      clearOutcome(form.id)
-      visible.value = false
-      await reload()
-    } catch {
-      /* 失败提示由请求层展示，弹窗留着方便改完再存 */
-    } finally {
-      saving.value = false
-    }
+  function save() {
+    if (!visible.value) return
+    return submit(
+      () => formRef.value?.validate(),
+      () => fetchSaveAiDatasource({ ...form, password: form.password || undefined }),
+      () => {
+        clearOutcome(form.id)
+        visible.value = false
+        void reload()
+      }
+    )
   }
   function test(row: DatasourceRow) {
     return runTest(row, () => fetchTestAiDatasource(row.id))
@@ -359,7 +366,7 @@
       reload
     )
   }
-  onMounted(reload)
+  onBeforeMount(reload)
 </script>
 <style scoped>
   .dirty-tag {

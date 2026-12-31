@@ -75,19 +75,25 @@ describe('useTableColumnPersist 乱序恢复保护', () => {
     app.unmount()
   })
 
-  it('恢复开始时取消待保存计时器，接口失败仍保留本地列宽', async () => {
+  it('重置失败保留持久化基线，防抖结束前卸载仅写回一次未保存的列宽', async () => {
     const { resetToDefault, app, columnChecks, resetColumns, load } = setupColumns()
-    load.resolve(null)
-    await load.promise
+    load.resolve({ configJson: JSON.stringify([{ key: 'name', width: 150, visible: true }]) })
+    await vi.runAllTimersAsync()
+    expect(columnChecks.value[0].width).toBe(150)
     columnChecks.value[0].width = 190
     await nextTick()
-    fetchResetTableColumn.mockRejectedValueOnce(new Error('reset failed'))
-    await expect(resetToDefault()).rejects.toThrow('reset failed')
-    await vi.runAllTimersAsync()
+    fetchResetTableColumn.mockRejectedValueOnce(new Error('v1'))
+    await expect(resetToDefault()).rejects.toThrow('v1')
     expect(resetColumns).not.toHaveBeenCalled()
     expect(columnChecks.value[0].width).toBe(190)
-    app.unmount()
     expect(fetchSaveTableColumn).not.toHaveBeenCalled()
+    app.unmount()
+    expect(fetchSaveTableColumn).toHaveBeenCalledOnce()
+    const [key, config] = fetchSaveTableColumn.mock.calls[0]
+    expect(key).toBe('s1')
+    expect(JSON.parse(config)).toEqual([{ key: 'name', width: 190, visible: true }])
+    await vi.runAllTimersAsync()
+    expect(fetchSaveTableColumn).toHaveBeenCalledOnce()
   })
 
   it('本地列宽在远程配置迟到时优先，不被旧快照覆盖', async () => {

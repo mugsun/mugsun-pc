@@ -417,16 +417,21 @@
     hudTopResizeObs?.disconnect()
     const el = olHost.value?.parentElement
     if (el) {
-      resizeObs = new ResizeObserver(() => {
+      const observer = new ResizeObserver(() => {
+        if (resizeObs !== observer || !runtime.workspaceActive) return
         runtime.olMap?.updateSize()
         runtime.cesiumViewer?.resize()
         syncHudTopOffset()
       })
-      resizeObs.observe(el)
+      resizeObs = observer
+      observer.observe(el)
     }
     if (hudTopRef.value) {
-      hudTopResizeObs = new ResizeObserver(syncHudTopOffset)
-      hudTopResizeObs.observe(hudTopRef.value)
+      const observer = new ResizeObserver(() => {
+        if (hudTopResizeObs === observer && runtime.workspaceActive) syncHudTopOffset()
+      })
+      hudTopResizeObs = observer
+      observer.observe(hudTopRef.value)
       syncHudTopOffset()
     }
   }
@@ -620,9 +625,19 @@
     if (!current()) return
     // 引擎标签与大图层是否走瓦片都依赖这条探测，不能等打开图层面板才拉
     void loadCatalog()
-    await loadScenes()
-    if (!current()) return
-    await bootMap()
+    try {
+      await loadScenes()
+      if (!current()) return
+      await bootMap()
+    } catch (error) {
+      if (!current()) return
+      resizeObs?.disconnect()
+      hudTopResizeObs?.disconnect()
+      resizeObs = hudTopResizeObs = undefined
+      disposeOl()
+      statusError.value = error ?? new Error('Map initialization failed')
+      return
+    }
     if (!current() || !runtime.olMap) return
     await applyRouteQuery()
     if (!current()) return

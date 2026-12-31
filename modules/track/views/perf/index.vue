@@ -48,6 +48,12 @@
     </div>
 
     <!-- 指标卡：P75 为主显示，good/needs-improvement/poor 三色 -->
+    <ElAlert v-if="error" type="error" :closable="false">
+      {{ $t('pages.track.shared.loadFailed') }}
+      <ElButton data-gate-action="query" @click="loadVitals">{{
+        $t('common.session.retry')
+      }}</ElButton>
+    </ElAlert>
     <ElRow :gutter="16" v-loading="loading">
       <ElCol v-for="m in detailRows" :key="m.key" :xs="24" :sm="12" :lg="8">
         <div class="art-card track-metric-card">
@@ -150,6 +156,7 @@
         </ElTableColumn>
         <template #empty
           ><ArtEmptyState
+            v-if="!loading"
             scene="empty-chart"
             size="compact"
             :description="$t('pages.track.shared.noData')"
@@ -199,7 +206,7 @@
       rawVitals.value = []
     }
   )
-  const { loading } = vitals
+  const { loading, error } = vitals
 
   const detailRows = computed(() =>
     VITAL_METRICS.filter((metric) => !metricFilter.value || metric === metricFilter.value).map(
@@ -232,6 +239,9 @@
       () => fetchTrackVitals(params),
       (rows) => {
         rawVitals.value = rows ?? []
+      },
+      () => {
+        rawVitals.value = []
       }
     )
   }
@@ -242,7 +252,14 @@
     await loadVitals()
   }
 
-  watch(routePath, () => vitals.invalidate(), { flush: 'sync' })
+  watch(
+    routePath,
+    () => {
+      vitals.invalidate()
+      rawVitals.value = []
+    },
+    { flush: 'sync' }
+  )
   vitals.auto(loadVitals)
 </script>
 

@@ -98,6 +98,20 @@
   justify-content: center;
 }
 
+.gis-list-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  color: var(--el-text-color-primary);
+}
+
+.gis-list-row[aria-busy='true'] {
+  cursor: progress;
+}
+
 .gis-panel-empty {
   display: flex;
   flex: 1;

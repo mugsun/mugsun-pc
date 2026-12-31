@@ -6,7 +6,6 @@
     :title="$t('pages.system.user.importDialog.title')"
     width="min(680px, 94vw)"
     align-center
-    @closed="resetState"
     :close-on-click-modal="false"
   >
     <div class="import-tips">
@@ -19,11 +18,12 @@
         >{{ $t('pages.system.user.importDialog.downloadTemplate') }}</ElButton
       >
     </div>
-    <ElCheckbox v-model="updateSupport">
+    <ElCheckbox v-model="updateSupport" :disabled="importing">
       {{ $t('pages.system.user.importDialog.overwrite') }}
     </ElCheckbox>
     <ElUpload
       ref="uploadRef"
+      :disabled="importing"
       drag
       :auto-upload="false"
       :limit="1"
@@ -143,6 +143,7 @@
 
 <script setup lang="ts">
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import FileSaver from 'file-saver'
   import { useClipboard } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -179,7 +180,7 @@
   const importing = ref(false)
   const result = ref<UserImportResult | null>(null)
 
-  const { markClean, beforeClose } = useFormDirtyGuard(
+  const dirtyGuard = useFormDirtyGuard(
     () => ({
       updateSupport: updateSupport.value,
       file: file.value && [file.value.name, file.value.size, file.value.lastModified]
@@ -188,20 +189,32 @@
       enabled: dialogVisible
     }
   )
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    dialogVisible,
+    dirtyGuard
+  )
   const handleCancel = () =>
     beforeClose(() => {
       dialogVisible.value = false
     })
 
-  // 每次关闭后复位（文件/结果/开关），下次打开是干净表单
-  const resetState = (): void => {
-    uploadRef.value?.clearFiles()
-    file.value = null
-    result.value = null
-    updateSupport.value = false
-    importing.value = false
-    markClean()
-  }
+  // 关闭时立即失效，避免旧弹窗的离场动画结束后清空新文件。
+  watch(
+    dialogVisible,
+    (visible) => {
+      if (visible) {
+        beginOpen()
+        return
+      }
+      uploadRef.value?.clearFiles()
+      file.value = null
+      result.value = null
+      updateSupport.value = false
+      importing.value = false
+      markClean()
+    },
+    { flush: 'sync' }
+  )
 
   const handleFileChange = (uploadFile: UploadFile): void => {
     file.value = uploadFile.raw ?? null
@@ -216,16 +229,22 @@
   const handleFileExceed = (files: File[]): void => {
     uploadRef.value?.clearFiles()
     const raw = files[0] as UploadRawFile
+    if (!raw) return
     uploadRef.value?.handleStart(raw)
     file.value = raw
     result.value = null
   }
 
   const handleImport = async (): Promise<void> => {
-    if (!file.value || importing.value) return
+    if (!file.value || importing.value || !dialogVisible.value) return
+    const current = captureOpen()
+    const source = file.value
+    const overwrite = updateSupport.value
     importing.value = true
     try {
-      const data = await importUser(file.value, updateSupport.value)
+      const data = await importUser(source, overwrite)
+      if (data?.successCount) emit('success')
+      if (!current() || source !== file.value || overwrite !== updateSupport.value) return
       result.value = data ?? { successCount: 0, failCount: 0, failList: [], createdList: [] }
       markClean()
       if (result.value.failCount === 0) {
@@ -233,12 +252,8 @@
           t('pages.system.user.importDialog.importSuccess', { count: result.value.successCount })
         )
       }
-      // 有成功写入即刷新列表（含部分成功）
-      if (result.value.successCount > 0) {
-        emit('success')
-      }
     } finally {
-      importing.value = false
+      if (current()) importing.value = false
     }
   }
 

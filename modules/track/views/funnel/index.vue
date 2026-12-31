@@ -131,12 +131,12 @@
       </ElAlert>
       <ArtEmptyState
         scene="empty-chart"
-        v-else-if="!searched"
+        v-else-if="!loading && !searched"
         :description="$t('pages.track.funnel.emptyPrompt')"
       />
       <ArtEmptyState
         scene="empty-chart"
-        v-else-if="allZero"
+        v-else-if="!loading && allZero"
         :description="$t('pages.track.funnel.emptyNoData')"
       />
       <ol
@@ -280,6 +280,14 @@
                   </div>
                 </template>
               </ElTableColumn>
+              <template #empty>
+                <ArtEmptyState
+                  v-if="!loading"
+                  scene="empty-chart"
+                  size="compact"
+                  :description="$t('pages.track.shared.noData')"
+                />
+              </template>
             </ElTable>
           </div>
         </ElCol>

@@ -163,11 +163,21 @@
       </template>
       <template v-else>
         <ArtTable
-          v-if="serverLoading || servers.length"
+          v-if="!serverFailed && (serverLoading || servers.length)"
           :loading="serverLoading"
           :data="servers"
           :columns="serverColumns"
         />
+        <ElAlert
+          v-else-if="serverFailed"
+          type="error"
+          :closable="false"
+          :title="t('common.session.loadFailed')"
+        >
+          <ElButton data-gate-action="query" :loading="serverLoading" @click="reload">{{
+            t('common.session.retry')
+          }}</ElButton>
+        </ElAlert>
         <div v-else class="mcp-server-empty">
           <ArtEmptyState scene="empty-ai" :description="$t('aiMcpList.emptyServer')" />
         </div>
@@ -176,6 +186,9 @@
 
     <ElDialog
       v-model="visible"
+      :before-close="beforeClose"
+      :show-close="!saving"
+      :close-on-press-escape="!saving"
       class="ai-mcp-dialog"
       :title="form.id ? $t('aiForm.editMcp') : $t('aiForm.addMcp')"
       width="min(680px, 94vw)"
@@ -185,6 +198,7 @@
       <!-- 768 以下标签放上面，输入框占满宽度；≤640 时弹窗宽度由全局样式改为 100% - 24px -->
       <ElForm
         ref="formRef"
+        :disabled="saving"
         :model="form"
         :label-position="narrowForm ? 'top' : 'right'"
         :label-width="narrowForm ? 'auto' : formLabelWidth"
@@ -298,10 +312,13 @@
           </ElCol>
           <ElCol :span="24">
             <ElFormItem>
-              <ElButton data-gate-action="edit" @click="parseTools">{{
+              <ElButton data-gate-action="edit" :loading="parsing" @click="parseTools">{{
                 $t('aiForm.parseTools')
               }}</ElButton>
             </ElFormItem>
+          </ElCol>
+          <ElCol v-if="parseFailed" :span="24">
+            <ElAlert type="error" :closable="false" :title="t('c5AiStudio.mcp.pullFailed')" />
           </ElCol>
           <ElCol v-if="parsedTools.length" :span="24">
             <ElFormItem :label="$t('aiForm.toolList')">
@@ -314,7 +331,7 @@
         </ElRow>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="visible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="cancel">{{
           $t('aiForm.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
@@ -331,145 +348,17 @@
       destroy-on-close
       @close="closeDebug"
     >
-      <div class="debug-bar">
-        <ElSelect
-          v-if="tools.length"
-          :model-value="toolIndex"
-          :disabled="debugging"
-          :aria-label="t('c5AiStudio.mcp.tool')"
-          @change="selectTool"
-        >
-          <ElOption v-for="(tool, index) in tools" :key="index" :label="tool.name" :value="index" />
-        </ElSelect>
-        <template v-else>
-          <span>{{ t('c5AiStudio.mcp.noTools') }}</span>
-          <ElButton
-            data-gate-action="query"
-            :loading="pulling"
-            :disabled="debugging"
-            @click="pullTools"
-          >
-            {{ t('c5AiStudio.mcp.pull') }}
-          </ElButton>
-        </template>
-      </div>
-      <ElAlert
-        v-if="pullFailed"
-        type="warning"
-        :closable="false"
-        :title="t('c5AiStudio.mcp.pullFailed')"
+      <McpDebugPanel
+        v-model:raw-json="rawJson"
+        :controls="controls"
+        :tools="tools"
+        :debug-result="debugResult"
+        :debugging="debugging"
+        :pulling="pulling"
+        :pull-failed="pullFailed"
+        :pull-tools="pullTools"
+        :run-debug="runDebug"
       />
-      <p v-if="activeTool?.description" class="field-hint">{{ activeTool.description }}</p>
-      <div class="debug-bar">
-        <ElButton
-          data-gate-ignore="shell"
-          :type="rawMode ? 'default' : 'primary'"
-          :disabled="!fields.length || debugging"
-          @click="switchMode(false)"
-        >
-          {{ t('c5AiStudio.mcp.form') }}
-        </ElButton>
-        <ElButton
-          data-gate-ignore="shell"
-          :type="rawMode ? 'primary' : 'default'"
-          :disabled="debugging"
-          @click="switchMode(true)"
-        >
-          {{ t('c5AiStudio.mcp.raw') }}
-        </ElButton>
-        <ElButton
-          v-if="rawMode"
-          data-gate-ignore="shell"
-          link
-          :disabled="debugging"
-          @click="formatRaw"
-        >
-          {{ t('c5AiStudio.mcp.format') }}
-        </ElButton>
-      </div>
-      <div v-if="rawMode">
-        <ElInput
-          v-model="rawJson"
-          class="raw-editor"
-          type="textarea"
-          :rows="9"
-          :disabled="debugging"
-          :aria-label="t('c5AiStudio.mcp.raw')"
-          spellcheck="false"
-        />
-        <ElAlert
-          v-if="!rawValues"
-          type="error"
-          :closable="false"
-          :title="t('c5AiStudio.mcp.invalid')"
-        />
-        <p v-for="(message, name) in fieldErrors" :key="name" class="debug-error">
-          {{ name }} · {{ t(message) }}
-        </p>
-      </div>
-      <ElForm
-        v-else
-        label-position="top"
-        :disabled="debugging"
-        class="debug-fields"
-        @submit.prevent="runDebug"
-      >
-        <ElFormItem
-          v-for="field in fields"
-          :key="field.name"
-          :label="field.name"
-          :required="field.required"
-          :error="fieldErrors[field.name] ? t(fieldErrors[field.name]) : ''"
-        >
-          <ElSelect
-            v-if="field.type === 'enum'"
-            :model-value="selectedOption(field)"
-            clearable
-            @update:model-value="setField(field.name, field.enum?.[$event])"
-          >
-            <ElOption
-              v-for="(option, index) in field.enum"
-              :key="index"
-              :value="index"
-              :label="String(option)"
-            />
-          </ElSelect>
-          <ElSwitch
-            v-else-if="field.type === 'boolean'"
-            :model-value="values[field.name] === true"
-            @update:model-value="setField(field.name, $event)"
-          />
-          <ElInputNumber
-            v-else-if="field.type === 'number' || field.type === 'integer'"
-            :model-value="numericValue(field.name)"
-            :min="field.minimum"
-            :max="field.maximum"
-            @update:model-value="setField(field.name, $event)"
-          />
-          <ElInput
-            v-else
-            :model-value="String(values[field.name] ?? '')"
-            :type="field.type === 'json' ? 'textarea' : 'text'"
-            :rows="4"
-            :class="{ 'raw-editor': field.type === 'json' }"
-            @update:model-value="setField(field.name, $event)"
-          />
-          <span v-if="field.description" class="field-hint">{{ field.description }}</span>
-        </ElFormItem>
-      </ElForm>
-      <div v-if="debugResult" role="status">
-        <div class="debug-bar">
-          <ElTag :type="debugResult.ok ? 'success' : 'danger'">
-            {{ debugResult.ok ? t('c5AiStudio.mcp.success') : t('c5AiStudio.mcp.failed') }}
-          </ElTag>
-          <span class="tabular-nums">{{ debugResult.durationMs }} ms</span>
-          <ElTag v-if="debugResult.isJson" type="info">JSON</ElTag>
-          <ElButton data-gate-ignore="shell" link @click="copyResult">{{
-            t('c5AiStudio.mcp.copy')
-          }}</ElButton>
-        </div>
-        <pre class="art-code-pre debug-out">{{ debugResult.text }}</pre>
-      </div>
       <template #footer>
         <ElButton
           data-gate-action="edit"
@@ -486,42 +375,21 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
-  import type { FormInstance } from 'element-plus'
   import { requiredRule } from '../shared/formRules'
-  import type { ColumnOption } from '@/types/component'
-  import { computed, h, onMounted, reactive, ref, nextTick } from 'vue'
-  import { ElButton, ElMessage, ElMessageBox, ElSwitch } from 'element-plus'
-  import { useMcpList } from './useMcpList'
+  import { computed, onBeforeMount, ref } from 'vue'
+  import { ElMessageBox } from 'element-plus'
+  import { useMcpList, type McpRow } from './useMcpList'
+  import { useWindowSize } from '@vueuse/core'
+  import { useMcpDebugger } from './useMcpDebugger'
+  import { useMcpEditor } from './useMcpEditor'
+  import { useMcpServers } from './useMcpServers'
+  import McpDebugPanel from './McpDebugPanel.vue'
   import { cardMetaOf, mcpRequired } from './mcpCard'
-  import { useClipboard, useWindowSize } from '@vueuse/core'
-  import {
-    parseMcpToolsPayload,
-    extractSchemaFields,
-    buildInitialFormValues,
-    formValuesToJson,
-    jsonToFormValues,
-    validateSchemaValues,
-    formatDebugResult,
-    type McpToolDescriptor,
-    type SchemaFieldDescriptor
-  } from './mcpDebugger'
-  import {
-    type AiId,
-    fetchAiMcpPage,
-    fetchAiMcpServerList,
-    fetchDebugAiMcp,
-    fetchDefaultAiMcp,
-    fetchLockAiMcp,
-    fetchParseAiMcp,
-    fetchRemoveAiMcp,
-    fetchSaveAiMcp,
-    fetchToggleAiMcpServer
-  } from '../../api'
+  import { fetchAiMcpPage, fetchDefaultAiMcp, fetchLockAiMcp, fetchRemoveAiMcp } from '../../api'
   defineOptions({ name: 'AiMcp' })
   const { t, locale } = useI18n()
   const formLabelWidth = computed(() => (locale.value === 'en' ? '156px' : '96px'))
   const httpUrlLabelWidth = computed(() => (locale.value === 'en' ? '176px' : '160px'))
-  const formRef = ref<FormInstance>()
   const category = ref('')
   const keyword = ref('')
   const {
@@ -546,64 +414,37 @@
   const narrowForm = computed(() => viewportWidth.value < 768)
   /** ≤640：弹窗贴近顶部（12px），高度限制在视口内，只让弹窗内容区滚动 */
   const narrowDialog = computed(() => viewportWidth.value <= 640)
-  const visible = ref(false)
-  const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
-  const parsedTools = ref<any[]>([])
-  const debugVisible = ref(false)
-  const debugging = ref(false)
-  const debugId = ref<AiId>()
-  const tools = ref<McpToolDescriptor[]>([])
-  const toolIndex = ref(0)
-  const activeTool = computed(() => tools.value[toolIndex.value])
-  const fields = computed(() => extractSchemaFields(activeTool.value?.inputSchema))
-  const values = ref<Record<string, unknown>>({})
-  const rawJson = ref('{}')
-  const rawMode = ref(false)
-  const submitted = ref(false)
-  const pulling = ref(false)
-  const pullFailed = ref(false)
-  const debugResult = ref<{ ok: boolean; durationMs: number; text: string; isJson: boolean }>()
-  const { copy } = useClipboard({ legacy: true })
-  let debugGeneration = 0
-  const rawValues = computed(() => {
-    try {
-      return jsonToFormValues(fields.value, rawJson.value)
-    } catch {
-      return null
-    }
-  })
-  const fieldErrors = computed<Record<string, string>>(() => {
-    const source = rawMode.value ? rawValues.value : values.value
-    return submitted.value && source
-      ? validateSchemaValues(fields.value, source)
-      : Object.create(null)
-  })
-  const serverLoading = ref(false)
-  const servers = ref<any[]>([])
-  const serverColumns = computed<ColumnOption[]>(() => [
-    { prop: 'name', label: t('aiMcpList.colTool'), minWidth: 160 },
-    { prop: 'description', label: t('aiMcpList.colDescription'), minWidth: 200 },
-    {
-      prop: 'enabled',
-      label: t('aiMcpList.colEnabled'),
-      width: 100,
-      showOverflowTooltip: false,
-      formatter: (row: any) =>
-        h(ElSwitch, {
-          modelValue: row.status === 1,
-          'onUpdate:modelValue': async (v: string | number | boolean) => {
-            try {
-              await fetchToggleAiMcpServer({ id: row.id, status: v ? 1 : 0 })
-              row.status = v ? 1 : 0
-              await reload()
-            } catch {
-              /* 失败时开关保持原样 */
-            }
-          }
-        })
-    }
-  ])
+
+  const { servers, serverColumns, loadServers, leaveServers, serverLoading, serverFailed } =
+    useMcpServers()
+  const {
+    form,
+    formRef,
+    visible,
+    parsedTools,
+    parsing,
+    parseFailed,
+    openEdit,
+    parseTools,
+    save,
+    saving,
+    beforeClose,
+    cancel
+  } = useMcpEditor(reload)
+  const {
+    debugVisible,
+    debug,
+    closeDebug,
+    runDebug,
+    debugging,
+    pulling,
+    rawJson,
+    tools,
+    pullFailed,
+    debugResult,
+    pullTools,
+    controls
+  } = useMcpDebugger()
 
   function onReset() {
     keyword.value = ''
@@ -613,215 +454,12 @@
   async function reload() {
     if (category.value === 'server') {
       invalidateList()
-      serverLoading.value = true
-      try {
-        servers.value = (await fetchAiMcpServerList()) || []
-      } finally {
-        serverLoading.value = false
-      }
-      return
+      return loadServers()
     }
+    leaveServers()
     return reloadList()
   }
-  function openEdit(row?: any) {
-    Object.keys(form).forEach((k) => delete form[k])
-    Object.assign(
-      form,
-      row ? { ...row, apiKey: '' } : { protocolType: 'SSE', category: 'custom', status: 1 }
-    )
-    parsedTools.value = []
-    visible.value = true
-    nextTick(() => formRef.value?.clearValidate())
-  }
-  async function parseTools() {
-    if (!form.id) {
-      ElMessage.error(t('aiMcpList.saveFirst'))
-      return
-    }
-    try {
-      const r = await fetchParseAiMcp({ id: form.id })
-      const raw = r?.toolsJson
-      parsedTools.value = Array.isArray(raw) ? raw : []
-      if (typeof raw === 'string') {
-        try {
-          const parsed = JSON.parse(raw)
-          parsedTools.value = Array.isArray(parsed) ? parsed : []
-        } catch {
-          parsedTools.value = []
-        }
-      }
-    } catch {
-      parsedTools.value = []
-    }
-  }
-  async function save() {
-    if (!(await formRef.value?.validate().catch(() => false))) return
-    saving.value = true
-    try {
-      const payload: Record<string, any> = {
-        id: form.id,
-        name: form.name,
-        description: form.description,
-        category: form.category,
-        protocolType: form.protocolType,
-        // 显式带上库里字段 transport（小写）：只传 protocolType 时靠实体 setter 映射，
-        // 若对象里还混着旧 transport（编辑回显整行），两个键谁先谁后就看序列化顺序了
-        transport:
-          form.protocolType === 'SSE'
-            ? 'sse'
-            : form.protocolType === 'STDIO'
-              ? 'stdio'
-              : form.protocolType === 'HTTP'
-                ? 'http'
-                : form.protocolType?.toLowerCase(),
-        sseUrl: form.sseUrl,
-        command: form.command,
-        envJson: form.envJson,
-        status: form.status
-      }
-      if (form.apiKey) payload.apiKey = form.apiKey
-      await fetchSaveAiMcp(payload)
-      visible.value = false
-      await reload()
-    } catch {
-      /* 失败时弹窗留着，方便改完再保存 */
-    } finally {
-      saving.value = false
-    }
-  }
-  function debug(row: { id: AiId; toolsJson?: unknown }) {
-    debugId.value = row.id
-    pulling.value = pullFailed.value = debugging.value = false
-    tools.value = parseMcpToolsPayload(row.toolsJson)
-    selectTool(0)
-    debugVisible.value = true
-  }
-
-  function closeDebug() {
-    debugGeneration++
-    debugId.value = undefined
-    pulling.value = false
-    debugging.value = false
-  }
-
-  function selectTool(index: number) {
-    debugGeneration++
-    toolIndex.value = index
-    values.value = buildInitialFormValues(fields.value)
-    rawJson.value = formValuesToJson(fields.value, values.value)
-    rawMode.value = !fields.value.length
-    submitted.value = false
-    debugResult.value = undefined
-  }
-
-  async function pullTools() {
-    const id = debugId.value
-    if (id == null || pulling.value) return
-    const generation = debugGeneration
-    pulling.value = true
-    pullFailed.value = false
-    try {
-      const response = await fetchParseAiMcp({ id })
-      if (generation !== debugGeneration) return
-      tools.value = parseMcpToolsPayload(response?.toolsJson ?? response?.tools)
-      if (tools.value.length) {
-        pulling.value = false
-        selectTool(0)
-      } else pullFailed.value = true
-    } catch {
-      if (generation === debugGeneration) pullFailed.value = true
-    } finally {
-      if (generation === debugGeneration) pulling.value = false
-    }
-  }
-
-  function setField(name: string, value: unknown) {
-    values.value = { ...values.value, [name]: value }
-  }
-
-  function selectedOption(field: SchemaFieldDescriptor) {
-    const index = field.enum?.indexOf(values.value[field.name]) ?? -1
-    return index < 0 ? undefined : index
-  }
-
-  function numericValue(name: string) {
-    const value = values.value[name]
-    return typeof value === 'number' ? value : undefined
-  }
-
-  function switchMode(raw: boolean) {
-    if (rawMode.value === raw) return
-    if (raw) {
-      try {
-        rawJson.value = formValuesToJson(fields.value, values.value)
-      } catch {
-        submitted.value = true
-        ElMessage.warning(t('c5AiStudio.mcp.invalid'))
-        return
-      }
-    } else {
-      if (!rawValues.value) {
-        ElMessage.warning(t('c5AiStudio.mcp.invalid'))
-        return
-      }
-      values.value = rawValues.value
-    }
-    rawMode.value = raw
-  }
-
-  function formatRaw() {
-    if (!rawValues.value) {
-      ElMessage.warning(t('c5AiStudio.mcp.invalid'))
-      return
-    }
-    rawJson.value = formatDebugResult(rawJson.value).text
-  }
-
-  async function runDebug() {
-    const id = debugId.value
-    if (id == null || debugging.value || pulling.value) return
-    debugResult.value = undefined
-    submitted.value = true
-    if ((rawMode.value && !rawValues.value) || Object.keys(fieldErrors.value).length) return
-    const args = rawMode.value ? rawJson.value : formValuesToJson(fields.value, values.value)
-    const prompt = activeTool.value
-      ? JSON.stringify({ name: activeTool.value.name, arguments: JSON.parse(args) })
-      : args
-    const generation = debugGeneration
-    debugging.value = true
-    const started = performance.now()
-    const elapsed = () => Math.round(performance.now() - started)
-    try {
-      const r = await fetchDebugAiMcp({ id, prompt })
-      if (generation !== debugGeneration) return
-      const ok = r?.ok !== false && r?.success !== false
-      debugResult.value = {
-        ok,
-        durationMs: elapsed(),
-        ...formatDebugResult(r?.result ?? r?.content ?? r?.errorSummary ?? r?.message ?? r)
-      }
-    } catch (error: unknown) {
-      if (generation !== debugGeneration) return
-      debugResult.value = {
-        ok: false,
-        durationMs: elapsed(),
-        ...formatDebugResult(error instanceof Error ? error.message : t('aiMcpList.debugFailed'))
-      }
-    } finally {
-      if (generation === debugGeneration) debugging.value = false
-    }
-  }
-
-  async function copyResult() {
-    if (!debugResult.value) return
-    try {
-      await copy(debugResult.value.text)
-      ElMessage.success(t('c5AiStudio.mcp.copied'))
-    } catch {
-      ElMessage.error(t('common.copyFailed'))
-    }
-  }
-  async function setDefault(row: any) {
+  async function setDefault(row: McpRow) {
     try {
       await fetchDefaultAiMcp(row.id)
       await reload()
@@ -829,7 +467,7 @@
       /* 失败提示由请求层展示 */
     }
   }
-  async function toggleLock(row: any) {
+  async function toggleLock(row: McpRow) {
     try {
       await fetchLockAiMcp({ id: row.id, lockFlag: row.lockFlag === 1 ? 0 : 1 })
       await reload()
@@ -837,7 +475,7 @@
       /* 失败提示由请求层展示 */
     }
   }
-  async function remove(row: any) {
+  async function remove(row: McpRow) {
     try {
       await ElMessageBox.confirm(
         t('aiMcpList.removeConfirm', { name: row.name }),
@@ -853,7 +491,7 @@
       /* 失败提示由请求层展示 */
     }
   }
-  onMounted(reload)
+  onBeforeMount(reload)
 </script>
 <style scoped>
   .meta {
@@ -950,55 +588,6 @@
     white-space: nowrap;
     border: 0;
     clip-path: inset(50%);
-  }
-
-  .debug-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin: 12px 0;
-  }
-
-  .debug-bar .el-button {
-    margin-left: 0;
-  }
-
-  .debug-fields :deep(.el-form-item__error) {
-    position: static;
-    width: 100%;
-    line-height: 1.5;
-  }
-
-  .debug-fields :deep(.el-form-item__label),
-  .field-hint,
-  .debug-error {
-    height: auto;
-    overflow-wrap: anywhere;
-  }
-
-  .field-hint {
-    width: 100%;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--el-text-color-regular);
-  }
-
-  .debug-error {
-    color: var(--el-color-danger);
-  }
-
-  .raw-editor :deep(textarea),
-  .debug-out {
-    font-family: ui-monospace, monospace;
-  }
-
-  .debug-out {
-    max-height: 240px;
-    margin-top: 12px;
-    overflow: auto;
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
   }
 </style>
 <style>

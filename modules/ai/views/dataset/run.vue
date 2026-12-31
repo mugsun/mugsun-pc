@@ -7,7 +7,8 @@
       back-path="/ai/dataset"
       :back-text="$t('aiDatasetRun.backToList')"
     />
-    <ElCard v-else class="art-table-card" shadow="never">
+    <AiLoadError v-else-if="failed" :loading="loading" @retry="initialize" />
+    <ElCard v-else v-loading="loading" class="art-table-card" shadow="never">
       <div class="hd">
         <ElButton data-gate-ignore="shell" @click="$router.back()"
           ><ArtSvgIcon icon="ri:arrow-left-line" class="btn-icon" />{{
@@ -25,7 +26,7 @@
         }}</ElTag>
       </div>
       <div ref="boxRef" class="msgs">
-        <div v-if="!messages.length" class="msgs-empty">
+        <div v-if="!loading && !messages.length" class="msgs-empty">
           <ArtEmptyState
             scene="empty-ai"
             :title="dataset?.name || $t('aiDatasetList.run')"
@@ -87,6 +88,15 @@
             </template>
             <div v-if="m.role === 'assistant' && !m.pending" class="ops">
               <ElButton
+                v-if="m.askFailed"
+                data-gate-action="query"
+                link
+                :disabled="asking || m.rerunning"
+                @click="ask(m.question)"
+              >
+                {{ t('common.session.retry') }}
+              </ElButton>
+              <ElButton
                 data-gate-action="edit"
                 link
                 size="small"
@@ -137,28 +147,17 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
-  import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-  import { analyzeQuestion, predictQuestion } from './askText'
+  import { computed, nextTick, watch, onScopeDispose, reactive, ref } from 'vue'
+  import AiLoadError from '../datasource/AiLoadError.vue'
+  import { useLatestRequest } from '../datasource/useLatestRequest'
+  import { useDatasetPreview, setResult, type DatasetChatMessage } from './useDatasetPreview'
   import AiNotFound from '../shared/AiNotFound.vue'
   import { useRoute } from 'vue-router'
-  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { ElMessage } from 'element-plus'
   import { copyText } from '@/utils/clipboard'
   import DatasetResultChart from './components/DatasetResultChart.vue'
-  import {
-    buildSafeCsv,
-    detectChartableDataset,
-    formatDurationMs,
-    type DatasetRow,
-    type ChartableDataset
-  } from './datasetResultUtils'
-  import {
-    fetchAiDatasetDetail,
-    fetchDatasetAnalyze,
-    fetchDatasetAsk,
-    fetchDatasetPredict,
-    fetchDatasetSqlRerun,
-    fetchDatasetSuggest
-  } from '../../api'
+  import { buildSafeCsv, formatDurationMs, type DatasetRow } from './datasetResultUtils'
+  import { fetchAiDatasetDetail, fetchDatasetAsk, fetchDatasetSuggest } from '../../api'
   defineOptions({ name: 'AiDatasetRun' })
   const { t } = useI18n()
   /** id 不存在或已删除时只显示占位与返回入口 */
@@ -167,27 +166,20 @@
   const datasetId = computed(() => route.params.id as string)
   const dataset = ref<{ id?: string | number; name?: string; description?: string } | null>(null)
   const suggests = ref<string[]>([])
-  interface DatasetChatMessage {
-    role: 'user' | 'assistant'
-    content: string
-    question?: string
-    sql?: string
-    rows?: DatasetRow[]
-    chart?: ChartableDataset
-    view?: 'table' | 'bar' | 'line'
-    elapsedMs?: number
-    pending?: boolean
-    analyzing?: boolean
-    predicting?: boolean
-    rerunning?: boolean
-  }
-  const messages = ref<DatasetChatMessage[]>([])
 
-  function setResult(m: DatasetChatMessage, rows: DatasetRow[] | undefined) {
-    m.rows = Array.isArray(rows) ? rows : []
-    m.chart = detectChartableDataset(m.rows)
-    m.view = 'table'
-  }
+  const { editSql, analyze, predict } = useDatasetPreview(datasetId)
+  const detail = useLatestRequest()
+  const { loading, failed } = detail
+  const questions = useLatestRequest()
+  const downloads = new Map<string, ReturnType<typeof setTimeout>>()
+  onScopeDispose(() => {
+    for (const [url, timer] of downloads) {
+      clearTimeout(timer)
+      URL.revokeObjectURL(url)
+    }
+    downloads.clear()
+  })
+  const messages = ref<DatasetChatMessage[]>([])
 
   async function copySql(sql: string) {
     try {
@@ -207,26 +199,27 @@
     link.href = url
     link.download = 'dataset-' + datasetId.value + '.csv'
     link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloads.set(
+      url,
+      setTimeout(() => {
+        URL.revokeObjectURL(url)
+        downloads.delete(url)
+      }, 1000)
+    )
   }
   const question = ref('')
   const asking = ref(false)
   const boxRef = ref<HTMLElement | null>(null)
 
-  async function loadSuggest() {
-    try {
-      suggests.value = (await fetchDatasetSuggest(datasetId.value)) || []
-    } catch {
-      suggests.value = []
-    }
-  }
   async function scroll() {
     await nextTick()
     if (boxRef.value) boxRef.value.scrollTop = boxRef.value.scrollHeight
   }
   async function ask(q?: string) {
     const text = (q || question.value).trim()
-    if (!text || asking.value) return
+    if (!text || asking.value || !dataset.value || !questions.active()) return
+    const current = questions.begin()
+    const id = datasetId.value
     question.value = ''
     messages.value.push({ role: 'user', content: text })
     const bot = reactive<DatasetChatMessage>({
@@ -238,103 +231,60 @@
     messages.value.push(bot)
     asking.value = true
     await scroll()
+    if (!current()) return
     const start = performance.now()
     try {
-      const r = await fetchDatasetAsk({ datasetId: datasetId.value, question: text })
+      const r = await fetchDatasetAsk({ datasetId: id, question: text })
+      if (!current()) return
       bot.elapsedMs = performance.now() - start
       bot.sql = r?.sql || ''
       setResult(bot, r?.rows)
       bot.content = t('aiDatasetRun.queryDoneRows', { n: bot.rows?.length ?? 0 })
     } catch (e) {
+      if (!current()) return
       bot.elapsedMs = performance.now() - start
+      bot.askFailed = true
       bot.content = e instanceof Error && e.message ? e.message : t('aiDatasetRun.askFailed')
     } finally {
-      bot.pending = false
-      asking.value = false
-      await scroll()
-    }
-  }
-  // 等模型回答可能要一两分钟：等的时候按钮转圈、不能再点，免得以为没反应又点一次，多花一次模型调用
-  async function analyze(m: DatasetChatMessage) {
-    if (m.analyzing) return
-    m.analyzing = true
-    try {
-      const r = await fetchDatasetAnalyze({
-        datasetId: datasetId.value,
-        question: m.sql ? analyzeQuestion(m.sql) : m.question || ''
-      })
-      m.content +=
-        '\n' + t('aiDatasetRun.analysisPrefix') + ' ' + (r?.analysis || JSON.stringify(r))
-    } finally {
-      m.analyzing = false
-    }
-  }
-  async function predict(m: DatasetChatMessage) {
-    if (m.predicting) return
-    m.predicting = true
-    try {
-      const r = await fetchDatasetPredict({
-        datasetId: datasetId.value,
-        question: m.sql ? predictQuestion(m.sql) : m.question || ''
-      })
-      m.content +=
-        '\n' + t('aiDatasetRun.predictionPrefix') + ' ' + (r?.suggestion || JSON.stringify(r))
-    } finally {
-      m.predicting = false
-    }
-  }
-  async function editSql(m: DatasetChatMessage) {
-    if (m.rerunning || m.analyzing || m.predicting) return
-    let value: string
-    try {
-      const res = await ElMessageBox.prompt(t('aiDatasetRun.editSqlPrompt'), 'SQL', {
-        inputValue: m.sql,
-        inputType: 'textarea'
-      })
-      value = res.value
-    } catch {
-      return
-    }
-    m.rerunning = true
-    const start = performance.now()
-    try {
-      const r = await fetchDatasetSqlRerun({
-        datasetId: datasetId.value,
-        id: datasetId.value,
-        sql: value
-      })
-      m.elapsedMs = performance.now() - start
-      m.sql = value
-      setResult(m, r?.rows)
-      m.content = r?.message || t('aiDatasetRun.rerun')
-    } catch {
-      m.elapsedMs = performance.now() - start
-      m.sql = value
-      m.rows = undefined
-      m.chart = undefined
-      m.content = t('c5AiRagOps.dataset.rerunFailed')
-    } finally {
-      m.rerunning = false
-    }
-  }
-  onMounted(async () => {
-    if (!/^\d{1,19}$/.test(String(datasetId.value || ''))) {
-      notFound.value = true
-      return
-    }
-    try {
-      const detail = await fetchAiDatasetDetail(datasetId.value, { showErrorMessage: false })
-      if (!detail?.id) {
-        notFound.value = true
-        return
+      if (current()) {
+        bot.pending = false
+        asking.value = false
+        await scroll()
       }
-      dataset.value = detail
-    } catch {
-      notFound.value = true
-      return
     }
-    await loadSuggest()
-  })
+  }
+
+  const suggestions = useLatestRequest()
+  function initialize() {
+    questions.invalidate()
+    suggestions.invalidate()
+    detail.invalidate()
+    asking.value = false
+    question.value = ''
+    messages.value = []
+    dataset.value = null
+    suggests.value = []
+    const id = datasetId.value
+    notFound.value = !/^\d{1,19}$/.test(String(id || ''))
+    if (notFound.value) return
+    return detail.load(
+      () => fetchAiDatasetDetail(id, { showErrorMessage: false }),
+      (value) => {
+        if (value?.id == null) {
+          notFound.value = true
+          return
+        }
+        dataset.value = value
+        void suggestions.load(
+          () => fetchDatasetSuggest(id),
+          (items) => {
+            suggests.value = items ?? []
+          }
+        )
+      }
+    )
+  }
+  watch(datasetId, initialize, { immediate: true, flush: 'sync' })
 </script>
 <style scoped>
   .ai-dataset-run :deep(.el-card__body) {

@@ -24,9 +24,12 @@
             row-key="id"
             default-expand-all
             highlight-current-row
-            :empty-text="$t('pages.system.helpDoc.emptyCatalog')"
             @current-change="onCatalogSelect"
           >
+            <template #empty
+              ><span v-if="!catalogLoading">{{ t('pages.system.helpDoc.emptyCatalog') }}</span
+              ><span v-else aria-hidden="true"></span
+            ></template>
             <ElTableColumn
               prop="name"
               :label="$t('pages.system.helpDoc.catalogName')"
@@ -131,7 +134,7 @@
                     type="danger"
                     plain
                     :disabled="!selectedCatalog || !selectedDocs.length"
-                    @click="deleteSelected"
+                    @click="deleteSelected(selectedDocs.map((row) => row.id as RecordId))"
                     ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />
                     {{ $t('pages.system.helpDoc.deleteSelected') }}
                   </ElButton>
@@ -202,46 +205,22 @@
       </ElCol>
     </ElRow>
 
-    <ElDialog
+    <HelpPreview
+      ref="viewer"
       v-model="viewVisible"
-      :title="viewTitle"
-      width="min(960px, 94vw)"
-      align-center
-      destroy-on-close
-      :close-on-click-modal="false"
-    >
-      <div v-if="viewLoading" v-loading="true" class="help-loading"></div>
-      <div v-else-if="viewFailed" role="alert">
-        {{ t('common.session.loadFailed') }}
-        <ElButton data-gate-action="query" @click="retryView">{{
-          t('common.session.retry')
-        }}</ElButton>
-      </div>
-      <div v-else-if="outline" class="help-preview">
-        <nav v-if="outline.headings.length" :aria-label="t('c5LowcodeGen.help.outline')">
-          <strong>{{ t('c5LowcodeGen.help.outline') }}</strong>
-          <ElButton
-            v-for="heading in outline.headings"
-            :key="heading.id"
-            data-gate-ignore="shell"
-            text
-            :aria-current="activeHeading === heading.id ? 'location' : undefined"
-            :style="{ paddingInlineStart: (heading.level - 1) * 12 + 8 + 'px' }"
-            @click="jumpToHeading(heading.id)"
-          >
-            {{ heading.title }}
-          </ElButton>
-        </nav>
-        <article ref="viewBody" class="help-content" tabindex="0"></article>
-      </div>
-    </ElDialog>
-
+      v-model:heading="activeHeading"
+      :view-title="viewTitle"
+      :view-loading="viewLoading"
+      :view-failed="viewFailed"
+      :outline="outline"
+      @retry="retryView"
+    />
     <!-- 目录弹窗 -->
     <ElDialog
       v-model="catalogDialog"
       :before-close="beforeCatalogClose"
       :title="
-        catalogForm.id
+        catalogForm.id != null
           ? $t('pages.system.helpDoc.editCatalog')
           : $t('pages.system.helpDoc.addCatalog')
       "
@@ -253,7 +232,7 @@
       <template #header>
         <div class="help-header">
           <strong>{{
-            t('pages.system.helpDoc.' + (catalogForm.id ? 'editCatalog' : 'addCatalog'))
+            t('pages.system.helpDoc.' + (catalogForm.id != null ? 'editCatalog' : 'addCatalog'))
           }}</strong>
           <ElTag v-if="catalogDirty" type="warning" role="status">{{
             t('c5LowcodeGen.help.dirty')
@@ -302,7 +281,9 @@
     <ElDialog
       v-model="docDialog"
       :before-close="beforeDocClose"
-      :title="docForm.id ? $t('pages.system.helpDoc.editDoc') : $t('pages.system.helpDoc.addDoc')"
+      :title="
+        docForm.id != null ? $t('pages.system.helpDoc.editDoc') : $t('pages.system.helpDoc.addDoc')
+      "
       width="min(780px, 94vw)"
       align-center
       destroy-on-close
@@ -310,7 +291,9 @@
     >
       <template #header>
         <div class="help-header">
-          <strong>{{ t('pages.system.helpDoc.' + (docForm.id ? 'editDoc' : 'addDoc')) }}</strong>
+          <strong>{{
+            t('pages.system.helpDoc.' + (docForm.id != null ? 'editDoc' : 'addDoc'))
+          }}</strong>
           <ElTag v-if="docDirty" type="warning" role="status">{{
             t('c5LowcodeGen.help.dirty')
           }}</ElTag>
@@ -344,7 +327,13 @@
           </ElCol>
         </ElRow>
         <ElFormItem :label="$t('pages.system.helpDoc.content')">
-          <ArtWangEditor :inert="submitting" v-model="docForm.content" height="260px" />
+          <ArtWangEditor
+            v-if="docDialog"
+            :key="editorKey"
+            :inert="submitting"
+            v-model="docForm.content"
+            height="260px"
+          />
         </ElFormItem>
       </ElForm>
       <template #footer>
@@ -388,7 +377,8 @@
           }}</ElButton
         >
       </div>
-      <ElTable :data="bindingList" style="margin-top: 12px">
+      <ElTable :data="bindingList" v-loading="bindingLoading" style="margin-top: 12px">
+        <template v-if="bindingLoading" #empty><span aria-hidden="true"></span></template>
         <ElTableColumn
           prop="routePath"
           :label="$t('pages.system.helpDoc.routePath')"
@@ -421,41 +411,20 @@
 </template>
 
 <script setup lang="ts">
-  import { buildDocOutline, splitHighlightSegments } from './docOutlineHelper'
+  import { computed, ref, watch } from 'vue'
+  import { splitHighlightSegments } from './docOutlineHelper'
+  import HelpPreview from './HelpPreview.vue'
+  import { useHelpCatalog, type Catalog, type DocumentRow, type RecordId } from './useHelpCatalog'
+  import { useHelpDialogs } from './useHelpDialogs'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import type { FormInstance } from 'element-plus'
-  import {
-    computed,
-    nextTick,
-    onBeforeUnmount,
-    onDeactivated,
-    reactive,
-    ref,
-    shallowRef,
-    watch
-  } from 'vue'
   import { useWindowSize } from '@vueuse/core'
-  import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtWangEditor from '@/components/core/forms/art-wang-editor/index.vue'
-  import ArtButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/art-button-more/index.vue'
-  import { hasPerm } from '@/utils/permission'
-  import {
-    fetchHelpCatalogTree,
-    fetchSaveHelpCatalog,
-    fetchRemoveHelpCatalog,
-    fetchHelpDocPage,
-    fetchHelpDocDetail,
-    fetchSaveHelpDoc,
-    fetchRemoveHelpDoc,
-    fetchHelpBindingList,
-    fetchSaveHelpBinding,
-    fetchRemoveHelpBinding
-  } from '@/api/help-doc'
+  import ArtButtonMore from '@/components/core/forms/art-button-more/index.vue'
+  import { fetchHelpDocDetail, fetchSaveHelpBinding } from '@/api/help-doc'
+  import { useHelpBindings } from './useHelpBindings'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'HelpDoc' })
@@ -465,214 +434,96 @@
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
 
-  // ---------------- 目录 ----------------
-  const catalogTableRef = ref<{ setCurrentRow: (row: Catalog) => void }>()
-  const catalogTree = ref<Catalog[]>([])
-  const catalogLoading = ref(false)
-  const selectedCatalog = ref<Catalog | null>(null)
-  /** 三弹窗互斥，共用一个提交态防重复提交 */
-  const submitting = ref(false)
+  const bindingDialog = ref(false)
+  const newRoutePath = ref('')
 
-  type RecordId = string | number
-  type Catalog = {
-    id: RecordId
-    name: string
-    children?: Catalog[]
-    sort?: number
-    parentId?: RecordId
-  }
-  type DocumentRow = Awaited<ReturnType<typeof fetchHelpDocDetail>> & { id: RecordId }
-  type Binding = Awaited<ReturnType<typeof fetchHelpBindingList>>[number]
+  const {
+    markClean: markBindingClean,
+    beforeClose: beforeBindingClose,
+    confirmDiscard: discardBinding
+  } = useFormDirtyGuard(newRoutePath, {
+    enabled: bindingDialog,
+    watchRouteLeave: true
+  })
 
-  function findCatalog(rows: Catalog[], id?: string | number): Catalog | undefined {
-    if (id == null) return
-    for (const row of rows) {
-      if (String(row.id) === String(id)) return row
-      const child = row.children && findCatalog(row.children, id)
-      if (child) return child
-    }
-  }
+  const {
+    listDocuments,
+    catalogTableRef,
+    catalogTree,
+    catalogLoading,
+    selectedCatalog,
+    loadCatalogTree,
+    deleteSelected,
+    getCatalogMoreItems,
+    getDocMoreItems,
+    handleCatalogMore,
+    handleDocMore
+  } = useHelpCatalog({
+    clearSelection: () => clearSelection(),
+    resetSearch,
+    refreshRemove: () => refreshRemove(),
+    showCatalogDialog: (mode, row) => showCatalogDialog(mode, row),
+    showBindingDialog: (row) => showBindingDialog(row)
+  })
+  const viewer = ref<InstanceType<typeof HelpPreview>>()
+  const jumpToHeading = (id: string) => viewer.value?.jumpToHeading(id)
+  defineExpose({ jumpToHeading })
+  const {
+    beginDialog,
+    isCurrent,
+    submitting,
+    editorKey,
+    catalogDialog,
+    catalogFormRef,
+    catalogForm,
+    catalogDirty,
+    beforeCatalogClose,
+    cancelCatalog,
+    showCatalogDialog,
+    submitCatalog,
+    viewVisible,
+    viewTitle,
+    viewLoading,
+    viewFailed,
+    outline,
+    activeHeading,
+    openDocument,
+    retryView,
+    docDialog,
+    docFormRef,
+    docForm,
+    docDirty,
+    beforeDocClose,
+    cancelDoc,
+    showDocDialog,
+    submitDoc
+  } = useHelpDialogs({
+    selectedCatalog,
+    bindingDialog,
+    discardBinding,
+    detail: (id) => fetchHelpDocDetail(id),
+    reloadCatalogs: async () => {
+      if ((await loadCatalogTree()) && !selectedCatalog.value) await resetSearch()
+    },
+    saved: (created) => void (created ? refreshCreate() : refreshUpdate())
+  })
 
-  const loadCatalogTree = async () => {
-    catalogLoading.value = true
-    try {
-      catalogTree.value = (await fetchHelpCatalogTree()) || []
-      const current = findCatalog(catalogTree.value, selectedCatalog.value?.id)
-      if (current) {
-        selectedCatalog.value = current
-        nextTick(() => catalogTableRef.value?.setCurrentRow?.(current))
-      }
-    } finally {
-      catalogLoading.value = false
-    }
-  }
-
+  let selectionSeq = 0
   const onCatalogSelect = async (row: Catalog | null) => {
-    if (!row || row.id === selectedCatalog.value?.id) return
-    if ((docDialog.value || catalogDialog.value || bindingDialog.value) && !(await allowSwitch())) {
+    if (!row) return
+    const request = ++selectionSeq
+    if (row.id === selectedCatalog.value?.id) return
+    const current = () => request === selectionSeq
+    const seq = await beginDialog(current)
+    if (!current()) return
+    if (seq == null || !isCurrent(seq)) {
       if (selectedCatalog.value) catalogTableRef.value?.setCurrentRow(selectedCatalog.value)
       return
     }
-    closeDialogs()
     selectedCatalog.value = row
     clearSelection()
     resetSearch()
   }
-
-  const catalogDialog = ref(false)
-  const catalogFormRef = ref<FormInstance>()
-  const docFormRef = ref<FormInstance>()
-  const catalogForm = reactive<Parameters<typeof fetchSaveHelpCatalog>[0]>({
-    id: undefined,
-    parentId: 0,
-    name: '',
-    sort: 0
-  })
-
-  const {
-    markClean: markCatalogClean,
-    beforeClose: beforeCatalogClose,
-    isDirty: catalogDirty,
-    confirmDiscard: discardCatalog
-  } = useFormDirtyGuard(() => catalogForm, {
-    enabled: catalogDialog,
-    watchRouteLeave: true
-  })
-  const cancelCatalog = () =>
-    beforeCatalogClose(() => {
-      dialogSeq++
-      catalogDialog.value = false
-    })
-
-  let dialogSeq = 0
-  const allowSwitch = async () => {
-    if (submitting.value) return false
-    if (docDialog.value) return discardDoc()
-    if (catalogDialog.value) return discardCatalog()
-    if (bindingDialog.value) return discardBinding()
-    return true
-  }
-  const closeDialogs = (): void => {
-    dialogSeq++
-    viewVisible.value = false
-    catalogDialog.value = false
-    docDialog.value = false
-    bindingDialog.value = false
-  }
-
-  const showCatalogDialog = async (type: 'add' | 'edit', row?: Catalog) => {
-    if (!(await allowSwitch()) || (type === 'edit' && !row)) return
-    closeDialogs()
-    if (type === 'add' || !row) {
-      Object.assign(catalogForm, { id: undefined, parentId: row?.id ?? 0, name: '', sort: 0 })
-    } else {
-      Object.assign(catalogForm, {
-        id: row.id,
-        parentId: row.parentId,
-        name: row.name,
-        sort: row.sort
-      })
-    }
-    markCatalogClean()
-    catalogDialog.value = true
-    nextTick(() => catalogFormRef.value?.clearValidate())
-  }
-
-  const submitCatalog = async () => {
-    const seq = dialogSeq
-    if (
-      submitting.value ||
-      !(await catalogFormRef.value?.validate().catch(() => false)) ||
-      seq !== dialogSeq ||
-      submitting.value ||
-      !catalogDialog.value
-    )
-      return
-    submitting.value = true
-    try {
-      const snapshot = { ...catalogForm }
-      await fetchSaveHelpCatalog(snapshot)
-      if (seq !== dialogSeq) return
-      markCatalogClean(snapshot)
-      if (catalogDirty.value) return
-      catalogDialog.value = false
-      await loadCatalogTree()
-      if (!selectedCatalog.value) await resetSearch()
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      submitting.value = false
-    }
-  }
-
-  const removeCatalog = (row: Catalog) => {
-    ElMessageBox.confirm(
-      t('pages.system.helpDoc.removeCatalogConfirm', { name: row.name }),
-      t('pages.system.helpDoc.removeTitle'),
-      { type: 'warning' }
-    )
-      .then(async () => {
-        await fetchRemoveHelpCatalog(row.id)
-        if (selectedCatalog.value?.id === row.id) {
-          selectedCatalog.value = null
-          clearSelection()
-        }
-        await loadCatalogTree()
-        if (!selectedCatalog.value) await resetSearch()
-      })
-      .catch(() => {})
-  }
-
-  // ---------------- 文档 ----------------
-  const viewVisible = ref(false)
-  const viewTitle = ref('')
-  const viewLoading = ref(false)
-  const viewFailed = ref(false)
-  const viewRow = shallowRef<DocumentRow>()
-  const viewBody = ref<HTMLElement>()
-  const outline = shallowRef<ReturnType<typeof buildDocOutline>>()
-  const activeHeading = ref('')
-  const jumpToHeading = (id: string) => {
-    const element = Array.from(
-      viewBody.value?.querySelectorAll<HTMLElement>('[data-toc-id]') ?? []
-    ).find((node) => node.id === id)
-    if (!element) return
-    activeHeading.value = id
-    element.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-  }
-  watch(
-    [viewBody, outline],
-    ([body, result]) => {
-      if (body && result) body.replaceChildren(result.fragment.cloneNode(true))
-    },
-    { flush: 'post' }
-  )
-  const openDocument = async (row: DocumentRow) => {
-    if (!(await allowSwitch())) return
-    closeDialogs()
-    const seq = dialogSeq
-    viewRow.value = row
-    viewTitle.value = row.title || t('pages.system.helpDoc.title')
-    viewLoading.value = true
-    viewFailed.value = false
-    viewVisible.value = true
-    outline.value = undefined
-    try {
-      const doc = await fetchHelpDocDetail(row.id)
-      if (seq !== dialogSeq || !viewVisible.value) return
-      viewTitle.value = doc.title || viewTitle.value
-      outline.value = buildDocOutline(doc.content || '')
-      activeHeading.value = outline.value.headings[0]?.id ?? ''
-    } catch {
-      if (seq === dialogSeq) viewFailed.value = true
-    } finally {
-      if (seq === dialogSeq) viewLoading.value = false
-    }
-  }
-  const retryView = () => viewRow.value && openDocument(viewRow.value)
-  onBeforeUnmount(() => {
-    dialogSeq++
-  })
 
   const keyword = ref('')
 
@@ -703,27 +554,7 @@
     handleSelectionChange,
     clearSelection
   } = useCrud({
-    listApi: async ({
-      pageNum,
-      pageSize,
-      title,
-      catalogId
-    }: {
-      pageNum: number
-      pageSize: number
-      title?: string
-      catalogId?: number | string
-    }) => {
-      if (!catalogTree.value.length) await loadCatalogTree()
-      const catalog = findCatalog(catalogTree.value, catalogId) ?? catalogTree.value[0]
-      if (!catalog) return { records: [], totalRow: 0, pageNumber: 1 }
-      if (selectedCatalog.value?.id !== catalog.id) {
-        selectedCatalog.value = catalog
-        nextTick(() => catalogTableRef.value?.setCurrentRow?.(catalog))
-      }
-      const page = await fetchHelpDocPage({ pageNum, pageSize, title, catalogId: catalog.id })
-      return { pageNumber: pageNum, ...page }
-    },
+    listApi: listDocuments,
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
     persistKey: 'sys-help-doc',
@@ -782,393 +613,16 @@
     return search()
   }
 
-  const docDialog = ref(false)
-  const docForm = reactive<Parameters<typeof fetchSaveHelpDoc>[0] & { content: string }>({
-    id: undefined,
-    catalogId: undefined,
-    title: '',
-    content: '',
-    sort: 0
-  })
-
-  const {
-    markClean: markDocClean,
-    beforeClose: beforeDocClose,
-    isDirty: docDirty,
-    confirmDiscard: discardDoc
-  } = useFormDirtyGuard(() => docForm, {
-    enabled: docDialog,
-    watchRouteLeave: true
-  })
-  const cancelDoc = () =>
-    beforeDocClose(() => {
-      dialogSeq++
-      docDialog.value = false
+  const { bindingList, bindingLoading, showBindingDialog, addBinding, removeBinding } =
+    useHelpBindings({
+      bindingDialog,
+      newRoutePath,
+      submitting,
+      beginDialog,
+      isCurrent,
+      markBindingClean: () => markBindingClean(''),
+      save: (data) => fetchSaveHelpBinding(data)
     })
-
-  const showDocDialog = async (type: 'add' | 'edit', row?: DocumentRow) => {
-    if (!(await allowSwitch()) || (type === 'edit' && !row)) return
-    closeDialogs()
-    const seq = dialogSeq
-    if (type === 'add' || !row) {
-      Object.assign(docForm, {
-        id: undefined,
-        catalogId: selectedCatalog.value?.id,
-        title: '',
-        content: '',
-        sort: 0
-      })
-    } else {
-      // 列表不含 content，编辑需拉详情
-      try {
-        const detail = await fetchHelpDocDetail(row.id)
-        if (seq !== dialogSeq) return
-        Object.assign(docForm, {
-          id: detail.id,
-          catalogId: detail.catalogId,
-          title: detail.title,
-          content: detail.content || '',
-          sort: detail.sort
-        })
-      } catch {
-        return
-      }
-    }
-    markDocClean()
-    docDialog.value = true
-    nextTick(() => docFormRef.value?.clearValidate())
-  }
-
-  const submitDoc = async () => {
-    const seq = dialogSeq
-    if (
-      submitting.value ||
-      !(await docFormRef.value?.validate().catch(() => false)) ||
-      seq !== dialogSeq ||
-      submitting.value ||
-      !docDialog.value
-    )
-      return
-    submitting.value = true
-    try {
-      const snapshot = { ...docForm }
-      await fetchSaveHelpDoc(snapshot)
-      if (seq !== dialogSeq) return
-      markDocClean(snapshot)
-      if (docDirty.value) return
-      docDialog.value = false
-      void (!docForm.id ? refreshCreate() : refreshUpdate())
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      submitting.value = false
-    }
-  }
-
-  const deleteSelected = async () => {
-    if (!selectedDocs.value.length) {
-      ElMessage.warning(t('pages.system.helpDoc.deleteEmpty'))
-      return
-    }
-    try {
-      await ElMessageBox.confirm(
-        t('pages.system.helpDoc.deleteBatchConfirm', { count: selectedDocs.value.length }),
-        t('pages.system.helpDoc.removeTitle'),
-        { type: 'warning' }
-      )
-    } catch {
-      return
-    }
-    try {
-      await fetchRemoveHelpDoc(selectedDocs.value.map((row) => row.id as string | number))
-      await refreshRemove()
-    } catch {
-      /* http 拦截器已弹错 */
-    }
-  }
-
-  const removeDoc = (row: DocumentRow) => {
-    ElMessageBox.confirm(
-      t('pages.system.helpDoc.removeDocConfirm', { title: row.title }),
-      t('pages.system.helpDoc.removeTitle'),
-      { type: 'warning' }
-    )
-      .then(async () => {
-        await fetchRemoveHelpDoc([row.id])
-        await refreshRemove()
-      })
-      .catch(() => {})
-  }
-
-  // ---------------- 页面绑定 ----------------
-  const bindingDialog = ref(false)
-  const bindingDocId = ref<RecordId>()
-  const bindingList = ref<Awaited<ReturnType<typeof fetchHelpBindingList>>[number][]>([])
-  const newRoutePath = ref('')
-
-  const {
-    markClean: markBindingClean,
-    beforeClose: beforeBindingClose,
-    confirmDiscard: discardBinding
-  } = useFormDirtyGuard(newRoutePath, {
-    enabled: bindingDialog,
-    watchRouteLeave: true
-  })
-
-  const loadBindings = async () => {
-    try {
-      const id = bindingDocId.value
-      if (id == null) return
-      const list = await fetchHelpBindingList(id)
-      if (id === bindingDocId.value) bindingList.value = list || []
-    } catch {
-      /* http 拦截器已弹错 */
-    }
-  }
-
-  const showBindingDialog = async (row: DocumentRow) => {
-    if (!(await allowSwitch())) return
-    closeDialogs()
-    const seq = dialogSeq
-    bindingDocId.value = row.id
-    newRoutePath.value = ''
-    await loadBindings()
-    if (seq !== dialogSeq) return
-    markBindingClean()
-    bindingDialog.value = true
-  }
-
-  const addBinding = async () => {
-    const path = newRoutePath.value.trim()
-    if (!path) return ElMessage.warning(t('pages.system.helpDoc.routePathRequired'))
-    if (!path.startsWith('/')) return ElMessage.warning(t('pages.system.helpDoc.routeFormat'))
-    submitting.value = true
-    try {
-      await fetchSaveHelpBinding({ docId: bindingDocId.value, routePath: path, sort: 0 })
-      newRoutePath.value = ''
-      markBindingClean()
-      loadBindings()
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      submitting.value = false
-    }
-  }
-
-  const removeBinding = (row: Binding) => {
-    const id = row.id
-    if (id == null) return
-    ElMessageBox.confirm(
-      t('pages.system.helpDoc.unbindConfirm', { path: row.routePath }),
-      t('pages.system.helpDoc.unbindTitle'),
-      {
-        type: 'warning'
-      }
-    )
-      .then(async () => {
-        await fetchRemoveHelpBinding(id)
-        loadBindings()
-      })
-      .catch(() => {})
-  }
-
-  const getCatalogMoreItems = (): ButtonMoreItem[] => {
-    if (!hasPerm('sys:help:manage')) return []
-    return [
-      {
-        key: 'addChild',
-        label: t('pages.system.helpDoc.addChild'),
-        icon: 'ri:add-line'
-      },
-      {
-        key: 'remove',
-        label: t('pages.system.helpDoc.remove'),
-        icon: 'ri:delete-bin-line',
-        color: 'var(--el-color-danger)'
-      }
-    ]
-  }
-
-  const handleCatalogMore = (item: ButtonMoreItem, row: Catalog) => {
-    if (item.key === 'addChild') showCatalogDialog('add', row)
-    else if (item.key === 'remove') removeCatalog(row)
-  }
-
-  const getDocMoreItems = (): ButtonMoreItem[] => {
-    if (!hasPerm('sys:help:manage')) return []
-    return [
-      {
-        key: 'bind',
-        label: t('pages.system.helpDoc.bindPage'),
-        icon: 'ri:shield-keyhole-line'
-      },
-      {
-        key: 'remove',
-        label: t('pages.system.helpDoc.remove'),
-        icon: 'ri:delete-bin-line',
-        color: 'var(--el-color-danger)'
-      }
-    ]
-  }
-
-  const handleDocMore = (item: ButtonMoreItem, row: DocumentRow) => {
-    if (item.key === 'bind') void showBindingDialog(row)
-    else if (item.key === 'remove') removeDoc(row)
-  }
-
-  onDeactivated(() => {
-    ElMessageBox.close()
-    closeDialogs()
-  })
 </script>
 
-<style lang="scss" scoped>
-  .help-doc-page {
-    overflow: hidden auto;
-
-    .help-row {
-      row-gap: 12px;
-    }
-
-    .panel-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 12px;
-
-      .panel-title {
-        font-weight: 500;
-      }
-    }
-
-    .binding-add {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-
-    .binding-input {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .doc-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-
-      :deep(.el-button + .el-button) {
-        margin-left: 0;
-      }
-    }
-
-    .doc-search {
-      width: 180px;
-    }
-
-    .help-row-ops {
-      display: inline-flex;
-      flex-wrap: nowrap;
-      gap: 6px;
-      align-items: center;
-      white-space: nowrap;
-
-      :deep(.el-button + .el-button) {
-        margin-left: 0;
-      }
-    }
-  }
-
-  .help-header {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .doc-title {
-    max-width: 100%;
-  }
-
-  .doc-title :deep(span) {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .help-search-mark {
-    color: var(--el-text-color-primary);
-    background: var(--el-color-warning-light-7);
-  }
-
-  .help-loading {
-    min-height: 128px;
-  }
-
-  .help-preview {
-    display: flex;
-    gap: 16px;
-  }
-
-  .help-preview nav {
-    flex: 0 0 26%;
-    max-height: 62vh;
-    overflow: auto;
-    border-inline-end: 1px solid var(--el-border-color-light);
-  }
-
-  .help-preview nav :deep(.el-button) {
-    display: flex;
-    justify-content: start;
-    width: 100%;
-    height: auto;
-    margin: 4px 0;
-    line-height: 1.5;
-    text-align: start;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  .help-preview nav [aria-current] {
-    color: var(--el-color-primary);
-    background: var(--el-color-primary-light-9);
-  }
-
-  .help-content {
-    flex: 1;
-    min-width: 0;
-    max-height: 62vh;
-    overflow: auto;
-    line-height: 1.7;
-    overflow-wrap: anywhere;
-  }
-
-  .help-content :deep(img) {
-    max-width: 100%;
-  }
-
-  .help-content :deep([data-toc-id]) {
-    margin: 12px 0;
-    font-weight: 600;
-    scroll-margin-top: 8px;
-  }
-
-  @media (width <= 768px) {
-    .help-preview {
-      flex-direction: column;
-    }
-
-    .help-preview nav {
-      flex-basis: auto;
-      max-height: 18vh;
-    }
-
-    .help-content {
-      flex: auto;
-      max-height: 44vh;
-    }
-  }
-</style>
+<style scoped lang="scss" src="./helpDoc.scss"></style>

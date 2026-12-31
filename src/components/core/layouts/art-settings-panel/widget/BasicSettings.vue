@@ -34,7 +34,7 @@
 
 <script setup lang="ts">
   import SectionTitle from './SectionTitle.vue'
-  import SettingItem from './SettingItem.vue'
+  import SettingItem, { type SettingValue } from './SettingItem.vue'
   import { useSettingStore } from '@/store/modules/setting'
   import { useSettingsConfig } from '../composables/useSettingsConfig'
   import { useSettingsHandlers } from '../composables/useSettingsHandlers'
@@ -89,12 +89,17 @@
   }
 
   // 统一的设置变更处理
-  const handleSettingChange = (handlerName: string, value: any) => {
-    const handler = (basicHandlers as any)[handlerName]
-    if (typeof handler === 'function') {
-      handler(value)
-    } else {
-      console.warn(`Handler "${handlerName}" not found in basicHandlers`)
+  const isBasicHandler = (key: string): key is keyof typeof basicHandlers =>
+    Object.prototype.hasOwnProperty.call(basicHandlers, key)
+
+  const handleSettingChange = (key: string, value: SettingValue) => {
+    if (!isBasicHandler(key)) return
+    if (key === 'menuOpenWidth') {
+      if (typeof value === 'number') basicHandlers[key](value)
+    } else if (key === 'tabStyle' || key === 'pageTransition' || key === 'customRadius') {
+      if (typeof value === 'string') basicHandlers[key](value)
+    } else if (typeof value === 'boolean') {
+      basicHandlers[key]()
     }
   }
 </script>

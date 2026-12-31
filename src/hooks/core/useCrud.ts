@@ -2,6 +2,7 @@ import {
   computed,
   getCurrentInstance,
   nextTick,
+  onScopeDispose,
   onActivated,
   onBeforeUnmount,
   onDeactivated,
@@ -114,6 +115,10 @@ function useCrudDialog(
   const needsDetail = computed(() => dialogType.value === 'edit' && !!detailApi)
   const canSubmit = computed(() => !saving.value && (!needsDetail.value || detail.canSubmit.value))
   let dialogSeq = 0
+  onScopeDispose(() => {
+    // 使已排队的打开弹窗、确认关闭和提交回调失效。
+    dialogSeq++
+  })
 
   const invalidateDialog = () => {
     ++dialogSeq

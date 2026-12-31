@@ -9,15 +9,15 @@ import type OlMap from 'ol/Map'
 import Feature from 'ol/Feature'
 import GeoJSON from 'ol/format/GeoJSON'
 import type Geometry from 'ol/geom/Geometry'
-import type ImageTile from 'ol/ImageTile'
-import type Tile from 'ol/Tile'
+import { createTileImageLoader } from './olTileImages'
 import Heatmap from 'ol/layer/Heatmap'
 import TileLayer from 'ol/layer/Tile'
 import VectorLayer from 'ol/layer/Vector'
 import VectorTileLayer from 'ol/layer/VectorTile'
 import MVT from 'ol/format/MVT'
 import VectorTileSource from 'ol/source/VectorTile'
-import type VectorTileSourceTile from 'ol/VectorTile'
+import VectorTileSourceTile from 'ol/VectorTile'
+import TileState from 'ol/TileState'
 import type RenderFeature from 'ol/render/Feature'
 import type { Extent } from 'ol/extent'
 import type Projection from 'ol/proj/Projection'
@@ -28,7 +28,7 @@ import XYZ from 'ol/source/XYZ'
 import { Fill, Stroke, Style, Circle as CircleStyle, Text } from 'ol/style'
 import type { FeatureLike } from 'ol/Feature'
 import { fromDisplayLonLat, mapGisGeometry, toDisplayLonLat } from './coord'
-import { loadAuthedTileBlob, loadAuthedTileBuffer, TileEmptyError } from './authTile'
+import { loadAuthedTileBuffer } from './authTile'
 import { OL_ROLE_OVERLAY } from './olMap'
 import { parseRasterSpec, type OverlayKind, type RasterSpec } from './raster'
 import {
@@ -57,26 +57,6 @@ export function needsAuthedTile(url: string): boolean {
   return false
 }
 
-function authedImageTileLoad(tileItem: Tile, src: string): void {
-  const imageTile = tileItem as ImageTile
-  loadAuthedTileBlob(src)
-    .then((objectUrl) => {
-      const img = imageTile.getImage() as HTMLImageElement
-      img.onload = () => URL.revokeObjectURL(objectUrl)
-      img.onerror = () => URL.revokeObjectURL(objectUrl)
-      img.src = objectUrl
-    })
-    .catch((e: unknown) => {
-      const img = imageTile.getImage() as HTMLImageElement
-      if (e instanceof TileEmptyError) {
-        img.onload = () => URL.revokeObjectURL(e.objectUrl)
-        img.onerror = () => URL.revokeObjectURL(e.objectUrl)
-        img.src = e.objectUrl
-      } else {
-        img.src = ''
-      }
-    })
-}
 const SKIP_ATTR = new Set(['name', 'kind', 'visible', 'color', 'remark', 'text', 'label'])
 
 let webglAvailableCache: boolean | null = null
@@ -191,6 +171,7 @@ export interface OlOverlayHandle {
 }
 
 interface Slot {
+  disposeTiles?: () => void
   meta: OverlayEntry
   source?: VectorSource
   layer?: VectorLayer
@@ -223,13 +204,17 @@ export function attachOlOverlays(target: OlMap): OlOverlayHandle {
   function removeCluster(slot: Slot) {
     if (!slot.cluster) return
     const source = slot.cluster.getSource()
-    if (source instanceof Cluster) source.setSource(null)
+    if (source instanceof Cluster) {
+      source.setSource(null)
+      source.dispose()
+    }
     map?.removeLayer(slot.cluster)
     slot.cluster.dispose()
     slot.cluster = undefined
   }
 
   const destroySlot = (slot: Slot): void => {
+    slot.disposeTiles?.()
     removeCluster(slot)
     for (const layer of [slot.layer, slot.heat, slot.raster, slot.tiles]) {
       if (!layer) continue
@@ -237,6 +222,7 @@ export function attachOlOverlays(target: OlMap): OlOverlayHandle {
       layer.dispose()
     }
     slot.source?.clear(true)
+    slot.source?.dispose()
   }
 
   const applyCluster = (slot: Slot): void => {
@@ -335,6 +321,8 @@ export function attachOlOverlays(target: OlMap): OlOverlayHandle {
       const themeToken = meta.themeToken ?? (meta.color ? undefined : 'success')
       const color = themeToken ? theme[themeToken] : meta.color!
       const opacity = clampOpacity(meta.opacity)
+      const controller = new AbortController()
+      const pending = new Set<VectorTileSourceTile<RenderFeature>>()
       const tiles = new VectorTileLayer({
         className: `gis-ol-ov-${id}`,
         zIndex: 18,
@@ -348,18 +336,28 @@ export function attachOlOverlays(target: OlMap): OlOverlayHandle {
           // OpenLayers 取瓦片不走 axios 拦截器，令牌得自己塞进 fetch。
           // loader 的返回值会被 VectorTile.load 丢掉，成败一律走 onLoad / onError 回调，
           // 否则瓦片会一直停在 LOADING，既不出图也不报错。
-          tileLoadFunction: (tile, src) => {
-            const vt = tile as unknown as VectorTileSourceTile<RenderFeature>
+          tileLoadFunction: (vt, src) => {
+            if (!(vt instanceof VectorTileSourceTile)) {
+              vt.setState(TileState.ERROR)
+              return
+            }
             vt.setLoader((extent: Extent, _resolution: number, projection: Projection) => {
-              loadAuthedTileBuffer(src)
+              if (controller.signal.aborted) return vt.onError()
+              pending.add(vt)
+              loadAuthedTileBuffer(src, controller.signal)
                 .then((buffer) => {
+                  if (controller.signal.aborted || vt.getState() !== TileState.LOADING) return
                   const feats = new MVT().readFeatures(buffer, {
                     extent,
                     featureProjection: projection
-                  }) as RenderFeature[]
+                  })
                   vt.onLoad(feats, projection)
                 })
-                .catch(() => vt.onError())
+                .catch(() => {
+                  if (!controller.signal.aborted && vt.getState() === TileState.LOADING)
+                    vt.onError()
+                })
+                .finally(() => pending.delete(vt))
             })
           }
         }),
@@ -369,6 +367,14 @@ export function attachOlOverlays(target: OlMap): OlOverlayHandle {
       map?.addLayer(tiles)
       slots.set(id, {
         tiles,
+        disposeTiles: () => {
+          controller.abort()
+          // 令对应的 VectorRenderTile 同步结束加载，归还 TileQueue 并发名额。
+          for (const tile of pending) {
+            if (tile.getState() === TileState.LOADING) tile.onError()
+          }
+          pending.clear()
+        },
         tileUrl: url,
         meta: {
           id,
@@ -391,7 +397,8 @@ export function attachOlOverlays(target: OlMap): OlOverlayHandle {
         destroySlot(exist)
       }
       const opacity = clampOpacity(meta.opacity)
-      const tileLoadFunction = needsAuthedTile(spec.url) ? authedImageTileLoad : undefined
+      const images = needsAuthedTile(spec.url) ? createTileImageLoader() : undefined
+      const tileLoadFunction = images?.load
       const raster =
         spec.type === 'WMS'
           ? new TileLayer({
@@ -422,6 +429,7 @@ export function attachOlOverlays(target: OlMap): OlOverlayHandle {
       map?.addLayer(raster)
       slots.set(id, {
         raster,
+        disposeTiles: images?.dispose,
         rasterSpec: spec,
         meta: {
           id,

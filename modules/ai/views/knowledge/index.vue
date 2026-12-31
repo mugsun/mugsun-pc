@@ -28,7 +28,8 @@
           >
         </div>
       </div>
-      <div v-loading="loading" class="art-card-grid">
+      <AiLoadError v-if="failed" :loading="loading" @retry="reload" />
+      <div v-else v-loading="loading" class="art-card-grid">
         <div
           v-for="row in records"
           :key="row.id"
@@ -100,11 +101,14 @@
 
     <ElDialog
       v-model="visible"
+      :before-close="beforeClose"
+      :show-close="!saving"
+      :close-on-press-escape="!saving"
       :title="form.id ? $t('aiForm.editKnowledge') : $t('aiForm.newKnowledge')"
       width="min(560px, 94vw)"
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" label-width="auto">
+      <ElForm :disabled="saving" ref="formRef" :model="form" label-width="auto">
         <ElFormItem :label="$t('aiForm.name')" prop="name" :rules="requiredRule($t('aiForm.name'))"
           ><ElInput v-model="form.name" :placeholder="$t('aiForm.phKnowledgeName')"
         /></ElFormItem>
@@ -116,6 +120,11 @@
             :placeholder="$t('aiForm.phKnowledgeDesc')"
         /></ElFormItem>
         <ElFormItem label="Embedding">
+          <AiLoadError
+            v-if="modelRequest.failed.value"
+            :loading="modelRequest.loading.value"
+            @retry="loadEmbedModels"
+          />
           <ElSelect
             v-model="form.embeddingModelId"
             clearable
@@ -163,7 +172,7 @@
         /></ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="visible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="cancel">{{
           $t('aiForm.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
@@ -200,11 +209,14 @@
   </div>
 </template>
 <script setup lang="ts">
+  import AiLoadError from '../datasource/AiLoadError.vue'
+  import { useLatestRequest } from '../datasource/useLatestRequest'
+  import { useEditDialog } from '../datasource/useEditDialog'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance } from 'element-plus'
   import { requiredRule } from '../shared/formRules'
-  import { computed, onMounted, reactive, ref, nextTick } from 'vue'
+  import { computed, onBeforeMount, reactive, ref, nextTick } from 'vue'
   import { useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import {
@@ -220,11 +232,37 @@
   const formRef = ref<FormInstance>()
   const router = useRouter()
   const keyword = ref('')
-  const loading = ref(false)
-  const records = ref<any[]>([])
+  const list = useLatestRequest()
+  const { loading, failed } = list
+  type Row = {
+    id: string | number
+    name?: string
+    description?: string
+    embeddingModelId?: string | number
+    topK?: number
+    minScore?: number
+    status?: number
+    retrievalMode?: string
+    docCount?: number
+    segmentCount?: number
+  }
+  const records = ref<Row[]>([])
   const visible = ref(false)
-  const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
+  const form = reactive<Partial<Row>>({})
+  const { beforeClose, saving, confirming, resetForm, submit } = useEditDialog(form, [
+    'name',
+    'description',
+    'embeddingModelId',
+    'topK',
+    'minScore',
+    'status',
+    'retrievalMode'
+  ])
+  function cancel() {
+    void beforeClose(() => {
+      visible.value = false
+    })
+  }
   const searching = ref(false)
   const emptyText = computed(() =>
     searching.value ? t('aiKbList.emptySearched') : t('aiKbList.empty')
@@ -234,45 +272,47 @@
     if (mode === 'keyword') return t('aiKbList.modeKeyword')
     return t('aiKbList.modeHybrid')
   }
-  const embedModels = ref<any[]>([])
+  const embedModels = ref<{ id: string | number; modelName?: string; name?: string }[]>([])
+  const modelRequest = useLatestRequest()
+  const testRequest = useLatestRequest()
   const testVisible = ref(false)
   const testQuery = ref('')
-  const testHits = ref<any[]>([])
+  const testHits = ref<{ score?: number; source?: string; content?: string }[]>([])
 
   async function loadEmbedModels() {
-    try {
-      const res = await fetchAiModelPage({ pageNum: 1, pageSize: 50, modelType: 'embedding' })
-      embedModels.value = res?.records ?? []
-    } catch {
-      embedModels.value = []
-    }
+    return modelRequest.load(
+      () => fetchAiModelPage({ pageNum: 1, pageSize: 50, modelType: 'embedding' }),
+      (res) => {
+        embedModels.value = res?.records ?? []
+      }
+    )
   }
   function onReset() {
     keyword.value = ''
     void reload()
   }
   async function reload() {
-    loading.value = true
+    testRequest.invalidate()
     searching.value = !!keyword.value.trim()
-    try {
-      const res = await fetchAiKnowledgePage({
-        pageNum: 1,
-        pageSize: 50,
-        name: keyword.value || undefined
-      })
-      records.value = res?.records ?? []
-    } finally {
-      loading.value = false
-    }
+    return list.load(
+      () =>
+        fetchAiKnowledgePage({
+          pageNum: 1,
+          pageSize: 50,
+          name: keyword.value || undefined
+        }),
+      (res) => {
+        records.value = res?.records ?? []
+      }
+    )
   }
-  function goDetail(row: any) {
+  function goDetail(row: Row) {
     // 雪花 ID 必须按字符串传，避免 Number 精度丢失；用 name 导航绕开 keepAlive 列表页抢路由
     router.push({ name: 'AiKnowledgeDetail', params: { id: String(row.id) } })
   }
-  function openEdit(row?: any) {
-    Object.keys(form).forEach((k) => delete form[k])
-    Object.assign(
-      form,
+  function openEdit(row?: Row) {
+    if (visible.value || saving.value || confirming.value) return
+    resetForm(
       row
         ? { ...row }
         : {
@@ -286,20 +326,18 @@
     visible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
-  async function save() {
-    if (!(await formRef.value?.validate().catch(() => false))) return
-    saving.value = true
-    try {
-      await fetchSaveAiKnowledge({ ...form })
-      visible.value = false
-      await reload()
-    } catch {
-      /* 失败文案由请求层弹出，弹窗留着方便改 */
-    } finally {
-      saving.value = false
-    }
+  function save() {
+    if (!visible.value) return
+    return submit(
+      () => formRef.value?.validate(),
+      () => fetchSaveAiKnowledge({ ...form }),
+      () => {
+        visible.value = false
+        void reload()
+      }
+    )
   }
-  async function copy(row: any) {
+  async function copy(row: Row) {
     try {
       await fetchCopyAiKnowledge(row.id)
       await reload()
@@ -307,7 +345,8 @@
       /* 失败文案由请求层弹出 */
     }
   }
-  async function test(row: any) {
+  async function test(row: Row) {
+    const current = testRequest.begin()
     const { value } = await ElMessageBox.prompt(
       t('aiKbList.testPrompt'),
       t('aiKbList.testTitle', { name: row.name }),
@@ -316,9 +355,10 @@
         confirmButtonText: t('aiKbList.test')
       }
     ).catch(() => ({ value: '' }))
-    if (!value) return
+    if (!current() || !value?.trim()) return
     try {
       const r = await fetchTestAiKnowledge({ id: row.id, query: value })
+      if (!current()) return
       testQuery.value = value
       testHits.value = Array.isArray(r?.hits) ? r.hits : []
       testVisible.value = true
@@ -331,7 +371,7 @@
       /* 失败文案由请求层弹出 */
     }
   }
-  async function remove(row: any) {
+  async function remove(row: Row) {
     try {
       await ElMessageBox.confirm(
         t('aiKbList.removeConfirm', { name: row.name }),
@@ -340,6 +380,7 @@
     } catch {
       return
     }
+    if (!list.active()) return
     try {
       await fetchRemoveAiKnowledge(row.id)
       await reload()
@@ -347,9 +388,8 @@
       /* 失败文案由请求层弹出 */
     }
   }
-  onMounted(async () => {
-    await loadEmbedModels()
-    await reload()
+  onBeforeMount(async () => {
+    await Promise.all([loadEmbedModels(), reload()])
   })
 </script>
 <style scoped>

@@ -1,3 +1,39 @@
+/* —— 消息区 —— */
+.ai-dchat__main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+}
+
+.ai-dchat__list {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 12px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ai-dchat__message + .ai-dchat__message {
+  margin-top: 16px;
+}
+
+.ai-dchat__message.is-user {
+  position: relative;
+  width: fit-content;
+  max-width: calc(100% - 36px);
+  margin-inline-start: auto;
+}
+
+.ai-dmsg-actions.is-user {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 4px);
+  margin: 0;
+  transform: translateY(-50%);
+}
+
 /* —— 输入卡片 —— */
 .ai-dchat__composer {
   flex-shrink: 0;
@@ -121,4 +157,78 @@ html.dark .ai-dchat__sender:has(.elx-x-sender__content:focus-within) {
   line-height: 16px;
   color: var(--el-text-color-secondary);
   text-align: center;
+}
+
+/*
+ * AI 消息的操作行常显（带模型名），属于消息本身；用户消息的复制按钮悬停或 Tab 到时出现。
+ * 用 opacity 而不是 visibility 隐藏：visibility:hidden 的按钮 Tab 不到。
+ */
+.ai-dmsg-actions:not(.is-user) {
+  opacity: 1;
+}
+
+.ai-dchat__message:hover .ai-dmsg-actions,
+.ai-dmsg-actions:focus-within {
+  opacity: 1;
+}
+
+.ai-dmsg-actions__btn.el-button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  color: var(--el-text-color-secondary);
+}
+
+.ai-dmsg-meta {
+  min-width: 0;
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* —— 没配模型 —— */
+.ai-dchat__nomodel {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  margin: 0 12px;
+  font-size: 13px;
+  color: var(--el-color-warning);
+  background: var(--el-color-warning-light-9);
+  border: 1px solid color-mix(in srgb, var(--el-color-warning) 24%, transparent);
+  border-radius: 8px;
+}
+
+html.dark .ai-dchat__nomodel {
+  color: var(--el-color-warning);
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  border-color: color-mix(in srgb, var(--el-color-warning) 28%, transparent);
+}
+
+.ai-dchat__nomodel-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-dchat__nomodel-hint {
+  color: var(--el-text-color-secondary);
+}
+
+.ai-dchat__send:focus-visible,
+.ai-dchat__icon-btn.el-button:focus-visible,
+.ai-dmsg-actions__btn.el-button:focus-visible {
+  outline: 2px solid var(--el-color-primary) !important;
+  outline-offset: 2px;
+}
+
+.ai-dchat__main:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--el-color-primary);
 }

@@ -15,10 +15,7 @@ export async function bootLabMap(host: HTMLElement, provider: GisProviderCode): 
   await import('ol/ol.css')
   const map = olApi.createOlMap(host, { ...DEFAULT_SCENE.view2d, zoom: 13 }, provider)
   const lifetime = createMapLifetime()
-  lifetime.own(() => {
-    map.setTarget(undefined)
-    map.dispose()
-  })
+  lifetime.own(() => olApi.disposeOlMap(map))
   try {
     const overlays = attachOlOverlays(map)
     lifetime.own(() => overlays.destroy())

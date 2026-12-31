@@ -9,15 +9,10 @@
     @mouseleave="dragFinish"
     @touchmove="dragMoving"
     @touchend="dragFinish"
+    @touchcancel="cancelDrag"
   >
     <!-- 进度条 -->
-    <div
-      class="dv_progress_bar"
-      :class="{ goFirst2: isOk }"
-      ref="progressBar"
-      :style="progressBarStyle"
-    >
-    </div>
+    <div class="dv_progress_bar" ref="progressBar" :style="progressBarStyle"> </div>
 
     <!-- 提示文本 -->
     <div class="dv_text" :style="textStyle" ref="messageRef">
@@ -29,7 +24,6 @@
     <!-- 滑块处理器 -->
     <div
       class="dv_handler dv_handler_bg"
-      :class="{ goFirst: isOk }"
       @mousedown="dragStart"
       @touchstart="dragStart"
       ref="handler"
@@ -41,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, nextTick, onMounted, reactive, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'ArtDragVerify' })
@@ -99,40 +94,19 @@
     textColor: '#333'
   })
 
-  interface StateType {
-    isMoving: boolean
-    x: number
-    isOk: boolean
-  }
+  const state = reactive({ isMoving: false, x: 0 })
+  const dragVerify = ref<HTMLElement>()
+  const messageRef = ref<HTMLElement>()
+  const handler = ref<HTMLElement>()
+  const progressBar = ref<HTMLElement>()
 
-  const state = reactive(<StateType>{
-    isMoving: false,
-    x: 0,
-    isOk: false
-  })
-
-  const { isOk } = toRefs(state)
-
-  const dragVerify = ref()
-  const messageRef = ref()
-  const handler = ref()
-  const progressBar = ref()
-
-  let startX: number, startY: number, moveX: number, moveY: number
-
-  const onTouchStart = (e: any) => {
-    startX = e.targetTouches[0].pageX
-    startY = e.targetTouches[0].pageY
-  }
-
-  const onTouchMove = (e: any) => {
-    moveX = e.targetTouches[0].pageX
-    moveY = e.targetTouches[0].pageY
-
-    // 横向滑动优先于纵向页面滚动，阻止默认行为
-    if (Math.abs(moveX - startX) > Math.abs(moveY - startY)) {
-      e.preventDefault()
-    }
+  type DragEvent = MouseEvent | TouchEvent
+  let activeTouch: number | undefined
+  const pageX = (e: DragEvent) => {
+    if ('pageX' in e) return activeTouch === undefined ? e.pageX : undefined
+    // touchend 时 touches 中已无离开的手指，不能拿另一触点的坐标完成拖拽。
+    const touches = e.type === 'touchend' ? e.changedTouches : e.touches
+    return Array.from(touches).find((touch) => touch.identifier === activeTouch)?.pageX
   }
 
   const getNumericWidth = (): number => {
@@ -157,17 +131,10 @@
       dragVerify.value?.style.setProperty('--width', Math.floor(numericWidth / 2) + 'px')
       dragVerify.value?.style.setProperty('--pwidth', -Math.floor(numericWidth / 2) + 'px')
     })
-
-    document.addEventListener('touchstart', onTouchStart)
-    document.addEventListener('touchmove', onTouchMove, { passive: false })
-  })
-
-  onBeforeUnmount(() => {
-    document.removeEventListener('touchstart', onTouchStart)
-    document.removeEventListener('touchmove', onTouchMove)
   })
 
   const handlerStyle = {
+    touchAction: 'pan-y',
     left: '0',
     width: props.height + 'px',
     height: props.height + 'px',
@@ -198,20 +165,26 @@
     return props.value ? props.successText : (props.text ?? t('components.dragVerify.text'))
   })
 
-  const dragStart = (e: any) => {
+  const dragStart = (e: DragEvent) => {
+    if (state.isMoving) return
+    activeTouch = 'changedTouches' in e ? e.changedTouches[0]?.identifier : undefined
+    const x = pageX(e)
+    if (x == null || !handler.value) return
     if (!props.value) {
       state.isMoving = true
       handler.value.style.transition = 'none'
-      state.x =
-        (e.pageX || e.touches[0].pageX) - parseInt(handler.value.style.left.replace('px', ''), 10)
+      state.x = x - parseInt(handler.value.style.left, 10)
     }
     emit('handlerMove')
   }
 
-  const dragMoving = (e: any) => {
+  const dragMoving = (e: DragEvent) => {
+    if (!handler.value || !progressBar.value) return
     if (state.isMoving && !props.value) {
       const numericWidth = getNumericWidth()
-      let _x = (e.pageX || e.touches[0].pageX) - state.x
+      const x = pageX(e)
+      if (x == null) return
+      const _x = x - state.x
 
       if (_x > 0 && _x <= numericWidth - props.height) {
         handler.value.style.left = _x + 'px'
@@ -224,17 +197,24 @@
     }
   }
 
-  const dragFinish = (e: any) => {
+  const cancelDrag = () => {
+    if (!state.isMoving || props.value || !handler.value || !progressBar.value) return
+    state.isMoving = false
+    handler.value.style.left = '0'
+    handler.value.style.transition = 'all 0.2s'
+    progressBar.value.style.width = '0'
+  }
+
+  const dragFinish = (e: DragEvent) => {
+    if (!handler.value || !progressBar.value) return
     if (state.isMoving && !props.value) {
       const numericWidth = getNumericWidth()
-      let _x = (e.pageX || e.changedTouches[0].pageX) - state.x
+      const x = pageX(e)
+      if (x == null) return
+      const _x = x - state.x
 
       if (_x < numericWidth - props.height) {
-        state.isOk = true
-        handler.value.style.left = '0'
-        handler.value.style.transition = 'all 0.2s'
-        progressBar.value.style.width = '0'
-        state.isOk = false
+        cancelDrag()
       } else {
         handler.value.style.transition = 'none'
         handler.value.style.left = numericWidth - props.height + 'px'
@@ -246,24 +226,25 @@
   }
 
   const passVerify = () => {
+    if (!progressBar.value || !messageRef.value) return
     emit('update:value', true)
     state.isMoving = false
     progressBar.value.style.background = props.completedBg
-    messageRef.value.style['-webkit-text-fill-color'] = 'unset'
+    messageRef.value.style.webkitTextFillColor = 'unset'
     messageRef.value.style.animation = 'slidetounlock2 2s cubic-bezier(0, 0.2, 1, 1) infinite'
     messageRef.value.style.color = '#fff'
     emit('passCallback')
   }
 
   const reset = () => {
+    if (!handler.value || !progressBar.value || !messageRef.value) return
     handler.value.style.left = '0'
     progressBar.value.style.width = '0'
     progressBar.value.style.background = props.progressBarBg
-    messageRef.value.style['-webkit-text-fill-color'] = 'transparent'
+    messageRef.value.style.webkitTextFillColor = 'transparent'
     messageRef.value.style.animation = 'slidetounlock 2s cubic-bezier(0, 0.2, 1, 1) infinite'
     messageRef.value.style.color = props.background
     emit('update:value', false)
-    state.isOk = false
     state.isMoving = false
     state.x = 0
   }
@@ -334,16 +315,6 @@
         -webkit-text-fill-color: var(--textColor);
       }
     }
-  }
-
-  .goFirst {
-    left: 0 !important;
-    transition: left 0.5s;
-  }
-
-  .goFirst2 {
-    width: 0 !important;
-    transition: width 0.5s;
   }
 </style>
 

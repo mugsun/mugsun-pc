@@ -20,7 +20,10 @@
         }}</ElTag>
         <span>{{ $t('pages.track.shared.visitor') }} {{ meta.distinctId || '-' }}</span>
         <span>{{ $t('pages.track.shared.entry') }} {{ meta.entryPath || '-' }}</span>
-        <span>{{ $t('pages.track.shared.start') }} {{ fmtTrackTime(meta.startTime) }}</span>
+        <span
+          >{{ $t('pages.track.shared.start') }}
+          {{ fmtTrackTime(meta.startTime ?? undefined) }}</span
+        >
         <span>{{ $t('pages.track.shared.duration') }} {{ fmtTrackDuration(meta.durationMs) }}</span>
         <span>{{ $t('pages.track.shared.eventsCount', { count: loadedEvents }) }}</span>
         <span>{{ fmtTrackSize(meta.sizeBytes) }}</span>
@@ -84,9 +87,14 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, watch, onBeforeUnmount } from 'vue'
+  import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { fetchTrackReplayData, fetchTrackReplayDetail, fetchTrackReplayEvents } from '@/api/track'
+  import {
+    type TrackReplayRow,
+    fetchTrackReplayData,
+    fetchTrackReplayDetail,
+    fetchTrackReplayEvents
+  } from '@/api/track'
   import {
     fmtTrackClock,
     fmtTrackDuration,
@@ -147,7 +155,7 @@
   const errorMsg = ref('')
   /** 缺块之后再没有全量快照：后续录制不完整 */
   const incompleteTail = ref(false)
-  const meta = ref<Record<string, any> | null>(null)
+  const meta = ref<TrackReplayRow | null>(null)
   const skippedBlocks = ref(0)
   const loadedEvents = ref(0)
   const segments = ref<LoadedReplaySegment[]>([])
@@ -161,6 +169,9 @@
   } | null = null
   /** 加载代际：抽屉快速开合/切换会话时丢弃过期异步结果 */
   let loadGen = 0
+  let mountSeq = 0
+  // 首次打开按需加载，后续切段仅等待宿主更新。
+  let playerClass: (typeof import('rrweb-player'))['default'] | undefined
 
   // ===== 会话事件打点：事件流按 ts 在墙钟区间定位圆点，点击 goto seek =====
   /** 打点事件流（[{eventName, ts(epochMs), urlPath}] 升序；失败静默降级为空数组不渲染） */
@@ -274,23 +285,38 @@
     errorMsg.value = seg.errorMsg
     if (seg.errorMsg || seg.events.length === 0) return
 
-    const { default: Player } = await import('rrweb-player')
-    if (gen !== loadGen || index !== activeSegmentIndex.value || !playerRef.value) return
-    // 播放器尺寸随抽屉内容宽自适应（纵向按 16:10 收口，超高会话滚动播放区由播放器内部处理）
-    const width = playerRef.value.clientWidth || playerRef.value.parentElement?.clientWidth || 880
-    player = new Player({
-      target: playerRef.value,
-      props: {
-        events: seg.events as any[],
-        width,
-        height: Math.round(width * 0.62),
-        autoPlay: seekMs == null,
-        skipInactive: true,
-        speedOption: [1, 2, 4, 8]
-      }
-    })
-    playerReady.value = true
-    if (seekMs != null) player.goto?.(seekMs, true)
+    const seq = ++mountSeq
+    const current = () => gen === loadGen && seq === mountSeq && index === activeSegmentIndex.value
+    try {
+      const Player = (playerClass ??= (await import('rrweb-player')).default)
+      if (!current() || !playerRef.value) return
+      // v-show 解除 display:none 后再测量，避免播放器按隐藏容器初始化。
+      playerReady.value = true
+      await nextTick()
+      const target = playerRef.value
+      if (!current() || !target) return
+      // 播放器尺寸随抽屉内容宽自适应（纵向按 16:10 收口，超高会话滚动播放区由播放器内部处理）
+      const width = target.clientWidth || target.parentElement?.clientWidth || 880
+      player = new Player({
+        target,
+        props: {
+          events: seg.events as NonNullable<
+            ConstructorParameters<typeof Player>[0]['data']
+          >['events'],
+          width,
+          height: Math.round(width * 0.62),
+          autoPlay: seekMs == null,
+          skipInactive: true,
+          speedOption: [1, 2, 4, 8]
+        }
+      })
+      if (seekMs != null) player.goto?.(seekMs, true)
+    } catch (error) {
+      if (!current()) return
+      destroyPlayer()
+      errorMsg.value =
+        error instanceof Error && error.message ? error.message : t('pages.track.shared.loadFailed')
+    }
   }
 
   const onSegmentChange = (val: string | number | boolean | undefined): void => {
@@ -442,9 +468,10 @@
       const sessionEvents = await eventsPromise
       if (gen !== loadGen) return
       replayEvents.value = Array.isArray(sessionEvents) ? sessionEvents : []
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (gen !== loadGen) return
-      errorMsg.value = e?.message || t('pages.track.shared.loadFailed')
+      errorMsg.value =
+        e instanceof Error && e.message ? e.message : t('pages.track.shared.loadFailed')
     } finally {
       if (gen === loadGen) loading.value = false
     }

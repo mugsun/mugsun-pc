@@ -14,7 +14,7 @@
  * @module config/component
  */
 
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, type Component } from 'vue'
 import { $t } from '@/locales'
 
 /**
@@ -80,7 +80,7 @@ export interface GlobalComponentConfig {
   /** 组件标识 */
   key: string
   /** 组件 */
-  component: any
+  component: Component
   /** 是否启用 */
   enabled?: boolean
   /** 组件描述 */

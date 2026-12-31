@@ -87,14 +87,16 @@
 <script setup lang="ts">
   import { h, ref, nextTick, computed, watch, onDeactivated, onBeforeUnmount } from 'vue'
   import { useI18n } from 'vue-i18n'
+  import { useDeleteConfirmation } from '../shared/useDeleteConfirmation'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtBulkActionBar from '@/components/core/tables/art-bulk-action-bar/index.vue'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import { fetchRolePage, saveRole, removeRole } from '@/api/role'
+  import type { RoleRow, RoleDialogForm } from './modules/roleGrantDiff'
   import RoleDialog from './modules/role-dialog.vue'
   import RolePermissionDialog from './modules/role-permission-dialog.vue'
-  import { ElButton, ElMessageBox, ElMessage } from 'element-plus'
+  import { ElButton, ElMessage } from 'element-plus'
   import { hasPerm } from '@/utils/permission'
   import { DialogType } from '@/types'
 
@@ -132,19 +134,19 @@
   }))
 
   const filtering = ref(false)
-  const selectedRows = ref<any[]>([])
+  const selectedRows = ref<RoleRow[]>([])
   const emptyText = computed(() =>
     filtering.value ? t('pages.system.role.emptySearch') : t('pages.system.role.emptyList')
   )
 
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
-  const currentData = ref<Record<string, any>>({})
+  const currentData = ref<Partial<RoleRow>>({})
   const dialogSaving = ref(false)
   const permissionVisible = ref(false)
-  const currentPermRole = ref<Record<string, any>>({})
+  const currentPermRole = ref<Partial<Pick<RoleRow, 'id' | 'roleName'>>>({})
 
-  const showPermission = (row: Record<string, any>): void => {
+  const showPermission = (row: RoleRow): void => {
     currentPermRole.value = row
     permissionVisible.value = true
   }
@@ -223,14 +225,14 @@
               ? h(ArtButtonTable, {
                   type: 'edit',
                   ariaLabel: `${t('common.edit')} ${row.roleName || ''}`.trim(),
-                  onClick: () => showDialog('edit', row)
+                  onClick: () => showDialog('edit', row as RoleRow)
                 })
               : null,
             hasPerm('sys:role:remove')
               ? h(ArtButtonTable, {
                   type: 'delete',
                   ariaLabel: `${t('common.delete')} ${row.roleName || ''}`.trim(),
-                  onClick: () => deleteRow(row)
+                  onClick: () => deleteRow(row as RoleRow)
                 })
               : null,
             hasPerm('sys:role:grant')
@@ -239,7 +241,7 @@
                   icon: 'ri:shield-keyhole-line',
                   text: t('pages.system.role.grant'),
                   ariaLabel: `${t('pages.system.role.grant')} ${row.roleName || ''}`.trim(),
-                  onClick: () => showPermission(row)
+                  onClick: () => showPermission(row as RoleRow)
                 })
               : null
           ])
@@ -254,7 +256,7 @@
   )
 
   // ===== 查询栏联动 =====
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
+  const handleSearch = async (params: Record<string, unknown>): Promise<void> => {
     filtering.value = !!(params.roleName || params.roleCode)
     replaceSearchParams({ ...params, pageNum: 1, pageSize: pagination.size || 20 })
     await fetchData()
@@ -269,7 +271,7 @@
     await resetSearchParams()
   }
 
-  const onSelectionChange = (rows: any[]): void => {
+  const onSelectionChange = (rows: RoleRow[]): void => {
     selectedRows.value = rows || []
   }
 
@@ -292,7 +294,7 @@
   onDeactivated(closeEdit)
   onBeforeUnmount(closeEdit)
 
-  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+  const showDialog = (type: DialogType, row?: RoleRow): void => {
     const seq = ++editSeq
     dialogSaving.value = false
     dialogType.value = type
@@ -302,56 +304,41 @@
     })
   }
 
-  const deleteRow = (row: any): void => {
-    ElMessageBox.confirm(
-      t('pages.system.role.deleteConfirm', { name: row.roleName }),
-      t('pages.system.role.deleteRole'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
+  const confirmRemoval = useDeleteConfirmation('pages.system.role.deleteRole')
+  const afterRemove = () => {
+    ElMessage.success(t('pages.system.role.deleteSuccess'))
+    clearSelection()
+    return refreshRemove()
+  }
+
+  const deleteRow = ({ id, roleName }: RoleRow): void => {
+    if (id == null) return
+    void confirmRemoval(
+      t('pages.system.role.deleteConfirm', { name: roleName }),
+      () => removeRole([id]),
+      afterRemove
     )
-      .then(async () => {
-        await removeRole([row.id])
-        ElMessage.success(t('pages.system.role.deleteSuccess'))
-        selectedRows.value = []
-        tableRef.value?.elTableRef?.clearSelection()
-        await refreshRemove()
-      })
-      .catch(() => {})
   }
 
   const deleteSelected = (): void => {
-    if (!selectedRows.value.length) {
+    const ids = selectedRows.value.map((row) => row.id)
+    if (!ids.length) {
       ElMessage.warning(t('pages.system.role.deleteEmpty'))
       return
     }
-    ElMessageBox.confirm(
-      t('pages.system.role.deleteBatchConfirm', { count: selectedRows.value.length }),
-      t('pages.system.role.deleteRole'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
+    void confirmRemoval(
+      t('pages.system.role.deleteBatchConfirm', { count: ids.length }),
+      () => removeRole(ids),
+      afterRemove
     )
-      .then(async () => {
-        await removeRole(selectedRows.value.map((row) => row.id))
-        ElMessage.success(t('pages.system.role.deleteSuccess'))
-        selectedRows.value = []
-        tableRef.value?.elTableRef?.clearSelection()
-        await refreshRemove()
-      })
-      .catch(() => {})
   }
 
-  const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const handleDialogSubmit = async (form: RoleDialogForm): Promise<void> => {
     if (!dialogVisible.value || dialogSaving.value || form.id !== currentData.value.id) return
     const seq = editSeq
     dialogSaving.value = true
     try {
-      await saveRole(form)
+      await saveRole({ ...form, deptIds: [...form.deptIds] })
       if (seq !== editSeq) return
       dialogVisible.value = false
       ElMessage.success(t('pages.system.role.saveSuccess'))

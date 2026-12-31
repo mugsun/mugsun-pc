@@ -20,7 +20,7 @@ export interface RolePageQuery extends RoleQuery, PageQuery {}
 
 /** 角色新增/编辑表单 */
 export type RoleForm = Partial<
-  Pick<RoleVO, 'id' | 'roleName' | 'roleCode' | 'sort' | 'dataScope' | 'deptIds'>
+  Pick<ApiEntity<'SysRole'>, 'id' | 'roleName' | 'roleCode' | 'sort' | 'dataScope' | 'deptIds'>
 >
 
 /** 通用下拉选项 */

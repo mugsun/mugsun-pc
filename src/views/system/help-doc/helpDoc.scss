@@ -1,0 +1,80 @@
+.help-doc-page {
+  overflow: hidden auto;
+
+  .help-row {
+    row-gap: 12px;
+  }
+
+  .panel-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+
+    .panel-title {
+      font-weight: 500;
+    }
+  }
+
+  .binding-add {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .binding-input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .doc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
+  }
+
+  .doc-search {
+    width: 180px;
+  }
+
+  .help-row-ops {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
+  }
+}
+
+.help-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.doc-title {
+  max-width: 100%;
+}
+
+.doc-title :deep(span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.help-search-mark {
+  color: var(--el-text-color-primary);
+  background: var(--el-color-warning-light-7);
+}

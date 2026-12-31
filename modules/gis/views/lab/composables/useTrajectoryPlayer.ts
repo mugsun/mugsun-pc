@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
 import type { OlPlaybackHandle, PlaybackSample } from '@/gis/olPlayback'
-import { buildTrajectory, interpolateAtTime } from '../trajectoryMath'
+import { buildTrajectory, interpolateAtTime, type Trajectory } from '@/gis/trajectory'
 
 export const playbackRates = [0.5, 1, 2, 4, 8] as const
 
@@ -78,9 +78,12 @@ export function useTrajectoryPlayer() {
 
   // 地图句柄独占 RAF，遥测仅消费同一时钟，不另建动画循环或轮询定时器。
   function load(samples: readonly PlaybackSample[], seconds: number, next: PlaybackRenderer) {
+    loadTrack(buildTrajectory(samples, seconds), next)
+  }
+
+  function loadTrack(nextTrack: Trajectory, next: PlaybackRenderer) {
     dispose()
     const current = generation
-    const nextTrack = buildTrajectory(samples, seconds)
     if (!nextTrack.samples.length) return
     track.value = nextTrack
     renderer = next
@@ -109,6 +112,7 @@ export function useTrajectoryPlayer() {
     telemetry,
     totalMeters,
     load,
+    loadTrack,
     play,
     pause,
     reset,

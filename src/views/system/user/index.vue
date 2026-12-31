@@ -387,12 +387,13 @@
     return handleSearch(searchForm.value)
   }
 
+  let editSeq = 0
   const showDialog = (type: DialogType, row?: UserRow): void => {
+    editSeq++
+    dialogSaving.value = false
     dialogType.value = type
     currentUserData.value = row ? { ...row } : {}
-    nextTick(() => {
-      dialogVisible.value = true
-    })
+    dialogVisible.value = true
   }
 
   const onSelectionChange = (rows: UserRow[]): void => {
@@ -445,7 +446,8 @@
   }
 
   const handleDialogSubmit = async (form: UserVO): Promise<void> => {
-    if (dialogSaving.value) return
+    if (!dialogVisible.value || dialogSaving.value) return
+    const seq = editSeq
     dialogSaving.value = true
     try {
       const creating = form.id == null
@@ -455,11 +457,11 @@
         (Number(currentUserData.value.status) !== 0 || String(form.id) === selfId.value)
       ) {
         if (!(await confirmDisable([{ ...form, id: form.id }]))) return
+        if (seq !== editSeq || !dialogVisible.value) return
       }
       // 新建可能返回一次性口令：关掉默认 toast，改弹窗展示，避免一闪而过
       const res = await saveUser(form, { showSuccessMessage: !creating })
-      dialogVisible.value = false
-      dialogSaving.value = false
+      if (seq === editSeq) dialogVisible.value = false
       refreshData()
       if (creating && res?.initialPassword) {
         await showOneTimeCredentials({
@@ -482,7 +484,7 @@
     } catch {
       // 错误提示已由 HTTP 拦截器统一 toast，此处吸收避免冒泡为未捕获 [VueError]
     } finally {
-      dialogSaving.value = false
+      if (seq === editSeq) dialogSaving.value = false
     }
   }
 </script>

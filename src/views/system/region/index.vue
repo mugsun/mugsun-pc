@@ -98,9 +98,8 @@
       <div class="region-table-wrap">
         <ElTable
           v-loading="loading"
-          :key="tableKey + ':' + branch + ':' + searching"
+          :key="`region-${tableRevision}-${branch}-${searching}`"
           :data="visibleRows"
-          :empty-text="searching ? $t('c6OrgDict.region.empty') : $t('common.noData')"
           highlight-current-row
           :current-row-key="selectedCode"
           @row-click="selectRegion"
@@ -114,6 +113,11 @@
           :load="loadChildren"
           :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
         >
+          <template #empty>
+            <span v-if="!loading && !failed">
+              {{ searching ? $t('c6OrgDict.region.empty') : $t('common.noData') }}
+            </span>
+          </template>
           <ElTableColumn
             prop="name"
             :label="$t('pages.system.region.fields.name')"
@@ -305,7 +309,7 @@
     selectedCode.value = code
     branch.value = code
   }
-  const tableKey = ref(0)
+  const tableRevision = ref(0)
   const loading = ref(true)
   const importing = ref(false)
   const exporting = ref(false)
@@ -405,7 +409,7 @@
       loadedChildren.clear()
       focusBranch()
       tableData.value = mapNodes(roots || [], '0')
-      tableKey.value++
+      tableRevision.value++
     } catch {
       if (seq === generation) failed.value = true
     } finally {

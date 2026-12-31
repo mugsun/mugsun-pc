@@ -13,6 +13,7 @@ import {
   buildRankedBars,
   formatCalendarDate,
   workbenchCount,
+  workbenchRows,
   workbenchSummary
 } from '../workbenchUtils'
 import { calculateKpiDelta, isStale, overviewDeltas, type KpiDelta } from './consoleMetrics'
@@ -236,6 +237,7 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
       overviewState,
       () => fetchWorkbenchOverview(selectedDays.value),
       (d) => {
+        if (!d || typeof d !== 'object' || Array.isArray(d)) throw new TypeError()
         const seq = overviewState.seq
         const days = d.activityDays
         activityDays.value = days === 7 || days === 14 || days === 30 ? days : selectedDays.value
@@ -247,7 +249,7 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
 
         const charts = d.charts || {}
         userStatusRaw.value = Array.isArray(charts.userStatus) ? charts.userStatus : []
-        activityData.value = Array.isArray(charts.activity7d) ? charts.activity7d : []
+        activityData.value = workbenchRows(charts.activity7d)
         // Match the previous calendar day even when the series is sparse or unordered.
         const yesterday = new Date(now)
         yesterday.setDate(now.getDate() - 1)
@@ -257,17 +259,17 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
           login: calculateKpiDelta(summary.todayLoginCount, workbenchCount(prior?.loginCount)),
           oper: calculateKpiDelta(summary.todayOperCount, workbenchCount(prior?.operCount))
         }
-        recentOpsList.value = Array.isArray(d.myRecentOps) ? d.myRecentOps.slice(0, 6) : []
+        recentOpsList.value = workbenchRows(d.myRecentOps).slice(0, 6)
 
         hasTenantField.value = Object.prototype.hasOwnProperty.call(charts, 'tenantUser')
         hasDeptField.value = Object.prototype.hasOwnProperty.call(charts, 'deptUser')
-        tenantRaw.value = Array.isArray(charts.tenantUser) ? charts.tenantUser : []
+        tenantRaw.value = workbenchRows(charts.tenantUser)
         if (tenantRaw.value.length) {
           void withTenantNames(tenantRaw.value).then((rows) => {
             if (seq === overviewState.seq) tenantRaw.value = rows
           })
         }
-        deptRaw.value = Array.isArray(charts.deptUser) ? charts.deptUser : []
+        deptRaw.value = workbenchRows(charts.deptUser)
 
         if (!hasTenantField.value) {
           distMode.value = 'dept'
@@ -289,7 +291,9 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
   const loadTodo = () =>
     loadCard(todoState, fetchFlowMyTodo, (rows) => {
       if (!Array.isArray(rows)) throw new TypeError()
-      todoList.value = rows.slice(0, 6).map((row) => ({ ...row, taskId: row.taskId ?? row.id }))
+      todoList.value = workbenchRows(rows)
+        .slice(0, 6)
+        .map((row) => ({ ...row, taskId: row.taskId ?? row.id }))
     })
 
   const loadNotice = () =>
@@ -298,7 +302,7 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
       () => fetchMyNoticePage({ pageNum: 1, pageSize: 5 }),
       (page) => {
         if (!Array.isArray(page?.records)) throw new TypeError()
-        noticeList.value = page.records
+        noticeList.value = workbenchRows(page.records)
       }
     )
 

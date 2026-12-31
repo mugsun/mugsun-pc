@@ -16,8 +16,18 @@ export function useDatasetSchema(source: Ref<string>) {
   const loadingSchema = ref(false)
   const schemaFailed = ref(false)
   let generation = 0
-  onScopeDispose(() => {
+  let disposed = false
+  function resetSchema() {
     generation++
+    drafts.clear()
+    selectedTables.value = []
+    tableOptions.value = []
+    bizDesc.value = loaded.value = ''
+    loadingSchema.value = schemaFailed.value = false
+  }
+  onScopeDispose(() => {
+    disposed = true
+    resetSchema()
   })
   const canSave = computed(
     () =>
@@ -27,6 +37,7 @@ export function useDatasetSchema(source: Ref<string>) {
   )
 
   async function loadSchema(initial?: Draft) {
+    if (disposed) return
     if (loaded.value)
       drafts.set(loaded.value, { tables: [...selectedTables.value], bizDesc: bizDesc.value })
     const id = source.value
@@ -59,10 +70,19 @@ export function useDatasetSchema(source: Ref<string>) {
       bizDesc.value = draft?.bizDesc || ''
       loaded.value = id
     } catch {
-      if (seq === generation) schemaFailed.value = true
+      if (seq === generation && source.value === id) schemaFailed.value = true
     } finally {
       if (seq === generation) loadingSchema.value = false
     }
   }
-  return { selectedTables, tableOptions, bizDesc, canSave, loadingSchema, schemaFailed, loadSchema }
+  return {
+    selectedTables,
+    tableOptions,
+    bizDesc,
+    canSave,
+    loadingSchema,
+    schemaFailed,
+    loadSchema,
+    resetSchema
+  }
 }

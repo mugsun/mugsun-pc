@@ -64,6 +64,7 @@ export function useOpenLayers(
     clickKey = runtime.olMap.on('singleclick', (evt) => {
       if (!runtime.olMap || !runtime.olApi) return
       if (tool.value !== 'pan' && tool.value !== 'select') return
+      const seq = ++reverseSeq
       let hit = ''
       runtime.olMap.forEachFeatureAtPixel(evt.pixel, (feat) => {
         const id = String(feat.getId() ?? feat.get('mugsunId') ?? '')
@@ -80,9 +81,14 @@ export function useOpenLayers(
       if (tool.value !== 'pan') return
       const wgs = runtime.olApi.pointerWgs84(runtime.olMap, evt.pixel, baseProvider.value)
       if (!wgs) return
-      const seq = ++reverseSeq
       const generation = runtime.loadGeneration
-      const current = () => seq === reverseSeq && generation === runtime.loadGeneration
+      const provider = baseProvider.value
+      const current = () =>
+        seq === reverseSeq &&
+        generation === runtime.loadGeneration &&
+        runtime.workspaceActive &&
+        provider === baseProvider.value &&
+        tool.value === 'pan'
       void fetchGisReverse(wgs[0], wgs[1], baseProvider.value)
         .then((rev) => {
           if (!current()) return

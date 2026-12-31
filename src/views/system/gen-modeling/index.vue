@@ -162,17 +162,10 @@
               </div>
             </template>
             <div class="manage-table-wrap">
-              <ElTable
-                :data="tables"
-                height="100%"
-                v-loading="
-                  loading ||
-                  stages.preview.status === 'loading' ||
-                  stages.columns.status === 'loading'
-                "
-              >
+              <ElTable :data="tables" height="100%" v-loading="loading">
                 <template #empty>
                   <ArtEmptyState
+                    v-if="!loading"
                     scene="empty-data"
                     size="compact"
                     :description="$t('pages.system.genModeling.emptyManage')"
@@ -336,7 +329,15 @@
 <script setup lang="ts">
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef } from 'vue'
+  import {
+    computed,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    ref,
+    shallowRef
+  } from 'vue'
   import { cloneFormValue } from '@/utils/form/deepClone'
   import {
     compareModels,
@@ -415,7 +416,6 @@
   const confirming = ref(false)
   const candidate = ref<Model | null>(null)
   const tables = ref<ModelRow[]>([])
-  const loading = ref(false)
 
   const colVisible = ref(false)
   const colSaving = ref(false)
@@ -426,6 +426,7 @@
   const {
     stages,
     resetStage,
+    resetPlan,
     runStage,
     retryStage,
     ddlVisible,
@@ -438,6 +439,11 @@
     openDdlPlan,
     applyDdlPlan
   } = useModelingPlan(() => session)
+  const loading = computed(
+    () =>
+      stages.tables.status === 'idle' ||
+      managementStages.some((key) => stages[key].status === 'loading')
+  )
   const applyAuditTemplate = (model: Model | null) => {
     if (!model) return
     const { columns, added, skipped } = withAuditFields(model.columns)
@@ -506,7 +512,7 @@
       },
       genDraft
     )
-    drafting.value = false
+    if (current === session) drafting.value = false
   }
   const startBlank = async (): Promise<void> => {
     if (drafting.value || confirming.value) return
@@ -588,7 +594,7 @@
         activeTab.value = 'manage'
         void loadTables()
       } finally {
-        confirming.value = false
+        if (current === session) confirming.value = false
       }
     }
     if (build) {
@@ -604,9 +610,7 @@
   }
 
   const loadTables = async (): Promise<void> => {
-    if (loading.value) return
     const current = session
-    loading.value = true
     await runStage(
       'tables',
       async () => {
@@ -616,15 +620,17 @@
       },
       loadTables
     )
-    loading.value = false
   }
 
+  let previewSeq = 0
+  let previewRequest: { id: Target['id']; mode: string } | undefined
   const closeDialogs = (): void => {
     session++
-    ddlVisible.value = false
+    previewSeq++
+    previewRequest = undefined
+    resetPlan()
     colVisible.value = false
-    pendingAction.value = undefined
-    ElMessageBox.close()
+    colSaving.value = confirming.value = drafting.value = false
   }
 
   type ModelRow = Awaited<ReturnType<typeof fetchGenList>>[number]
@@ -634,14 +640,19 @@
     mode: 'preview' | 'create' | 'sync' | 'force'
   ): Promise<void> => {
     if (colVisible.value || ddlVisible.value || stages.columns.status === 'loading') return
-    const current = session
     const { id, tableName: name = '' } = row
+    if (previewRequest?.id === id && previewRequest.mode === mode) return
+    // A newer target owns the preview, including its error and retry action.
+    const seq = ++previewSeq
+    previewRequest = { id, mode }
+    resetStage('preview')
+    const current = session
     const force = mode === 'force'
     await runStage(
       'preview',
       async () => {
         const statements = await fetchDdlPreview(id, force)
-        if (current !== session) return
+        if (current !== session || seq !== previewSeq || ddlVisible.value) return
         if (
           !Array.isArray(statements) ||
           !statements.every((sql) => typeof sql === 'string' && sql.trim())
@@ -665,6 +676,7 @@
         const execute = async () => {
           if (mode === 'create') {
             await fetchDdlCreate(id)
+            if (current !== session) return
             ElMessage.success(t('pages.system.genModeling.createSuccess'))
           } else await fetchDdlSync(id, force, true)
         }
@@ -677,6 +689,7 @@
       },
       () => requestPlan({ id, tableName: name }, mode)
     )
+    if (seq === previewSeq) previewRequest = undefined
   }
   const preview = (row: Target) => requestPlan(row, 'preview')
   const doCreate = (row: Target) => requestPlan(row, 'create')
@@ -739,7 +752,7 @@
         )
         colVisible.value = false
       } finally {
-        colSaving.value = false
+        if (current === session) colSaving.value = false
       }
     }
     if (sync) {
@@ -754,11 +767,15 @@
     }
   }
 
-  onBeforeUnmount(() => {
-    session++
-  })
+  onBeforeUnmount(closeDialogs)
   onMounted(loadTables)
-  onDeactivated(closeDialogs)
+  onActivated(() => {
+    if (stages.tables.status === 'idle') void loadTables()
+  })
+  onDeactivated(() => {
+    closeDialogs()
+    ElMessageBox.close()
+  })
 </script>
 
 <style scoped lang="scss">

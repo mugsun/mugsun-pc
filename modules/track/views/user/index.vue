@@ -216,6 +216,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackQuery } from '../shared/useTrackQuery'
   import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
@@ -285,7 +286,13 @@
   // 保持 string | number，防止 64 位雪花 userId 经 Number() 截断失真
   const userId = ref<string | number | undefined>(undefined)
   const userOptions = ref<Array<{ id: string | number; label: string }>>([])
-  const userSearching = ref(false)
+  const userSearch = useTrackQuery(
+    () => JSON.stringify([appKey.value, idMode.value]),
+    () => {
+      userOptions.value = []
+    }
+  )
+  const { loading: userSearching } = userSearch
   const distinctId = ref('')
   /** 时间范围（默认近 1 天；查询时硬校验 ≤7 天） */
   const timeRange = ref<[Date, Date]>([new Date(Date.now() - 24 * 3600 * 1000), new Date()])
@@ -295,34 +302,29 @@
 
   /** 用户选择器远程搜索：既有 /system/user/page?username=（records 含 id/username/nickname） */
   const searchUsers = async (keyword: string): Promise<void> => {
-    userSearching.value = true
-    try {
-      const resp = await fetchUserPage({
-        pageNum: 1,
-        pageSize: 20,
-        username: keyword || undefined
-      })
-      userOptions.value = (resp?.records ?? []).flatMap((u) =>
-        u.id == null
-          ? []
-          : [
-              {
-                id: u.id,
-                label: t('pages.track.user.userOptionLabel', {
-                  name: u.nickname || u.username,
-                  account: `@${u.username}`
-                })
-              }
-            ]
-      )
-    } catch {
-      userOptions.value = []
-    } finally {
-      userSearching.value = false
-    }
+    await userSearch.run(
+      () => fetchUserPage({ pageNum: 1, pageSize: 20, username: keyword || undefined }),
+      (resp) => {
+        userOptions.value = (resp?.records ?? []).flatMap((u) =>
+          u.id == null
+            ? []
+            : [
+                {
+                  id: u.id,
+                  label: t('pages.track.user.userOptionLabel', {
+                    name: u.nickname || u.username,
+                    account: `@${u.username}`
+                  })
+                }
+              ]
+        )
+      },
+      () => {
+        userOptions.value = []
+      }
+    )
   }
 
-  // ===== 时间线数据（游标分页） =====
   const records = shallowRef<EventRow[]>([])
   const nextCursor = ref<string | null>(null)
   /** 按 userId 查询时服务端最多归并 1000 台设备；超出时 devicesTruncated=true，提示改按 distinctId 查 */
@@ -449,7 +451,7 @@
   }
 
   // 应用或身份口径切换：旧时间线结果与翻页快照立即作废，防误导展示及脏参数翻页
-  watch([appKey, idMode, userId, distinctId], resetTimeline, { flush: 'sync' })
+  watch([appKey, idMode, userId, distinctId, timeRange], resetTimeline, { flush: 'sync' })
   onBeforeUnmount(resetTimeline)
 
   const expandedId = ref<EventRow['eventId']>()

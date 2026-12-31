@@ -7,14 +7,15 @@
  */
 
 import { h } from 'vue'
+import type { AppRouteLoader, RouteModule } from '@/types/router'
 import { enableAi, enableCloud, enableGis, enableTrack } from '@/modules/flags'
 
 export class ComponentLoader {
-  private modules: Record<string, () => Promise<any>>
+  private readonly modules: Record<string, AppRouteLoader>
 
   constructor() {
     // 排除页面私有子目录（components/modules/shared/drawer），避免非路由子组件被拆成独立入口并膨胀首屏清单
-    const core = import.meta.glob([
+    const core = import.meta.glob<RouteModule>([
       '../../views/**/*.vue',
       '!../../views/**/components/**/*.vue',
       '!../../views/**/modules/**/*.vue',
@@ -22,7 +23,7 @@ export class ComponentLoader {
       '!../../views/**/drawer/**/*.vue'
     ])
     const gis = enableGis
-      ? import.meta.glob([
+      ? import.meta.glob<RouteModule>([
           '../../../modules/gis/views/**/*.vue',
           '!../../../modules/gis/views/**/components/**/*.vue',
           '!../../../modules/gis/views/**/modules/**/*.vue',
@@ -30,7 +31,7 @@ export class ComponentLoader {
         ])
       : {}
     const track = enableTrack
-      ? import.meta.glob([
+      ? import.meta.glob<RouteModule>([
           '../../../modules/track/views/**/*.vue',
           '!../../../modules/track/views/**/components/**/*.vue',
           '!../../../modules/track/views/**/modules/**/*.vue',
@@ -38,7 +39,7 @@ export class ComponentLoader {
         ])
       : {}
     const ai = enableAi
-      ? import.meta.glob([
+      ? import.meta.glob<RouteModule>([
           '../../../modules/ai/views/**/*.vue',
           '!../../../modules/ai/views/**/components/**/*.vue',
           '!../../../modules/ai/views/**/modules/**/*.vue',
@@ -47,42 +48,33 @@ export class ComponentLoader {
         ])
       : {}
     const cloud = enableCloud
-      ? import.meta.glob([
+      ? import.meta.glob<RouteModule>([
           '../../../modules/cloud/views/**/*.vue',
           '!../../../modules/cloud/views/**/components/**/*.vue',
           '!../../../modules/cloud/views/**/modules/**/*.vue',
           '!../../../modules/cloud/views/**/shared/**/*.vue'
         ])
       : {}
-    this.modules = { ...core }
-    for (const [k, loader] of Object.entries(gis)) {
-      const rel = k.replace('../../../modules/gis/views', '../../views/gis')
-      this.modules[rel] = loader
-    }
-    for (const [k, loader] of Object.entries(track)) {
-      const rel = k.replace('../../../modules/track/views', '../../views/track')
-      this.modules[rel] = loader
-    }
-    for (const [k, loader] of Object.entries(ai)) {
-      const rel = k.replace('../../../modules/ai/views', '../../views/ai')
-      this.modules[rel] = loader
-    }
-    for (const [k, loader] of Object.entries(cloud)) {
-      const rel = k.replace('../../../modules/cloud/views', '../../views/cloud')
-      this.modules[rel] = loader
+    this.modules = core
+    for (const [name, views] of Object.entries({ gis, track, ai, cloud })) {
+      for (const [path, loader] of Object.entries(views)) {
+        const key = path.replace(`../../../modules/${name}/views`, `../../views/${name}`)
+        this.modules[key] = loader
+      }
     }
   }
 
   /**
    * 加载组件
    */
-  load(componentPath: string): () => Promise<any> {
+  load(componentPath: string): AppRouteLoader {
     if (!componentPath) {
       return this.createEmptyComponent()
     }
 
-    const fullPath = `../../views${componentPath}.vue`
-    const fullPathWithIndex = `../../views${componentPath}/index.vue`
+    const path = componentPath.replace(/^\/?/, '/').replace(/(?:\.vue|\/)$/, '')
+    const fullPath = `../../views${path}.vue`
+    const fullPathWithIndex = `../../views${path}/index.vue`
     const module = this.modules[fullPath] || this.modules[fullPathWithIndex]
 
     if (!module) {
@@ -95,15 +87,15 @@ export class ComponentLoader {
     return module
   }
 
-  loadLayout(): () => Promise<any> {
+  loadLayout(): AppRouteLoader {
     return () => import('@/views/index/index.vue')
   }
 
-  loadIframe(): () => Promise<any> {
+  loadIframe(): AppRouteLoader {
     return () => import('@/views/outside/Iframe.vue')
   }
 
-  private createEmptyComponent(): () => Promise<any> {
+  private createEmptyComponent(): AppRouteLoader {
     return () =>
       Promise.resolve({
         render() {
@@ -112,7 +104,7 @@ export class ComponentLoader {
       })
   }
 
-  private createErrorComponent(componentPath: string): () => Promise<any> {
+  private createErrorComponent(componentPath: string): AppRouteLoader {
     return () =>
       Promise.resolve({
         render() {

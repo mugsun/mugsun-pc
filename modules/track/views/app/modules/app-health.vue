@@ -16,7 +16,7 @@
     </p>
 
     <div
-      v-if="loading && !loaded"
+      v-if="loading && !apps.length"
       v-loading="true"
       class="track-health-loading"
       data-testid="track-health-loading"
@@ -194,38 +194,34 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { computed, onMounted, ref } from 'vue'
+  import { computed, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElAlert, ElButton, ElDrawer, ElResult, ElTag, ElTooltip } from 'element-plus'
-  import { fetchTrackAppHealth, fetchTrackAppHealthSummary } from '@/api/track'
+  import { useTrackQuery } from '../../shared/useTrackQuery'
+  import {
+    fetchTrackAppHealth,
+    fetchTrackAppHealthSummary,
+    type TrackAppHealthSummary,
+    type TrackHealthReason
+  } from '@/api/track'
   import { fmtTrackTimeAuto } from '@/views/track/shared/useTrackApp'
 
   defineOptions({ name: 'TrackAppHealth' })
 
   const { t, locale } = useI18n()
 
-  const apps = ref<any[]>([])
-  const loading = ref(false)
-  const loaded = ref(false)
-  const error = ref(false)
+  const apps = ref<TrackAppHealthSummary[]>([])
   const now = ref(Date.now())
-
-  const load = async (): Promise<void> => {
-    loading.value = true
-    error.value = false
-    try {
-      apps.value = ((await fetchTrackAppHealthSummary()) as any[]) ?? []
+  const summary = useTrackQuery(() => 'summary')
+  const { loading, error } = summary
+  const load = () =>
+    summary.run(fetchTrackAppHealthSummary, (rows) => {
+      apps.value = rows ?? []
       now.value = Date.now()
-      loaded.value = true
-    } catch {
-      error.value = true
-    } finally {
-      loading.value = false
-    }
-  }
-  onMounted(load)
+    })
+  summary.auto(load)
 
-  const isStale = (a: any): boolean =>
+  const isStale = (a: TrackAppHealthSummary): boolean =>
     !!a.lastReceivedAt && now.value - Number(a.lastReceivedAt) > Number(a.staleAfterMs ?? 86400000)
 
   const relative = (ts: number): string => {
@@ -244,34 +240,34 @@
   }
 
   const detailVisible = ref(false)
-  const detailLoading = ref(false)
-  const detailError = ref(false)
-  const detailApp = ref<any>(null)
-  const reasons = ref<any[]>([])
+  const detailApp = ref<TrackAppHealthSummary | null>(null)
+  const reasons = ref<TrackHealthReason[]>([])
+  const detail = useTrackQuery(
+    () => (detailVisible.value ? (detailApp.value?.appKey ?? '') : ''),
+    () => {
+      reasons.value = []
+    }
+  )
+  const { loading: detailLoading, error: detailError } = detail
   const detailTitle = computed(() =>
     t('pages.track.app.healthReasonsTitle', { app: detailApp.value?.appName ?? '' })
   )
 
   const loadDetail = async (): Promise<void> => {
-    if (!detailApp.value) return
-    detailLoading.value = true
-    detailError.value = false
-    try {
-      const resp: any = await fetchTrackAppHealth({ appKey: detailApp.value.appKey })
-      reasons.value = resp?.reasons ?? []
-    } catch {
-      detailError.value = true
-      reasons.value = []
-    } finally {
-      detailLoading.value = false
-    }
+    const appKey = detailApp.value?.appKey
+    if (!detailVisible.value || !appKey) return
+    await detail.run(
+      () => fetchTrackAppHealth({ appKey }),
+      (resp) => {
+        reasons.value = resp?.reasons ?? []
+      }
+    )
   }
+  detail.auto(loadDetail)
 
-  const openDetail = (a: any): void => {
+  const openDetail = (a: TrackAppHealthSummary): void => {
     detailApp.value = a
-    reasons.value = []
     detailVisible.value = true
-    void loadDetail()
   }
 </script>
 

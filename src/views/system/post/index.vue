@@ -67,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-  import { h, ref, nextTick, watch } from 'vue'
+  import { h, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
@@ -243,12 +243,13 @@
     await resetSearchParams()
   }
 
+  let editSeq = 0
   const showDialog = (type: DialogType, row?: PostRow): void => {
+    editSeq++
+    dialogSaving.value = false
     dialogType.value = type
     currentData.value = row ? { ...row } : {}
-    nextTick(() => {
-      dialogVisible.value = true
-    })
+    dialogVisible.value = true
   }
 
   const onSelectionChange = (rows: PostRow[]): void => {
@@ -291,9 +292,12 @@
   }
 
   const handleDialogSubmit = async (form: PostForm): Promise<void> => {
+    if (!dialogVisible.value || dialogSaving.value) return
+    const seq = editSeq
     dialogSaving.value = true
     try {
       await fetchSavePost(form)
+      if (seq !== editSeq) return
       dialogVisible.value = false
       ElMessage.success(t('pages.system.post.saveSuccess'))
       if (dialogType.value === 'add') {
@@ -304,7 +308,7 @@
     } catch {
       // 业务冲突（如重复编码）或 500 故障已由 HTTP 拦截器提示，保持弹窗开启不丢稿
     } finally {
-      dialogSaving.value = false
+      if (seq === editSeq) dialogSaving.value = false
     }
   }
 </script>

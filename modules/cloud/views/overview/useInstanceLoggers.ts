@@ -1,4 +1,4 @@
-import { onDeactivated, onScopeDispose, ref, watch } from 'vue'
+import { onActivated, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import {
@@ -33,6 +33,7 @@ export function useInstanceLoggers(isStale: () => boolean = () => false) {
   const restoreMinutes = ref(0)
   let generation = 0
   let disposed = false
+  let active = true
   // 抽屉重查只重置展示状态。同一个日志器的写入和恢复计划跨代次保留。
   let writeSeq = 0
   const writes = new Map<string, LoggerWrites>()
@@ -49,16 +50,22 @@ export function useInstanceLoggers(isStale: () => boolean = () => false) {
   }
   watch([drawerVisible, activeInstance, loggerPrefix], reset, { flush: 'sync' })
   onDeactivated(() => {
+    active = false
     drawerVisible.value = false
+  })
+  onActivated(() => {
+    active = true
   })
   onScopeDispose(() => {
     disposed = true
+    drawerVisible.value = false
     reset()
     writes.forEach((state) => clearTimeout(state.timer))
     writes.clear()
   })
 
   async function open(row: Instance) {
+    if (disposed || !active) return
     activeInstance.value = Object.freeze({ serviceId: row.serviceId, instanceId: row.instanceId })
     loggerPrefix.value = ''
     restoreMinutes.value = 0
@@ -68,7 +75,7 @@ export function useInstanceLoggers(isStale: () => boolean = () => false) {
 
   async function loadLoggers() {
     const target = activeInstance.value
-    if (!target || !drawerVisible.value || disposed) return
+    if (!active || !target || !drawerVisible.value || disposed) return
     const prefix = loggerPrefix.value
     reset()
     const seq = generation
@@ -81,14 +88,20 @@ export function useInstanceLoggers(isStale: () => boolean = () => false) {
         loggerError.value = t('reliability.instanceChanged')
         return
       }
+      if (!Array.isArray(res.loggers) || res.loggers.some((row) => !row?.name)) {
+        loggerError.value = t('pages.cloud.overview.loggerLoadFailed')
+        return
+      }
       loggerMeta.value = res
-      loggers.value = res.loggers || []
+      loggers.value = res.loggers
       for (const row of loggers.value)
         draftLevels.value[row.name] = row.configuredLevel || INHERIT_SENTINEL
     } catch (error) {
       if (seq === generation)
         loggerError.value =
-          error instanceof Error ? error.message : t('pages.cloud.overview.loggerLoadFailed')
+          error instanceof Error && error.message
+            ? error.message
+            : t('pages.cloud.overview.loggerLoadFailed')
     } finally {
       if (seq === generation) loggersLoading.value = false
     }
@@ -199,7 +212,15 @@ export function useInstanceLoggers(isStale: () => boolean = () => false) {
 
   async function applyLoggerLevel(row: CloudLoggerItem) {
     const target = activeInstance.value
-    if (isStale() || !target || !drawerVisible.value || !changed(row) || applyingLogger.value)
+    if (
+      !active ||
+      disposed ||
+      isStale() ||
+      !target ||
+      !drawerVisible.value ||
+      !changed(row) ||
+      applyingLogger.value
+    )
       return
     const seq = generation
     const selected = draftLevels.value[row.name]
@@ -236,7 +257,9 @@ export function useInstanceLoggers(isStale: () => boolean = () => false) {
     } catch (error) {
       if (seq === generation)
         loggerError.value =
-          error instanceof Error ? error.message : t('pages.cloud.overview.loggerApplyFailed')
+          error instanceof Error && error.message
+            ? error.message
+            : t('pages.cloud.overview.loggerApplyFailed')
     } finally {
       if (seq === generation) applyingLogger.value = ''
     }

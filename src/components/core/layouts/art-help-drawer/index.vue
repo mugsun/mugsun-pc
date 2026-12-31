@@ -7,7 +7,6 @@
       size="min(420px, 92vw)"
       class="art-help-drawer"
       :append-to-body="true"
-      @open="loadDocs"
     >
       <!-- 详情视图 -->
       <div v-if="current" class="help-detail">
@@ -55,7 +54,8 @@
 </template>
 
 <script setup lang="ts">
-  import { onBeforeUnmount, onMounted } from 'vue'
+  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { useRoute } from 'vue-router'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { fetchHelpPageDocs, fetchViewHelpDoc } from '@/api/help-doc'
   import { mittBus } from '@/utils/sys'
@@ -66,8 +66,10 @@
   const visible = ref(false)
   const loading = ref(false)
   const keyword = ref('')
-  const docs = ref<any[]>([])
-  const current = ref<any>(null)
+  type HelpDoc = Awaited<ReturnType<typeof fetchViewHelpDoc>>
+  const docs = ref<HelpDoc[]>([])
+  const current = ref<HelpDoc | null>(null)
+  let detailRequest = 0
 
   const filteredDocs = computed(() => {
     const kw = keyword.value.toLowerCase()
@@ -95,32 +97,32 @@
     mittBus.off('openHelp', openDrawer)
   })
 
-  // 按当前路由拉取关联文档
-  const loadDocs = async () => {
+  // 路由切换、抽屉关闭或卸载后不再接收旧请求的结果。
+  watch([visible, () => route.path], async ([open, path], _, onCleanup) => {
+    if (!open) return
+    let active = true
+    onCleanup(() => {
+      active = false
+      detailRequest++
+    })
+    current.value = null
+    keyword.value = ''
+    docs.value = []
     loading.value = true
     try {
-      docs.value = (await fetchHelpPageDocs(route.path)) || []
+      const result = await fetchHelpPageDocs(path)
+      if (active) docs.value = result ?? []
     } finally {
-      loading.value = false
+      if (active) loading.value = false
     }
-  }
+  })
 
-  // 查看文档详情：浏览量 +1 并载入内容
-  const openDoc = async (doc: any) => {
-    current.value = await fetchViewHelpDoc(doc.id)
+  const openDoc = async (doc: HelpDoc) => {
+    if (doc.id == null) return
+    const request = ++detailRequest
+    const detail = await fetchViewHelpDoc(doc.id)
+    if (request === detailRequest) current.value = detail
   }
-
-  // 抽屉开启时切换路由，跟随当前页刷新关联文档
-  watch(
-    () => route.path,
-    () => {
-      if (visible.value) {
-        current.value = null
-        keyword.value = ''
-        loadDocs()
-      }
-    }
-  )
 </script>
 
 <style lang="scss" scoped>

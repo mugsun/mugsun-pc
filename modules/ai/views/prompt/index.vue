@@ -329,7 +329,7 @@
   import { useI18n } from 'vue-i18n'
   import type { FormInstance } from 'element-plus'
   import { requiredRule } from '../shared/formRules'
-  import { computed, onMounted, reactive, ref, nextTick } from 'vue'
+  import { computed, onMounted, ref, nextTick } from 'vue'
   import { useClipboard } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { fetchAiPromptPage, fetchRemoveAiPrompt, fetchSaveAiPrompt } from '../../api'
@@ -340,14 +340,17 @@
   const keyword = ref('')
   const searching = ref(false)
   const loading = ref(false)
-  const records = ref<any[]>([])
+  type PromptForm = Parameters<typeof fetchSaveAiPrompt>[0]
+  type PromptRow = PromptForm & { id: AiId }
+  const records = ref<PromptRow[]>([])
+  let reloadSeq = 0
   const pageNum = ref(1)
   const pageSize = ref(12)
   const total = ref(0)
   const visible = ref(false)
   const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
-  const content = computed<string>(() => form.content ?? '')
+  const form = ref<PromptForm>({})
+  const content = computed<string>(() => form.value.content ?? '')
   const metrics = computed(() => estimatePromptTokens(content.value))
   const variables = computed(() => extractPromptVariables(content.value))
   const testValues = ref<Record<string, string>>(Object.create(null))
@@ -371,7 +374,7 @@
   let historyRequest = 0
   async function openDiff(row?: { id: AiId; content?: string; version?: AiId }) {
     const request = ++historyRequest
-    const id: AiId | undefined = row ? row.id : form.id
+    const id: AiId | undefined = row ? row.id : form.value.id
     draftDiff.value = !row
     comparison.value = row ? (row.content ?? '') : content.value
     versions.value = [
@@ -393,7 +396,7 @@
         ? await fetchAiPromptVersions({ id: row.id, promptId: row.id })
         : await fetchAiPromptVersions({ id, promptId: id })
       if (request !== historyRequest) return
-      const current = row ? row.version : form.version
+      const current = row ? row.version : form.value.version
       const previous = (Array.isArray(history) ? history : [])
         .filter(
           (entry) =>
@@ -433,17 +436,14 @@
   const emptyText = computed(() =>
     searching.value ? t('aiPromptList.emptySearched') : t('aiPromptList.empty')
   )
-  function categoryLabel(value: string) {
-    return (
-      (
-        {
-          chat: t('aiPromptList.catChat'),
-          content: t('aiPromptList.catContent'),
-          analyze: t('aiPromptList.catAnalyze'),
-          creative: t('aiPromptList.catCreative')
-        } as any
-      )[value] || value
-    )
+  function categoryLabel(value = '') {
+    const labels: Record<string, string> = {
+      chat: t('aiPromptList.catChat'),
+      content: t('aiPromptList.catContent'),
+      analyze: t('aiPromptList.catAnalyze'),
+      creative: t('aiPromptList.catCreative')
+    }
+    return Object.hasOwn(labels, value) ? labels[value] : value
   }
   function onSearch() {
     pageNum.value = 1
@@ -461,21 +461,22 @@
     category: category.value || undefined
   })
   async function reload() {
+    const seq = ++reloadSeq
     loading.value = true
     searching.value = !!keyword.value.trim()
     try {
       const res = await fetchAiPromptPage(pageParams())
+      if (seq !== reloadSeq) return
       records.value = res?.records ?? []
       total.value = res?.totalRow ?? res?.total ?? 0
     } finally {
-      loading.value = false
+      if (seq === reloadSeq) loading.value = false
     }
   }
-  function openEdit(row?: any) {
+  function openEdit(row?: PromptRow) {
     clearValues()
     savedContent = row?.content ?? ''
-    Object.keys(form).forEach((k) => delete form[k])
-    Object.assign(form, row ? { ...row } : { category: category.value || 'chat', status: 1 })
+    form.value = row ? { ...row } : { category: category.value || 'chat', status: 1 }
     visible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
@@ -483,7 +484,7 @@
     if (!(await formRef.value?.validate().catch(() => false))) return
     saving.value = true
     try {
-      await fetchSaveAiPrompt({ ...form })
+      await fetchSaveAiPrompt({ ...form.value })
       visible.value = false
       await reload()
     } catch {
@@ -493,7 +494,7 @@
     }
   }
   const { copy: writeClipboard } = useClipboard({ legacy: true })
-  async function copyContent(row: any) {
+  async function copyContent(row: Pick<PromptRow, 'content'>) {
     try {
       await writeClipboard(row.content || '')
       ElMessage.success(t('aiPromptList.copied'))
@@ -501,7 +502,7 @@
       ElMessage.error(t('common.copyFailed'))
     }
   }
-  async function remove(row: any) {
+  async function remove(row: PromptRow) {
     try {
       await ElMessageBox.confirm(
         t('aiPromptList.removeConfirm', { name: row.name }),

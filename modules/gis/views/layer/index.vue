@@ -2,7 +2,13 @@
 <template>
   <div class="gis-shell art-full-height">
     <div class="gis-map-shell gis-map-shell--panel">
-      <GisBasemapEmpty />
+      <GisBasemapEmpty
+        controlled
+        :status="mapStatus"
+        :loading="mapLoading"
+        :error="mapError"
+        @retry="retryMap"
+      />
       <GisTileErrorHint :host="mapHost" />
       <div ref="mapHost" class="gis-map"></div>
       <ElButton
@@ -47,7 +53,13 @@
             }}</ElButton
           >
         </div>
-        <div v-if="!loading && !rows.length" class="gis-panel-empty">
+        <div v-if="listFailed || previewFailed" role="alert" class="gis-list-error">
+          <span>{{ $t('common.session.loadFailed') }}</span>
+          <ElButton data-gate-action="query" size="small" @click="retry">{{
+            $t('common.session.retry')
+          }}</ElButton>
+        </div>
+        <div v-if="!loading && !listFailed && !rows.length" class="gis-panel-empty">
           <ArtEmptyState
             :scene="searching ? 'empty-search' : 'empty-data'"
             size="compact"
@@ -56,10 +68,16 @@
             "
           />
         </div>
-        <ul v-else v-loading="loading" class="gis-list">
+        <ul
+          v-else-if="!listFailed"
+          v-loading="loading"
+          class="gis-list"
+          :aria-busy="loading || previewing"
+        >
           <li
             v-for="row in rows"
             :key="String(row.id)"
+            :aria-busy="previewing && String(row.id) === selectedId"
             class="gis-list-row gis-layer-row"
             :class="{ 'is-on': String(row.id) === selectedId }"
             @click="preview(row)"
@@ -320,17 +338,7 @@
   import GisTileErrorHint from '../../components/GisTileErrorHint.vue'
   import GisCoach from '../../components/GisCoach.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import {
-    computed,
-    nextTick,
-    onActivated,
-    onBeforeUnmount,
-    onDeactivated,
-    onMounted,
-    reactive,
-    watch,
-    ref
-  } from 'vue'
+  import { computed, onBeforeUnmount, onDeactivated, reactive, watch, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useRouter, onBeforeRouteLeave } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -339,15 +347,12 @@
     fetchGisLayerDetail,
     fetchGisLayerIngestText,
     fetchGisLayerPage,
-    fetchGisStatus,
     fetchRemoveGisLayer,
     fetchSaveGisLayer,
     ingestAny,
     type GisLayerRow
   } from '../../api'
-  import { useMapLifetime } from '@/gis/mapLifetime'
-  import { bootLabMap, type LabMapBag } from '@/gis/labBoot'
-  import { rememberedOrFirst } from '@/gis/preferProvider'
+  import { useMapList } from '@/gis/useMapList'
   import { paintLayerOnMap } from '@/gis/paintLayer'
 
   defineOptions({ name: 'GisLayer' })
@@ -355,16 +360,6 @@
   const { t, locale } = useI18n()
   const formLabelWidth = computed(() => (locale.value === 'en' ? '148px' : '96px'))
   const router = useRouter()
-  const mapHost = ref<HTMLElement>()
-  const panelOpen = ref(false)
-  const loading = ref(false)
-  const rows = ref<GisLayerRow[]>([])
-  const total = ref(0)
-  const pageNum = ref(1)
-  const pageSize = 20
-  const keyword = ref('')
-  const searching = ref(false)
-  const selectedId = ref('')
   const dialog = ref(false)
   const ingesting = ref(false)
   const saving = ref(false)
@@ -391,6 +386,7 @@
   let fileSeq = 0
   const clearFile = () => {
     fileSeq++
+    ingesting.value = false
     uploaded.value = undefined
     reading.value = false
     previewCount.value = null
@@ -403,11 +399,7 @@
   const blocked = computed(
     () => isPayload.value && (reading.value || report.value?.valid === false)
   )
-  watch(dialog, clearFile, { flush: 'sync' })
-  const hostedTilesets = ref<string[]>([])
-  const lifetime = useMapLifetime()
-  let bag: LabMapBag | undefined
-
+  watch([dialog, () => form.kind], clearFile, { flush: 'sync' })
   const kindText = (kind?: string): string => {
     if (kind === 'heatmap') {
       return t('pages.gis.heatmap')
@@ -427,80 +419,65 @@
   const opacity = ref(100)
   const previewVisible = ref(true)
   const previewReady = ref(false)
+  const panelOpen = ref(false)
+  const {
+    mapHost,
+    mapStatus,
+    mapLoading,
+    mapError,
+    retryMap,
+    rows,
+    total,
+    pageNum,
+    pageSize,
+    keyword,
+    searching,
+    selectedId,
+    loading,
+    listFailed,
+    previewFailed,
+    previewing,
+    getMap,
+    load,
+    preview,
+    retry,
+    onSearch,
+    onPage
+  } = useMapList<GisLayerRow>(
+    fetchGisLayerPage,
+    async (row, bag, current, changed) => {
+      if (row.id == null) return
+      if (changed) {
+        opacity.value = 100
+        previewVisible.value = true
+      }
+      bag.overlays.clear()
+      const detail = row.dataJson ? row : await fetchGisLayerDetail(row.id)
+      if (!current()) return
+      if (!detail?.dataJson) throw new Error('Missing layer data')
+      if (detail.id != null && String(detail.id) !== String(row.id))
+        throw new Error('Layer mismatch')
+      await paintLayerOnMap(bag.overlays, bag.provider, detail, 'ov-' + row.id, {
+        clear: false,
+        current
+      })
+      if (!current()) return
+      previewReady.value = detail.kind !== '3dtiles'
+      applyStyle()
+    },
+    () => {
+      previewReady.value = false
+    }
+  )
+  const hostedTilesets = computed(() => mapStatus.value?.tilesets ?? [])
   const applyStyle = () => {
+    const bag = getMap()
     if (!bag || !previewReady.value) return
     const id = `ov-${selectedId.value}`
     bag.overlays.setVisible(id, previewVisible.value)
     bag.overlays.setOpacity(id, opacity.value / 100)
   }
   watch([opacity, previewVisible], applyStyle)
-
-  let previewSeq = 0
-  const preview = async (row: GisLayerRow): Promise<void> => {
-    if (!bag || row.id == null) return
-    const seq = ++previewSeq
-    const id = String(row.id)
-    if (selectedId.value !== id) {
-      opacity.value = 100
-      previewVisible.value = true
-    }
-    selectedId.value = id
-    previewReady.value = false
-    bag.overlays.clear()
-    try {
-      const detail = row.dataJson ? row : await fetchGisLayerDetail(row.id)
-      if (!lifetime.alive() || previewSeq !== seq || !detail.dataJson) return
-      await paintLayerOnMap(bag.overlays, bag.provider, detail, `ov-${id}`)
-      if (seq !== previewSeq || !lifetime.alive()) return
-      previewReady.value = detail.kind !== '3dtiles'
-      applyStyle()
-    } catch {
-      // 请求层已提示，失败时不将样式控制应用到旧图层。
-    }
-  }
-
-  let listSeq = 0
-  const load = async (): Promise<void> => {
-    const seq = ++listSeq
-    loading.value = true
-    try {
-      const name = keyword.value.trim()
-      searching.value = Boolean(name)
-      const page = await fetchGisLayerPage({
-        pageNum: pageNum.value,
-        pageSize,
-        name: name || undefined
-      })
-      if (seq !== listSeq || !lifetime.alive()) return
-      rows.value = page?.records ?? []
-      total.value = Number(page?.totalRow ?? 0)
-      const keep = rows.value.find((row) => String(row.id) === selectedId.value)
-      if (keep) {
-        await preview(keep)
-      } else if (rows.value[0]) {
-        await preview(rows.value[0])
-      } else {
-        previewSeq++
-        previewReady.value = false
-        selectedId.value = ''
-        bag?.overlays.clear()
-      }
-    } catch {
-      /* HTTP 拦截器已提示 */
-    } finally {
-      if (seq === listSeq) loading.value = false
-    }
-  }
-
-  const onSearch = (): void => {
-    pageNum.value = 1
-    void load()
-  }
-
-  const onPage = (p: number): void => {
-    pageNum.value = p
-    void load()
-  }
 
   const openCreate = (): void => {
     form.name = ''
@@ -556,7 +533,7 @@
       previewCount.value = null
       ElMessage.warning(payloadError(error))
     } finally {
-      ingesting.value = false
+      if (seq === fileSeq) ingesting.value = false
     }
   }
 
@@ -575,21 +552,21 @@
       ElMessage.warning(t('pages.gis.rasterLayersRequired'))
       return
     }
+    const seq = fileSeq
     saving.value = true
     try {
       // 原文（WKT / CSV / KML / GPX）先经原文通道解析成 GeoJSON 再提交：
       // 直接塞进 JSON body 的话，标签会被全局 XSS 净化剥掉，KML / GPX 存进去就是空图层
       const raw = parsedPayload()
-      const seq = fileSeq
       const draft = { name: form.name.trim(), kind: form.kind, remark: form.remark }
       const payload = typeof raw === 'string' ? await fetchGisLayerIngestText(raw) : raw
-      if (seq !== fileSeq || !lifetime.alive() || draft.kind !== form.kind) return
+      if (seq !== fileSeq || draft.kind !== form.kind) return
       await fetchSaveGisLayer({ ...draft, payload })
-      if (seq !== fileSeq || !lifetime.alive()) return
+      if (seq !== fileSeq) return
       dialog.value = false
       await load()
     } catch (error) {
-      if (!(error instanceof HttpError)) {
+      if (seq === fileSeq && !(error instanceof HttpError)) {
         ElMessage.warning(payloadError(error))
       }
     } finally {
@@ -618,7 +595,7 @@
     try {
       const json = /\.(geojson|json)$/i.test(file.name) || /json/i.test(file.type)
       const text = json && file.size > MAX_GEOJSON_BYTES ? '' : await file.text()
-      if (fileSeq !== seq || !lifetime.alive()) return
+      if (fileSeq !== seq) return
       uploaded.value = { size: file.size, json }
       form.payload = text
       if (!form.name.trim()) form.name = file.name.replace(/\.(geojson|json|wkt|csv|kml|gpx)$/i, '')
@@ -630,16 +607,18 @@
   }
 
   const openOnMap = (row: GisLayerRow): void => {
-    if (!row.id) {
+    if (row.id == null || row.id === '') {
       return
     }
     router.push({ path: '/gis/workspace', query: { layerId: String(row.id) } })
   }
 
   const remove = async (row: GisLayerRow): Promise<void> => {
-    if (!row.id) {
+    if (row.id == null || row.id === '') {
       return
     }
+    const map = getMap()
+    if (!map) return
     try {
       await ElMessageBox.confirm(t('pages.gis.layerRemoveConfirm', { name: row.name }), {
         type: 'warning'
@@ -648,7 +627,9 @@
       return
     }
     try {
+      if (map !== getMap()) return
       await fetchRemoveGisLayer([row.id])
+      if (map !== getMap()) return
       if (rows.value.length === 1 && pageNum.value > 1) {
         pageNum.value -= 1
       }
@@ -658,26 +639,8 @@
     }
   }
 
-  onMounted(async () => {
-    const status = await fetchGisStatus()
-    if (!lifetime.alive()) return
-    hostedTilesets.value = status.tilesets ?? []
-    const provider = rememberedOrFirst(status.providers)
-    await nextTick()
-    if (!lifetime.alive()) return
-    if (mapHost.value) {
-      const created = await lifetime.acquire(bootLabMap(mapHost.value, provider))
-      if (!created || !lifetime.alive()) return
-      bag = created
-    }
-    await load()
-  })
-
-  onActivated(() => {
-    bag?.map.updateSize()
-  })
-
   const closeOverlays = (): void => {
+    clearFile()
     dialog.value = false
     ElMessageBox.close()
   }
@@ -688,10 +651,7 @@
     closeOverlays()
   })
 
-  onBeforeUnmount(() => {
-    closeOverlays()
-    bag = undefined
-  })
+  onBeforeUnmount(closeOverlays)
 </script>
 
 <style src="../gis-shell.css"></style>

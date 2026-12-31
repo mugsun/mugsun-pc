@@ -22,6 +22,7 @@
           :title="$t('pages.system.flowCenter.claimEmpty')"
         />
         <ElTable :data="rows" height="100%" v-loading="loading">
+          <template v-if="loading" #empty><span aria-hidden="true" /></template>
           <ElTableColumn
             type="index"
             :label="$t('table.column.index')"

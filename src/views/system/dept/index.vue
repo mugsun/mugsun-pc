@@ -85,9 +85,12 @@
           :stripe="isZebra"
           :size="tableSize"
           :header-cell-style="headerCellStyle"
-          :empty-text="loading ? '' : emptyText"
           @selection-change="onSelectionChange"
         >
+          <template #empty>
+            <span v-if="!loading && !failed" role="status">{{ emptyText }}</span>
+            <span v-else aria-hidden="true"></span>
+          </template>
           <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
           <ElTableColumn
             prop="deptName"
@@ -285,24 +288,30 @@
     expandMatches()
   })
 
+  let optionsSeq = 0
   const loadOptions = async (): Promise<void> => {
+    const seq = ++optionsSeq
     const [depts, leaders] = await Promise.all([
       fetchDeptSelect().catch(() => []),
       fetchDeptLeaders().catch(() => [])
     ])
+    if (seq !== optionsSeq) return
     deptOptions.value = depts || []
     leaderOptions.value = leaders || []
   }
 
+  let loadSeq = 0
   const loadData = async (): Promise<void> => {
+    const seq = ++loadSeq
     loading.value = true
     failed.value = false
     try {
-      treeData.value = (await fetchDeptTree()) || []
+      const tree = await fetchDeptTree()
+      if (seq === loadSeq) treeData.value = tree || []
     } catch {
-      failed.value = true
+      if (seq === loadSeq) failed.value = true
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 
@@ -316,7 +325,10 @@
     searchForm.value = { deptName: '', fullName: '' }
   }
 
+  let editSeq = 0
   const showDialog = (type: DialogType, row?: DeptNode): void => {
+    editSeq++
+    dialogSaving.value = false
     dialogType.value = type
     currentData.value = type === 'add' ? { parentId: row?.id ?? 0 } : { ...row }
     dialogVisible.value = true
@@ -372,16 +384,19 @@
   }
 
   const handleDialogSubmit = async (form: DeptForm): Promise<void> => {
+    if (!dialogVisible.value || dialogSaving.value) return
+    const seq = editSeq
     dialogSaving.value = true
     try {
       await fetchSaveDept(form)
+      if (seq !== editSeq) return
       dialogVisible.value = false
       ElMessage.success(t('pages.system.dept.saveSuccess'))
       reloadAll()
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {
-      dialogSaving.value = false
+      if (seq === editSeq) dialogSaving.value = false
     }
   }
 </script>

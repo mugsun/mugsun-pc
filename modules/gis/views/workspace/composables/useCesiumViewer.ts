@@ -34,6 +34,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
   let pendingViewer: ReturnType<typeof createMapLifetime> | undefined
   let installedViewer: ReturnType<typeof createMapLifetime> | undefined
   let terrainSeq = 0
+  let viewerSeq = 0
   let basemapRevision = 0
   watch(
     [baseProvider, baseStyle],
@@ -109,9 +110,21 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
   })
 
   function cancelPendingViewer() {
+    ++viewerSeq
     pendingViewer?.dispose()
     pendingViewer = undefined
   }
+
+  watch(
+    viewMode,
+    (mode) => {
+      if (mode === '2d' && loading3d.value && !sceneLoading.value) {
+        cancelPendingViewer()
+        loading3d.value = false
+      }
+    },
+    { flush: 'sync' }
+  )
 
   // 在独立容器中准备三维数据，失败或被后一次选择取代时销毁候选资源。
   const prepareViewer = async (
@@ -121,6 +134,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
     current: () => boolean
   ) => {
     const api = await import('@/gis/cesiumMap')
+    if (!current() || !runtime.workspaceActive) return
     const mod = await api.loadCesium()
     if (!current() || !runtime.workspaceActive || !cesiumHost.value) return
     const container = document.createElement('div')
@@ -230,8 +244,13 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
     )
       return false
     const generation = runtime.loadGeneration
+    const seq = ++viewerSeq
     const ownsView = () =>
-      lifetime.alive() && generation === runtime.loadGeneration && viewMode.value === '3d'
+      seq === viewerSeq &&
+      runtime.workspaceActive &&
+      lifetime.alive() &&
+      generation === runtime.loadGeneration &&
+      viewMode.value === '3d'
     loading3d.value = true
     try {
       while (ownsView()) {
@@ -262,7 +281,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
       if (ownsView()) ElMessage.warning(t('pages.gis.webglFallback'))
       return false
     } finally {
-      if (generation === runtime.loadGeneration) {
+      if (seq === viewerSeq && generation === runtime.loadGeneration) {
         if (!runtime.cesiumViewer && ownsView()) viewMode.value = '2d'
         loading3d.value = false
       }
@@ -273,8 +292,10 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
 
   const createCesiumPick = (Cesium: CesiumMod, viewer: CesiumViewer) => {
     const handler = new Cesium.ScreenSpaceEventHandler(viewer.canvas)
-    handler.setInputAction((movement: { position: unknown }) => {
-      const picked = viewer.scene.pick(movement.position as never)
+    handler.setInputAction((movement: { position: import('cesium').Cartesian2 }) => {
+      if (viewer !== runtime.cesiumViewer || !runtime.workspaceActive || viewer.isDestroyed())
+        return
+      const picked = viewer.scene.pick(movement.position)
       const hit = runtime.cesiumApi?.readTilesetPick(Cesium, picked)
       pick3d.value = hit
       if (hit) {
@@ -298,6 +319,7 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
     await ensureCesium()
     if (
       generation !== runtime.loadGeneration ||
+      viewMode.value !== '3d' ||
       !runtime.cesiumMod ||
       !runtime.cesiumViewer ||
       !runtime.cesiumApi
@@ -309,6 +331,8 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
     const mod = runtime.cesiumMod
     const queue = layerQueue
     const ownsViewer = () =>
+      runtime.workspaceActive &&
+      viewMode.value === '3d' &&
       lifetime.alive() &&
       generation === runtime.loadGeneration &&
       viewer === runtime.cesiumViewer &&
@@ -429,10 +453,15 @@ export function useCesiumViewer(map: WorkspaceMap, onViewModeChange: () => Promi
       return
     }
     // 开关状态以实际生效结果为准，接地形服务失败就弹回关闭
-    if (generation !== runtime.loadGeneration) return
+    if (seq !== terrainSeq || generation !== runtime.loadGeneration || viewMode.value !== '3d')
+      return
     const viewer = runtime.cesiumViewer
     const current = () =>
-      seq === terrainSeq && generation === runtime.loadGeneration && viewer === runtime.cesiumViewer
+      runtime.workspaceActive &&
+      seq === terrainSeq &&
+      generation === runtime.loadGeneration &&
+      viewer === runtime.cesiumViewer &&
+      !viewer.isDestroyed()
     const enabled = await runtime.cesiumApi
       .setCesiumTerrain(runtime.cesiumMod, viewer, val, status.value.terrainUrl, current)
       .catch(() => {

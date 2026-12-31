@@ -176,6 +176,7 @@
     <!-- 新建 / 编辑 -->
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
       :title="form.id ? $t('pages.system.job.editJob') : $t('pages.system.job.createJob')"
       width="min(500px, 94vw)"
       align-center
@@ -185,6 +186,7 @@
       <ElForm
         ref="formRef"
         :model="form"
+        :disabled="saving"
         :rules="rules"
         label-width="auto"
         :label-position="narrow ? 'top' : 'right'"
@@ -255,7 +257,7 @@
         />
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="cancelEditor">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton
@@ -364,7 +366,7 @@
     try {
       const rows = await fetchJobList(target.serverId, keyword.value.trim() || undefined)
       // 为这一代创建独立行，A → B → A 也不能复用旧行触发操作。
-      if (isCurrent(target)) tableData.value = rows.map((row: JobRow) => ({ ...row }))
+      if (isCurrent(target)) tableData.value = (rows ?? []).map((row: JobRow) => ({ ...row }))
     } catch (error) {
       if (isCurrent(target)) {
         loadError.value =
@@ -412,6 +414,8 @@
     ensurePreview,
     openEditor,
     closeEditor,
+    beforeClose,
+    cancelEditor,
     submit
   } = useJobEditor(isCurrent, loadData)
 

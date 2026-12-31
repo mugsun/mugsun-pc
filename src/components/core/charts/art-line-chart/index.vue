@@ -139,7 +139,7 @@
     symbol?: string
     symbolSize?: number
     lineWidth?: number
-    areaStyle?: any
+    areaStyle?: ReturnType<typeof generateAreaStyle> | ReturnType<typeof generateSingleAreaStyle>
   }) => {
     return {
       name: config.name,

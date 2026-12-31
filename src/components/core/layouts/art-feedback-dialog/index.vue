@@ -71,15 +71,15 @@
   const uploading = ref(false)
   const submitting = ref(false)
   const uploadRef = ref<UploadInstance>()
-  const form = reactive<any>({
+  const form = reactive<Parameters<typeof submitFeedback>[0]>({
     content: '',
     contact: '',
-    attachId: null,
+    attachId: undefined,
     attachName: ''
   })
 
   const reset = () => {
-    Object.assign(form, { content: '', contact: '', attachId: null, attachName: '' })
+    Object.assign(form, { content: '', contact: '', attachId: undefined, attachName: '' })
     uploadRef.value?.clearFiles()
   }
 
@@ -127,7 +127,7 @@
   }
 
   const handleRemove = () => {
-    form.attachId = null
+    form.attachId = undefined
     form.attachName = ''
   }
 

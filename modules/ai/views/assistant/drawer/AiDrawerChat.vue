@@ -50,14 +50,17 @@
       @click="onMainClick"
     >
       <ElAlert
-        v-if="historyError"
+        v-if="historyError || sessionListError"
         type="error"
         :closable="false"
         :title="$t('common.session.loadFailed')"
       >
-        <ElButton data-gate-action="query" link @click="selectSession(activeSession)">{{
-          $t('common.session.retry')
-        }}</ElButton>
+        <ElButton
+          data-gate-action="query"
+          link
+          @click="sessionListError ? loadSessions(false) : selectSession(activeSession)"
+          >{{ $t('common.session.retry') }}</ElButton
+        >
       </ElAlert>
       <AiDrawerWelcome v-if="!messages.length" :prompt-single="promptSingle" @ask="ask" />
       <div
@@ -186,7 +189,7 @@
           ref="senderRef"
           class="ai-dchat__sender"
           :placeholder="$t('aiDrawer.placeholder')"
-          :auto-focus="true"
+          :auto-focus="false"
           :disabled="false"
           submit-type="enter"
           :custom-style="senderStyle"
@@ -216,7 +219,7 @@
                     :class="{ 'is-stop': streaming }"
                     :disabled="!streaming && (senderEmpty || historyLoading || preparing)"
                     :aria-label="streaming ? $t('aiDrawer.stop') : $t('aiDrawer.send')"
-                    @click="streaming ? stopStream() : onSubmit()"
+                    @click="streaming ? stopAndFocus() : onSubmit()"
                   >
                     <span v-if="streaming" class="ai-dchat__stop-square" />
                     <ElIcon v-else :size="16"><Top /></ElIcon>
@@ -233,7 +236,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, nextTick, onMounted, ref, watch } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useElementSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -271,7 +274,7 @@
   } from '../../../api'
   import { pickAssistantMessageId, applyChatRetry } from './chatRegenerate'
 
-  defineProps<{ fullscreen?: boolean; canFullscreen?: boolean }>()
+  const props = defineProps<{ fullscreen?: boolean; canFullscreen?: boolean; openedSeq?: number }>()
   const emit = defineEmits<{ 'toggle-fullscreen': []; close: [] }>()
 
   const { t } = useI18n()
@@ -297,6 +300,7 @@
     chatModels,
     knowledgeList,
     preparing,
+    beginPreparation,
     nextUid,
     loadModels,
     loadKnowledge,
@@ -312,6 +316,8 @@
     historyError,
     clear,
     current,
+    sessionListError,
+    refreshSessionList,
     streaming,
     stopStream,
     messageBox,
@@ -324,7 +330,7 @@
   const senderRef = ref<{
     getModelValue?: () => { text?: string }
     onClear?: () => void
-    focus?: (position: 'end') => void
+    focus?: (position?: 'first' | 'last' | 'mark') => void
   } | null>(null)
   const senderEmpty = ref(true)
   const canConfigModel = computed(() => hasPerm('ai:model:save'))
@@ -345,36 +351,80 @@
       }))
   })
 
-  async function loadSessions(selectFirst = true) {
-    const res = await fetchAiSessionPage({ pageNum: 1, pageSize: 50, source: 'assistant' })
-    sessions.value = res?.records ?? []
-    if (selectFirst && !activeId.value && sessions.value[0]) await selectSession(sessions.value[0])
+  function loadSessions(selectFirst = true) {
+    const owns = current()
+    return refreshSessionList(
+      () => fetchAiSessionPage({ pageNum: 1, pageSize: 50, source: 'assistant' }),
+      async (res) => {
+        sessions.value = res?.records ?? []
+        if (
+          selectFirst &&
+          owns() &&
+          !preparing.value &&
+          activeId.value == null &&
+          sessions.value[0]
+        ) {
+          await selectSession(sessions.value[0])
+        }
+      }
+    )
   }
+
+  function focusEditor() {
+    composerRef.value
+      ?.querySelector<HTMLElement>('.ai-dchat__sender [contenteditable="true"]')
+      ?.focus()
+    senderRef.value?.focus?.('last')
+  }
+  function focusEditorIfOutside() {
+    if (unmounted) return
+    const active = typeof document !== 'undefined' ? document.activeElement : null
+    if (active && rootRef.value?.contains(active)) return
+    focusEditor()
+  }
+  let openFocusRaf: number | undefined
+  let unmounted = false
+  onBeforeUnmount(() => {
+    unmounted = true
+    if (openFocusRaf !== undefined) {
+      cancelAnimationFrame(openFocusRaf)
+      openFocusRaf = undefined
+    }
+  })
+  watch(
+    () => props.openedSeq,
+    () => {
+      void nextTick(focusEditorIfOutside)
+    }
+  )
 
   function newChat() {
-    // 只清当前选中，第一次发送时再建会话，避免空会话堆积
-    activeId.value = null
+    // 在空白会话中再次新建也必须使未完成的创建请求失效。
+    if (activeId.value == null) clear(null)
+    else activeId.value = null
     activeSession.value = null
     messages.value = []
-    nextTick(() => senderRef.value?.focus?.('end'))
+    const owns = current()
+    void nextTick(() => {
+      if (owns()) focusEditor()
+    })
   }
 
-  async function ensureSession(acceptDraft?: () => void): Promise<boolean> {
-    if (activeId.value) return true
+  async function ensureSession(acceptDraft?: () => void) {
     const owns = current()
     const row = await fetchSaveAiSession({
       title: newSessionTitle(sessions.value.length + 1),
       source: 'assistant',
       modelId: modelId.value
     })
-    await loadSessions(false)
-    if (!owns()) return false
-    const found = sessions.value.find((x) => x.id === row?.id) || row
-    if (!found?.id) return false
+    if (!owns() || row?.id == null) return
+    if (!(await loadSessions(false))) return
+    if (!owns()) return
+    const found = sessions.value.find((x) => x.id === row.id) || row
     acceptDraft?.()
     activeId.value = found.id
     activeSession.value = found
-    return true
+    return current()
   }
 
   async function onSessionCommand(command: unknown, s: ChatSession) {
@@ -432,6 +482,7 @@
   watch(
     activeId,
     () => {
+      pendingSwapFocus = null
       const active =
         typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null
       if (!active || !composerRef.value?.contains(active)) return
@@ -449,14 +500,30 @@
   )
   watch(
     activeId,
-    async () => {
-      await nextTick()
-      onSenderChange()
+    () => {
+      const owns = current()
       const restore = pendingSwapFocus
       pendingSwapFocus = null
+      if (!owns()) return
+      onSenderChange()
       if (!restore) return
+      const active =
+        typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null
+      if (
+        active &&
+        active !== document.body &&
+        !composerRef.value?.contains(active) &&
+        !active.closest('.el-drawer__body, .el-drawer')?.contains(composerRef.value)
+      ) {
+        return
+      }
       if (restore.kind === 'editor') {
-        senderRef.value?.focus?.('end')
+        focusEditor()
+        void nextTick(() => {
+          if (!owns()) return
+          const cur = typeof document !== 'undefined' ? document.activeElement : null
+          if (!cur || cur === document.body || !composerRef.value?.contains(cur)) focusEditor()
+        })
       } else {
         composerRef.value
           ?.querySelectorAll<HTMLElement>('.ai-dchat__chips button')
@@ -468,6 +535,14 @@
   function onSenderChange() {
     const v = senderRef.value?.getModelValue?.()
     senderEmpty.value = !v?.text?.trim()
+  }
+
+  function stopAndFocus() {
+    const owns = current()
+    stopStream()
+    void nextTick(() => {
+      if (owns() && !streaming.value) focusEditor()
+    })
   }
 
   function onSubmit() {
@@ -485,17 +560,22 @@
 
   // —— 发送 / 流式 ——
   async function ask(text: string, acceptDraft?: () => void) {
-    if (streaming.value || preparing.value || historyLoading.value) return
-    if (!activeId.value) {
-      preparing.value = true
-      const ready = await ensureSession(acceptDraft)
-        .catch(() => false)
-        .finally(() => {
-          preparing.value = false
-        })
-      if (!ready || historyLoading.value) {
-        ElMessage.warning(t('aiChat.createFirst'))
+    if (!text.trim() || streaming.value || preparing.value || historyLoading.value) return
+    if (activeId.value == null) {
+      const owns = current()
+      const release = beginPreparation()
+      try {
+        const ownsTarget = await ensureSession(acceptDraft)
+        if (!ownsTarget) {
+          if (owns()) ElMessage.warning(t('aiChat.createFirst'))
+          return
+        }
+        if (!ownsTarget() || historyLoading.value || streaming.value) return
+      } catch {
+        if (owns()) ElMessage.warning(t('aiChat.createFirst'))
         return
+      } finally {
+        release()
       }
     } else {
       acceptDraft?.()
@@ -598,9 +678,16 @@
   }
 
   onMounted(async () => {
-    // 抽屉打开时焦点落到输入框
+    // 抽屉打开时焦点落到输入框；ElDrawer FocusTrap 会在首帧与 @opened 接管焦点，两处均兜底一次
     await nextTick()
-    senderRef.value?.focus?.('end')
+    if (unmounted) return
+    focusEditorIfOutside()
+    if (typeof requestAnimationFrame === 'function') {
+      openFocusRaf = requestAnimationFrame(() => {
+        openFocusRaf = undefined
+        focusEditorIfOutside()
+      })
+    }
     await Promise.all([loadModels(), loadKnowledge(), loadSessions()])
   })
 </script>
@@ -644,42 +731,6 @@
     margin: 0;
     color: var(--el-text-color-regular);
     border-radius: 8px;
-  }
-
-  /* —— 消息区 —— */
-  .ai-dchat__main {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-    outline: none;
-  }
-
-  .ai-dchat__list {
-    box-sizing: border-box;
-    height: 100%;
-    padding: 12px 16px;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-
-  .ai-dchat__message + .ai-dchat__message {
-    margin-top: 16px;
-  }
-
-  .ai-dchat__message.is-user {
-    position: relative;
-    width: fit-content;
-    max-width: calc(100% - 36px);
-    margin-inline-start: auto;
-  }
-
-  .ai-dmsg-actions.is-user {
-    position: absolute;
-    top: 50%;
-    right: calc(100% + 4px);
-    margin: 0;
-    transform: translateY(-50%);
   }
 
   .ai-return-bottom {
@@ -763,80 +814,6 @@
     min-height: 24px;
     margin-top: 4px;
     opacity: 0;
-  }
-
-  /*
-   * AI 消息的操作行常显（带模型名），属于消息本身；用户消息的复制按钮悬停或 Tab 到时出现。
-   * 用 opacity 而不是 visibility 隐藏：visibility:hidden 的按钮 Tab 不到。
-   */
-  .ai-dmsg-actions:not(.is-user) {
-    opacity: 1;
-  }
-
-  .ai-dchat__message:hover .ai-dmsg-actions,
-  .ai-dmsg-actions:focus-within {
-    opacity: 1;
-  }
-
-  .ai-dmsg-actions__btn.el-button {
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    margin: 0;
-    color: var(--el-text-color-secondary);
-  }
-
-  .ai-dmsg-meta {
-    min-width: 0;
-    margin-left: 4px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-    overflow-wrap: anywhere;
-  }
-
-  /* —— 没配模型 —— */
-  .ai-dchat__nomodel {
-    display: flex;
-    flex-shrink: 0;
-    gap: 8px;
-    align-items: center;
-    min-height: 32px;
-    padding: 4px 12px;
-    margin: 0 12px;
-    font-size: 13px;
-    color: var(--el-color-warning);
-    background: var(--el-color-warning-light-9);
-    border: 1px solid color-mix(in srgb, var(--el-color-warning) 24%, transparent);
-    border-radius: 8px;
-  }
-
-  html.dark .ai-dchat__nomodel {
-    color: var(--el-color-warning);
-    background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
-    border-color: color-mix(in srgb, var(--el-color-warning) 28%, transparent);
-  }
-
-  .ai-dchat__nomodel-text {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .ai-dchat__nomodel-hint {
-    color: var(--el-text-color-secondary);
-  }
-
-  .ai-dchat__send:focus-visible,
-  .ai-dchat__icon-btn.el-button:focus-visible,
-  .ai-dmsg-actions__btn.el-button:focus-visible {
-    outline: 2px solid var(--el-color-primary) !important;
-    outline-offset: 2px;
-  }
-
-  .ai-dchat__main:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--el-color-primary);
   }
 </style>
 <style lang="scss" src="./drawerComposer.scss" scoped></style>

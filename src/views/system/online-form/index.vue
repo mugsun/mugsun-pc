@@ -139,6 +139,7 @@
         <ElTable :key="table.seq.value" :data="rows" height="100%">
           <template #empty>
             <ArtEmptyState
+              v-if="!loading && tableReady"
               :scene="searching ? 'empty-search' : 'empty-data'"
               size="compact"
               :description="
@@ -219,6 +220,7 @@
       <ElDialog
         v-if="dialogVisible"
         v-model="dialogVisible"
+        :before-close="beforeEditClose"
         :title="
           editId != null ? $t('pages.system.onlineForm.edit') : $t('pages.system.onlineForm.add')
         "
@@ -320,7 +322,7 @@
           </ElFormItem>
         </ElForm>
         <template #footer>
-          <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+          <ElButton data-gate-ignore="shell" @click="cancelDialog">{{
             $t('common.cancel')
           }}</ElButton>
           <ElButton
@@ -356,6 +358,8 @@
     watch,
     onBeforeUnmount
   } from 'vue'
+  import { onBeforeRouteLeave } from 'vue-router'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
   import { cloneFormValue } from '@/utils/form/deepClone'
   import { useWindowSize } from '@vueuse/core'
@@ -505,6 +509,22 @@
       edit.status.value === 'ready' &&
       edit.targetKey.value === tableId.value
   )
+  const editGuard = useFormDirtyGuard(form, { enabled: editReady })
+  const canLeaveEditor = async (done?: () => void) => {
+    if (!dialogVisible.value) return true
+    const revision = edit.seq.value
+    if (submitting.value || !(await editGuard.confirmDiscard())) return false
+    if (revision !== edit.seq.value || !dialogVisible.value || submitting.value) return false
+    done?.()
+    return true
+  }
+  onBeforeRouteLeave(() => canLeaveEditor())
+  const beforeEditClose = (done: () => void) => canLeaveEditor(done)
+  const cancelDialog = () =>
+    beforeEditClose(() => {
+      dialogVisible.value = false
+    })
+
   const resetEdit = () => {
     edit.reset()
     editId.value = undefined
@@ -519,9 +539,17 @@
     { flush: 'sync' }
   )
 
+  const pendingDownloads = new Map<string, ReturnType<typeof setTimeout>>()
+  const revokeDownload = (url: string) => {
+    clearTimeout(pendingDownloads.get(url))
+    pendingDownloads.delete(url)
+    URL.revokeObjectURL(url)
+  }
+
   let confirming = false
   const cancelActions = () => {
     exportSeq++
+    pendingDownloads.forEach((_, url) => revokeDownload(url))
     if (dialogVisible.value) dialogVisible.value = false
     else resetEdit()
     if (confirming) ElMessageBox.close()
@@ -558,7 +586,10 @@
         link.download = `page-${pagination.current}.csv`
         link.click()
       } finally {
-        setTimeout(() => URL.revokeObjectURL(url), 0)
+        pendingDownloads.set(
+          url,
+          setTimeout(() => revokeDownload(url), 0)
+        )
       }
     } catch {
       if (current()) ElMessage.error(onlineText('downloadFailed'))
@@ -668,6 +699,7 @@
       {
         onSuccess: (data) => {
           form.value = data
+          editGuard.markClean()
         }
       }
     )

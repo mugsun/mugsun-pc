@@ -62,7 +62,7 @@
             <ElCheckbox :value="opt.value" class="role-checkbox">{{ opt.label }}</ElCheckbox>
           </div>
         </ElCheckboxGroup>
-        <div v-else-if="!loading" class="role-empty">{{ $t('common.noData') }}</div>
+        <div v-else-if="!loading" class="role-empty" role="status">{{ $t('common.noData') }}</div>
       </div>
     </div>
     <template #footer>

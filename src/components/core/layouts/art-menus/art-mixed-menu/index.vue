@@ -110,7 +110,7 @@
 
   const containerRef = ref<HTMLElement | null>(null)
   const contentRef = ref<HTMLElement | null>(null)
-  const scrollbarRef = ref<any>()
+  const scrollbarRef = ref<import('element-plus').ScrollbarInstance>()
   const showLeftArrow = ref(false)
   const showRightArrow = ref(false)
 

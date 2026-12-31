@@ -126,6 +126,16 @@
         </template>
       </ArtTableHeader>
 
+      <ElAlert
+        v-if="listFailed && !loading"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton link data-gate-action="query" @click="loadPage()">
+          {{ $t('common.session.retry') }}
+        </ElButton>
+      </ElAlert>
       <div class="holiday-table-scroll">
         <ElTable
           v-loading="loading"
@@ -210,7 +220,7 @@
             </template>
           </ElTableColumn>
           <template #empty>
-            <span>{{ $t('pages.system.holiday.empty') }}</span>
+            <span v-if="!loading && !listFailed">{{ $t('pages.system.holiday.empty') }}</span>
           </template>
         </ElTable>
       </div>
@@ -328,7 +338,8 @@
     background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
   }))
 
-  const loading = ref(false)
+  const loading = ref(true)
+  const listFailed = ref(false)
   const saving = ref(false)
   const importing = ref(false)
   const checking = ref(false)
@@ -467,6 +478,7 @@
   let listRequest = 0
   const loadPage = async (pageNum?: number): Promise<void> => {
     const request = ++listRequest
+    listFailed.value = false
     if (typeof pageNum === 'number') page.pageNum = pageNum
     loading.value = true
     try {
@@ -481,7 +493,7 @@
       rows.value = resp?.records ?? []
       page.total = Number(resp?.totalRow ?? resp?.total ?? 0)
     } catch {
-      /* http 拦截器已弹错 */
+      if (request === listRequest) listFailed.value = true
     } finally {
       if (request === listRequest) loading.value = false
     }
@@ -615,11 +627,12 @@
   }
 
   onMounted(async () => {
+    void loadPage(1)
     const years = await fetchHolidayPresetYears().catch(() => [2025, 2026])
     if (Array.isArray(years) && years.length) {
       presetYears.value = years
     }
-    await Promise.all([loadPage(1), runCheckAndOffset()])
+    await runCheckAndOffset()
   })
 
   onDeactivated(() => {

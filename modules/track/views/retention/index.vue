@@ -49,7 +49,7 @@
       </ElAlert>
       <ArtEmptyState
         scene="empty-chart"
-        v-else-if="!searched"
+        v-else-if="!loading && !searched"
         :description="$t('pages.track.retention.emptyPrompt')"
       />
       <ArtEmptyState

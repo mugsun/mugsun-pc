@@ -9,7 +9,7 @@
     :close-on-click-modal="false"
     :before-close="beforeClose"
   >
-    <ElForm label-width="auto" :label-position="narrow ? 'top' : 'right'">
+    <ElForm label-width="auto" :label-position="narrow ? 'top' : 'right'" :disabled="saving">
       <ElFormItem :label="$t('pages.system.tenant.captchaEnabled')">
         <ElSwitch v-model="enabled" />
       </ElFormItem>
@@ -82,10 +82,12 @@
     tenantCaptchaWarning
   } from '@/utils/captcha/tenantTypes'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import type { CaptchaTenantRow } from './tenantTypes'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
 
   defineOptions({ name: 'TenantCaptchaDialog' })
 
-  const props = defineProps<{ visible: boolean; row: Record<string, any> | null }>()
+  const props = defineProps<{ visible: boolean; row: CaptchaTenantRow | null }>()
   const emit = defineEmits<{ 'update:visible': [boolean]; saved: [] }>()
   const { t } = useI18n()
   // 窄屏（≤768px）标签放到上方。注意：utils/form/responsive 的 xs 是 <768px，
@@ -101,12 +103,16 @@
   const types = ref<string[]>([])
   const warning = ref('')
 
-  const { markClean, beforeClose } = useFormDirtyGuard(
+  const dirtyGuard = useFormDirtyGuard(
     () => ({
       enabled: enabled.value,
       types: [...types.value].sort()
     }),
     { enabled: () => props.visible }
+  )
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    dialogVisible,
+    dirtyGuard
   )
 
   const handleCancel = () => {
@@ -138,7 +144,9 @@
   watch(
     () => [props.visible, props.row] as const,
     ([v, row]) => {
-      if (!v) clearSaveError() // 关闭弹窗即清掉错误提示
+      beginOpen()
+      saving.value = false
+      clearSaveError()
       if (!v || !row) return
       enabled.value = row.captchaEnabled !== 0
       types.value = parseTenantCaptchaTypes(row.captchaTypes)
@@ -155,7 +163,8 @@
   }
 
   async function save() {
-    if (!props.row) return
+    if (!props.visible || props.row?.id == null || saving.value) return
+    const current = captureOpen()
     clearSaveError() // 再次提交先清掉上一次的错误
     saving.value = true
     const traceId = newTraceId()
@@ -169,12 +178,14 @@
         { traceId }
       )
       emit('saved')
+      if (!current()) return
       markClean()
       warning.value = tenantCaptchaWarning(data)
       if (warning.value) return // 留在弹窗里让管理员看到后端提示
       ElMessage.success(t('pages.system.tenant.captchaSaved'))
       dialogVisible.value = false
     } catch (error) {
+      if (!current()) return
       // 后端原文只打到控制台；弹窗不关、勾选保留
       console.error('[TenantCaptcha] save failed', { traceId, error })
       if (notReachedBackend(error)) {
@@ -185,7 +196,7 @@
       saveErrorId.value = traceId
       liveText.value = saveErrorLead.value + saveErrorIdPart.value
     } finally {
-      saving.value = false
+      if (current()) saving.value = false
     }
   }
 </script>

@@ -99,7 +99,7 @@
       :close-on-click-modal="false"
     >
       <p class="hint">{{ $t('pages.system.apiScope.hint') }}</p>
-      <ElForm ref="formRef" :model="form" label-width="auto">
+      <ElForm :disabled="saving" ref="formRef" :model="form" label-width="auto">
         <ElFormItem
           :label="$t('pages.system.apiScope.name')"
           prop="scopeName"
@@ -214,7 +214,9 @@
             {{ role.roleName }}（{{ role.roleCode }}）
           </ElCheckbox>
         </ElCheckboxGroup>
-        <p v-else-if="!grantLoading" class="hint">{{ $t('pages.system.apiScope.grantEmpty') }}</p>
+        <p v-else-if="!grantLoading" class="hint" role="status">
+          {{ $t('pages.system.apiScope.grantEmpty') }}
+        </p>
       </div>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="cancelGrant">{{ $t('common.cancel') }}</ElButton>
@@ -235,12 +237,13 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import type { ColumnOption } from '@/types/component'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import {
     useGrantEditor,
     useGrantDirtyGuard
   } from '@/views/system/role/modules/role-permission-dialog.vue'
   import type { FormInstance } from 'element-plus'
-  import { computed, watch, onDeactivated, reactive, ref, nextTick } from 'vue'
+  import { computed, watch, onDeactivated, reactive, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessageBox } from 'element-plus'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
@@ -299,9 +302,14 @@
     remark: ''
   })
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+  const dirtyGuard = useFormDirtyGuard(() => form, {
     enabled: editOpen
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    editOpen,
+    dirtyGuard,
+    formRef
+  )
   // 表单提交由业务逻辑关闭，取消与弹窗关闭按钮共用放弃确认。
   const editVisible = computed({
     get: () => editOpen.value,
@@ -427,11 +435,14 @@
     form.remark = row?.remark ?? ''
     markClean()
     editOpen.value = true
-    nextTick(() => formRef.value?.clearValidate())
+    saving.value = false
+    beginOpen()
   }
 
   async function save() {
-    if (!(await formRef.value?.validate().catch(() => false))) return
+    if (!editOpen.value || saving.value) return
+    const current = captureOpen()
+    if (!(await formRef.value?.validate().catch(() => false)) || !current()) return
     if (saving.value) return
     saving.value = true
     try {
@@ -444,12 +455,13 @@
         status: form.status,
         remark: form.remark.trim()
       })
+      if (!current()) return
       editOpen.value = false
       await (form.id ? refreshUpdate() : refreshCreate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      saving.value = false
+      if (current()) saving.value = false
     }
   }
 

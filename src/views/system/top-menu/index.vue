@@ -90,7 +90,7 @@
       align-center
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" label-width="auto">
+      <ElForm :disabled="saving" ref="formRef" :model="form" label-width="auto">
         <ElFormItem
           :label="$t('pages.system.topMenu.name')"
           prop="name"
@@ -213,7 +213,9 @@
         </div>
         <div class="art-tree-panel__body grant-tree-body">
           <ElTree
+            v-if="tree.length"
             :key="generation"
+            :aria-label="$t('pages.system.menu.fields.menuName')"
             ref="treeRef"
             class="grant-tree"
             :data="tree"
@@ -225,6 +227,7 @@
             :props="{ label: 'menuName', children: 'children' }"
             @check="syncGrantCount"
           />
+          <p v-else-if="!grantLoading" role="status">{{ $t('common.noData') }}</p>
         </div>
       </div>
       <template #footer>
@@ -236,7 +239,7 @@
             data-gate-action="edit"
             type="primary"
             :loading="granting"
-            :disabled="!canGrant"
+            :disabled="!canGrant || !tree.length"
             @click="submitGrant"
             >{{ $t('common.confirm') }}</ElButton
           >
@@ -250,12 +253,13 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import type { ColumnOption } from '@/types/component'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import {
     useGrantEditor,
     useGrantDirtyGuard
   } from '@/views/system/role/modules/role-permission-dialog.vue'
   import type { FormInstance, TreeInstance } from 'element-plus'
-  import { computed, nextTick, onDeactivated, reactive, ref, watch } from 'vue'
+  import { computed, onDeactivated, reactive, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
@@ -293,9 +297,14 @@
   const editOpen = ref(false)
   const formRef = ref<FormInstance>()
   const form = reactive({ id: '', name: '', code: '', icon: '', path: '', sort: 0 })
-  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+  const dirtyGuard = useFormDirtyGuard(() => form, {
     enabled: editOpen
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    editOpen,
+    dirtyGuard,
+    formRef
+  )
   // 表单提交由业务逻辑关闭，取消与弹窗关闭按钮共用放弃确认。
   const editVisible = computed({
     get: () => editOpen.value,
@@ -473,11 +482,15 @@
     form.sort = row?.sort ?? 0
     markClean()
     editOpen.value = true
-    nextTick(() => formRef.value?.clearValidate())
+    saving.value = false
+    beginOpen()
   }
 
   const submit = async () => {
-    if (!(await formRef.value?.validate().catch(() => false))) return
+    if (!editOpen.value || saving.value) return
+    const current = captureOpen()
+    if (!(await formRef.value?.validate().catch(() => false)) || !current()) return
+    if (saving.value) return
     saving.value = true
     try {
       await fetchSaveTopMenu({
@@ -488,13 +501,14 @@
         path: form.path.trim(),
         sort: form.sort
       })
+      if (!current()) return
       editOpen.value = false
       await (form.id ? refreshUpdate() : refreshCreate())
       await topMenuStore.load()
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {
-      saving.value = false
+      if (current()) saving.value = false
     }
   }
 

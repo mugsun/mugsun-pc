@@ -34,6 +34,7 @@
       />
       <div class="running-table-wrap">
         <ElTable v-loading="loading" :data="rows" height="100%">
+          <template v-if="loading" #empty><span aria-hidden="true" /></template>
           <ElTableColumn
             type="index"
             :label="$t('table.column.index')"
@@ -151,10 +152,20 @@
 
 <script setup lang="ts">
   import type { FlowTask } from '@/api/system-manage'
-  import { computed, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import {
+    computed,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    reactive,
+    ref,
+    watch
+  } from 'vue'
+  import { createFlowActionLock } from '../flow-center/composables/createFlowActionLock'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
-  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { ElMessage } from 'element-plus'
   import { formatTableTime } from '@/utils/date'
   import {
     fetchFlowRunning,
@@ -173,7 +184,7 @@
   const instanceId = ref('')
   const flowCode = ref('')
   const rows = ref<FlowTask[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const visible = ref(false)
   const saving = ref(false)
   const currentId = ref('')
@@ -185,23 +196,39 @@
     ]
   }))
 
+  const lockInstance = createFlowActionLock()
+  let active = true
+  let pageSeq = 0
+  let loadSeq = 0
+  let stopSeq = 0
+  watch(
+    visible,
+    () => {
+      stopSeq++
+      saving.value = false
+    },
+    { flush: 'sync' }
+  )
+
   async function load() {
+    if (!active) return
     const cleanId = instanceId.value.trim()
     if (cleanId && !/^\d{1,20}$/.test(cleanId)) {
       ElMessage.warning(t('pages.system.flowRunning.instancePlaceholder'))
       return
     }
+    const seq = ++loadSeq
     loading.value = true
     try {
-      rows.value =
-        (await fetchFlowRunning({
-          instanceId: cleanId || undefined,
-          flowCode: flowCode.value.trim() || undefined
-        })) || []
+      const result = await fetchFlowRunning({
+        instanceId: cleanId || undefined,
+        flowCode: flowCode.value.trim() || undefined
+      })
+      if (seq === loadSeq) rows.value = result || []
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 
@@ -211,54 +238,76 @@
     load()
   }
 
-  async function suspend(row: FlowTask) {
+  async function changeActivity(row: FlowTask, suspend: boolean) {
+    if (!active) return
+    const id = String(row.instanceId)
+    const release = lockInstance(id)
+    if (!release) return
+    const seq = pageSeq
     try {
-      await fetchSuspendRunningFlow(String(row.instanceId))
-      ElMessage.success(t('pages.system.flowRunning.suspendedOk'))
+      if (suspend) await fetchSuspendRunningFlow(id)
+      else await fetchResumeRunningFlow(id)
+      if (seq !== pageSeq) return
+      ElMessage.success(
+        suspend ? t('pages.system.flowRunning.suspendedOk') : t('pages.system.flowRunning.resumed')
+      )
       await load()
     } catch {
       /* http 拦截器已弹错 */
+    } finally {
+      release()
     }
   }
 
-  async function resume(row: FlowTask) {
-    try {
-      await fetchResumeRunningFlow(String(row.instanceId))
-      ElMessage.success(t('pages.system.flowRunning.resumed'))
-      await load()
-    } catch {
-      /* http 拦截器已弹错 */
-    }
-  }
+  const suspend = (row: FlowTask) => changeActivity(row, true)
+  const resume = (row: FlowTask) => changeActivity(row, false)
 
   function openStop(row: FlowTask) {
+    if (!active || saving.value) return
     currentId.value = String(row.instanceId)
     form.reason = ''
     visible.value = true
   }
 
   async function stop() {
-    if (!formRef.value || saving.value) return
-    await formRef.value.validate(async (valid) => {
-      if (!valid) return
-      saving.value = true
-      try {
-        await fetchStopRunningFlow(currentId.value, form.reason)
+    if (!active || !visible.value || !formRef.value || saving.value) return
+    const id = currentId.value
+    const seq = stopSeq
+    const ticket = lockInstance.prepare(id, () => seq === stopSeq)
+    if (!ticket) return
+    saving.value = true
+    try {
+      const valid = await formRef.value.validate()
+      if (!valid || !ticket.begin()) return
+      await fetchStopRunningFlow(id, form.reason)
+      if (seq === stopSeq) {
         visible.value = false
         ElMessage.success(t('pages.system.flowRunning.terminated'))
-        await load()
-      } catch {
-        /* http 拦截器已弹错 */
-      } finally {
-        saving.value = false
       }
-    })
+      await load()
+    } catch {
+      /* 表单或请求层已提供反馈 */
+    } finally {
+      ticket.release()
+      if (seq === stopSeq) saving.value = false
+    }
   }
 
   onMounted(load)
-  onDeactivated(() => {
+  function invalidate() {
+    active = false
+    pageSeq++
+    loadSeq++
+    stopSeq++
+    loading.value = false
     visible.value = false
-    ElMessageBox.close()
+  }
+  onBeforeUnmount(invalidate)
+  onDeactivated(invalidate)
+  onActivated(() => {
+    if (active) return
+    active = true
+    void load()
   })
 </script>
 

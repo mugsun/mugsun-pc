@@ -1,6 +1,7 @@
 import {
   collectControlBodyNodeIds,
   findLooseFlowNodes,
+  flowNodeType,
   validateControlNode,
   type FlowNodeLike
 } from './flowControl'
@@ -50,7 +51,7 @@ const requiredFields = new Map(
   })
 )
 const builtins = ['input', 'query', 'sys', 'item', 'index', 'user', 'context', 'env']
-const nodeType = (node: FlowNodeLike) => String(node.data?.type ?? '').toLowerCase()
+const nodeType = (node: FlowNodeLike) => flowNodeType(node.data?.type)
 
 function declaredVariables(nodes: FlowNodeLike[]) {
   const names = new Set(builtins)
@@ -70,7 +71,10 @@ function declaredVariables(nodes: FlowNodeLike[]) {
 // A reference can also occur inside nested request parameters or a list of messages.
 function references(data: unknown, visit: (field: string, name: string) => void) {
   const seen = new WeakSet<object>()
-  function scan(value: unknown, path: string) {
+  // 导入的 DSL 可能很深，用显式栈并保持原有的字段诊断顺序。
+  const stack = [{ value: data, path: '' }]
+  while (stack.length) {
+    const { value, path } = stack.pop()!
     if (typeof value === 'string') {
       const roots = new Set<string>()
       for (const match of value.matchAll(/\{\{\s*([\w-]+)(?:\.[\w-]+)*\s*\}\}/g)) {
@@ -79,24 +83,27 @@ function references(data: unknown, visit: (field: string, name: string) => void)
       for (const name of roots) visit(path, name)
     } else if (value && typeof value === 'object' && !seen.has(value)) {
       seen.add(value)
-      for (const [key, child] of Object.entries(value)) scan(child, path ? path + '.' + key : key)
+      const entries = Object.entries(value)
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const [key, child] = entries[i]
+        stack.push({ value: child, path: path ? path + '.' + key : key })
+      }
     }
   }
-  scan(data, '')
 }
 
 // Only edges to the current (grey) path close a cycle. A shared DAG tail is already black.
-function cycleEntries(graph: Map<string, string[]>) {
+function cycleEntries(graph: Map<string, Set<string>>) {
   const color = new Map<string, 'grey' | 'black'>()
   const reported = new Set<string>()
   const entries: string[] = []
-  for (const id of graph.keys()) {
+  for (const [id, targets] of graph) {
     if (color.has(id)) continue
-    const stack = [{ id, index: 0 }]
+    const stack = [{ id, targets: targets.values() }]
     color.set(id, 'grey')
     while (stack.length) {
       const frame = stack[stack.length - 1]
-      const next = graph.get(frame.id)?.[frame.index++]
+      const next = frame.targets.next().value
       if (next === undefined) {
         color.set(frame.id, 'black')
         stack.pop()
@@ -112,7 +119,7 @@ function cycleEntries(graph: Map<string, string[]>) {
         reported.add(key)
       } else if (!color.has(next)) {
         color.set(next, 'grey')
-        stack.push({ id: next, index: 0 })
+        stack.push({ id: next, targets: graph.get(next)!.values() })
       }
     }
   }
@@ -120,15 +127,26 @@ function cycleEntries(graph: Map<string, string[]>) {
 }
 
 export function validateWorkflowGraph(
-  nodes: FlowNodeLike[],
-  edges: { source: string; target: string }[],
+  rawNodes: FlowNodeLike[],
+  rawEdges: { source: string; target: string }[],
   resolveLabel: (node: FlowNodeLike) => string
 ): WorkflowValidationReport {
   const issues: WorkflowDiagnosticIssue[] = []
+  const nodes = Array.isArray(rawNodes)
+    ? rawNodes.filter((node) => typeof node?.id === 'string' && node.id.trim().length > 0)
+    : []
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  const graph = new Map(nodes.map(({ id }) => [id, [] as string[]]))
-  const links = edges.filter(({ source, target }) => byId.has(source) && byId.has(target))
-  for (const { source, target } of links) graph.get(source)?.push(target)
+  const graph = new Map(nodes.map(({ id }) => [id, new Set<string>()]))
+  const links = Array.isArray(rawEdges)
+    ? rawEdges.filter((edge) => byId.has(edge?.source) && byId.has(edge?.target))
+    : []
+  for (const { source, target } of links) graph.get(source)?.add(target)
+  // 控制节点也会进入无画布连线的 body，回指控制节点的边同样能形成环。
+  for (const node of nodes) {
+    for (const id of collectControlBodyNodeIds([node])) {
+      if (byId.has(id)) graph.get(node.id)?.add(id)
+    }
+  }
   function add(
     code: WorkflowIssueCode,
     severity: WorkflowIssueSeverity,
@@ -162,7 +180,10 @@ export function validateWorkflowGraph(
   for (const node of nodes) {
     const type = nodeType(node)
     const field = requiredFields.get(type)
-    if (field && !String(node.data?.[field] ?? '').trim()) {
+    const value = field && node.data?.[field]
+    const present =
+      typeof value === 'string' ? value.trim() : field === 'knowledgeId' && Number.isFinite(value)
+    if (field && !present) {
       add('MISSING_REQUIRED_INPUT', 'error', node, field, { field })
     }
     if (type === 'foreach' || type === 'parallel') {

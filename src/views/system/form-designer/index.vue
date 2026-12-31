@@ -21,7 +21,8 @@
 
     <!-- 新建表单 -->
     <ElDialog
-      v-model="createVisible"
+      v-model="createOpen"
+      :before-close="beforeCreateClose"
       :title="$t('pages.system.formDesigner.createForm')"
       width="min(500px, 94vw)"
       align-center
@@ -70,6 +71,7 @@
     <!-- 设计器 -->
     <ElDialog
       v-model="designerVisible"
+      :before-close="beforeDesignerClose"
       :title="$t('pages.system.formDesigner.designerTitle', { name: designTarget?.name || '' })"
       fullscreen
       class="fd-designer-dialog"
@@ -121,7 +123,7 @@
         </div>
       </div>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="designerVisible = false">{{
+        <ElButton data-gate-ignore="shell" @click="cancelDesigner">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton
@@ -152,6 +154,7 @@
     <!-- 填报（运行时渲染） -->
     <ElDialog
       v-model="fillVisible"
+      :before-close="beforeFillClose"
       :title="$t('pages.system.formDesigner.fillTitle', { name: fillTarget?.name || '' })"
       width="min(720px, 94vw)"
       align-center
@@ -179,6 +182,7 @@
             :key="fill.seq.value"
             :rule="fill.data.value.rule"
             :option="fill.data.value.option"
+            @change="fill.data.value.change"
             @submit="fill.data.value.submit"
           />
         </div>
@@ -208,6 +212,7 @@
     nextTick,
     onDeactivated,
     onMounted,
+    onActivated,
     onBeforeUnmount,
     reactive,
     ref,
@@ -229,6 +234,8 @@
     readFormDraft,
     useFormDraftPersistence
   } from './composables/useFormDraftPersistence'
+  import { useDesignerSessionGuard } from './composables/useDesignerSessionGuard'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
   import { cloneFormValue } from '@/utils/form/deepClone'
 
@@ -296,9 +303,29 @@
   const designerConfig = { showAi: false }
 
   // 新建
-  const createVisible = ref(false)
+  const createOpen = ref(false)
   const createRef = ref<FormInstance>()
   const createForm = reactive({ name: '', formKey: '', remark: '' })
+  const createGuard = useFormDirtyGuard(createForm, {
+    enabled: createOpen,
+    watchRouteLeave: true
+  })
+  const beforeCreateClose = async (done: () => void) => {
+    const seq = createSeq
+    if (creating.value || !(await createGuard.confirmDiscard())) return
+    if (seq === createSeq && !creating.value) done()
+  }
+  // The footer requests dismissal. Successful writes and teardown close directly.
+  const createVisible = computed({
+    get: () => createOpen.value,
+    set: (visible: boolean) => {
+      if (visible) createOpen.value = true
+      else
+        void beforeCreateClose(() => {
+          createOpen.value = false
+        })
+    }
+  })
   const createRules = computed<FormRules>(() => ({
     name: [
       {
@@ -406,6 +433,16 @@
   }
   const drafts = useFormDraftPersistence(designReady, captureDesign)
   const { pending: pendingDraft, recoveryDiff, state: draftState } = drafts
+  const { beforeDesignerClose, cancelDesigner } = useDesignerSessionGuard({
+    visible: designerVisible,
+    ready: designReady,
+    saving: designSaving,
+    conflict: designConflict,
+    seq: design.seq,
+    drafts,
+    save: () => saveDesign()
+  })
+
   function resetTools() {
     drafts.reset()
     report.value = undefined
@@ -484,41 +521,21 @@
       ElMessage.error(t('common.session.invalidForm'))
     }
   }
-  function handleSaveKey(event: KeyboardEvent) {
-    if (
-      !designerVisible.value ||
-      !designReady.value ||
-      !(event.ctrlKey || event.metaKey) ||
-      event.altKey ||
-      event.isComposing ||
-      event.key.toLowerCase() !== 's'
-    )
-      return
-    if (pendingDraft.value) {
-      event.preventDefault()
-      return
-    }
-    if (designSaving.value || designConflict.value) return
-    event.preventDefault()
-    if (!event.repeat) void saveDesign()
-  }
-  watch(
-    designReady,
-    (ready, _, cleanup) => {
-      if (!ready) return
-      window.addEventListener('keydown', handleSaveKey)
-      cleanup(() => window.removeEventListener('keydown', handleSaveKey))
-    },
-    { flush: 'sync' }
-  )
-
   const fillVisible = ref(false)
   const fillTarget = shallowRef<FormTarget>()
   const fillSubmitting = ref(false)
   const fill = useAsyncSession<
-    Definition & { submit: (data: Record<string, unknown>) => Promise<void> },
+    Definition & { change: () => void; submit: (data: Record<string, unknown>) => Promise<void> },
     FormTarget['id']
   >()
+
+  const fillChanged = ref(false)
+  const fillGuard = useFormDirtyGuard(fillChanged, { enabled: fillVisible, watchRouteLeave: true })
+  const beforeFillClose = async (done: () => void) => {
+    const seq = fill.seq.value
+    if (fillSubmitting.value || !(await fillGuard.confirmDiscard())) return
+    if (seq === fill.seq.value && !fillSubmitting.value) done()
+  }
 
   const recordsVisible = ref(false)
   const recordsTarget = shallowRef<FormTarget>()
@@ -561,6 +578,8 @@
   )
   let createSeq = 0
   let listSeq = 0
+  let pageSeq = 0
+  let reloadOnActivate = false
   const loadData = async (): Promise<void> => {
     const seq = ++listSeq
     loading.value = true
@@ -597,9 +616,14 @@
   }
 
   onMounted(loadData)
+  onActivated(() => {
+    if (!reloadOnActivate) return
+    reloadOnActivate = false
+    void loadData()
+  })
 
   const closeDialogs = (): void => {
-    createVisible.value = false
+    createOpen.value = false
     designerVisible.value = false
     fillVisible.value = false
     recordsVisible.value = false
@@ -611,7 +635,8 @@
     fillVisible.value = false
     recordsVisible.value = false
     Object.assign(createForm, { name: '', formKey: '', remark: '' })
-    createVisible.value = true
+    createGuard.markClean()
+    createOpen.value = true
   }
 
   const creating = ref(false)
@@ -624,10 +649,12 @@
     },
     { flush: 'sync' }
   )
-  onBeforeUnmount(() => {
+  const invalidatePage = () => {
+    pageSeq++
     createSeq++
     listSeq++
-  })
+  }
+  onBeforeUnmount(invalidatePage)
   const submitCreate = async (): Promise<void> => {
     if (!createVisible.value || !createRef.value || creating.value) return
     const seq = createSeq
@@ -641,7 +668,7 @@
       pagination.current = 1
       await loadData()
       if (seq !== createSeq) return
-      createVisible.value = false
+      createOpen.value = false
       const row = tableData.value.find((f) => f.formKey === key)
       if (row) void openDesigner(row)
     } catch {
@@ -652,7 +679,7 @@
   }
 
   const openDesigner = (row: Partial<FormTarget>) => {
-    createVisible.value = fillVisible.value = recordsVisible.value = false
+    createOpen.value = fillVisible.value = recordsVisible.value = false
     const target = snapshot(row)
     drafts.sync()
     resetTools()
@@ -735,8 +762,10 @@
   }
 
   const openFill = (row: Partial<FormTarget>) => {
-    createVisible.value = designerVisible.value = recordsVisible.value = false
+    createOpen.value = designerVisible.value = recordsVisible.value = false
     const target = snapshot(row)
+    fillChanged.value = false
+    fillGuard.markClean(false)
     fillTarget.value = target
     fillVisible.value = true
     fillSubmitting.value = false
@@ -765,7 +794,10 @@
           if (seq === fill.seq.value) fillSubmitting.value = false
         }
       }
-      return { ...definition, submit }
+      const change = () => {
+        if (seq === fill.seq.value && fillVisible.value) fillChanged.value = true
+      }
+      return { ...definition, change, submit }
     })
   }
   const retryFill = () => {
@@ -798,7 +830,7 @@
   }
 
   const openRecords = async (row: FormRow): Promise<void> => {
-    createVisible.value = false
+    createOpen.value = false
     designerVisible.value = false
     fillVisible.value = false
     recordsTarget.value = snapshot(row)
@@ -808,6 +840,7 @@
   }
 
   const remove = (row: FormRow): void => {
+    const seq = pageSeq
     ElMessageBox.confirm(
       t('pages.system.formDesigner.removeConfirm', { name: row.name }),
       t('pages.system.formDesigner.removeTitle'),
@@ -818,13 +851,18 @@
       }
     )
       .then(async () => {
+        if (seq !== pageSeq) return
         await fetchRemoveForm(row.id)
-        loadData()
+        if (seq === pageSeq) void loadData()
       })
       .catch(() => {})
   }
 
-  onDeactivated(closeDialogs)
+  onDeactivated(() => {
+    invalidatePage()
+    reloadOnActivate = true
+    closeDialogs()
+  })
 </script>
 
 <style scoped lang="scss">

@@ -22,7 +22,7 @@ import {
   computed,
   watch,
   onMounted,
-  onUnmounted,
+  onScopeDispose,
   nextTick,
   readonly,
   getCurrentInstance
@@ -228,6 +228,7 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
   const data = ref<TRecord[]>([])
   let abortController: AbortController | null = null
   let requestSeq = 0
+  let disposed = false
   let cacheCleanupTimer: NodeJS.Timeout | null = null
 
   const searchParams = reactive(
@@ -518,6 +519,7 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
 
   const startFetch = (params?: Partial<TParams>, useCache?: boolean) => {
     const seq = ++requestSeq
+    if (disposed) return { seq, result: Promise.resolve() }
     return { seq, result: fetchData(params, useCache) }
   }
 
@@ -666,6 +668,7 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
   }
 
   const getData = async (params?: Partial<TParams>): Promise<ApiResponse<TRecord> | void> => {
+    debouncedGetDataByPage.cancel()
     try {
       return await startFetch(params).result
     } catch {
@@ -674,6 +677,7 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
   }
 
   const getDataByPage = async (params?: Partial<TParams>): Promise<ApiResponse<TRecord> | void> => {
+    if (disposed) return
     pagination.current = 1
     ;(searchParams as Record<string, unknown>)[pageKey] = 1
 
@@ -690,6 +694,7 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
   const debouncedGetDataByPage = createSmartDebounce(getDataByPage, debounceTime)
 
   const resetSearchParams = async (): Promise<void> => {
+    if (disposed) return
     debouncedGetDataByPage.cancel()
 
     const paramsRecord = searchParams as Record<string, unknown>
@@ -713,17 +718,21 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
 
     if (resetFormCallback) {
       await nextTick()
-      resetFormCallback()
+      if (!disposed) resetFormCallback()
     }
   }
 
   const invalidateRequest = () => {
     requestSeq++
     abortController?.abort()
+    abortController = null
+    if (loadingState.value === 'loading') loadingState.value = 'idle'
   }
 
   // 替换搜索参数：适用于表单查询，避免旧字段残留
   const replaceSearchParams = (params?: Partial<TParams>): void => {
+    if (disposed) return
+    debouncedGetDataByPage.cancel()
     invalidateRequest()
     const paramsRecord = searchParams as Record<string, unknown>
     const currentSize = pagination.size || ((paramsRecord[sizeKey] as number) ?? 10)
@@ -747,10 +756,8 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
     pagination.size = currentSize
   }
 
-  let isCurrentChanging = false
-
   const handleSizeChange = async (newSize: number): Promise<void> => {
-    if (newSize <= 0) return
+    if (disposed || !Number.isSafeInteger(newSize) || newSize <= 0) return
 
     debouncedGetDataByPage.cancel()
 
@@ -766,33 +773,22 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
   }
 
   const handleCurrentChange = async (newCurrent: number): Promise<void> => {
-    if (newCurrent <= 0) return
-
-    if (isCurrentChanging) {
-      return
-    }
+    if (disposed || !Number.isSafeInteger(newCurrent) || newCurrent <= 0) return
 
     if (pagination.current === newCurrent) {
       logger.log('分页页码未变化，跳过请求')
       return
     }
 
-    try {
-      isCurrentChanging = true
-
-      const paramsRecord = searchParams as Record<string, unknown>
-      pagination.current = newCurrent
-      if (paramsRecord[pageKey] !== newCurrent) {
-        paramsRecord[pageKey] = newCurrent
-      }
-
-      await getData()
-    } finally {
-      isCurrentChanging = false
-    }
+    // 同页已在上方去重。快速连续翻页由 startFetch 取消旧请求并忽略迟到的响应。
+    debouncedGetDataByPage.cancel()
+    pagination.current = newCurrent
+    ;(searchParams as Record<string, unknown>)[pageKey] = newCurrent
+    await getData()
   }
 
   const refreshCreate = async (): Promise<void> => {
+    if (disposed) return
     debouncedGetDataByPage.cancel()
     pagination.current = 1
     ;(searchParams as Record<string, unknown>)[pageKey] = 1
@@ -811,7 +807,8 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
     // 响应可能把当前页夹到新的末页，比较查询条件时排除页码。
     const filters = () => hash({ ...params, [pageKey]: undefined })
     const originalFilters = filters()
-    const isCurrent = (seq: number) => seq === requestSeq && filters() === originalFilters
+    const isCurrent = (seq: number) =>
+      !disposed && seq === requestSeq && filters() === originalFilters
 
     clearCache(CacheInvalidationStrategy.CLEAR_CURRENT, '删除数据')
     // 这里必须保留刷新失败，让调用方看到原始错误，也禁止在失败时错误回退页码。
@@ -883,7 +880,8 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
     })
   }
 
-  onUnmounted(() => {
+  onScopeDispose(() => {
+    disposed = true
     cancelRequest()
     if (cache) {
       cache.clear()
@@ -929,7 +927,10 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
     /** 加载数据 */
     fetchData: getData,
     /** 获取数据 */
-    getData: getDataByPage,
+    getData: (params?: Partial<TParams>) => {
+      debouncedGetDataByPage.cancel()
+      return getDataByPage(params)
+    },
     /** 获取数据（防抖） */
     getDataDebounced: debouncedGetDataByPage,
     /** 清空数据 */

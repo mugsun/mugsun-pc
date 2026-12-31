@@ -1,8 +1,26 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, type Ref } from 'vue'
 import { isCanceledError } from '@/utils/sys/error-handle'
 import { newTraceId } from '../shared/traceId'
 
-type FetchPage = (params: Record<string, any>, opts: { traceId: string }) => Promise<any>
+export type McpRow = {
+  id: string | number
+  name?: string
+  description?: string
+  protocolType?: string
+  category?: string
+  sseUrl?: string
+  command?: string
+  envJson?: string
+  status?: number
+  lockFlag?: number
+  defaultFlag?: number
+  toolCount?: unknown
+  toolsJson?: unknown
+}
+type FetchPage = (
+  params: Record<string, unknown>,
+  opts: { traceId: string }
+) => Promise<{ records?: McpRow[] }>
 
 /**
  * MCP 工具列表的加载状态：
@@ -19,12 +37,17 @@ export function useMcpList(deps: {
   t: (key: string, named?: Record<string, unknown>) => string
 }) {
   const { fetchPage, category, keyword, t } = deps
-  const records = ref<any[]>([])
+  const records = ref<McpRow[]>([])
   const loading = ref(false)
   /** 错误编号；null 表示没有错误 */
   const loadError = ref<string | null>(null)
   const liveText = ref('')
   let seq = 0
+  let disposed = false
+  onScopeDispose(() => {
+    disposed = true
+    invalidate()
+  })
 
   /**
    * 错误文案拆成两段渲染：「消息 + 分隔符」和「编号段」，编号段在页面上整段换行，
@@ -47,6 +70,7 @@ export function useMcpList(deps: {
   }
 
   async function reload(): Promise<void> {
+    if (disposed) return
     const mine = ++seq
     const traceId = newTraceId()
     loading.value = true

@@ -22,6 +22,7 @@
       class="ai-drawer"
       :class="{ 'is-resizing': resizing }"
       @update:model-value="$emit('update:visible', $event)"
+      @opened="openedSeq++"
       @closed="fabRef?.focus()"
     >
       <div class="ai-drawer__wrap">
@@ -40,6 +41,7 @@
           :is="AiDrawerChat"
           v-if="visible"
           :key="chatKey"
+          :opened-seq="openedSeq"
           :fullscreen="isFullscreen"
           :can-fullscreen="!forcedFullscreen"
           @toggle-fullscreen="fullscreen = !fullscreen"
@@ -176,6 +178,7 @@
   }
   const AiDrawerChat = shallowRef(createChat())
   const chatKey = ref(0)
+  const openedSeq = ref(0)
   /**
    * 抽屉关闭或卸载：作废进行中的加载（超时不再刷新页面、不计失败）。
    * 还没加载成功时换一个新的异步组件，下次打开重新加载。

@@ -101,9 +101,11 @@ export function useSceneDocument(
   let sceneListSeq = 0
 
   const loadScenes = async (): Promise<void> => {
+    if (!lifetime.alive() || !runtime.workspaceActive) return
     const seq = ++sceneListSeq
     const page = await fetchGisScenePage({ pageNum: 1, pageSize: 50 })
-    if (seq === sceneListSeq) scenes.value = page?.records ?? []
+    if (seq === sceneListSeq && lifetime.alive() && runtime.workspaceActive)
+      scenes.value = Array.isArray(page?.records) ? page.records : []
   }
 
   const cancelSceneLoad = () => {
@@ -233,6 +235,7 @@ export function useSceneDocument(
     saving.value = true
     try {
       const saved = await fetchSaveGisScene(snapshot)
+      if (!lifetime.alive()) return
       if (sceneDocument.value === doc) {
         doc.savedRevision = revision
         if (doc.id == null && saved.id != null) {
@@ -378,6 +381,14 @@ export function useSceneDocument(
       if (!runtime.olMap || next === null) return
       void applyRouteQuery(previous !== null)
     }
+  )
+
+  watch(
+    () => runtime.workspaceActive,
+    (active) => {
+      if (!active) ++sceneListSeq
+    },
+    { flush: 'sync' }
   )
 
   onBeforeUnmount(() => {

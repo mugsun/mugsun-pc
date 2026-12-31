@@ -167,6 +167,7 @@
     fetchTenantPackageList
   } from '@/api/system-manage'
   import TenantDialog from './modules/tenant-dialog.vue'
+  import type { TenantDialogForm, TenantPackage, TenantRow } from './modules/tenantTypes'
   import TenantQuota from './modules/tenant-quota.vue'
   import { expiryHealth, type ExpiryTime } from './modules/tenantHealthUtils'
   import { useIntervalFn } from '@vueuse/core'
@@ -241,12 +242,12 @@
   ])
 
   const tableRef = ref<{ elTableRef?: { clearSelection: () => void } }>()
-  const selectedRows = ref<any[]>([])
+  const selectedRows = ref<TenantRow[]>([])
   const filtering = ref(false)
-  const packages = ref<any[]>([])
+  const packages = ref<TenantPackage[]>([])
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
-  const current = ref<Record<string, any> | null>(null)
+  const current = ref<TenantRow | null>(null)
 
   const toOptionalNumber = (val: unknown): number | undefined => {
     if (val === undefined || val === null || val === '') return undefined
@@ -282,11 +283,11 @@
       minWidth: 80,
       showOverflowTooltip: true
     },
-    { prop: 'packageId', label: t('pages.system.tenant.package'), minWidth: 72, useSlot: true },
+    { prop: 'packageId', label: t('pages.system.tenant.package'), minWidth: 80, useSlot: true },
     {
       prop: 'contactUser',
       label: t('pages.system.tenant.contactUser'),
-      minWidth: 60,
+      minWidth: 70,
       showOverflowTooltip: true,
       useSlot: true
     },
@@ -310,7 +311,7 @@
     {
       prop: 'status',
       label: t('pages.system.tenant.status'),
-      width: 58,
+      width: 62,
       align: 'center',
       headerAlign: 'center',
       useSlot: true
@@ -325,7 +326,7 @@
     {
       prop: 'operation',
       label: t('pages.system.tenant.actions'),
-      width: 212,
+      width: 224,
       useSlot: true
     }
   ]
@@ -377,8 +378,8 @@
     filtering.value ? t('pages.system.tenant.emptySearch') : t('pages.system.tenant.empty')
   )
 
-  const onSelectionChange = (rows: any[]): void => {
-    selectedRows.value = rows
+  const onSelectionChange = (rows: TenantRow[]): void => {
+    selectedRows.value = rows.filter(canSelect)
   }
 
   const clearSelection = (): void => {
@@ -389,8 +390,18 @@
   const packageName = (id: number | string): string =>
     packages.value.find((p) => String(p.id) === String(id))?.name ?? '—'
 
-  const loadPackages = async (): Promise<void> => {
-    packages.value = (await fetchTenantPackageList()) || []
+  let openSeq = 0
+  const loadPackages = async (): Promise<boolean> => {
+    const seq = ++openSeq
+    try {
+      const list = await fetchTenantPackageList()
+      if (seq !== openSeq) return false
+      packages.value = list || []
+      return true
+    } catch {
+      // 请求层已提示错误，禁止用旧套餐列表打开编辑器。
+      return false
+    }
   }
 
   onMounted(() => {
@@ -398,7 +409,7 @@
   })
 
   // ===== 查询栏联动 =====
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
+  const handleSearch = async (params: Record<string, unknown>): Promise<void> => {
     filtering.value = Boolean(params.tenantName || params.tenantCode || params.status !== undefined)
     replaceSearchParams({ ...params })
     await fetchData()
@@ -414,8 +425,9 @@
     await resetSearchParams()
   }
 
-  const openDialog = async (row: Record<string, any> | null): Promise<void> => {
-    await loadPackages()
+  const openDialog = async (row: TenantRow | null): Promise<void> => {
+    if (!(await loadPackages())) return
+    dialogSaving.value = false
     current.value = row
     dialogVisible.value = true
   }
@@ -424,33 +436,52 @@
     void openDialog(null)
   }
 
-  const openEdit = (row: any): void => {
+  const openEdit = (row: TenantRow): void => {
     void openDialog({ ...row })
   }
 
   const captchaVisible = ref(false)
-  const captchaRow = ref<Record<string, any> | null>(null)
-  const openCaptcha = (row: any): void => {
+  const captchaRow = ref<TenantRow | null>(null)
+  const openCaptcha = (row: TenantRow): void => {
     captchaRow.value = { ...row }
     captchaVisible.value = true
   }
 
-  const handleSubmit = async (form: Record<string, any>): Promise<void> => {
+  const handleSubmit = async (form: TenantDialogForm): Promise<void> => {
     if (dialogSaving.value) return
+    const seq = openSeq
     dialogSaving.value = true
     try {
       if (form.id) {
-        await fetchUpdateTenant(form)
+        const payload: Parameters<typeof fetchUpdateTenant>[0] = {
+          id: form.id,
+          tenantName: form.tenantName,
+          contactUser: form.contactUser,
+          contactPhone: form.contactPhone,
+          packageId: form.packageId ?? undefined,
+          expireTime: form.expireTime,
+          accountCount: form.accountCount,
+          status: form.status
+        }
+        await fetchUpdateTenant(payload)
         ElMessage.success(t('pages.system.tenant.msgUpdated'))
-        dialogVisible.value = false
+        if (seq === openSeq) dialogVisible.value = false
         refreshData()
         return
       }
-      const created = await fetchCreateTenant(form)
+      const created = await fetchCreateTenant({
+        tenantName: form.tenantName,
+        contactUser: form.contactUser,
+        contactPhone: form.contactPhone,
+        packageId: form.packageId ?? undefined,
+        expireTime: form.expireTime,
+        accountCount: form.accountCount,
+        status: form.status
+      })
       const code = created?.tenantCode || ''
       const initialPassword = created?.initialPassword || ''
       // 先关新建弹窗再展示口令，避免遮罩叠层挡住运维复制
-      dialogVisible.value = false
+      if (seq === openSeq) dialogVisible.value = false
       refreshData()
       if (initialPassword) {
         await showOneTimeCredentials({
@@ -471,7 +502,7 @@
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {
-      dialogSaving.value = false
+      if (seq === openSeq) dialogSaving.value = false
     }
   }
 
@@ -498,7 +529,8 @@
     }
   }
 
-  const deleteRow = (row: any): void => {
+  const deleteRow = (row: TenantRow): void => {
+    if (row.tenantCode === '000000') return
     void confirmRemove(
       t('pages.system.tenant.confirmDelete', { name: row.tenantName }),
       [row.id],
@@ -507,7 +539,7 @@
   }
 
   const deleteSelected = (): void => {
-    if (!selectedRows.value.length) {
+    if (!selectedRows.value.length || !selectedRows.value.every(canSelect)) {
       ElMessage.warning(t('pages.system.tenant.selectFirst'))
       return
     }
@@ -521,6 +553,8 @@
   }
 
   const closeOverlays = (): void => {
+    openSeq++
+    captchaVisible.value = false
     dialogVisible.value = false
     ElMessageBox.close()
   }
@@ -533,13 +567,17 @@
 </script>
 
 <style scoped>
-  /* 表头不折行：列宽已按英文表头留足 min-width，窄屏横向滚动 */
-  .tenant-table :deep(.el-table__header .cell) {
-    white-space: nowrap;
+  /* 1280px 下长英文表头按单词换行，保持操作列宽度。 */
+  :global(.art-table.tenant-table .el-table .el-table__header th.el-table__cell .cell) {
+    text-overflow: clip;
+    line-height: 1.35;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
-  /* 列多：表头与单元格左右内边距统一 8px；列宽按英文实测，1440 下不横滚 */
-  .tenant-table :deep(.el-table__cell .cell) {
+  /* ArtTable 根节点是 Teleport，表格不带页面的 scoped 属性。 */
+  :global(.tenant-table.el-table .el-table__cell .cell) {
     padding: 0 6px;
   }
 
@@ -560,7 +598,7 @@
   }
 
   /* 到期时间完整显示，不截断 */
-  .tenant-table :deep(.tenant-expire-col .cell) {
+  :global(.tenant-table.el-table .el-table__body .tenant-expire-col .cell) {
     white-space: nowrap;
   }
 

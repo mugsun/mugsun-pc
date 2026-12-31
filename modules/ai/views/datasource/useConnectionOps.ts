@@ -1,8 +1,8 @@
-import { computed, reactive, ref } from 'vue'
+import { getCurrentScope, onScopeDispose, reactive, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
+import { useEditDialog } from './useEditDialog'
 import { useI18n } from 'vue-i18n'
 import {
-  isFormSnapshotDirty,
   normalizeTestOutcome,
   type AiTestResult,
   type ConnectionId,
@@ -15,37 +15,29 @@ export function useConnectionOps(form: Record<string, unknown>, keys: string[]) 
   const removingIds = reactive(new Set<ConnectionId>())
   const outcomes = reactive(new Map<ConnectionId, TestOutcome>())
   const latest = ref<{ id: ConnectionId; name: string; outcome: TestOutcome }>()
-  const saving = ref(false)
-  const baseline = ref<Record<string, unknown>>({})
-  const dirty = computed(() => isFormSnapshotDirty(form, baseline.value, keys))
-  const confirming = ref(false)
+  const editor = useEditDialog(form, keys)
+  const pending = new Map<ConnectionId, number>()
+  let lastTest = 0
+  let disposed = false
+  function invalidateTests() {
+    pending.clear()
+    testingIds.clear()
+    latest.value = undefined
+  }
+  if (getCurrentScope())
+    onScopeDispose(() => {
+      disposed = true
+      invalidateTests()
+      removingIds.clear()
+    })
 
   function busy(id: ConnectionId) {
     return testingIds.has(id) || removingIds.has(id)
   }
-  function resetForm(values: Record<string, unknown>) {
-    for (const key of Object.keys(form)) delete form[key]
-    Object.assign(form, values)
-    baseline.value = { ...form }
-  }
-  async function beforeClose(done: () => void) {
-    if (saving.value || confirming.value) return
-    if (dirty.value) {
-      confirming.value = true
-      try {
-        await ElMessageBox.confirm(t('c5AiRagOps.discard'), t('c5AiRagOps.unsaved'), {
-          type: 'warning'
-        })
-      } catch {
-        return
-      } finally {
-        confirming.value = false
-      }
-    }
-    done()
-  }
   function clearOutcome(id?: ConnectionId) {
     if (id == null) return
+    pending.delete(id)
+    testingIds.delete(id)
     outcomes.delete(id)
     if (latest.value?.id === id) latest.value = undefined
   }
@@ -53,8 +45,11 @@ export function useConnectionOps(form: Record<string, unknown>, keys: string[]) 
     row: { id: ConnectionId; name: string },
     request: () => Promise<AiTestResult | undefined>
   ) {
-    if (busy(row.id)) return
-    testingIds.add(row.id)
+    const { id, name } = row
+    if (disposed || busy(id)) return
+    const ticket = ++lastTest
+    pending.set(id, ticket)
+    testingIds.add(id)
     const start = performance.now()
     try {
       let result: AiTestResult | undefined
@@ -63,15 +58,19 @@ export function useConnectionOps(form: Record<string, unknown>, keys: string[]) 
       } catch (error) {
         result = { success: false, message: error instanceof Error ? error.message : '' }
       }
+      if (pending.get(id) !== ticket || row.id !== id || row.name !== name) return
       const outcome = normalizeTestOutcome(
         result,
         performance.now() - start,
         new Date().toISOString()
       )
-      outcomes.set(row.id, outcome)
-      latest.value = { id: row.id, name: row.name, outcome }
+      outcomes.set(id, outcome)
+      if (ticket === lastTest) latest.value = { id, name, outcome }
     } finally {
-      testingIds.delete(row.id)
+      if (pending.get(id) === ticket) {
+        pending.delete(id)
+        testingIds.delete(id)
+      }
     }
   }
   async function runRemove(
@@ -81,11 +80,13 @@ export function useConnectionOps(form: Record<string, unknown>, keys: string[]) 
     remove: () => Promise<unknown>,
     reload: () => Promise<void>
   ) {
-    if (busy(id)) return
+    if (disposed || busy(id)) return
     removingIds.add(id)
     try {
       await ElMessageBox.confirm(message, title)
+      if (disposed) return
       await remove()
+      if (disposed) return
       clearOutcome(id)
       await reload()
     } catch {
@@ -110,13 +111,10 @@ export function useConnectionOps(form: Record<string, unknown>, keys: string[]) 
     removingIds,
     outcomes,
     latest,
-    saving,
-    dirty,
-    confirming,
+    ...editor,
     busy,
-    resetForm,
-    beforeClose,
     clearOutcome,
+    invalidateTests,
     runTest,
     runRemove,
     statusText,

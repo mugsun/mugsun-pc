@@ -28,7 +28,8 @@
           >
         </div>
       </div>
-      <div v-loading="loading" class="art-card-grid">
+      <AiLoadError v-if="failed" :loading="loading" @retry="reload" />
+      <div v-else v-loading="loading" class="art-card-grid">
         <div v-for="{ row, outcome } in cards" :key="row.id" class="art-resource-card">
           <div class="art-resource-card__head">
             <div class="art-resource-card__icon">
@@ -117,7 +118,7 @@
           </template>
         </ArtEmptyState>
       </div>
-      <div v-if="total > 0" class="art-card-page__pager">
+      <div v-if="!failed && total > 0" class="art-card-page__pager">
         <ElPagination
           v-model:current-page="pageNum"
           :page-size="pageSize"
@@ -182,13 +183,15 @@
   </div>
 </template>
 <script setup lang="ts">
+  import AiLoadError from '../datasource/AiLoadError.vue'
+  import { useLatestRequest } from '../datasource/useLatestRequest'
   import { useConnectionOps } from '../datasource/useConnectionOps'
   import type { VectorRow } from './vectorOps'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance } from 'element-plus'
   import { requiredRule } from '../shared/formRules'
-  import { computed, onMounted, reactive, ref, nextTick } from 'vue'
+  import { computed, onBeforeMount, reactive, ref, nextTick } from 'vue'
   import {
     fetchAiVectorPage,
     fetchRemoveAiVector,
@@ -205,7 +208,8 @@
   }
   const keyword = ref('')
   const searched = ref(false)
-  const loading = ref(false)
+  const list = useLatestRequest()
+  const { loading, failed } = list
   const records = ref<VectorRow[]>([])
   const pageNum = ref(1)
   const pageSize = ref(12)
@@ -219,10 +223,12 @@
     saving,
     dirty,
     confirming,
+    submit,
     busy,
     resetForm,
     beforeClose,
     clearOutcome,
+    invalidateTests,
     runTest,
     runRemove,
     statusText,
@@ -253,52 +259,54 @@
     pageNum.value = 1
     void reload()
   }
+  let lastQuery = ''
   async function reload() {
-    loading.value = true
     const name = keyword.value.trim()
+    const query = JSON.stringify([name, pageNum.value, pageSize.value])
+    if (query !== lastQuery) invalidateTests()
+    lastQuery = query
     searched.value = name.length > 0
-    try {
-      const res = await fetchAiVectorPage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: name || undefined
-      })
-      records.value = (res?.records ?? []).map((row) => ({
-        ...row,
-        name: row.name || String(row.id)
-      }))
-      total.value = res?.totalRow ?? res?.total ?? 0
-    } finally {
-      loading.value = false
-    }
+    return list.load(
+      () =>
+        fetchAiVectorPage({
+          pageNum: pageNum.value,
+          pageSize: pageSize.value,
+          name: name || undefined
+        }),
+      (res) => {
+        records.value = (res?.records ?? []).map((row) => ({
+          ...row,
+          name: row.name || String(row.id)
+        }))
+        total.value = res?.totalRow ?? res?.total ?? 0
+      }
+    )
   }
   function openEdit(row?: VectorRow) {
-    if (saving.value || (row && busy(row.id))) return
+    if (visible.value || confirming.value || saving.value || (row && busy(row.id))) return
     resetForm(row ? { ...row } : { storeType: 'pgvector', dimensions: 1536 })
     visible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
-  async function save() {
-    if (saving.value || confirming.value) return
-    saving.value = true
-    try {
-      if (!(await formRef.value?.validate().catch(() => false))) return
-      await fetchSaveAiVector({
-        id: form.id,
-        name: form.name,
-        storeType: form.storeType,
-        url: form.url,
-        dimensions: form.dimensions,
-        remark: form.remark
-      })
-      clearOutcome(form.id)
-      visible.value = false
-      await reload()
-    } catch {
-      /* 失败提示由请求层展示，弹窗留着方便改完再存 */
-    } finally {
-      saving.value = false
-    }
+  function save() {
+    if (!visible.value) return
+    return submit(
+      () => formRef.value?.validate(),
+      () =>
+        fetchSaveAiVector({
+          id: form.id,
+          name: form.name,
+          storeType: form.storeType,
+          url: form.url,
+          dimensions: form.dimensions,
+          remark: form.remark
+        }),
+      () => {
+        clearOutcome(form.id)
+        visible.value = false
+        void reload()
+      }
+    )
   }
   function test(row: VectorRow) {
     return runTest(row, () => fetchTestAiVector(row.id))
@@ -313,7 +321,7 @@
       reload
     )
   }
-  onMounted(reload)
+  onBeforeMount(reload)
 </script>
 <style scoped>
   .dirty-tag {

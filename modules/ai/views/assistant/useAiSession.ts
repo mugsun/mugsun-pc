@@ -22,6 +22,45 @@ export function useAiSession<T extends Message>(
   const cache = new Map<AiId | null, { rows: T[]; draft?: string; top?: number; error: boolean }>()
   let epoch = 0
   let active = true
+  const preparing = ref(false)
+
+  // 列表请求只受组件生命周期和后继请求约束，切换会话只影响自动选中。
+  let listSeq = 0
+  const sessionLoading = ref(false)
+  const sessionListError = ref(false)
+  async function refreshSessionList<R>(load: () => Promise<R>, apply: (page: R) => Promise<void>) {
+    if (!active) return false
+    const seq = ++listSeq
+    const latest = () => active && seq === listSeq
+    sessionLoading.value = true
+    sessionListError.value = false
+    let page: R
+    try {
+      page = await load()
+    } catch {
+      if (latest()) sessionListError.value = true
+      return false
+    } finally {
+      if (latest()) sessionLoading.value = false
+    }
+    if (!latest()) return false
+    await apply(page)
+    return true
+  }
+
+  function invalidate() {
+    epoch++
+    preparing.value = false
+  }
+
+  // 旧会话的创建/重试请求结束时，不能解除新会话的发送锁。
+  function beginPreparation() {
+    const owns = current()
+    preparing.value = true
+    return () => {
+      if (owns()) preparing.value = false
+    }
+  }
   const scrollLocked = ref(false)
   let lastTop = 0
   function onMessageScroll() {
@@ -60,8 +99,8 @@ export function useAiSession<T extends Message>(
     owner.msg.pending = false
     owner.msg.state = state
     streaming.value = false
+    if (state !== 'success') owner.controller?.abort()
     if (state === 'cancelled' || state === 'interrupted') {
-      owner.controller?.abort()
       if (owner.remote && owner.msg.requestId) void stopRemote(owner.msg.requestId).catch(() => {})
     }
   }
@@ -69,7 +108,7 @@ export function useAiSession<T extends Message>(
   const interrupt = () => finish(task, 'interrupted')
 
   function reset() {
-    epoch++
+    invalidate()
     lastTop = 0
     scrollLocked.value = false
     interrupt()
@@ -94,7 +133,7 @@ export function useAiSession<T extends Message>(
     { flush: 'sync' }
   )
 
-  function clear(id: AiId) {
+  function clear(id: AiId | null) {
     cache.delete(id)
     if (activeId.value === id) {
       reset()
@@ -109,8 +148,8 @@ export function useAiSession<T extends Message>(
 
   async function history(id: AiId, load: () => Promise<T[]>) {
     if (!active || activeId.value !== id || streaming.value) return
-    const seq = ++epoch
-    const owns = () => active && seq === epoch && id === activeId.value
+    invalidate()
+    const owns = current()
     historyLoading.value = true
     historyError.value = false
     try {
@@ -176,8 +215,9 @@ export function useAiSession<T extends Message>(
   }
   function suspend() {
     active = false
+    listSeq++
     if (historyLoading.value) historyError.value = true
-    epoch++
+    invalidate()
     historyLoading.value = false
     interrupt()
   }
@@ -187,6 +227,11 @@ export function useAiSession<T extends Message>(
   })
   onScopeDispose(suspend)
   return {
+    sessionLoading,
+    sessionListError,
+    refreshSessionList,
+    preparing,
+    beginPreparation,
     scrollLocked,
     onMessageScroll,
     resumeFollow,

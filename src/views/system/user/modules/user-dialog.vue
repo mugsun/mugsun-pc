@@ -8,7 +8,19 @@
     :before-close="beforeClose"
     align-center
   >
+    <ElAlert
+      v-if="detailFailed"
+      type="error"
+      :closable="false"
+      :title="$t('common.session.loadFailed')"
+    >
+      <ElButton data-gate-action="query" type="primary" link @click="loadDetail">
+        {{ $t('common.session.retry') }}
+      </ElButton>
+    </ElAlert>
     <ElForm
+      v-loading="detailLoading"
+      :disabled="detailLoading || detailFailed || saving"
       ref="formRef"
       :model="formData"
       :rules="rules"
@@ -211,6 +223,7 @@
           :data-gate-action="type === 'add' ? 'create' : 'edit'"
           type="primary"
           :loading="saving"
+          :disabled="detailLoading || detailFailed"
           @click="handleSubmit"
           >{{ $t('table.form.submit') }}</ElButton
         >
@@ -230,6 +243,7 @@
   import { fetchRoleSelect } from '@/api/role'
   import { useDict } from '@/hooks'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import { DICT_CODE } from '@/utils/constants'
 
   interface Props {
@@ -295,9 +309,14 @@
     return false
   }
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+  const dirtyGuard = useFormDirtyGuard(() => formData, {
     enabled: () => props.visible
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    dialogVisible,
+    dirtyGuard,
+    formRef
+  )
 
   const handleCancel = () => {
     void beforeClose(() => {
@@ -371,7 +390,9 @@
     ]
   }))
 
+  let leaderSeq = 0
   onBeforeUnmount(() => {
+    leaderSeq++
     if (leaderDebounce) clearTimeout(leaderDebounce)
   })
 
@@ -381,23 +402,30 @@
       const hit = leaderCache.get(formData.leaderId)
       if (hit) merged.set(hit.value, hit)
     }
-    list.forEach((o) => merged.set(o.value, o))
+    list.forEach((o) => {
+      if (!merged.has(o.value)) merged.set(o.value, o)
+    })
     leaderOptions.value = [...merged.values()]
   }
 
   const loadLeaders = async (keyword?: string) => {
+    const seq = ++leaderSeq
     leaderSearching.value = true
     try {
       const list = (await fetchLeaderList(keyword)) || []
+      if (seq !== leaderSeq) return
       list.forEach((o) => leaderCache.set(o.value, o))
       rebuildLeaderOptions(list)
+    } catch {
+      // 主管搜索失败时保留已选项
     } finally {
-      leaderSearching.value = false
+      if (seq === leaderSeq) leaderSearching.value = false
     }
   }
 
   const searchLeaders = (keyword: string) => {
     if (leaderDebounce) clearTimeout(leaderDebounce)
+    leaderSeq++
     leaderDebounce = setTimeout(() => void loadLeaders(keyword.trim() || undefined), 300)
   }
 
@@ -407,89 +435,110 @@
     }
   }
 
-  let openSeq = 0
-  watch(
-    () => [props.visible, props.userData],
-    async ([visible]) => {
-      const seq = ++openSeq
-      if (visible) {
-        Object.assign(formData, emptyForm(), props.userData || {})
-        markClean()
-        nextTick(() => {
-          if (seq === openSeq) formRef.value?.clearValidate()
-        })
-        // 组织选项（每次打开拉最新，单一选项失败不阻断详情回显）
-        const [treeRes, postsRes, rolesRes] = await Promise.allSettled([
-          fetchDeptOptions(),
-          fetchPostSelect(),
-          fetchRoleSelect(),
-          loadLeaders()
-        ])
-        if (seq !== openSeq) return
-        deptTree.value = treeRes.status === 'fulfilled' ? treeRes.value || [] : []
-        postOptions.value = postsRes.status === 'fulfilled' ? postsRes.value || [] : []
-        roleOptions.value = rolesRes.status === 'fulfilled' ? rolesRes.value || [] : []
-        // 编辑态以 detail 回显（后端按角色裁决 明文/脱敏/不可见 + 角色 id 集合），分页行值可能是密文形态，直接回显回写会二次加密毁数据
-        if (props.type === 'edit' && props.userData?.id) {
-          try {
-            const detail = await fetchUserDetail(props.userData.id)
-            if (seq !== openSeq) return
-            if (detail) {
-              formData.phone = detail.phone ?? ''
-              formData.idCard = detail.idCard ?? ''
-              formData.deptId = detail.deptId ?? undefined
-              formData.postId = detail.postId ?? undefined
-              formData.email = detail.email ?? ''
-              formData.roleIds = detail.roleIds || []
-              formData.realName = detail.realName ?? ''
-              formData.code = detail.code ?? ''
-              formData.sex = detail.sex ?? undefined
-              formData.birthday = detail.birthday ?? undefined
-              formData.leaderId = detail.leaderId ?? undefined
-              // 回显主管：优先用 detail 富化名；再拉 leader-info 补全标签
-              if (detail.leaderId != null) {
-                const fallback = detail.leaderName || String(detail.leaderId)
-                leaderCache.set(detail.leaderId, {
-                  value: detail.leaderId,
-                  label: fallback
-                })
-                try {
-                  const info = await fetchLeaderInfo(detail.id!)
-                  if (seq !== openSeq) return
-                  if (info?.[0]) {
-                    const l = info[0]
-                    const name = l.realName || l.nickname || l.username || String(l.id)
-                    leaderCache.set(l.id!, {
-                      value: l.id!,
-                      label: `${name}（${l.username}）`
-                    })
-                  }
-                } catch {
-                  /* ignore */
-                }
-                rebuildLeaderOptions(leaderOptions.value)
-              }
-            }
-          } catch (e) {
-            console.error('[UserDialog] fetch detail failed:', e)
-          }
-          if (seq === openSeq) {
-            nextTick(() => {
-              if (seq !== openSeq) return
-              formRef.value?.clearValidate()
-              markClean()
-            })
-          }
-        }
+  const detailLoading = ref(false)
+  const detailFailed = ref(false)
+
+  async function loadDetail() {
+    const id = props.userData?.id
+    if (id == null || !String(id).trim()) {
+      detailFailed.value = true
+      return
+    }
+    if (detailLoading.value) return
+    const current = captureOpen()
+    const baseline = { ...formData }
+    detailLoading.value = true
+    detailFailed.value = false
+    try {
+      const detail = await fetchUserDetail(id)
+      if (!current()) return
+      if (!detail || (detail.id != null && String(detail.id) !== String(id))) {
+        detailFailed.value = true
+        return
       }
+      const fields = {
+        phone: detail.phone ?? '',
+        idCard: detail.idCard ?? '',
+        deptId: detail.deptId ?? undefined,
+        postId: detail.postId ?? undefined,
+        email: detail.email ?? '',
+        roleIds: [...(detail.roleIds ?? [])],
+        realName: detail.realName ?? '',
+        code: detail.code ?? '',
+        sex: detail.sex ?? undefined,
+        birthday: detail.birthday ?? undefined,
+        leaderId: detail.leaderId ?? undefined
+      }
+      Object.assign(formData, fields)
+      markClean({ ...baseline, ...fields })
+      if (detail.leaderId != null) {
+        void resolveLeader(id, detail.leaderId, detail.leaderName)
+      }
+    } catch {
+      if (current()) detailFailed.value = true
+    } finally {
+      if (current()) detailLoading.value = false
+    }
+  }
+
+  async function resolveLeader(id: number | string, leaderId: number | string, label?: string) {
+    const current = captureOpen()
+    leaderCache.set(leaderId, { value: leaderId, label: label || String(leaderId) })
+    rebuildLeaderOptions(leaderOptions.value)
+    try {
+      const [leader] = (await fetchLeaderInfo(id)) || []
+      if (!current() || leader?.id == null || String(leader.id) !== String(leaderId)) return
+      const name = leader.realName || leader.nickname || leader.username || String(leader.id)
+      leaderCache.set(leaderId, { value: leaderId, label: `${name}（${leader.username}）` })
+      rebuildLeaderOptions(leaderOptions.value)
+    } catch {
+      // 主管名称是辅助信息，失败时保留详情标签。
+    }
+  }
+
+  watch(
+    () => [props.visible, props.type, props.userData] as const,
+    async ([visible, type, row]) => {
+      if (leaderDebounce) clearTimeout(leaderDebounce)
+      leaderSeq++
+      leaderSearching.value = false
+      leaderCache.clear()
+      leaderOptions.value = []
+      detailLoading.value = false
+      detailFailed.value = false
+      if (!visible) return
+      const current = beginOpen()
+      // 分页行可能含密文和只读字段，敏感字段与角色仅从当前用户详情回填。
+      Object.assign(formData, emptyForm(), {
+        id: row?.id,
+        username: row?.username ?? '',
+        nickname: row?.nickname ?? '',
+        status: row?.status ?? 1
+      })
+      markClean()
+      if (type === 'edit') void loadDetail()
+      deptTree.value = []
+      postOptions.value = []
+      roleOptions.value = []
+      void loadLeaders()
+      const [treeRes, postsRes, rolesRes] = await Promise.allSettled([
+        fetchDeptOptions(),
+        fetchPostSelect(),
+        fetchRoleSelect()
+      ])
+      if (!current()) return
+      deptTree.value = treeRes.status === 'fulfilled' ? treeRes.value || [] : []
+      postOptions.value = postsRes.status === 'fulfilled' ? postsRes.value || [] : []
+      roleOptions.value = rolesRes.status === 'fulfilled' ? rolesRes.value || [] : []
     },
     { immediate: true }
   )
 
   const handleSubmit = async () => {
-    if (!formRef.value) return
+    if (!formRef.value || detailLoading.value || detailFailed.value || props.saving) return
+    const current = captureOpen()
     await formRef.value.validate((valid) => {
-      if (valid) {
+      if (valid && current()) {
         const payload = { ...formData }
         // 主管标记仅由行操作 set-leader 切换，建档弹窗勿携带 isLeader 以免编辑误覆盖
         delete payload.isLeader

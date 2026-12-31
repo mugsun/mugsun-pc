@@ -71,19 +71,29 @@
 
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { h, ref, nextTick, watch, computed, onActivated } from 'vue'
+  import {
+    h,
+    ref,
+    nextTick,
+    watch,
+    computed,
+    onActivated,
+    onDeactivated,
+    onBeforeUnmount
+  } from 'vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import { fetchNoticePage, fetchSaveNotice, fetchRemoveNotice } from '@/api/system-manage'
   import NoticeDialog from './modules/notice-dialog.vue'
   import ReadRecordDialog from './modules/read-record-dialog.vue'
-  import { ElButton, ElTag, ElMessageBox, ElMessage } from 'element-plus'
+  import { ElButton, ElTag, ElMessage } from 'element-plus'
   import { DICT_CODE } from '@/utils/constants'
   import { formatTableTime } from '@/utils/date'
   import { hasPerm } from '@/utils/permission'
   import { DialogType } from '@/types'
   import { useI18n } from 'vue-i18n'
+  import { useDeleteConfirmation } from '../shared/useDeleteConfirmation'
 
   defineOptions({ name: 'Notice' })
 
@@ -328,18 +338,42 @@
     { immediate: true }
   )
 
+  let editorSeq = 0
+  const invalidateEditor = () => {
+    editorSeq++
+    dialogSaving.value = false
+  }
+  const closeDialogs = () => {
+    invalidateEditor()
+    dialogVisible.value = false
+    readVisible.value = false
+  }
+  onDeactivated(closeDialogs)
+  onBeforeUnmount(invalidateEditor)
+  watch(
+    dialogVisible,
+    (visible) => {
+      if (!visible) invalidateEditor()
+    },
+    { flush: 'sync' }
+  )
+
   const showDialog = (type: DialogType, row?: NoticeRow): void => {
+    closeDialogs()
+    const seq = editorSeq
     dialogType.value = type
     currentData.value = row ? { ...row } : {}
     nextTick(() => {
-      dialogVisible.value = true
+      if (seq === editorSeq) dialogVisible.value = true
     })
   }
 
   const showRead = (row: NoticeRow): void => {
+    closeDialogs()
+    const seq = editorSeq
     currentData.value = { ...row }
     nextTick(() => {
-      readVisible.value = true
+      if (seq === editorSeq) readVisible.value = true
     })
   }
 
@@ -363,61 +397,50 @@
     await resetSearchParams()
   }
 
-  const deleteRow = (row: NoticeRow): void => {
-    ElMessageBox.confirm(
-      t('pages.system.notice.deleteConfirm', { name: row.title }),
-      t('pages.system.notice.deleteTitle'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
+  const confirmRemoval = useDeleteConfirmation('pages.system.notice.deleteTitle')
+  const afterRemove = () => {
+    ElMessage.success(t('pages.system.notice.deleteSuccess'))
+    selectedRows.value = []
+    tableRef.value?.elTableRef?.clearSelection()
+    return refreshRemove()
+  }
+
+  const deleteRow = ({ id, title }: NoticeRow): void => {
+    if (id == null) return
+    void confirmRemoval(
+      t('pages.system.notice.deleteConfirm', { name: title }),
+      () => fetchRemoveNotice(id),
+      afterRemove
     )
-      .then(async () => {
-        await fetchRemoveNotice(row.id)
-        ElMessage.success(t('pages.system.notice.deleteSuccess'))
-        selectedRows.value = []
-        tableRef.value?.elTableRef?.clearSelection()
-        await refreshRemove()
-      })
-      .catch(() => {})
   }
 
   const deleteSelected = (): void => {
-    if (!selectedRows.value.length) {
+    const ids = selectedRows.value.map((row) => row.id)
+    if (!ids.length) {
       ElMessage.warning(t('pages.system.notice.deleteEmpty'))
       return
     }
-    ElMessageBox.confirm(
-      t('pages.system.notice.deleteBatchConfirm', { count: selectedRows.value.length }),
-      t('pages.system.notice.deleteTitle'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
+    void confirmRemoval(
+      t('pages.system.notice.deleteBatchConfirm', { count: ids.length }),
+      () => fetchRemoveNotice(ids),
+      afterRemove
     )
-      .then(async () => {
-        await fetchRemoveNotice(selectedRows.value.map((row) => row.id))
-        ElMessage.success(t('pages.system.notice.deleteSuccess'))
-        selectedRows.value = []
-        tableRef.value?.elTableRef?.clearSelection()
-        await refreshRemove()
-      })
-      .catch(() => {})
   }
 
   const onDialogSubmit = async (form: NoticeForm): Promise<void> => {
+    if (!dialogVisible.value || dialogSaving.value) return
+    const seq = editorSeq
     dialogSaving.value = true
     try {
       await fetchSaveNotice(form)
+      if (seq !== editorSeq) return
       dialogVisible.value = false
       ElMessage.success(t('pages.system.notice.saveSuccess'))
       await (dialogType.value === 'add' ? refreshCreate() : refreshUpdate())
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {
-      dialogSaving.value = false
+      if (seq === editorSeq) dialogSaving.value = false
     }
   }
 

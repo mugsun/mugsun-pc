@@ -247,7 +247,7 @@
   }
 
   function scheduleViewport(): void {
-    if (viewportTimer) {
+    if (viewportTimer !== undefined) {
       clearTimeout(viewportTimer)
     }
     viewportTimer = setTimeout(() => {
@@ -307,7 +307,7 @@
   )
 
   useActiveMap(boot, () => {
-    if (viewportTimer) {
+    if (viewportTimer !== undefined) {
       clearTimeout(viewportTimer)
     }
     viewportTimer = undefined

@@ -166,7 +166,13 @@
           </ElCol>
         </ElRow>
         <ElFormItem :label="$t('pages.system.changelog.content')">
-          <ArtWangEditor v-model="form.content" height="320px" />
+          <ArtWangEditor
+            v-if="dialogVisible"
+            :key="editorKey"
+            :inert="submitting"
+            v-model="form.content"
+            height="320px"
+          />
         </ElFormItem>
       </ElForm>
       <template #footer>
@@ -188,10 +194,11 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import { computed, nextTick, onDeactivated, reactive, ref, watch } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
+  import { sanitizeSafeHtml } from '@/directives/business/safeHtml'
   import ArtWangEditor from '@/components/core/forms/art-wang-editor/index.vue'
   import { formatTableTime } from '@/utils/date'
   import { fetchChangelogPage, fetchRemoveChangelog, fetchSaveChangelog } from '@/api/feedback'
@@ -335,7 +342,7 @@
     return resetSearchParams()
   }
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+  const { markClean, beforeClose, isDirty } = useFormDirtyGuard(() => form, {
     enabled: dialogVisible,
     watchRouteLeave: true
   })
@@ -344,13 +351,28 @@
       dialogVisible.value = false
     })
 
+  const editorKey = ref(0)
+  function invalidateEditor() {
+    editorKey.value++
+    submitting.value = false
+  }
+  watch(
+    dialogVisible,
+    (visible) => {
+      if (!visible) invalidateEditor()
+    },
+    { flush: 'sync' }
+  )
+  onBeforeUnmount(invalidateEditor)
+
   const showDialog = (...[type, row]: ['add'] | ['edit', Row]) => {
+    invalidateEditor()
     Object.assign(form, {
       id: type === 'edit' ? row.id : undefined,
       version: type === 'edit' ? row.version : '',
       changeType: type === 'edit' ? row.changeType : 'feature',
       title: type === 'edit' ? row.title : '',
-      content: type === 'edit' ? row.content || '' : '',
+      content: type === 'edit' ? sanitizeSafeHtml(row.content) : '',
       publishTime: type === 'edit' ? row.publishTime || '' : ''
     })
     markClean()
@@ -359,17 +381,23 @@
   }
 
   const submit = async () => {
-    const valid = await formRef.value?.validate().catch(() => false)
-    if (!valid) return
+    if (!dialogVisible.value || submitting.value || !formRef.value) return
+    const key = editorKey.value
     submitting.value = true
     try {
-      await fetchSaveChangelog({ ...form, publishTime: form.publishTime || null })
+      const valid = await formRef.value.validate().catch(() => false)
+      if (!valid || key !== editorKey.value) return
+      const snapshot = { ...form }
+      await fetchSaveChangelog({ ...snapshot, publishTime: snapshot.publishTime || null })
+      if (key !== editorKey.value) return
+      markClean(snapshot)
+      if (isDirty.value) return
       dialogVisible.value = false
-      await (!form.id ? refreshCreate() : refreshUpdate())
+      await (snapshot.id == null ? refreshCreate() : refreshUpdate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      submitting.value = false
+      if (key === editorKey.value) submitting.value = false
     }
   }
 

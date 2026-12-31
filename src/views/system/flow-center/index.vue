@@ -208,6 +208,7 @@
   } from '@/api/system-manage'
   import { useUserSelectSearch } from '@/hooks/core/useUserSelectSearch'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
+  import { createFlowActionLock } from './composables/createFlowActionLock'
   import { isNoAnswerYet } from '@/utils/http/error'
 
   defineOptions({ name: 'FlowCenter' })
@@ -228,7 +229,7 @@
 
   const tab = ref('todo')
   const rows = ref<FlowTask[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
 
   // 详情抽屉
   const detailVisible = ref(false)
@@ -381,10 +382,14 @@
     void load()
   }
 
+  const lockTask = createFlowActionLock()
+  const lockInstance = createFlowActionLock()
   const claim = async (row: FlowTask): Promise<void> => {
     const id = row.taskId
     if ((typeof id !== 'number' && typeof id !== 'string') || id === '') return
     if (!active || tab.value !== 'claim' || !rows.value.includes(row)) return
+    const release = lockTask(id)
+    if (!release) return
     const currentRequest = generation()
     try {
       await fetchFlowClaim(id)
@@ -393,6 +398,8 @@
       await load()
     } catch {
       /* http 拦截器已弹错 */
+    } finally {
+      release()
     }
   }
 
@@ -459,6 +466,8 @@
     const task = current.value
     if (!task || submitting.value || !canHandle.value || !btn('pass')) return
     const seq = detailSeq.value
+    const ticket = lockTask.prepare(task.taskId, () => seq === detailSeq.value)
+    if (!ticket) return
     const editor = formRef.value
     submitting.value = true
     try {
@@ -475,6 +484,7 @@
           return
         }
       }
+      if (!ticket.begin()) return
       await fetchFlowHandle(task.taskId, opinion.value, variable)
       if (seq !== detailSeq.value) return
       ElMessage.success(t('pages.system.flowCenter.approved'))
@@ -486,6 +496,7 @@
         void load()
       }
     } finally {
+      ticket.release()
       if (seq === detailSeq.value) submitting.value = false
     }
   }
@@ -592,6 +603,8 @@
       return
     opChecked.value = true
     if (!opValidation.value.valid) return
+    const release = lockTask(task.taskId)
+    if (!release) return
     opForm.message = opForm.message.trim()
     submitting.value = true
     try {
@@ -605,6 +618,7 @@
     } catch {
       /* http 拦截器已弹错 */
     } finally {
+      release()
       // Closing the operation invalidates its feedback, but keep the same task locked until it settles.
       if (active && detailTicket === detailSeq.value) submitting.value = false
     }
@@ -615,23 +629,23 @@
     if ((typeof id !== 'number' && typeof id !== 'string') || id === '') return
     if (!active || tab.value !== 'started' || !rows.value.includes(row)) return
     const currentRequest = generation()
+    const ticket = lockInstance.prepare(id, currentRequest)
+    if (!ticket) return
     try {
       await ElMessageBox.confirm(
         t('pages.system.flowCenter.confirmRevoke'),
         t('pages.system.flowCenter.revoke'),
         { type: 'warning' }
       )
-    } catch {
-      return
-    }
-    try {
-      if (!currentRequest() || !rows.value.includes(row) || row.instanceId !== id) return
+      if (!rows.value.includes(row) || row.instanceId !== id || !ticket.begin()) return
       await fetchFlowRevoke(id)
       if (!currentRequest() || !rows.value.includes(row) || row.instanceId !== id) return
       ElMessage.success(t('pages.system.flowCenter.msgRevoked'))
-      load()
+      await load()
     } catch {
-      /* http 拦截器已弹错 */
+      /* 取消确认或请求失败，允许重试 */
+    } finally {
+      ticket.release()
     }
   }
 

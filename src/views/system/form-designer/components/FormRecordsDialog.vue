@@ -14,7 +14,7 @@
     </ElAlert>
     <ElTable v-else-if="recordsVisible" v-loading="recordsLoading" :data="records" max-height="420">
       <template #empty>
-        <span>{{ $t('pages.system.formDesigner.emptyRecords') }}</span>
+        <span v-if="!recordsLoading">{{ $t('pages.system.formDesigner.emptyRecords') }}</span>
       </template>
       <ElTableColumn type="index" :label="$t('table.column.index')" width="64" />
       <ElTableColumn :label="$t('pages.system.formDesigner.recordData')" min-width="320">

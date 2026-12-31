@@ -8,6 +8,7 @@
   >
     <ElForm
       ref="lockFormRef"
+      :disabled="lockSaving"
       :model="lockForm"
       :rules="lockRules"
       label-width="96px"
@@ -50,7 +51,11 @@
     :title="$t('pages.system.user.lockList')"
     size="min(560px, 100vw)"
   >
-    <ElTable :data="lockRows">
+    <ElTable v-loading="locksLoading" :data="lockRows">
+      <template #empty>
+        <span v-if="!locksLoading" role="status">{{ $t('common.noData') }}</span>
+        <span v-else aria-hidden="true"></span>
+      </template>
       <ElTableColumn
         prop="username"
         :label="$t('pages.system.user.fields.username')"
@@ -89,6 +94,7 @@
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { lockUser, unlockUser, fetchUserLocks } from '@/api/user'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import type { UserTarget } from '../userOrgTreeUtils'
 
   type LockRow = Awaited<ReturnType<typeof fetchUserLocks>>[number]
@@ -97,15 +103,21 @@
   const lockVisible = ref(false)
   const lockSaving = ref(false)
   const locksVisible = ref(false)
+  const locksLoading = ref(false)
   const lockRows = ref<LockRow[]>([])
   const lockForm = ref<{ id: string; username: string; reason: string; minutes?: number }>({
     id: '',
     username: '',
     reason: ''
   })
-  const { markClean, beforeClose } = useFormDirtyGuard(lockForm, {
+  const dirtyGuard = useFormDirtyGuard(lockForm, {
     enabled: lockVisible
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    lockVisible,
+    dirtyGuard,
+    lockFormRef
+  )
   const handleCancel = () =>
     beforeClose(() => {
       lockVisible.value = false
@@ -136,12 +148,15 @@
     }
     markClean()
     lockVisible.value = true
-    nextTick(() => lockFormRef.value?.clearValidate())
+    lockSaving.value = false
+    beginOpen()
   }
 
   const submitLock = async (): Promise<void> => {
+    if (!lockVisible.value || lockSaving.value) return
+    const current = captureOpen()
     const valid = await lockFormRef.value?.validate().catch(() => false)
-    if (!valid) return
+    if (!valid || !current() || lockSaving.value) return
     lockSaving.value = true
     try {
       await lockUser({
@@ -149,30 +164,40 @@
         reason: lockForm.value.reason.trim(),
         minutes: lockForm.value.minutes
       })
+      if (!current()) return
       lockVisible.value = false
       ElMessage.success(t('pages.system.user.lockSuccess'))
     } catch {
       // HTTP 拦截器已弹出错误提示
     } finally {
-      lockSaving.value = false
+      if (current()) lockSaving.value = false
     }
   }
 
-  const openLocks = async (): Promise<void> => {
+  let locksSeq = 0
+  const loadLocks = async (open: boolean): Promise<void> => {
+    const seq = ++locksSeq
+    locksLoading.value = true
     try {
-      lockRows.value = (await fetchUserLocks()) || []
-      locksVisible.value = true
+      const rows = await fetchUserLocks()
+      if (seq !== locksSeq) return
+      lockRows.value = rows || []
+      if (open) locksVisible.value = true
     } catch {
       // HTTP 拦截器已弹出错误提示
+    } finally {
+      if (seq === locksSeq) locksLoading.value = false
     }
   }
+
+  const openLocks = () => loadLocks(true)
 
   const unlockRow = async (lockKey: string): Promise<void> => {
     try {
       if (!lockKey) return
       await unlockUser({ lockKey })
       ElMessage.success(t('pages.system.user.unlockSuccess'))
-      lockRows.value = (await fetchUserLocks()) || []
+      if (locksVisible.value) await loadLocks(false)
     } catch {
       // HTTP 拦截器已弹出错误提示
     }

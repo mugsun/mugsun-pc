@@ -11,7 +11,9 @@ declare module 'sm-crypto' {
     decrypt(data: string | number[], key: string | number[], options?: Sm4Options): string
   }
 
-  export const sm2: any
+  export const sm2: {
+    doEncrypt(data: string | number[], publicKey: string, cipherMode?: 0 | 1): string
+  }
   export const sm3: (data: string) => string
 
   const _default: { sm4: typeof sm4; sm2: typeof sm2; sm3: typeof sm3 }

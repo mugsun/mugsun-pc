@@ -9,7 +9,7 @@ import { copyText } from '@/utils/clipboard'
 const read = (path: string) => readFileSync(path, 'utf8')
 const core = /^(?:src\/(?:api|hooks|utils|store)\/.+|modules\/[^/]+\/api)\.ts$/
 const batchUrl = '/api/system/flow/task/batch-actions'
-const globalLimit = 200
+const globalLimit = 1
 const totals = new Map<string, number>()
 const sharing: string[] = []
 const conditions: string[] = []
@@ -264,5 +264,16 @@ describe('C4 工程棘轮', () => {
       }
     }
     expect(violations).toEqual([])
+  })
+
+  it('全仓 src/ 与 modules/ 下不存在超千行巨型 SFC（< 1000 行）', () => {
+    const oversized: string[] = []
+    for (const dir of ['src', 'modules']) {
+      for (const path of sources(dir, /\.vue$/)) {
+        const lines = read(path).trimEnd().split('\n').length
+        if (lines >= 1000) oversized.push(`${path}: ${lines}`)
+      }
+    }
+    expect(oversized).toEqual([])
   })
 })

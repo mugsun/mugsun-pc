@@ -123,27 +123,28 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, watch, ref, reactive, nextTick, onDeactivated } from 'vue'
+  import { computed, watch, ref, reactive, onDeactivated } from 'vue'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
   import { useGrantReview } from './role-permission-dialog.vue'
-  import { diffDataScope } from './roleGrantDiff'
+  import { diffDataScope, type RoleDialogRow, type RoleDialogForm } from './roleGrantDiff'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
   import { fetchDeptOptions } from '@/api/system-manage'
   import { fetchRoleDeptIds } from '@/api/role'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from './useDialogSession'
 
   interface Props {
     visible: boolean
     type: string
-    roleData?: Record<string, any>
+    roleData?: RoleDialogRow
     /** 父级保存进行中（防重复提交） */
     saving?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: RoleDialogForm): void
   }
 
   const props = defineProps<Props>()
@@ -174,9 +175,10 @@
     sort: 0
   })
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+  const dirtyGuard = useFormDirtyGuard(() => formData, {
     enabled: () => props.visible
   })
+  const { markClean, beforeClose, beginOpen } = useDialogSession(dialogVisible, dirtyGuard, formRef)
 
   const handleCancel = () => {
     void beforeClose(() => {
@@ -248,6 +250,7 @@
   const loadDepartments = () => {
     const id = formData.id
     const original = originallyCustom.value
+    const baseline = { ...formData }
     if (!props.visible || !needsDepartments.value || (original && id == null)) return
     return departments.run(
       id ?? 'add',
@@ -268,7 +271,7 @@
       {
         onSuccess: ({ ids }) => {
           formData.deptIds = [...ids]
-          if (original) markClean()
+          if (original) markClean({ ...baseline, deptIds: ids })
         }
       }
     )
@@ -290,7 +293,7 @@
       formData.sort = typeof src.sort === 'number' ? src.sort : 0
       markClean()
       void loadDepartments()
-      nextTick(() => formRef.value?.clearValidate())
+      beginOpen()
     },
     { immediate: true }
   )

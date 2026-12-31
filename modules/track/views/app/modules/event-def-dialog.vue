@@ -47,14 +47,15 @@
 </template>
 
 <script setup lang="ts">
+  import type { fetchSaveTrackEventDef } from '@/api/track'
   interface Props {
     visible: boolean
-    defData?: Record<string, any>
+    defData?: FormDataModel
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: FormDataModel): void
   }
 
   const props = defineProps<Props>()
@@ -65,7 +66,8 @@
     set: (value) => emit('update:visible', value)
   })
 
-  const formData = reactive<Record<string, any>>({
+  type FormDataModel = Parameters<typeof fetchSaveTrackEventDef>[0]
+  const formData = reactive<FormDataModel>({
     id: undefined,
     eventName: '',
     displayName: '',

@@ -116,7 +116,8 @@
               }}</ElButton
             >
           </div>
-          <ArtTable :loading="termLoading" :data="terms" :columns="termCols" />
+          <AiLoadError v-if="termFailed" :loading="termLoading" @retry="loadTerms" />
+          <ArtTable v-else :loading="termLoading" :data="terms" :columns="termCols" />
         </ElTabPane>
       </ElTabs>
     </ElCard>
@@ -131,10 +132,20 @@
     >
       <ElTag v-if="termDirty" type="warning">{{ t('c5AiRagOps.unsaved') }}</ElTag>
       <ElForm :disabled="termSaving" :model="termForm" label-width="auto">
-        <ElFormItem :label="$t('aiDatasetConfig.term')" required
+        <ElFormItem
+          :label="$t('aiDatasetConfig.term')"
+          required
+          :error="
+            termSubmitted && !termForm.name?.trim() ? t('c5AiRagOps.dataset.termRequired') : ''
+          "
           ><ElInput v-model="termForm.name"
         /></ElFormItem>
-        <ElFormItem :label="$t('aiDatasetConfig.definition')" required
+        <ElFormItem
+          :label="$t('aiDatasetConfig.definition')"
+          required
+          :error="
+            termSubmitted && !termForm.content?.trim() ? t('c5AiRagOps.dataset.termRequired') : ''
+          "
           ><ElInput v-model="termForm.content" type="textarea" :rows="3"
         /></ElFormItem>
       </ElForm>
@@ -154,10 +165,12 @@
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
   import { useDatasetSchema } from './useDatasetSchema'
-  import { computed, h, onMounted, reactive, ref, toRef } from 'vue'
+  import AiLoadError from '../datasource/AiLoadError.vue'
+  import { useLatestRequest } from '../datasource/useLatestRequest'
+  import { computed, h, watch, reactive, ref, toRef } from 'vue'
   import AiNotFound from '../shared/AiNotFound.vue'
-  import { onBeforeRouteLeave, useRoute } from 'vue-router'
-  import { ElButton, ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
+  import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
+  import { ElButton, ElMessageBox, type FormInstance } from 'element-plus'
   import {
     fetchAiDatasetDetail,
     fetchAiDatasourcePage,
@@ -200,9 +213,13 @@
     loadingSchema,
     schemaFailed,
     canSave,
+    resetSchema,
     loadSchema
   } = useDatasetSchema(toRef(tableForm, 'datasourceId'))
-  const termLoading = ref(false)
+  const termRequest = useLatestRequest()
+  const { loading: termLoading, failed: termFailed } = termRequest
+  const init = useLatestRequest()
+  let current = init.begin()
   function tableSnapshot() {
     return JSON.stringify([
       tableForm.datasourceId || '',
@@ -213,8 +230,9 @@
   const baseline = ref('')
   let initialSchemaPending = false
   async function retrySchema() {
+    const valid = current
     await loadSchema()
-    if (initialSchemaPending && !schemaFailed.value && !loadingSchema.value) {
+    if (valid() && initialSchemaPending && !schemaFailed.value && !loadingSchema.value) {
       baseline.value = tableSnapshot()
       initialSchemaPending = false
     }
@@ -225,6 +243,7 @@
   const termVisible = ref(false)
   const termForm = reactive<Term & Record<string, unknown>>({})
   const termSaving = ref(false)
+  const termSubmitted = ref(false)
   const termBaseline = ref('')
   const termSnapshot = () => JSON.stringify([termForm.name ?? '', termForm.content ?? ''])
   const termDirty = computed(() => termVisible.value && termBaseline.value !== termSnapshot())
@@ -243,13 +262,16 @@
       confirming = false
     }
   }
-  onBeforeRouteLeave(async () => {
+  async function canLeave() {
     if (saving.value || termSaving.value) return false
     return (!tablesDirty.value && !termDirty.value) || (await confirmDiscard())
-  })
+  }
+  onBeforeRouteLeave(canLeave)
+  onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || canLeave())
   async function beforeTermClose(done: () => void) {
     if (termSaving.value) return
-    if (!termDirty.value || (await confirmDiscard())) done()
+    const valid = current
+    if ((!termDirty.value || (await confirmDiscard())) && valid()) done()
   }
   function cancelTerm() {
     void beforeTermClose(() => {
@@ -297,23 +319,12 @@
         ])
     }
   ])
-  async function loadDatasources() {
-    const res = await fetchAiDatasourcePage({ pageNum: 1, pageSize: 100 })
-    datasources.value = res?.records ?? []
-  }
-  async function load() {
-    const cfg = await fetchDatasetTables(datasetId.value)
-    tableForm.datasourceId = cfg?.datasourceId != null ? String(cfg.datasourceId) : ''
-    await loadSchema({ tables: cfg?.tables || cfg?.selected || [], bizDesc: cfg?.bizDesc || '' })
-    initialSchemaPending = schemaFailed.value
-    baseline.value = tableSnapshot()
-    initializing.value = false
-  }
   async function saveTables() {
     sourceRequired.value = !tableForm.datasourceId
     if (sourceRequired.value) return
     if (!canSave.value || saving.value || initializing.value) return
     saving.value = true
+    const valid = current
     try {
       const snapshot = tableSnapshot()
       await fetchSaveDatasetTables({
@@ -322,31 +333,34 @@
         tables: [...selectedTables.value],
         bizDesc: bizDesc.value
       })
-      baseline.value = snapshot
+      if (valid()) baseline.value = snapshot
+    } catch {
+      // The draft stays dirty for a retry.
     } finally {
-      saving.value = false
+      if (valid()) saving.value = false
     }
   }
-  async function loadTerms() {
-    termLoading.value = true
-    try {
-      const res = await fetchAiTerminologyPage({ datasetId: datasetId.value })
-      terms.value = Array.isArray(res) ? res : []
-    } finally {
-      termLoading.value = false
-    }
+  function loadTerms() {
+    return termRequest.load(
+      () => fetchAiTerminologyPage({ datasetId: datasetId.value }),
+      (res) => {
+        terms.value = Array.isArray(res) ? res : []
+      }
+    )
   }
   function openTerm(row?: Term) {
-    if (termSaving.value) return
+    if (termSaving.value || termVisible.value || confirming) return
+    termSubmitted.value = false
     for (const key of Object.keys(termForm)) delete termForm[key]
     Object.assign(termForm, row ?? { datasetId: datasetId.value })
     termBaseline.value = termSnapshot()
     termVisible.value = true
   }
   async function saveTerm() {
-    if (termSaving.value || confirming) return
+    if (termSaving.value || confirming || !termVisible.value) return
+    termSubmitted.value = true
+    const valid = current
     if (!termForm.name?.trim() || !termForm.content?.trim()) {
-      ElMessage.warning(t('c5AiRagOps.dataset.termRequired'))
       return
     }
     termSaving.value = true
@@ -355,13 +369,15 @@
     } catch {
       return
     } finally {
-      termSaving.value = false
+      if (valid()) termSaving.value = false
     }
+    if (!valid()) return
     termVisible.value = false
     await loadTerms()
   }
   async function rmTerm(row: Term) {
     if (row.id == null) return
+    const valid = current
     try {
       await ElMessageBox.confirm(
         t('aiDatasetConfig.removeConfirm', { name: row.name || '' }),
@@ -371,44 +387,54 @@
       return
     }
     try {
+      if (!valid()) return
       await fetchRemoveAiTerminology(datasetId.value, row.id)
     } catch {
       return
     }
-    await loadTerms()
+    if (valid()) await loadTerms()
   }
-  onMounted(async () => {
-    if (!/^\d{1,19}$/.test(String(datasetId.value || ''))) {
-      notFound.value = true
-      return
-    }
+  async function initializeTables() {
+    if (!init.active()) return
+    current = init.begin()
+    const valid = current
+    const id = datasetId.value
+    termRequest.invalidate()
+    resetSchema()
+    baseline.value = datasetName.value = tableForm.datasourceId = ''
+    terms.value = []
+    datasources.value = []
+    termVisible.value = sourceRequired.value = initialSchemaPending = false
+    initializing.value = true
+    initFailed.value = false
+    notFound.value = !/^\d{1,19}$/.test(String(id || ''))
+    if (notFound.value) return
     try {
-      const detail = await fetchAiDatasetDetail(datasetId.value, { showErrorMessage: false })
-      if (!detail?.id) {
+      const detail = await fetchAiDatasetDetail(id, { showErrorMessage: false })
+      if (!valid()) return
+      if (detail?.id == null) {
         notFound.value = true
         return
       }
       datasetName.value = detail.name || ''
+      const [sources, cfg] = await Promise.all([
+        fetchAiDatasourcePage({ pageNum: 1, pageSize: 100 }),
+        fetchDatasetTables(id)
+      ])
+      if (!valid()) return
+      datasources.value = sources?.records ?? []
+      tableForm.datasourceId = cfg?.datasourceId != null ? String(cfg.datasourceId) : ''
+      await loadSchema({ tables: cfg?.tables || cfg?.selected || [], bizDesc: cfg?.bizDesc || '' })
+      if (!valid()) return
+      initialSchemaPending = schemaFailed.value
+      baseline.value = tableSnapshot()
+      initializing.value = false
+      await loadTerms()
     } catch {
-      notFound.value = true
-      return
+      if (valid()) initFailed.value = true
     }
-    await initializeTables()
-  })
-  async function initializeTables() {
-    initializing.value = true
-    initFailed.value = false
-    try {
-      await loadDatasources()
-      await load()
-    } catch {
-      initFailed.value = true
-      return
-    }
-    await loadTerms().catch(() => {
-      /* 请求层提示术语加载失败 */
-    })
   }
+  watch(datasetId, initializeTables, { immediate: true, flush: 'sync' })
 </script>
 <style scoped>
   .hd {

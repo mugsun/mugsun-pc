@@ -25,10 +25,12 @@ interface Controls {
 export function useGraphCanvasNav(visible: Ref<boolean>, zoom: Ref<number>, controls: Controls) {
   const viewport = ref<HTMLElement>()
   const stage = ref<HTMLElement>()
+  let fitSeq = 0
   async function fitCanvas() {
     const view = viewport.value
     const content = stage.value
     if (!visible.value || !view || !content) return
+    const seq = ++fitSeq
     const style = getComputedStyle(view)
     const px = (value: string) => parseFloat(value) || 0
     const width = view.clientWidth - px(style.paddingLeft) - px(style.paddingRight)
@@ -42,7 +44,7 @@ export function useGraphCanvasNav(visible: Ref<boolean>, zoom: Ref<number>, cont
       controls.max
     )
     await nextTick()
-    if (visible.value && view === viewport.value) {
+    if (seq === fitSeq && visible.value && view === viewport.value && content === stage.value) {
       view.scrollLeft = Math.max(0, (view.scrollWidth - view.clientWidth) / 2)
       view.scrollTop = Math.max(0, (view.scrollHeight - view.clientHeight) / 2)
     }
@@ -92,7 +94,10 @@ export function useGraphCanvasNav(visible: Ref<boolean>, zoom: Ref<number>, cont
     }
     event.preventDefault()
   }
-  const stop = () => window.removeEventListener('keydown', onKey)
+  const stop = () => {
+    fitSeq++
+    window.removeEventListener('keydown', onKey)
+  }
   watch(
     visible,
     (open) => {

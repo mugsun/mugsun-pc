@@ -112,7 +112,7 @@ function normalizeForSerialize(value: unknown, seen: WeakSet<object>): unknown {
   }
 
   const record = raw as Record<string, unknown>
-  const sorted: Record<string, unknown> = {}
+  const sorted: Record<string, unknown> = Object.create(null)
   const keys = Object.keys(record).sort()
   for (const key of keys) {
     const normalized = normalizeForSerialize(record[key], seen)
@@ -181,6 +181,8 @@ export function useFormDirtyGuard<T>(
   } = options
 
   const instanceId = Symbol('formDirtyGuard')
+  let disposed = false
+  let generation = 0
   const isEnabled = computed(() => Boolean(toValue(enabled)))
   const cleanSnapshot = ref<string>(serialize(resolveSourceValue(modelSource)))
   const isConfirming = ref(false)
@@ -210,6 +212,7 @@ export function useFormDirtyGuard<T>(
   }
 
   const syncRegistration = (dirty: boolean): void => {
+    if (disposed) return
     if (dirty) {
       dirtyFormIds.add(instanceId)
       attachBeforeUnload()
@@ -223,25 +226,32 @@ export function useFormDirtyGuard<T>(
   const stopDirtyWatch = watch(
     isDirty,
     (dirty) => {
+      // 停用、回滚或保存后即使重开相同内容，也不能复用原确认。
+      if (!dirty) generation++
       syncRegistration(dirty)
     },
     { immediate: true, flush: 'sync' }
   )
 
   const markClean = (snapshotValue?: T): void => {
+    generation++
     const nextValue = snapshotValue !== undefined ? snapshotValue : resolveSourceValue(modelSource)
     cleanSnapshot.value = serialize(nextValue)
     syncRegistration(isDirty.value)
   }
 
   const resetGuard = (): void => {
+    generation++
     syncRegistration(false)
     cleanSnapshot.value = serialize(resolveSourceValue(modelSource))
   }
 
   const confirmDiscard = async (): Promise<boolean> => {
+    if (disposed) return false
     if (!isDirty.value) return true
     if (isConfirming.value) return false
+    const requestedGeneration = generation
+    const snapshot = currentSnapshot.value
 
     isConfirming.value = true
     const title = options.title ?? translateWithFallback('common.dirtyGuard.title', '未保存的修改')
@@ -261,7 +271,8 @@ export function useFormDirtyGuard<T>(
         closeOnClickModal: false,
         distinguishCancelAndClose: true
       })
-      return true
+      // 等待用户确认时可能已切换记录、保存或卸载，旧确认不能丢弃新内容。
+      return !disposed && requestedGeneration === generation && snapshot === currentSnapshot.value
     } catch {
       return false
     } finally {
@@ -270,8 +281,10 @@ export function useFormDirtyGuard<T>(
   }
 
   const beforeClose = async (done: () => void): Promise<void> => {
+    const before = generation
+    const snapshot = currentSnapshot.value
     const allowed = await confirmDiscard()
-    if (allowed) {
+    if (allowed && !disposed && before === generation && snapshot === currentSnapshot.value) {
       resetGuard()
       done()
     }
@@ -291,6 +304,7 @@ export function useFormDirtyGuard<T>(
   }
 
   onScopeDispose(() => {
+    disposed = true
     stopDirtyWatch()
     dirtyFormIds.delete(instanceId)
     detachBeforeUnload()

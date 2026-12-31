@@ -17,6 +17,7 @@
       >
     </div>
     <ElTable :data="records" v-loading="loading" height="360" style="margin-top: 12px">
+      <template v-if="loading" #empty><span aria-hidden="true"></span></template>
       <ElTableColumn type="index" :label="$t('pages.system.notice.colIndex')" width="64" />
       <ElTableColumn
         prop="nickname"
@@ -93,7 +94,11 @@
 
   const loadRecords = async () => {
     const noticeId = props.notice?.id
-    if (!props.visible || noticeId == null) return
+    if (!props.visible || noticeId == null) {
+      requestSeq++
+      loading.value = false
+      return
+    }
     const page = pageNum.value
     const seq = ++requestSeq
     loading.value = true

@@ -17,7 +17,7 @@
         {{ $t('c6OrgDict.user.allDepts') }}
       </ElButton>
     </div>
-    <div v-show="!narrow || open" v-loading="loading" class="dept-browser">
+    <div v-show="!narrow || open" v-loading="loading" :aria-busy="loading" class="dept-browser">
       <ElInput
         v-model="keyword"
         clearable
@@ -39,6 +39,7 @@
       <ElTree
         v-else-if="filtered.length"
         tabindex="0"
+        :aria-label="$t('pages.system.user.fields.dept')"
         :data="filtered"
         node-key="id"
         :props="{ label: 'deptName' }"
@@ -59,7 +60,9 @@
           >
         </template>
       </ElTree>
-      <p v-else class="dept-empty" role="status">{{ $t('pages.system.dept.emptySearch') }}</p>
+      <p v-else-if="!loading" class="dept-empty" role="status">
+        {{ keyword.trim() ? t('pages.system.dept.emptySearch') : t('pages.system.dept.emptyList') }}
+      </p>
       <small v-if="hasPartial">{{ $t('c6OrgDict.user.countHint') }}</small>
     </div>
   </aside>

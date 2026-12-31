@@ -166,15 +166,30 @@ export default ({ mode }: { mode: string }) => {
               const groups = new Map<string, string>()
               const source = '/@cesium/engine/Source/'
               const modules = [...getModuleIds()]
-              // 首屏和地图共用的依赖交给 Rollup 分配，不能由地图分块反向拉进首屏。
-              const initial = new Set(modules.filter((key) => getModuleInfo(key)?.isEntry))
-              for (const key of initial) {
-                for (const dep of getModuleInfo(key)?.importedIds ?? []) initial.add(dep)
+              // 非三维页面及其懒加载的第三方包共享的依赖都不能被 Cesium 分块吸走，
+              // 否则 2D 地图等非三维路由会反向加载 Cesium-core 触发 CSP wasm-eval 违规。
+              const isCesiumModule = (key: string) =>
+                key.includes('/node_modules/@cesium/') ||
+                key.includes('/node_modules/cesium/') ||
+                key.endsWith('/modules/gis/lib/cesiumMap.ts')
+              const nonCesium = new Set(
+                modules.filter(
+                  (key) =>
+                    getModuleInfo(key)?.isEntry ||
+                    (!key.includes('/node_modules/') && !isCesiumModule(key))
+                )
+              )
+              for (const key of nonCesium) {
+                const info = getModuleInfo(key)
+                for (const dep of info?.importedIds ?? []) nonCesium.add(dep)
+                for (const dep of info?.dynamicallyImportedIds ?? []) {
+                  if (!isCesiumModule(dep)) nonCesium.add(dep)
+                }
               }
 
-              // 只沿静态边收集各层专用依赖（包括引擎使用的 protobuf 等第三方包）。
+              // 只沿静态边收集各层 Cesium 专用依赖（排除一切非三维路由共享的第三方包）。
               const assign = (key: string, chunk: string) => {
-                if (groups.has(key) || initial.has(key) || !key.includes('/node_modules/')) return
+                if (groups.has(key) || nonCesium.has(key) || !key.includes('/node_modules/')) return
                 groups.set(key, chunk)
                 for (const dep of getModuleInfo(key)?.importedIds ?? []) assign(dep, chunk)
               }

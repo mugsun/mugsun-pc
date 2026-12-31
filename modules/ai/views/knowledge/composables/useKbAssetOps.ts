@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
 import { assetNeedsPoll } from '../kbUploadFile'
 import type { KbAssetResult } from '../kbVectorNotice'
 
@@ -45,7 +45,7 @@ export interface RetryProgress {
   checkedAt: string
 }
 
-interface RetryRecord {
+export interface RetryRecord {
   attempts: number
   checkedAt: string
   result: 'accepted' | 'failed'
@@ -68,8 +68,24 @@ export function useKbAssetOps({ resegment, refresh, notify }: RetryOptions) {
   })
   const retrying = ref(false)
 
+  let epoch = 0
+  let disposed = false
+  function resetRetries() {
+    epoch++
+    retryingIds.clear()
+    retryHistory.clear()
+    retrying.value = false
+    Object.assign(batchRetryProgress, { total: 0, completed: 0, failed: 0, checkedAt: '' })
+  }
+  if (getCurrentScope())
+    onScopeDispose(() => {
+      disposed = true
+      resetRetries()
+    })
+
   async function run(rows: KbAssetItem[], batch: boolean) {
-    if (retrying.value || !rows.length) return
+    if (disposed || retrying.value || !rows.length) return
+    const current = epoch
     retrying.value = true
     Object.assign(batchRetryProgress, {
       total: rows.length,
@@ -85,24 +101,24 @@ export function useKbAssetOps({ resegment, refresh, notify }: RetryOptions) {
         try {
           const response = await resegment(id)
           failed = classifyAssetStatus(response?.vectorStatus ?? '') === 'failed'
-          if (!batch) notify?.(response)
+          if (current === epoch && !batch) notify?.(response)
         } catch {
           // The request layer displays transport errors.
-        } finally {
-          retryingIds.delete(id)
-          retryHistory.set(id, {
-            attempts: (retryHistory.get(id)?.attempts ?? 0) + 1,
-            checkedAt: new Date().toISOString(),
-            result: failed ? 'failed' : 'accepted'
-          })
-          batchRetryProgress.completed++
-          if (failed) batchRetryProgress.failed++
         }
+        if (current !== epoch) return
+        retryingIds.delete(id)
+        retryHistory.set(id, {
+          attempts: (retryHistory.get(id)?.attempts ?? 0) + 1,
+          checkedAt: new Date().toISOString(),
+          result: failed ? 'failed' : 'accepted'
+        })
+        batchRetryProgress.completed++
+        if (failed) batchRetryProgress.failed++
       }
       batchRetryProgress.checkedAt = new Date().toISOString()
       await refresh()
     } finally {
-      retrying.value = false
+      if (current === epoch) retrying.value = false
     }
   }
 
@@ -111,6 +127,7 @@ export function useKbAssetOps({ resegment, refresh, notify }: RetryOptions) {
     retryingIds,
     retryHistory,
     batchRetryProgress,
+    resetRetries,
     retryAsset: (row: KbAssetItem) => run([row], false),
     retryAllFailed: (list: KbAssetItem[]) => run(filterAssetsByStatus(list, 'failed'), true)
   }
@@ -118,6 +135,7 @@ export function useKbAssetOps({ resegment, refresh, notify }: RetryOptions) {
 
 export function useKbAssetList(fetchAssets: () => Promise<KbAssetItem[]>, retrying: Ref<boolean>) {
   const assetLoading = ref(false)
+  const assetFailed = ref(false)
   const allAssets = ref<KbAssetItem[]>([])
   const assetPage = ref(1)
   const assetSize = ref(20)
@@ -141,8 +159,8 @@ export function useKbAssetList(fetchAssets: () => Promise<KbAssetItem[]>, retryi
     total: assetTotal.value
   }))
 
-  const polling = computed(() =>
-    allAssets.value.some((asset) => assetNeedsPoll(asset.vectorStatus))
+  const polling = computed(
+    () => !assetFailed.value && allAssets.value.some((asset) => assetNeedsPoll(asset.vectorStatus))
   )
   let timer: ReturnType<typeof setTimeout> | undefined
   let generation = 0
@@ -164,9 +182,12 @@ export function useKbAssetList(fetchAssets: () => Promise<KbAssetItem[]>, retryi
     if (!quiet) assetLoading.value = true
     try {
       const items = await fetchAssets()
-      if (!disposed && request === generation) allAssets.value = items
+      if (disposed || request !== generation) return
+      allAssets.value = items
+      assetFailed.value = false
     } catch {
-      // Keep the last successful list. The HTTP client reports request failures.
+      // Pause the timer after an error. A manual retry resumes pending jobs.
+      if (!disposed && request === generation) assetFailed.value = true
     } finally {
       if (!disposed && request === generation) {
         assetLoading.value = false
@@ -175,11 +196,22 @@ export function useKbAssetList(fetchAssets: () => Promise<KbAssetItem[]>, retryi
     }
   }
 
+  function resetAssets() {
+    generation++
+    clearTimeout(timer)
+    assetLoading.value = false
+    assetFailed.value = false
+    allAssets.value = []
+    assetPage.value = 1
+    assetFilter.value = 'all'
+  }
   onScopeDispose(() => {
     disposed = true
-    clearTimeout(timer)
+    resetAssets()
   })
   return {
+    resetAssets,
+    assetFailed,
     assetFilter,
     assetCounts,
     assetLoading,

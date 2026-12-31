@@ -66,7 +66,7 @@ export function storedLabel(type: string | undefined, label: unknown): string | 
 }
 
 /** 返回去掉默认 label 的 data 副本：默认名时连 label 这个 key 一起删掉 */
-export function withStoredLabel<T extends Record<string, any>>(
+export function withStoredLabel<T extends Record<string, unknown>>(
   type: string | undefined,
   data: T | undefined
 ): Omit<T, 'label'> & { label?: string } {

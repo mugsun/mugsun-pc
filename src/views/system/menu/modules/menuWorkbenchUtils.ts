@@ -1,4 +1,8 @@
-export type MenuId = number | string
+export type MenuId = ApiId
+export type MenuForm = Omit<ApiEntity<'SysMenu'>, 'id' | 'parentId'> & {
+  id?: MenuId
+  parentId: MenuId
+}
 
 export interface MenuNode {
   id: MenuId

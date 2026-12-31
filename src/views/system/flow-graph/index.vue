@@ -29,6 +29,7 @@
               size="compact"
               :description="$t('common.noData')"
             />
+            <span v-else aria-hidden="true" />
           </template>
           <ElTableColumn
             type="index"
@@ -250,6 +251,7 @@
 <script setup lang="ts">
   import {
     computed,
+    onActivated,
     onBeforeUnmount,
     onDeactivated,
     onMounted,
@@ -270,6 +272,7 @@
   } from '@/components/core/forms/art-button-more/index.vue'
   import { hasPerm } from '@/utils/permission'
   import { useGraphCanvasNav } from './composables/useGraphCanvasNav'
+  import { createFlowActionLock } from '../flow-center/composables/createFlowActionLock'
   import GraphChain from './GraphChain.vue'
   import { newNode, toTree, validateTree, type GNode } from './graph-model'
   import { flowAiAppsStore } from './flow-ai-apps'
@@ -388,35 +391,51 @@
   })
   provide(graphOptionsKey, reg)
   provide('flowAiApps', flowAiAppsStore)
+  let active = true
+  let pageSeq = 0
+  let listSeq = 0
+  let designSeq = 0
   watch(
     designerVisible,
     (visible) => {
+      designSeq++
+      submitting.value = false
       if (!visible) flowAiAppsStore.clear()
     },
     { flush: 'sync' }
   )
-  onBeforeUnmount(flowAiAppsStore.clear)
 
   // composable 选项/加载态同步进 reg，供 GraphChain 候选人下拉渲染
   watch(userOptions, (list) => (reg.users = [...list]), { immediate: true })
   watch(userSearching, (v) => (reg.userSearching = v), { immediate: true })
 
   const loadDefs = async (): Promise<void> => {
+    if (!active) return
+    const seq = ++listSeq
     loading.value = true
     try {
-      defs.value = (await fetchFlowDefinitions()) || []
+      const data = await fetchFlowDefinitions()
+      if (seq === listSeq) defs.value = data || []
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      loading.value = false
+      if (seq === listSeq) loading.value = false
     }
   }
 
-  onMounted(async () => {
-    await loadDefs()
+  const refresh = async () => {
+    const seq = pageSeq
+    void loadDefs()
     const [r, d] = await Promise.allSettled([fetchRoleCodeSelect(), fetchDeptSelect()])
+    if (seq !== pageSeq) return
     if (r.status === 'fulfilled') reg.roles = r.value || []
     if (d.status === 'fulfilled') reg.depts = d.value || []
+  }
+  onMounted(refresh)
+  onActivated(() => {
+    if (active) return
+    active = true
+    void refresh()
   })
 
   const closeDialogs = (): void => {
@@ -425,6 +444,7 @@
   }
 
   const openDesigner = (): void => {
+    if (!active || designerVisible.value) return
     designFormRef.value?.clearValidate()
     canvasZoom.value = 100
     Object.assign(design, {
@@ -439,21 +459,21 @@
   }
 
   const submitDesign = async (): Promise<void> => {
-    if (submitting.value) return
-    if (!(await designFormRef.value?.validate().catch(() => false))) {
-      return
-    }
-    if (!design.nodes.length) {
-      ElMessage.warning(t('pages.system.flowGraph.msgNodeRequired'))
-      return
-    }
-    const err = validateTree(design.nodes)
-    if (err) {
-      ElMessage.warning(err)
-      return
-    }
+    if (!active || !designerVisible.value || submitting.value) return
+    const seq = designSeq
     submitting.value = true
     try {
+      const valid = await designFormRef.value?.validate()
+      if (!valid || seq !== designSeq) return
+      if (!design.nodes.length) {
+        ElMessage.warning(t('pages.system.flowGraph.msgNodeRequired'))
+        return
+      }
+      const err = validateTree(design.nodes)
+      if (err) {
+        ElMessage.warning(err)
+        return
+      }
       await fetchFlowDesignGraph({
         flowCode: design.flowCode.trim(),
         flowName: design.flowName.trim(),
@@ -461,13 +481,14 @@
         // The server accepts explicit null leaves, while OpenAPI only marks childNode optional.
         root: toTree(design.nodes) as Parameters<typeof fetchFlowDesignGraph>[0]['root']
       })
+      if (seq !== designSeq) return
       ElMessage.success(t('pages.system.flowGraph.msgDeployed'))
       designerVisible.value = false
       loadDefs()
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      submitting.value = false
+      if (seq === designSeq) submitting.value = false
     }
   }
 
@@ -496,28 +517,32 @@
     }
   }))
 
+  const lockDefinition = createFlowActionLock()
   const act = async (key: string, row: FlowDefinition): Promise<void> => {
     const a = ACTIONS.value[key]
+    if (!active || !a) return
+    const id = row.id
+    const seq = pageSeq
     const confirmText =
       key === 'remove'
         ? t('pages.system.flowGraph.confirmDeleteNamed', { name: row.flowName || '' })
         : a.confirm
-    if (confirmText) {
-      try {
-        await ElMessageBox.confirm(confirmText, t('common.tips'), { type: 'warning' })
-      } catch {
-        return
-      }
-    }
+    const ticket = lockDefinition.prepare(id, () => seq === pageSeq && row.id === id)
+    if (!ticket) return
     try {
-      await a.api(row.id)
+      if (confirmText) {
+        await ElMessageBox.confirm(confirmText, t('common.tips'), { type: 'warning' })
+      }
+      if (!ticket.begin()) return
+      await a.api(id)
+      if (seq !== pageSeq) return
+      if (!a.serverSuccess) ElMessage.success(a.ok)
+      await loadDefs()
     } catch {
-      return
+      /* 取消确认或请求失败，允许重试 */
+    } finally {
+      ticket.release()
     }
-    if (!a.serverSuccess) {
-      ElMessage.success(a.ok)
-    }
-    loadDefs()
   }
 
   const publishText = (s: FlowDefinition['isPublish']): string =>
@@ -529,7 +554,21 @@
   const publishTag = (s: FlowDefinition['isPublish']): 'success' | 'info' | 'warning' =>
     String(s) === '1' ? 'success' : String(s) === '9' ? 'warning' : 'info'
 
-  onDeactivated(closeDialogs)
+  const invalidate = () => {
+    active = false
+    pageSeq++
+    listSeq++
+    designSeq++
+    loading.value = false
+  }
+  onDeactivated(() => {
+    invalidate()
+    closeDialogs()
+  })
+  onBeforeUnmount(() => {
+    invalidate()
+    flowAiAppsStore.clear()
+  })
 </script>
 
 <style scoped>

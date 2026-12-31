@@ -67,7 +67,7 @@
           @header-dragend="onHeaderDragend"
         >
           <template #empty>
-            <span>{{ emptyText }}</span>
+            <span v-if="!loading && !error">{{ emptyText }}</span>
           </template>
           <template v-for="col in columns" :key="col.prop || col.type">
             <ElTableColumn
@@ -399,6 +399,7 @@
   }
 
   const props = withDefaults(defineProps<Props>(), { permPrefix: 'sys:dict' })
+  const persistence = { persistKey: props.permPrefix.replace(/:/g, '-') }
 
   const { t, locale } = useI18n()
   const { width: winWidth } = useWindowSize()
@@ -604,7 +605,7 @@
     listApi: loadData,
     columnsFactory,
     urlSync: { keys: ['dictValue', 'code'] },
-    persistKey: props.permPrefix.replace(/:/g, '-'),
+    ...(/^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(persistence.persistKey) ? persistence : {}),
     shortcuts: true,
     responseAdapter: ({ records, full }) => {
       if (full) fullTree.value = full

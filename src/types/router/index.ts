@@ -19,7 +19,10 @@
  * @module types/router/index
  */
 
-import { RouteRecordRaw } from 'vue-router'
+import type { RouteComponent, RouteRecordRaw } from 'vue-router'
+
+export type RouteModule = { default: RouteComponent }
+export type AppRouteLoader = () => Promise<RouteModule | RouteComponent>
 
 /**
  * 路由元数据接口
@@ -75,5 +78,5 @@ export interface AppRouteRecord extends Omit<RouteRecordRaw, 'meta' | 'children'
   id?: number
   meta: RouteMeta
   children?: AppRouteRecord[]
-  component?: string | (() => Promise<any>)
+  component?: string | AppRouteLoader
 }

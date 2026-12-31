@@ -12,7 +12,7 @@
 <script setup lang="ts">
   interface Props {
     title: string
-    style?: Record<string, any>
+    style?: import('vue').CSSProperties
   }
 
   defineProps<Props>()

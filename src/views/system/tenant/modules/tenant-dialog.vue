@@ -44,7 +44,7 @@
               class="w-full"
               style="width: 100%"
             >
-              <ElOption v-for="p in packages" :key="p.id" :label="p.name" :value="p.id" />
+              <ElOption v-for="p in packages" :key="p.id" :label="p.name" :value="p.id ?? ''" />
             </ElSelect>
           </ElFormItem>
         </ElCol>
@@ -104,20 +104,22 @@
   import { useI18n } from 'vue-i18n'
   import { ElMessageBox } from 'element-plus'
   import { targetSummary } from './tenantHealthUtils'
+  import type { TenantPackage, TenantDialogRow, TenantDialogForm } from './tenantTypes'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
 
   interface Props {
     visible: boolean
-    row?: Record<string, any> | null
-    packages?: any[]
+    row?: TenantDialogRow | null
+    packages?: TenantPackage[]
     /** 父级保存进行中（防重复提交） */
     saving?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: TenantDialogForm): void
   }
 
   const props = withDefaults(defineProps<Props>(), { row: null, packages: () => [], saving: false })
@@ -134,7 +136,7 @@
   const isEdit = computed(() => !!props.row?.id)
   const formRef = ref<FormInstance>()
 
-  const formData = reactive<Record<string, any>>({
+  const formData = reactive<TenantDialogForm>({
     id: null,
     tenantName: '',
     contactUser: '',
@@ -145,9 +147,14 @@
     status: 1
   })
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+  const dirtyGuard = useFormDirtyGuard(() => formData, {
     enabled: () => props.visible
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    dialogVisible,
+    dirtyGuard,
+    formRef
+  )
 
   const handleCancel = () => {
     void beforeClose(() => {
@@ -175,9 +182,13 @@
     ]
   }))
 
+  const reviewing = ref(false)
+  const submitting = ref(false)
   watch(
-    () => props.visible,
-    (visible) => {
+    () => [props.visible, props.row] as const,
+    ([visible]) => {
+      reviewing.value = false
+      submitting.value = false
       if (visible) {
         const r = props.row
         Object.assign(formData, {
@@ -190,28 +201,26 @@
           accountCount: r?.accountCount ?? -1,
           status: r?.status ?? 1
         })
-        nextTick(() => {
-          formRef.value?.clearValidate()
-          markClean()
-        })
+        markClean()
+        beginOpen()
       }
-    }
+    },
+    { immediate: true }
   )
 
-  const reviewing = ref(false)
-  const submitting = ref(false)
-  const statusName = (value: number) =>
+  const statusName = (value: number | undefined) =>
     t(value === 0 ? 'pages.system.tenant.disabled' : 'pages.system.tenant.normal')
-  const quotaName = (limit: number) =>
-    limit < 0 ? t('pages.system.tenant.unlimited') : String(limit)
-  const packageName = (id: number | string | null) =>
+  const quotaName = (limit: number | undefined) =>
+    (limit ?? -1) < 0 ? t('pages.system.tenant.unlimited') : String(limit)
+  const packageName = (id: number | string | null | undefined) =>
     props.packages.find((entry) => String(entry.id) === String(id))?.name || String(id ?? '—')
 
   const handleSubmit = async () => {
     if (!formRef.value || props.saving || submitting.value || reviewing.value) return
+    const current = captureOpen()
     submitting.value = true
     try {
-      if (!(await formRef.value.validate().catch(() => false))) return
+      if (!(await formRef.value.validate().catch(() => false)) || !current()) return
       const draft = { ...formData }
       const row = props.row
       if (isEdit.value && row) {
@@ -258,14 +267,14 @@
           } catch {
             return
           } finally {
-            reviewing.value = false
+            if (current()) reviewing.value = false
           }
-          if (!props.visible || props.row?.id !== draft.id) return
+          if (!current() || props.row?.id !== draft.id) return
         }
       }
       emit('submit', draft)
     } finally {
-      submitting.value = false
+      if (current()) submitting.value = false
     }
   }
 

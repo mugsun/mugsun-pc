@@ -127,7 +127,8 @@ export function isProxyEmptyTile(cacheControl: string | null | undefined): boole
  */
 export function watchCesiumImagery(
   imagery: { requestImage: (...args: never[]) => unknown },
-  health: TileHealth
+  health: TileHealth,
+  current: () => boolean = () => true
 ): void {
   const orig = imagery.requestImage.bind(imagery) as (...args: unknown[]) => unknown
   ;(imagery as { requestImage: (...args: unknown[]) => unknown }).requestImage = (
@@ -135,11 +136,15 @@ export function watchCesiumImagery(
   ) => {
     const p = orig(...args)
     // undefined 表示请求被节流，稍后 Cesium 会重试，不计数
-    if (p && typeof (p as Promise<unknown>).then === 'function') {
+    if (current() && p && typeof (p as Promise<unknown>).then === 'function') {
       health.start()
       ;(p as Promise<unknown>).then(
-        () => health.success(),
-        () => health.fail()
+        () => {
+          if (current()) health.success()
+        },
+        () => {
+          if (current()) health.fail()
+        }
       )
     }
     return p

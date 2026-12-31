@@ -139,7 +139,7 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import { ref, computed, watch } from 'vue'
+  import { ref, computed, watch, onBeforeUnmount, onDeactivated } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import {
     fetchMailTemplatePage,
@@ -148,6 +148,7 @@
     fetchSendTestMail
   } from '@/api/system-manage'
   import MailTemplateDialog from './modules/mail-template-dialog.vue'
+  import { canSelect, hasMailId, mailRows, type MailRow, type MailTemplate } from './mailTemplate'
   import { ElMessageBox, ElMessage } from 'element-plus'
   import { DialogType } from '@/types'
   import { useI18n } from 'vue-i18n'
@@ -158,18 +159,24 @@
   const { width: winWidth } = useWindowSize()
   const narrow = computed(() => winWidth.value <= 768)
 
-  const BUILTIN = new Set(['login_2fa', 'forget_password'])
   const keyword = ref('')
   const emptyText = computed(() =>
     filtering.value
       ? t('pages.system.mailTemplate.emptySearch')
       : t('pages.system.mailTemplate.emptyList')
   )
-  const canSelect = (row: { code?: string }): boolean => !BUILTIN.has(row.code || '')
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
-  const currentData = ref<Record<string, any>>({})
+  const currentData = ref<MailRow>({})
+
+  const resetDialog = () => {
+    dialogVisible.value = false
+    dialogSaving.value = false
+    currentData.value = {}
+  }
+  onDeactivated(resetDialog)
+  onBeforeUnmount(resetDialog)
 
   const {
     data: tableData,
@@ -201,7 +208,7 @@
       name?: string
     }) => {
       const page = await fetchMailTemplatePage({ pageNum, pageSize, name })
-      return { pageNumber: pageNum, ...page }
+      return { pageNumber: pageNum, ...page, records: mailRows(page?.records) }
     },
     apiParams: { pageNum: 1, pageSize: 10 },
     urlSync: true,
@@ -263,13 +270,16 @@
     return resetSearchParams()
   }
 
-  const showDialog = (type: DialogType, row?: Record<string, any>): void => {
+  const showDialog = (type: DialogType, row?: MailRow): void => {
+    if (dialogSaving.value || (type === 'edit' && !hasMailId(row))) return
     dialogType.value = type
     currentData.value = row ? { ...row } : {}
     dialogVisible.value = true
   }
 
-  const deleteRow = (row: any): void => {
+  const deleteRow = (row: MailRow): void => {
+    if (!canSelect(row)) return
+    const { id } = row
     ElMessageBox.confirm(
       t('pages.system.mailTemplate.deleteConfirm', { name: row.name }),
       t('pages.system.mailTemplate.deleteTitle'),
@@ -280,7 +290,7 @@
       }
     )
       .then(async () => {
-        await fetchRemoveMailTemplate(row.id)
+        await fetchRemoveMailTemplate(id)
         selectedRows.value = []
         await refreshRemove()
       })
@@ -288,12 +298,13 @@
   }
 
   const deleteSelected = (): void => {
-    if (!selectedRows.value.length) {
+    const ids = selectedRows.value.filter(canSelect).map((row) => row.id)
+    if (!ids.length) {
       ElMessage.warning(t('pages.system.mailTemplate.deleteEmpty'))
       return
     }
     ElMessageBox.confirm(
-      t('pages.system.mailTemplate.deleteBatchConfirm', { count: selectedRows.value.length }),
+      t('pages.system.mailTemplate.deleteBatchConfirm', { count: ids.length }),
       t('pages.system.mailTemplate.deleteTitle'),
       {
         confirmButtonText: t('common.confirm'),
@@ -302,14 +313,16 @@
       }
     )
       .then(async () => {
-        await fetchRemoveMailTemplate(selectedRows.value.map((row) => row.id as string | number))
+        await fetchRemoveMailTemplate(ids)
         selectedRows.value = []
         await refreshRemove()
       })
       .catch(() => {})
   }
 
-  const sendTest = async (row: any): Promise<void> => {
+  const sendTest = async (row: MailRow): Promise<void> => {
+    const code = typeof row?.code === 'string' ? row.code.trim() : ''
+    if (!code) return
     let value: string
     try {
       const res = await ElMessageBox.prompt(
@@ -328,8 +341,8 @@
       return
     }
     try {
-      const content = await fetchSendTestMail({ code: row.code, to: value })
-      ElMessageBox.alert(String(content), t('pages.system.mailTemplate.sentTitle'), {
+      const content = await fetchSendTestMail({ code, to: value })
+      ElMessageBox.alert(String(content ?? ''), t('pages.system.mailTemplate.sentTitle'), {
         confirmButtonText: t('pages.system.mailTemplate.gotItBtn')
       }).catch(() => {})
     } catch {
@@ -337,16 +350,19 @@
     }
   }
 
-  const handleDialogSubmit = async (form: Record<string, any>): Promise<void> => {
+  const handleDialogSubmit = async (form: MailTemplate): Promise<void> => {
+    if (!dialogVisible.value || dialogSaving.value) return
+    const target = currentData.value
     dialogSaving.value = true
     try {
       await fetchSaveMailTemplate(form)
+      if (target !== currentData.value) return
       dialogVisible.value = false
       void (dialogType.value === 'add' ? refreshCreate() : refreshUpdate())
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {
-      dialogSaving.value = false
+      if (target === currentData.value) dialogSaving.value = false
     }
   }
 </script>

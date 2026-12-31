@@ -115,7 +115,13 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
+      <ElForm
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="auto"
+        :disabled="submitLoading"
+      >
         <ElFormItem :label="$t('pages.system.client.colClientId')" prop="clientId">
           <ElInput
             v-model="form.clientId"
@@ -165,9 +171,10 @@
 
 <script setup lang="ts">
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useDialogSession } from '@/views/system/role/modules/useDialogSession'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
-  import { computed, nextTick, onDeactivated, reactive, ref, watch } from 'vue'
+  import { computed, onDeactivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -350,10 +357,15 @@
     return resetSearchParams()
   }
 
-  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+  const dirtyGuard = useFormDirtyGuard(() => form, {
     enabled: dialogVisible,
     watchRouteLeave: true
   })
+  const { markClean, beforeClose, beginOpen, captureOpen } = useDialogSession(
+    dialogVisible,
+    dirtyGuard,
+    formRef
+  )
   const handleCancel = () =>
     beforeClose(() => {
       dialogVisible.value = false
@@ -375,7 +387,8 @@
     })
     markClean()
     dialogVisible.value = true
-    nextTick(() => formRef.value?.clearValidate())
+    submitLoading.value = false
+    beginOpen()
   }
 
   const openEdit = (row: ClientRow): void => {
@@ -383,13 +396,15 @@
     Object.assign(form, row)
     markClean()
     dialogVisible.value = true
-    nextTick(() => formRef.value?.clearValidate())
+    submitLoading.value = false
+    beginOpen()
   }
 
   const submit = async (): Promise<void> => {
-    if (!formRef.value || submitLoading.value) return
+    if (!formRef.value || !dialogVisible.value || submitLoading.value) return
+    const current = captureOpen()
     await formRef.value.validate(async (valid) => {
-      if (!valid) return
+      if (!valid || !current() || submitLoading.value) return
       submitLoading.value = true
       try {
         // 提交只带表单字段：编辑时整行带进来的 status/remark/创建时间等不许借道进新建
@@ -403,13 +418,14 @@
         }
         if (form.id != null) payload.id = form.id
         await fetchSaveClient(payload)
+        if (!current()) return
         ElMessage.success(t('pages.system.client.saveSuccess'))
         dialogVisible.value = false
         void (dialogType.value === 'add' ? refreshCreate() : refreshUpdate())
       } catch {
         /* http 拦截器已弹错 */
       } finally {
-        submitLoading.value = false
+        if (current()) submitLoading.value = false
       }
     })
   }

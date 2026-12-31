@@ -257,19 +257,27 @@ export function useWorkspaceTools(
     downloadGisText(toSketchGeoJson(featureRows.value), `${name}.geojson`, 'application/geo+json')
   }
 
+  let importSeq = 0
   const onImportFile = async (ev: Event): Promise<void> => {
     const generation = runtime.loadGeneration
     const input = ev.target as HTMLInputElement
     const file = input.files?.[0]
     input.value = ''
     if (!file) return
+    const seq = ++importSeq
+    const current = () =>
+      seq === importSeq &&
+      runtime.workspaceActive &&
+      generation === runtime.loadGeneration &&
+      !sceneLoading.value
     let parsed: unknown
     try {
       parsed = JSON.parse(await file.text())
     } catch {
-      ElMessage.error(t('pages.gis.importFail'))
+      if (current()) ElMessage.error(t('pages.gis.importFail'))
       return
     }
+    if (!current()) return
     const features = featuresFromImportJson(parsed)
     if (!features.length) {
       ElMessage.warning(t('pages.gis.importEmpty'))
@@ -284,7 +292,7 @@ export function useWorkspaceTools(
         return
       }
     }
-    if (generation !== runtime.loadGeneration || sceneLoading.value) return
+    if (!current()) return
     renderSketch(features)
     resetHistory()
     sceneDocument.value.revision++

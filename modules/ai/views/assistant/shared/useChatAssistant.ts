@@ -40,14 +40,16 @@ export function useChatAssistant(options: ChatOptions) {
   onScopeDispose(() => clearTimeout(copiedTimer))
   async function copyMessage(item: { key: number; content: string }) {
     if (!item.content) return
+    const owns = current()
     try {
       await copy(item.content)
+      if (!owns()) return
       copiedKey.value = item.key
       clearTimeout(copiedTimer)
       copiedTimer = setTimeout(() => (copiedKey.value = null), 1500)
       ElMessage.success(t('c5AiStudio.assistant.copied'))
     } catch {
-      ElMessage.error(t('common.copyFailed'))
+      if (owns()) ElMessage.error(t('common.copyFailed'))
     }
   }
   const onCodeClick = (event: MouseEvent) => {
@@ -65,7 +67,6 @@ export function useChatAssistant(options: ChatOptions) {
   const chatModels = ref<ChatModel[]>([])
   const knowledgeList = ref<ChatKnowledge[]>([])
   const modelsLoaded = ref(false)
-  const preparing = ref(false)
   const messageBox = ref<HTMLElement | null>(null)
   const session = useAiSession(
     activeId,
@@ -74,7 +75,8 @@ export function useChatAssistant(options: ChatOptions) {
     fetchAiChatStop,
     options.view === 'panel' ? options.input : undefined
   )
-  const { streaming, historyLoading, current, history, generate } = session
+  const { streaming, historyLoading, current, history, generate, preparing, beginPreparation } =
+    session
 
   async function loadModels() {
     try {
@@ -101,7 +103,8 @@ export function useChatAssistant(options: ChatOptions) {
   }
 
   async function selectSession(s: ChatSession | null) {
-    if (!s) return
+    const owns = current()
+    if (!s || !owns()) return
     if (options.view === 'panel') options.onSelect()
     if (streaming.value && activeId.value === s.id) return
     activeId.value = s.id
@@ -142,7 +145,7 @@ export function useChatAssistant(options: ChatOptions) {
     if (!target) return
     const originSessionId = activeId.value
     const owns = current()
-    preparing.value = true
+    const release = beginPreparation()
     let list: SessionMessageRow[] | null = null
     if (originSessionId != null && (target.id == null || target.persisted || target.requestId)) {
       try {
@@ -151,7 +154,7 @@ export function useChatAssistant(options: ChatOptions) {
         list = null
       }
     }
-    preparing.value = false
+    release()
     if (
       !canWriteBackToSession(
         originSessionId,
@@ -212,7 +215,6 @@ export function useChatAssistant(options: ChatOptions) {
     chatModels,
     knowledgeList,
     modelsLoaded,
-    preparing,
     messageBox,
     nextUid,
     loadModels,

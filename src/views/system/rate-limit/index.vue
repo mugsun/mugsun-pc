@@ -182,6 +182,16 @@
             </div>
           </div>
 
+          <ElAlert
+            v-if="logFailed && !logLoading"
+            type="error"
+            :closable="false"
+            :title="$t('common.session.loadFailed')"
+          >
+            <ElButton link data-gate-action="query" @click="loadLogs()">
+              {{ $t('common.session.retry') }}
+            </ElButton>
+          </ElAlert>
           <div class="rl-table-scroll">
             <ElTable v-loading="logLoading" :data="logRows" height="100%">
               <ElTableColumn
@@ -240,7 +250,9 @@
                 <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
               </ElTableColumn>
               <template #empty>
-                <span>{{ $t('pages.system.rateLimit.emptyLogs') }}</span>
+                <span v-if="!logLoading && !logFailed">{{
+                  $t('pages.system.rateLimit.emptyLogs')
+                }}</span>
               </template>
             </ElTable>
           </div>
@@ -321,6 +333,8 @@
 
   const activeTab = ref<'rules' | 'logs'>('rules')
   const logLoading = ref(false)
+  const logFailed = ref(false)
+  let logRequest = 0
   const saving = ref(false)
   const dialogVisible = ref(false)
   const submitted = ref(false)
@@ -513,6 +527,8 @@
   }
 
   const loadLogs = async (pageNum?: number): Promise<void> => {
+    const request = ++logRequest
+    logFailed.value = false
     if (typeof pageNum === 'number') logPage.pageNum = pageNum
     logLoading.value = true
     try {
@@ -523,12 +539,13 @@
         requestPath: logSearch.requestPath || undefined,
         clientIp: logSearch.clientIp || undefined
       })
+      if (request !== logRequest) return
       logRows.value = resp?.records ?? []
       logPage.total = Number(resp?.totalRow ?? resp?.total ?? 0)
     } catch {
-      /* http 拦截器已弹错 */
+      if (request === logRequest) logFailed.value = true
     } finally {
-      logLoading.value = false
+      if (request === logRequest) logLoading.value = false
     }
   }
 

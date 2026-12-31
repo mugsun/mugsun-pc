@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n'
 import { nextLayerVisibility, type LayerSolo } from '@/gis/layerVisibility'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import type Map from 'ol/Map'
 import {
@@ -248,7 +248,13 @@ export function useWorkspaceLayers(
 
   const applyOverlays = async (refs: GisOverlayRef[]): Promise<boolean> => {
     const seq = ++overlayGeneration
-    const current = () => lifetime.alive() && seq === overlayGeneration && !sceneLoading.value
+    const generation = runtime.loadGeneration
+    const current = () =>
+      lifetime.alive() &&
+      runtime.workspaceActive &&
+      generation === runtime.loadGeneration &&
+      seq === overlayGeneration &&
+      !sceneLoading.value
     try {
       const layers = await prepareOverlays(refs, baseProvider.value, current)
       if (!current() || !layers || !runtime.olMap) return false
@@ -290,6 +296,7 @@ export function useWorkspaceLayers(
   }
 
   const dropOverlay = (id: string): void => {
+    cancelOverlayLoad()
     if (id === solo?.id) toggleSolo(id)
     if (id === TRACK_HEAT_ID) {
       trackHeatOn.value = false
@@ -303,13 +310,9 @@ export function useWorkspaceLayers(
   const registerTileset = (
     layerId: string | number,
     name: string,
-    parsed: unknown,
+    spec: NonNullable<ReturnType<typeof parseTilesetSpec>>,
     visible: boolean
   ): void => {
-    const spec = parseTilesetSpec(parsed)
-    if (!spec) {
-      return
-    }
     const id = `ts-${layerId}`
     const exist = tilesetRows.value.find((row) => row.id === id)
     if (exist) {
@@ -320,35 +323,70 @@ export function useWorkspaceLayers(
     tilesetRows.value.push({ id, layerId, name, visible, spec, ...normalizeTilesetOptions(spec) })
   }
 
+  const tilesetRequests = new globalThis.Map<GisId, symbol>()
   const addTilesetLayer = async (row: GisLayerRow): Promise<void> => {
+    const { id } = row
+    if (id == null || id === '' || sceneLoading.value) return
     const generation = runtime.loadGeneration
-    const detail = await fetchGisLayerDetail(row.id as GisId)
-    if (generation !== runtime.loadGeneration || sceneLoading.value) return
-    let parsed: unknown
+    const request = Symbol()
+    tilesetRequests.set(id, request)
+    const current = () =>
+      lifetime.alive() &&
+      runtime.workspaceActive &&
+      generation === runtime.loadGeneration &&
+      !sceneLoading.value &&
+      tilesetRequests.get(id) === request
     try {
-      parsed = detail.dataJson ? JSON.parse(detail.dataJson) : {}
+      const detail = await fetchGisLayerDetail(id)
+      if (!current()) return
+      if (detail.id != null && String(detail.id) !== String(id)) throw new Error('Layer mismatch')
+      const spec = parseTilesetSpec(JSON.parse(detail.dataJson || '{}'))
+      if (!spec) throw new Error('Invalid tileset')
+      registerTileset(id, row.name, spec, true)
+      if (viewMode.value !== '3d') {
+        viewMode.value = '3d'
+        await onViewModeChange()
+      }
+      if (!current()) return
+      sideTab.value = 'scene3d'
+      await syncCesiumTilesets()
     } catch {
-      parsed = {}
+      if (current()) ElMessage.error(t('pages.gis.tilesetFailed', { name: row.name }))
+    } finally {
+      if (tilesetRequests.get(id) === request) tilesetRequests.delete(id)
     }
-    registerTileset(row.id as GisId, row.name, parsed, true)
-    if (viewMode.value !== '3d') {
-      viewMode.value = '3d'
-      await onViewModeChange()
-    }
-    sideTab.value = 'scene3d'
-    await syncCesiumTilesets()
   }
 
+  let catalogSeq = 0
+  watch(
+    () => runtime.workspaceActive,
+    (active) => {
+      if (!active) {
+        catalogSeq++
+        tilesetRequests.clear()
+      }
+    },
+    { flush: 'sync' }
+  )
+
   const loadCatalog = async (): Promise<void> => {
-    const list = await fetchGisLayerList()
-    catalogLayers.value = Array.isArray(list) ? list : []
+    if (!lifetime.alive() || !runtime.workspaceActive) return
+    const seq = ++catalogSeq
+    const current = () => lifetime.alive() && runtime.workspaceActive && seq === catalogSeq
+    try {
+      const list = await fetchGisLayerList()
+      if (!current()) return
+      catalogLayers.value = Array.isArray(list) ? list : []
+    } catch {
+      if (current()) ElMessage.error(t('common.session.loadFailed'))
+      return
+    }
+    const fallback = { postgis: false, mvt: false, limitMax: 5000 }
     try {
       const st = await fetchGisSpatialStatus()
-      if (st) {
-        spatial.value = st
-      }
+      if (current()) spatial.value = st ?? fallback
     } catch {
-      // 空间能力探测失败按不可用处理，整层渲染这条老路始终可用
+      if (current()) spatial.value = fallback
     }
   }
 

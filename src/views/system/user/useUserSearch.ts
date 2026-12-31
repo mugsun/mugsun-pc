@@ -101,17 +101,20 @@ export function useUserSearch() {
     )
   }
 
-  const deptLoading = ref(false)
+  const deptLoading = ref(true)
+  let loadSeq = 0
   const deptFailed = ref(false)
   const loadDepartments = async () => {
+    const seq = ++loadSeq
     deptLoading.value = true
     deptFailed.value = false
     try {
-      deptTreeData.value = (await fetchDeptOptions()) || []
+      const tree = await fetchDeptOptions()
+      if (seq === loadSeq) deptTreeData.value = tree || []
     } catch {
-      deptFailed.value = true
+      if (seq === loadSeq) deptFailed.value = true
     } finally {
-      deptLoading.value = false
+      if (seq === loadSeq) deptLoading.value = false
     }
   }
   onMounted(loadDepartments)

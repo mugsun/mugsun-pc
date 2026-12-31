@@ -29,6 +29,7 @@
             }}</ElButton>
           </ElAlert>
           <ElTable :data="todo" height="100%" v-loading="loading">
+            <template v-if="loading" #empty><span aria-hidden="true" /></template>
             <ElTableColumn
               type="index"
               :label="$t('table.column.index')"
@@ -163,6 +164,7 @@
             >
           </div>
           <ElTable :data="copyList" height="100%" v-loading="loading">
+            <template v-if="loading" #empty><span aria-hidden="true" /></template>
             <ElTableColumn
               type="index"
               :label="$t('table.column.index')"
@@ -347,12 +349,13 @@
     watch
   } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
+  import { createFlowActionLock } from '../flow-center/composables/createFlowActionLock'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import type { FlowTask, FlowNode, FlowHistory } from '@/api/system-manage'
   type TodoRow = FlowTask & { buttons: string[]; retrying?: boolean; actionsFailed: boolean }
-  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { ElMessage } from 'element-plus'
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
   import { useDictStore } from '@/store/modules/dict'
   import { DICT_CODE } from '@/utils/constants'
@@ -384,6 +387,9 @@
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const opLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '80px'))
   let loadSeq = 0
+  let active = true
+  let opSeq = 0
+  const lockTask = createFlowActionLock()
   const route = useRoute()
   const router = useRouter()
   const taskQuery = computed(() =>
@@ -404,7 +410,7 @@
   const tab = ref('todo')
   const todo = ref<TodoRow[]>([])
   const copyList = ref<FlowTask[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const historyVisible = ref(false)
   const history = ref<FlowHistory[]>([])
 
@@ -504,11 +510,40 @@
   )
   const opKind = computed(() => ACTIONS.value[opAction.value]?.kind)
 
-  const closeDialogs = (): void => {
-    opVisible.value = false
-    historyVisible.value = false
-    ElMessageBox.close()
+  function resetOperation() {
+    opSeq++
+    submitting.value = false
+    nodes.value = []
+    opRow.value = null
+    if (opKind.value === 'user') void loadUsers()
+    opAction.value = ''
   }
+  watch(
+    opVisible,
+    (visible) => {
+      if (!visible) resetOperation()
+    },
+    { flush: 'sync' }
+  )
+  function closeOperation() {
+    if (opVisible.value) opVisible.value = false
+    else resetOperation()
+  }
+  const closeDialogs = (): void => {
+    closeOperation()
+    historyVisible.value = false
+  }
+  watch(
+    historyVisible,
+    (visible) => {
+      if (!visible) {
+        historySeq++
+        historyLoading.value = false
+      }
+    },
+    { flush: 'sync' }
+  )
+  watch(tab, closeDialogs, { flush: 'sync' })
 
   /** 动作显隐与审批中心共用后端口径（taskButtons）：办理人不是发起人时撤回等动作不出现，点了也不会过 */
   const can = (row: TodoRow, code: string): boolean =>
@@ -547,7 +582,14 @@
     void router.replace({ path: route.path, query, hash: route.hash })
   }
 
-  const loadTodo = async (retryId = ''): Promise<void> => {
+  const loadTodo = (retryId = '') => {
+    if (!active) return
+    closeOperation()
+    return refreshTodo(retryId)
+  }
+
+  // 已发出的操作成功后仅刷新列表，保留期间新打开的操作弹窗。
+  const refreshTodo = async (retryId = ''): Promise<void> => {
     const seq = ++loadSeq
     const targetTaskId = taskQuery.value
     const id = targetTaskId || retryId
@@ -594,6 +636,7 @@
   }
 
   const loadCopy = async (): Promise<void> => {
+    if (!active) return
     const seq = ++loadSeq
     loading.value = true
     try {
@@ -606,11 +649,15 @@
     }
   }
   const onTabChange = (name: string | number): void => {
+    if (name !== tab.value) return
     if (name === 'copy') loadCopy()
     else loadTodo()
   }
 
   const open = async (action: string, row: TodoRow): Promise<void> => {
+    if (!active || submitting.value || !todo.value.includes(row) || !can(row, action)) return
+    closeOperation()
+    const seq = opSeq
     historyVisible.value = false
     opAction.value = action
     opRow.value = row
@@ -621,7 +668,9 @@
     syncSelected([])
     if (ACTIONS.value[action]?.kind === 'node') {
       try {
-        nodes.value = (await fetchFlowBackNodes(row.instanceId)) || []
+        const result = await fetchFlowBackNodes(row.instanceId)
+        if (seq !== opSeq) return
+        nodes.value = result || []
       } catch {
         return
       }
@@ -631,7 +680,8 @@
   }
 
   const submitOp = async (): Promise<void> => {
-    if (submitting.value || !opRow.value) return
+    const row = opRow.value
+    if (!active || !opVisible.value || submitting.value || !row) return
     if (opKind.value === 'user' && !opForm.handlers.length) {
       ElMessage.warning(t('pages.system.flowTodo.selectUserWarn'))
       return
@@ -640,28 +690,35 @@
       ElMessage.warning(t('pages.system.flowTodo.selectHistoryNode'))
       return
     }
+    const release = lockTask(row.taskId)
+    if (!release) return
+    const seq = opSeq
     submitting.value = true
     try {
-      await ACTIONS.value[opAction.value].run(opRow.value)
-      const serverToast = opKind.value === 'user'
-      if (!serverToast) ElMessage.success(t('pages.system.flowTodo.msgSuccess'))
-      opVisible.value = false
-      loadTodo()
+      await ACTIONS.value[opAction.value].run(row)
+      if (seq === opSeq) {
+        if (opKind.value !== 'user') ElMessage.success(t('pages.system.flowTodo.msgSuccess'))
+        opVisible.value = false
+      }
+      if (!active) interrupted = true
+      else if (tab.value === 'todo') void refreshTodo()
     } catch (e) {
       // 只有「通过」会等很久（后面可能是 AI 预审），也只有它带着「还没答复」的专门提示
-      if (opAction.value === 'pass' && isNoAnswerYet(e)) {
+      if (seq === opSeq && opAction.value === 'pass' && isNoAnswerYet(e)) {
         // 服务端还没答复、多半还在处理（提示已经给过）：关掉窗口，免得留着表单让人再点一次
         opVisible.value = false
         loadTodo()
       }
     } finally {
-      submitting.value = false
+      release()
+      if (seq === opSeq) submitting.value = false
     }
   }
 
   const showHistory = async (row: FlowTask): Promise<void> => {
+    if (!active) return
     const seq = ++historySeq
-    opVisible.value = false
+    closeOperation()
     historyRow.value = row
     history.value = []
     historyError.value = false
@@ -697,20 +754,28 @@
   })
 
   watch(taskQuery, (id) => {
-    if (!id) return
+    if (!active || !id) return
     historyVisible.value = false
     tab.value = 'todo'
     void loadTodo()
   })
   let interrupted = false
   onActivated(() => {
-    if (interrupted && !loading.value) onTabChange(tab.value)
+    active = true
+    if (!loading.value && taskQuery.value) {
+      tab.value = 'todo'
+      void loadTodo()
+    } else if (interrupted && !loading.value) {
+      onTabChange(tab.value)
+    }
     interrupted = false
   })
   function invalidate() {
-    interrupted = loading.value
+    active = false
+    interrupted = loading.value || submitting.value
     ++loadSeq
     ++historySeq
+    ++opSeq
     loading.value = false
   }
   onBeforeUnmount(invalidate)

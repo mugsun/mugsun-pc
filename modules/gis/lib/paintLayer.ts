@@ -1,4 +1,4 @@
-import { fetchGisLayerDetail, type GisLayerRow, type GisScene } from '@/api/gis'
+import { fetchGisLayerDetail, type GisLayerRow, type GisScene } from '../api'
 import { collectionToSketch, parseRasterSpec, type OlOverlayHandle } from './olOverlay'
 import { applyOlBasemap, setOlView } from './olMap'
 import { parseSceneJson, type GisProviderCode, type OverlayKind } from './types'
@@ -17,8 +17,9 @@ export async function paintLayerOnMap(
   provider: GisProviderCode,
   row: GisLayerRow,
   slotId = 'preview',
-  opts?: { clear?: boolean; fit?: boolean }
+  opts?: { clear?: boolean; fit?: boolean; current?: () => boolean }
 ): Promise<void> {
+  if (opts?.current && !opts.current()) return
   if (opts?.clear !== false) {
     overlays.clear()
   }
@@ -26,12 +27,9 @@ export async function paintLayerOnMap(
     return
   }
   const detail = row.dataJson ? row : await fetchGisLayerDetail(row.id)
-  let parsed: unknown
-  try {
-    parsed = detail.dataJson ? JSON.parse(detail.dataJson) : {}
-  } catch {
-    parsed = {}
-  }
+  if (opts?.current && !opts.current()) return
+  if (detail.id != null && String(detail.id) !== String(row.id)) throw new Error('Layer mismatch')
+  const parsed: unknown = detail.dataJson ? JSON.parse(detail.dataJson) : {}
   const raster =
     detail.kind === 'xyz' || detail.kind === 'wms' ? parseRasterSpec(parsed) : undefined
   if (raster) {
@@ -57,8 +55,10 @@ export async function paintSceneOnMap(
   map: Map,
   overlays: OlOverlayHandle,
   scene: GisScene,
-  fallbackProvider: GisProviderCode
+  fallbackProvider: GisProviderCode,
+  current: () => boolean = () => true
 ): Promise<void> {
+  if (!current()) return
   const spec = parseSceneJson(scene.sceneJson)
   const provider = spec.baseMap.provider || fallbackProvider
   try {
@@ -77,18 +77,25 @@ export async function paintSceneOnMap(
     })
   }
   for (const ref of spec.overlayLayers || []) {
-    if (!ref.layerId) {
+    if (!current()) return
+    if (ref.layerId == null || ref.layerId === '') {
       continue
     }
     try {
-      const row = await fetchGisLayerDetail(ref.layerId)
-      await paintLayerOnMap(overlays, provider, row, `ov-${ref.layerId}`, {
-        clear: false,
-        fit: false
-      })
+      await paintLayerOnMap(
+        overlays,
+        provider,
+        { id: ref.layerId, name: ref.name || '' },
+        `ov-${ref.layerId}`,
+        {
+          clear: false,
+          current,
+          fit: false
+        }
+      )
     } catch {
       // 图层已删时跳过
     }
   }
-  overlays.fitAll()
+  if (current()) overlays.fitAll()
 }

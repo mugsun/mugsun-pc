@@ -8,6 +8,9 @@ import {
   TYPE_PARALLEL,
   clampMaxIterations,
   extractControlOutputs,
+  flowRecord,
+  flowNodeType,
+  readBranches,
   type ControlNodeOutput
 } from './flowControl'
 
@@ -28,11 +31,12 @@ export type FlowControlMockRun = {
   controlOutputs: ControlNodeOutput[]
 }
 
-function parseDsl(dsl: string | undefined): { nodes: any[] } {
+function parseDsl(dsl: string | undefined): { nodes: Record<string, unknown>[] } {
   if (!dsl) return { nodes: [] }
   try {
-    const j = JSON.parse(dsl)
-    return { nodes: Array.isArray(j.nodes) ? j.nodes : [] }
+    const parsed: unknown = JSON.parse(dsl)
+    const nodes: unknown[] = flowRecord(parsed) && Array.isArray(parsed.nodes) ? parsed.nodes : []
+    return { nodes: nodes.filter(flowRecord) }
   } catch {
     return { nodes: [] }
   }
@@ -52,9 +56,9 @@ export function buildAiFlowControlMock(input: {
   let lastOutput = ''
 
   for (const n of nodes) {
-    const type = String(n?.data?.type || n?.type || '').toLowerCase()
-    const id = String(n?.id || type)
-    const data = n?.data || {}
+    const data = flowRecord(n.data) ? n.data : {}
+    const type = flowNodeType(data.type || n.type)
+    const id = String(n.id ?? type)
     if (type === TYPE_FOREACH) {
       const maxIter = clampMaxIterations(Number(data.maxIterations) || 0)
       const sampleLen = 25
@@ -89,25 +93,30 @@ export function buildAiFlowControlMock(input: {
         }
       })
     } else if (type === TYPE_PARALLEL) {
-      const branchesIn = Array.isArray(data.branches) ? data.branches : []
-      const branches = (branchesIn.length >= 2 ? branchesIn : [{ id: 'b1' }, { id: 'b2' }]).map(
-        (b: any, i: number) => {
-          const bid = String(b.id || `b${i + 1}`)
-          const failed = i === 1
-          const ov = String(b.outputVar || `branch_${bid}`)
-          if (!failed) vars[ov] = `branch-${bid}-ok`
-          return {
-            id: bid,
-            status: failed ? 'failed' : 'success',
-            output: failed ? '' : `branch-${bid}-ok`,
-            outputVar: ov,
-            errorCode: failed ? 'AI_PARALLEL_BRANCH_FAILED' : undefined,
-            errorMsg: failed ? 'mock branch fail' : undefined,
-            durationMs: 20 + i * 3,
-            steps: []
-          }
+      const branchesIn = readBranches(data)
+      const branches = (
+        branchesIn.length >= 2
+          ? branchesIn
+          : [
+              { id: 'b1', outputVar: '' },
+              { id: 'b2', outputVar: '' }
+            ]
+      ).map((b, i) => {
+        const bid = String(b.id || `b${i + 1}`)
+        const failed = i === 1
+        const ov = String(b.outputVar || `branch_${bid}`)
+        if (!failed) vars[ov] = `branch-${bid}-ok`
+        return {
+          id: bid,
+          status: failed ? 'failed' : 'success',
+          output: failed ? '' : `branch-${bid}-ok`,
+          outputVar: ov,
+          errorCode: failed ? 'AI_PARALLEL_BRANCH_FAILED' : undefined,
+          errorMsg: failed ? 'mock branch fail' : undefined,
+          durationMs: 20 + i * 3,
+          steps: []
         }
-      )
+      })
       const parallelResults: Record<string, unknown> = {}
       for (const b of branches) {
         parallelResults[b.id] = {
