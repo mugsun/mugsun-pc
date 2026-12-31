@@ -176,7 +176,13 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
+      <ElForm
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="auto"
+        :label-position="narrow ? 'top' : 'right'"
+      >
         <ElFormItem :label="$t('pages.system.job.jobName')" prop="jobName">
           <ElInput
             v-model="form.jobName"
@@ -215,20 +221,70 @@
             <ElOption :label="$t('pages.system.job.cronTrigger')" value="CRON" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem v-if="form.timeExpressionType === 'CRON'" label="CRON" prop="timeExpression">
+        <ElFormItem
+          v-if="form.timeExpressionType === 'CRON'"
+          label="CRON"
+          prop="timeExpression"
+          :show-message="false"
+        >
           <ElInput
             v-model="form.timeExpression"
+            :aria-invalid="(cronTouched && !expression) || preview?.valid === false"
+            @blur="cronTouched = true"
             :placeholder="$t('pages.system.job.cronPlaceholder')"
           />
+          <div class="cron-panel">
+            <div class="cron-presets">
+              <ElButton
+                v-for="preset in cronPresets"
+                :key="preset.expression"
+                round
+                size="small"
+                data-gate-action="edit"
+                :type="form.timeExpression === preset.expression ? 'primary' : 'default'"
+                :title="preset.expression"
+                @click="form.timeExpression = preset.expression"
+              >
+                {{ t('pages.system.job.' + preset.label) }}
+              </ElButton>
+            </div>
+            <div v-if="cronTouched && !expression" role="alert" class="cron-result cron-invalid">
+              {{ t('pages.system.job.cronRequired') }}
+            </div>
+            <div v-if="expression" aria-live="polite" class="cron-result">
+              <template v-if="previewFailed">
+                <span class="cron-invalid">{{ t('pages.system.job.cronFailed') }}</span>
+                <ElButton data-gate-action="query" link type="primary" @click="ensurePreview">{{
+                  t('common.session.retry')
+                }}</ElButton>
+              </template>
+              <span v-else-if="!preview">{{ t('pages.system.job.cronChecking') }}</span>
+              <template v-else-if="preview.valid">
+                <strong class="cron-valid">{{ t('pages.system.job.cronValid') }}</strong>
+                <ol v-if="preview.nextFireTimes.length" class="tabular-nums">
+                  <li v-for="time in preview.nextFireTimes" :key="time">{{ time }}</li>
+                </ol>
+                <span v-else>{{ t('pages.system.job.cronNoRuns') }}</span>
+              </template>
+              <strong v-else class="cron-invalid">{{
+                preview.error || t('pages.system.job.cronInvalid')
+              }}</strong>
+            </div>
+          </div>
         </ElFormItem>
       </ElForm>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
           $t('common.cancel')
         }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="submit">{{
-          $t('table.form.submit')
-        }}</ElButton>
+        <ElButton
+          data-gate-action="edit"
+          type="primary"
+          :loading="saving"
+          :disabled="preview?.valid === false"
+          @click="submit"
+          >{{ $t('table.form.submit') }}</ElButton
+        >
       </template>
     </ElDialog>
 
@@ -290,6 +346,8 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import {
     fetchJobList,
+    fetchJobCronPreview,
+    type JobCronPreview,
     fetchJobProcessors,
     fetchSaveJob,
     fetchRunJob,
@@ -365,6 +423,63 @@
     timeExpression: ''
   })
 
+  const cronPresets = [
+    { label: 'cronMinute', expression: '0 * * * * ?' },
+    { label: 'cronHour', expression: '0 0 * * * ?' },
+    { label: 'cronDay', expression: '0 0 2 * * ?' },
+    { label: 'cronWeek', expression: '0 0 8 ? * MON' },
+    { label: 'cronMonth', expression: '0 0 0 1 * ?' }
+  ]
+  const expression = computed(() =>
+    dialogVisible.value && form.timeExpressionType === 'CRON'
+      ? String(form.timeExpression ?? '').trim()
+      : ''
+  )
+  const cronTouched = ref(false)
+  const preview = ref<JobCronPreview>()
+  const previewFailed = ref(false)
+  let previewGeneration = 0
+  let previewTimer: ReturnType<typeof setTimeout> | undefined
+  let previewRequest: Promise<void> | undefined
+
+  // 输入防抖和保存共用同一请求。旧请求完成时不能覆盖新预览或清空新请求。
+  function ensurePreview() {
+    const value = expression.value
+    if (!value || preview.value) return
+    if (previewRequest) return previewRequest
+    clearTimeout(previewTimer)
+    const generation = previewGeneration
+    previewFailed.value = false
+    previewRequest = fetchJobCronPreview(value)
+      .then((result) => {
+        if (generation === previewGeneration) preview.value = result
+      })
+      .catch(() => {
+        if (generation === previewGeneration) previewFailed.value = true
+      })
+      .finally(() => {
+        if (generation === previewGeneration) previewRequest = undefined
+      })
+    return previewRequest
+  }
+
+  watch(
+    expression,
+    (value, _, onCleanup) => {
+      preview.value = undefined
+      previewFailed.value = false
+      formRef.value?.clearValidate('timeExpression')
+      if (!value) return
+      previewTimer = setTimeout(ensurePreview, 350)
+      onCleanup(() => {
+        previewGeneration++
+        clearTimeout(previewTimer)
+        previewRequest = undefined
+      })
+    },
+    { flush: 'sync' }
+  )
+
   const rules = computed<FormRules>(() => ({
     jobName: [
       { required: true, message: t('pages.system.job.jobNamePlaceholder'), trigger: 'blur' }
@@ -377,6 +492,8 @@
         validator: (_rule, value, callback) => {
           if (form.timeExpressionType === 'CRON' && (!value || !String(value).trim())) {
             callback(new Error(t('pages.system.job.cronRequired')))
+          } else if (form.timeExpressionType === 'CRON' && preview.value?.valid === false) {
+            callback(new Error(preview.value?.error || t('pages.system.job.cronInvalid')))
           } else {
             callback()
           }
@@ -449,6 +566,7 @@
     if (!serversReady.value || !isCurrent(target)) return
     closeDialogs()
     editing = target
+    cronTouched.value = false
     // 注册表没拉到（首屏竞态或上次失败）时补拉，避免处理器下拉打开却是空的
     if (!processorOptions.value.length) void loadProcessors()
     formRef.value?.clearValidate()
@@ -480,12 +598,35 @@
 
   const submit = async (): Promise<void> => {
     const target = editing
-    if (!target || !formRef.value || saving.value || !isCurrent(target)) return
+    const editor = formRef.value
+    if (!target || !editor || !dialogVisible.value || saving.value || !isCurrent(target)) return
+    const generation = previewGeneration
+    const trigger = form.timeExpressionType
+    if (trigger === 'CRON') cronTouched.value = true
+    const value = expression.value
+    const stillEditing = () =>
+      dialogVisible.value &&
+      editing === target &&
+      isCurrent(target) &&
+      generation === previewGeneration &&
+      trigger === form.timeExpressionType &&
+      value === expression.value
+
     saving.value = true
     try {
-      const valid = await formRef.value.validate().catch(() => false)
-      if (!valid || !dialogVisible.value || editing !== target || !isCurrent(target)) return
-      await fetchSaveJob({ ...form, id: target.id, serverId: target.serverId })
+      if (value && !preview.value) {
+        await ensurePreview()
+        if (!stillEditing() || previewFailed.value) return
+      }
+      const valid = await editor.validate().catch(() => false)
+      if (!valid || !stillEditing()) return
+      if (trigger === 'CRON' && preview.value?.valid !== true) return
+      await fetchSaveJob({
+        ...form,
+        timeExpression: value,
+        id: target.id,
+        serverId: target.serverId
+      })
       if (editing === target && isCurrent(target)) await loadData()
     } catch {
       /* http 拦截器已弹错 */
@@ -497,6 +638,20 @@
   const run = async (row: JobRow): Promise<void> => {
     const target = snapshot(row)
     if (target.id == null || !isCurrent(target)) return
+    try {
+      await ElMessageBox.confirm(
+        t('pages.system.job.runConfirm', { name: row.jobName, id: target.id }),
+        t('pages.system.job.runNow'),
+        {
+          type: 'warning',
+          confirmButtonText: t('pages.system.job.runNow'),
+          cancelButtonText: t('common.cancel')
+        }
+      )
+    } catch {
+      return
+    }
+    if (!isCurrent(target)) return
     try {
       await fetchRunJob(target.id, target.serverId)
     } catch {
@@ -672,5 +827,40 @@
   .job-table-wrap {
     flex: 1;
     min-height: 0;
+  }
+
+  .cron-panel {
+    width: 100%;
+    min-width: 0;
+    margin-top: 8px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .cron-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cron-presets .el-button {
+    margin-left: 0;
+  }
+
+  .cron-result {
+    margin-top: 8px;
+  }
+
+  .cron-valid {
+    color: var(--el-color-success-dark-2);
+  }
+
+  .cron-invalid {
+    color: var(--el-color-danger-dark-2);
+  }
+
+  .cron-result ol {
+    padding-left: 20px;
+    margin: 4px 0 0;
   }
 </style>

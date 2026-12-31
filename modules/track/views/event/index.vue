@@ -130,11 +130,16 @@
   import { useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave } from 'vue-router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
-  import { useChart, useChartOps } from '@/hooks/core/useChart'
+  import { useChart } from '@/hooks/core/useChart'
   import { useTable } from '@/hooks/core/useTable'
   import { graphic, type EChartsOption } from '@/plugins/echarts'
-  import { hexToRgba } from '@/utils/ui'
-  import { fetchTrackEventPage, fetchTrackEventRealtime, fetchTrackTrend } from '@/api/track'
+  import { getCssVar } from '@/utils/ui'
+  import {
+    fetchTrackEventPage,
+    fetchTrackEventRealtime,
+    fetchTrackTrend,
+    type TrackRealtimeEvent
+  } from '@/api/track'
   import {
     fmtTrackClock,
     fmtTrackTime,
@@ -296,7 +301,7 @@
   const trendLabels = ref<string[]>([])
   const trendSeries = ref<LineDataItem[]>([])
 
-  const trendColors = useChartOps().colors
+  const trendTokens = ['--el-color-primary', '--el-color-success']
   const {
     chartRef: trendChartRef,
     initChart: initTrendChart,
@@ -341,7 +346,7 @@
       splitLine: getSplitLineStyle(true)
     },
     series: trendSeries.value.map((item, idx) => {
-      const color = trendColors[idx % trendColors.length] || '#5D87FF'
+      const color = getCssVar(trendTokens[idx % trendTokens.length]).trim()
       return {
         name: item.name,
         type: 'line' as const,
@@ -352,9 +357,10 @@
         symbolSize: 6,
         lineStyle: { width: 2.5, color },
         areaStyle: {
+          opacity: 0.2,
           color: new graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: hexToRgba(color, 0.2).rgba },
-            { offset: 1, color: hexToRgba(color, 0.02).rgba }
+            { offset: 0, color },
+            { offset: 1, color: 'transparent' }
           ])
         },
         emphasis: { focus: 'series' as const, lineStyle: { width: 3.5 } }
@@ -418,7 +424,7 @@
     if (trendVisible.value && trendEventName.value === row.eventName) renderTrendChart()
   }
 
-  const realtimeList = ref<Record<string, string>[]>([])
+  const realtimeList = ref<TrackRealtimeEvent[]>([])
   const realtimeLoaded = ref(false)
   const paused = ref(false)
   const realtime = useTrackQuery(() => (paused.value ? '' : appKey.value))

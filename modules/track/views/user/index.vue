@@ -233,14 +233,23 @@
     </ElCard>
 
     <!-- 播放器抽屉（与回放列表页/错误详情共用组件） -->
-    <ReplayPlayerDrawer v-model:visible="replayVisible" :session-id="replaySessionId" />
+    <ReplayPlayerDrawer
+      v-model:visible="replayVisible"
+      :session-id="replaySessionId"
+      :app-key="appKey"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
   import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { fetchTrackUserApiBody, fetchTrackUserTimeline } from '@/api/track'
+  import {
+    fetchTrackUserApiBody,
+    fetchTrackUserTimeline,
+    type TrackUserTimelineQuery,
+    type TrackUserTimelineResult
+  } from '@/api/track'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave, useRoute } from 'vue-router'
   import { fetchUserPage } from '@/api/user'
@@ -306,52 +315,8 @@
   /** 时间范围（默认近 1 天；查询时硬校验 ≤7 天） */
   const timeRange = ref<[Date, Date]>([new Date(Date.now() - 24 * 3600 * 1000), new Date()])
 
-  // 问题单等入口跳转：?userId= / ?distinctId= / ?appKey= 预填（不自动发起查询）；
-  // 路由复用 (:key="route.path") 与 KeepAlive 下切换查询参数时同步更新表单并清旧结果
   const route = useRoute()
   const initialRoutePath = route.path
-  const applyRouteQuery = (resetOnChange: boolean): void => {
-    if (route.path !== initialRoutePath) return
-    const qUserId = route.query.userId
-    const qDistinctId = route.query.distinctId
-    const qAppKey = route.query.appKey
-    let changed = false
-    if (typeof qAppKey === 'string' && qAppKey.trim()) {
-      const nextApp = qAppKey.trim()
-      if (appKey.value !== nextApp) {
-        appKey.value = nextApp
-        changed = true
-      }
-    }
-    if (typeof qUserId === 'string' && qUserId.trim()) {
-      const rawId = qUserId.trim()
-      if (/^\d+$/.test(rawId)) {
-        if (idMode.value !== 'user' || String(userId.value ?? '') !== rawId) {
-          changed = true
-        }
-        idMode.value = 'user'
-        userId.value = rawId
-        if (!userOptions.value.some((u) => String(u.id) === rawId)) {
-          userOptions.value = [{ id: rawId, label: rawId }, ...userOptions.value]
-        }
-      }
-    } else if (typeof qDistinctId === 'string' && qDistinctId.trim()) {
-      const nextDistinct = qDistinctId.trim()
-      if (idMode.value !== 'guest' || distinctId.value !== nextDistinct) {
-        changed = true
-      }
-      idMode.value = 'guest'
-      distinctId.value = nextDistinct
-    }
-    if (resetOnChange && changed) {
-      resetTimeline()
-    }
-  }
-  applyRouteQuery(false)
-  watch(
-    () => [route.path, route.query.userId, route.query.distinctId, route.query.appKey],
-    () => applyRouteQuery(true)
-  )
 
   /** 用户选择器远程搜索：既有 /system/user/page?username=（records 含 id/username/nickname） */
   const searchUsers = async (keyword: string): Promise<void> => {
@@ -575,7 +540,7 @@
   })
 
   /** 最近一次已校验并提交的查询快照，供 loadMore 游标翻页复用，防脏表单条件绕过校验 */
-  type TimelineQuery = Readonly<Record<string, string | number>>
+  type TimelineQuery = Readonly<TrackUserTimelineQuery>
   const committedQuery = shallowRef<TimelineQuery | null>(null)
   const moreFailed = ref(false)
   let queryGeneration = 0
@@ -609,7 +574,7 @@
       startTs: start.getTime(),
       endTs: end.getTime(),
       pageSize: PAGE_SIZE,
-      [idMode.value === 'user' ? 'userId' : 'distinctId']: target
+      ...(idMode.value === 'user' ? { userId: target } : { distinctId: String(target) })
     })
     resetTimeline()
     committedQuery.value = snapshot
@@ -631,12 +596,7 @@
     const pending = cursor ? loadingMore : loading
     pending.value = true
     moreFailed.value = false
-    let resp: {
-      records?: Record<string, unknown>[]
-      nextCursor?: string | null
-      devicesTruncated?: boolean
-      deviceCount?: number
-    }
+    let resp: TrackUserTimelineResult
     try {
       resp = await fetchTrackUserTimeline(cursor ? { ...snapshot, cursor } : { ...snapshot })
     } catch (err) {
@@ -715,6 +675,47 @@
   const closeOverlays = (): void => {
     replayVisible.value = false
   }
+
+  // 初始化完成后再应用深链，兼容 KeepAlive 下复用同一路由和切换访客。
+  watch(
+    () => [route.path, route.query.userId, route.query.distinctId, route.query.appKey],
+    () => {
+      if (route.path !== initialRoutePath) return
+      const { appKey: app, userId: uid, distinctId: visitor } = route.query
+      const key = typeof app === 'string' ? app.trim() : ''
+      const rawId = typeof uid === 'string' ? uid.trim() : ''
+      const guest = typeof visitor === 'string' ? visitor.trim() : ''
+      if (key) appKey.value = key
+      if (!rawId && !guest) {
+        userId.value = undefined
+        distinctId.value = ''
+        resetTimeline()
+        return
+      }
+      // timeline 的 userId 为 Long；访客标识不能被转成数值或丢失前导字符。
+      distinctId.value = guest
+      if (/^\d+$/.test(rawId)) {
+        idMode.value = 'user'
+        userId.value = rawId
+        if (!userOptions.value.some((u) => String(u.id) === rawId)) {
+          userOptions.value = [{ id: rawId, label: rawId }, ...userOptions.value]
+        }
+      } else if (guest) {
+        idMode.value = 'guest'
+        userId.value = undefined
+      } else {
+        userId.value = undefined
+        resetTimeline()
+        return
+      }
+      if (key) {
+        const end = Date.now()
+        timeRange.value = [new Date(end - RANGE_MAX_MS), new Date(end)]
+        void search()
+      }
+    },
+    { immediate: true }
+  )
 
   onDeactivated(closeOverlays)
   onBeforeRouteLeave(() => {

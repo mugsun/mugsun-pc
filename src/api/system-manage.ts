@@ -191,6 +191,66 @@ export function fetchRemoveTenantPackage(ids: (number | string)[] | number | str
   })
 }
 
+// ===== 用户最终生效权限 =====
+export interface EffectiveDataScopeSummary {
+  roleScopes: Array<{ roleId: string | number; roleName: string; scopeType: number | null }>
+  effectiveScopeTypes: number[]
+  tableScopes: Array<{
+    resourceCode: string | null
+    tableName: string
+    configuredScopeType: number
+    effectiveScopeType: number | null
+    effectiveScopeTypes: number[]
+  }>
+  restricted: boolean
+  hasCustomSql: boolean
+}
+
+export interface UserEffectivePermissions {
+  userId: string | number
+  username: string
+  nickName: string
+  isSuperAdmin: boolean
+  effectiveDataScope?: EffectiveDataScopeSummary | null
+  roles: Array<{
+    id: string | number
+    roleName: string
+    roleCode: string
+    status: number | string
+  }>
+  menus: Array<{
+    id: string | number
+    parentId: string | number
+    name: string
+    path: string
+    perms: string
+    menuType: number | string
+    sourceRoleNames: string[]
+  }>
+  permissions: Array<{ perm: string; menuName: string; sourceRoleNames: string[] }>
+  dataScopes: Array<{
+    id: string | number
+    scopeName: string
+    resourceCode: string
+    scopeType: number | string
+    sourceRoleNames: string[]
+  }>
+  apiScopes: Array<{
+    id: string | number
+    scopeName: string
+    resourceCode: string
+    scopePath: string
+    sourceRoleNames: string[]
+  }>
+}
+
+export function fetchUserEffectivePermissions(userId: string | number) {
+  return request.get<UserEffectivePermissions>({
+    url: `/api/system/user/${encodeURIComponent(userId)}/effective-permissions`,
+    showErrorMessage: false
+  })
+}
+
 // ===== 通知公告 =====
 export function fetchNoticePage(params: Record<string, any>) {
   return request.get<any>({ url: '/api/system/notice/page', params })
@@ -275,6 +335,35 @@ export function fetchOperLogVerify(limit?: number) {
 }
 
 // ===== 访问日志 =====
+export type LogTraceSource = 'oper' | 'api' | 'error' | 'usual' | 'audit'
+export interface LogTraceEvent {
+  source: LogTraceSource
+  id: string | number
+  timestamp: string
+  title: string
+  status: number | string | null
+  durationMs: number | null
+  operator: string | null
+  path: string | null
+  method: string | null
+  summary: string | null
+}
+export interface LogTraceTimeline {
+  traceId: string
+  allowedSources?: LogTraceSource[]
+  total: number
+  truncated: boolean
+  counts: Record<LogTraceSource, number>
+  events: LogTraceEvent[]
+}
+
+export function fetchLogTraceTimeline(traceId: string) {
+  return request.get<LogTraceTimeline>({
+    url: `/api/system/log/trace/${encodeURIComponent(traceId)}`,
+    showErrorMessage: false
+  })
+}
+
 export function fetchApiLogPage(params: Record<string, any>) {
   return request.get<any>({ url: '/api/system/api-log/page', params })
 }
@@ -681,6 +770,15 @@ export function fetchFlowProgress(instanceId: number | string) {
 export function fetchFlowNextApprovers(taskId: number | string) {
   return request.get<any[]>({ url: '/api/system/flow/next-approvers', params: { taskId } })
 }
+export function fetchFlowTaskBatchActions(taskIds: Array<string | number>) {
+  return request.post<Record<string, string[]>>({
+    url: '/api/system/flow/task/batch-actions',
+    sharePending: true,
+    data: { taskIds },
+    showErrorMessage: false
+  })
+}
+
 /** 通用审批弹窗按钮 buttonList */
 export function fetchFlowTaskButtons(taskId: number | string) {
   return request.get<string[]>({ url: '/api/system/flow/task-buttons', params: { taskId } })
@@ -763,6 +861,20 @@ export function fetchFlowHistory(instanceId: number | string) {
 }
 
 // ===== 定时任务 =====
+export interface JobCronPreview {
+  valid: boolean
+  expression: string
+  nextFireTimes: string[]
+  error: string
+}
+export function fetchJobCronPreview(expression: string, count = 5) {
+  return request.get<JobCronPreview>({
+    url: '/api/system/job/cron-preview',
+    params: { expression, count },
+    showErrorMessage: false
+  })
+}
+
 export function fetchJobList(serverId?: string, name?: string) {
   return request.get<any[]>({
     url: '/api/system/job/list',

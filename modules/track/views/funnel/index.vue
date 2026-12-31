@@ -130,11 +130,54 @@
               />
               <ElTableColumn
                 prop="count"
-                :label="$t('pages.track.funnel.peopleCol')"
-                width="76"
+                :label="$t('pages.track.cohort.converted')"
+                min-width="112"
                 align="right"
                 class-name="tabular-nums"
-              />
+              >
+                <template #default="{ row, $index }">
+                  <ElButton
+                    v-if="canDrill"
+                    data-gate-action="query"
+                    link
+                    type="primary"
+                    :aria-label="
+                      t('pages.track.cohort.convertedLabel', {
+                        step: row.eventName,
+                        count: row.count
+                      })
+                    "
+                    @click="openUsers($index, 'converted')"
+                    >{{ row.count }}</ElButton
+                  >
+                  <span v-else>{{ row.count }}</span>
+                </template>
+              </ElTableColumn>
+              <ElTableColumn
+                :label="$t('pages.track.cohort.dropped')"
+                min-width="120"
+                align="right"
+                class-name="tabular-nums"
+              >
+                <template #default="{ row, $index }">
+                  <span v-if="$index === 0">—</span>
+                  <ElButton
+                    v-else-if="canDrill"
+                    data-gate-action="query"
+                    link
+                    type="primary"
+                    :aria-label="
+                      t('pages.track.cohort.droppedLabel', {
+                        step: row.eventName,
+                        count: row.dropped
+                      })
+                    "
+                    @click="openUsers($index, 'dropped')"
+                    >{{ row.dropped }}</ElButton
+                  >
+                  <span v-else>{{ row.dropped }}</span>
+                </template>
+              </ElTableColumn>
               <ElTableColumn
                 :label="$t('pages.track.funnel.stepRateCol')"
                 min-width="118"
@@ -176,9 +219,20 @@
       </ElRow>
     </div>
   </div>
+  <CohortUsersDrawer
+    v-if="cohort"
+    mode="funnel"
+    :query="cohort"
+    :visible="true"
+    @update:visible="cohort = undefined"
+  />
 </template>
 
 <script setup lang="ts">
+  import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+  import { hasPerm } from '@/utils/permission'
+  import CohortUsersDrawer from '../shared/CohortUsersDrawer.vue'
+  import type { TrackFunnelUsersQuery } from '@/api/track'
   import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { fetchTrackEventDefPage, fetchTrackFunnel } from '@/api/track'
@@ -203,6 +257,8 @@
   defineOptions({ name: 'TrackFunnel' })
 
   const { t } = useI18n()
+  const cohort = shallowRef<TrackFunnelUsersQuery>()
+  const canDrill = computed(() => hasPerm('sys:track-funnel:list'))
 
   /** 步数硬限（与后端一致：2–5 步） */
   const STEP_MIN = 2
@@ -272,6 +328,7 @@
     () => {
       searched.value = false
       resultSteps.value = []
+      cohort.value = undefined
     }
   )
   const { loading } = funnel
@@ -291,25 +348,29 @@
       return {
         eventName: s.eventName,
         count: s.count,
+        dropped: Math.max(0, prev - s.count),
         stepRate: i === 0 ? null : prev > 0 ? Math.min(100, (s.count / prev) * 100) : 0,
         totalRate: base > 0 ? Math.min(100, (s.count / base) * 100) : 0
       }
     })
   })
 
+  function openUsers(stepIndex: number, outcome: 'converted' | 'dropped') {
+    cohort.value = {
+      appKey: appKey.value,
+      steps: steps.value.map((step) => step.eventName).join(','),
+      days: days.value,
+      windowHours: windowHours.value,
+      stepIndex,
+      outcome
+    }
+  }
+
   // ===== 漏斗图（页面内封装 useChart；单色相透明度渐变——主题自适应明暗，顶层收窄防 outer 标签裁切） =====
   const { chartRef, initChart, isDark, getTooltipStyle } = useChart()
 
-  /** 主题色阶梯：读取 --el-color-primary 实算 rgb，按步骤降透明度（明暗双兼容；多色相板第三色 #EDF2FF 暗色下刺眼） */
-  const stepColors = (): string[] => {
-    const raw = getComputedStyle(document.documentElement)
-      .getPropertyValue('--el-color-primary')
-      .trim()
-    const m = raw.match(/(\d+)[, ]\s*(\d+)[, ]\s*(\d+)/)
-    const [r, g, b] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [93, 135, 255]
-    const alphas = [1, 0.68, 0.45, 0.3, 0.2]
-    return alphas.map((a) => `rgba(${r}, ${g}, ${b}, ${a})`)
-  }
+  const themeColor = (token: string) =>
+    getComputedStyle(document.documentElement).getPropertyValue(token).trim()
 
   const buildFunnelOption = (): EChartsOption => ({
     tooltip: getTooltipStyle('item'),
@@ -329,19 +390,22 @@
           show: true,
           position: 'outer',
           formatter: t('pages.track.funnel.funnelLabel', { b: '{b}', c: '{c}' }),
-          color: isDark.value ? '#fff' : '#333',
+          color: themeColor('--el-text-color-primary'),
           fontSize: 12
         },
-        labelLine: { length: 12, lineStyle: { color: isDark.value ? '#444' : '#ddd' } },
+        labelLine: { length: 12, lineStyle: { color: themeColor('--el-border-color') } },
         itemStyle: {
           borderRadius: 4,
-          borderColor: isDark.value ? '#141720' : '#ffffff',
+          borderColor: themeColor('--el-bg-color'),
           borderWidth: 1
         },
         data: resultSteps.value.map((s, i) => ({
           name: s.eventName,
           value: s.count,
-          itemStyle: { color: stepColors()[i % 5] }
+          itemStyle: {
+            color: themeColor('--el-color-primary'),
+            opacity: [1, 0.68, 0.45, 0.3, 0.2][i]
+          }
         }))
       }
     ]
@@ -446,7 +510,7 @@
           }
 
           .track-funnel-step-select {
-            width: 300px;
+            width: min(300px, 100%);
           }
 
           .track-funnel-step-actions {

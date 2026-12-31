@@ -36,6 +36,7 @@
         </div>
       </div>
 
+      <AiCheckStatus v-if="latest && hasPerm('ai:model:test')" v-bind="latest" />
       <div v-loading="loading" class="art-card-grid">
         <div v-for="row in records" :key="row.id" class="art-resource-card">
           <div class="art-resource-card__head">
@@ -95,7 +96,12 @@
                 $t('aiModelList.setDefault')
               }}</ElButton
             >
-            <ElButton data-gate-action="query" link @click="testModel(row)"
+            <ElButton
+              v-if="hasPerm('ai:model:test')"
+              :loading="checking.has(row.id)"
+              data-gate-action="query"
+              link
+              @click="testModel(row)"
               ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
                 $t('aiModelList.test')
               }}</ElButton
@@ -290,6 +296,10 @@
 </template>
 
 <script setup lang="ts">
+  import { hasPerm } from '@/utils/permission'
+  import AiCheckStatus from '../shared/AiCheckStatus.vue'
+  import { useAiCheck } from '../shared/useAiCheck'
+  import type { AiId } from '../../api'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance } from 'element-plus'
@@ -320,6 +330,7 @@
 
   const modelType = ref('chat')
   const keyword = ref('')
+  const { checking, latest, runCheck } = useAiCheck(fetchTestAiModel)
   const loading = ref(false)
   const records = ref<any[]>([])
   const pageNum = ref(1)
@@ -426,15 +437,11 @@
     }
   }
 
-  async function testModel(row: any) {
-    try {
-      await fetchTestAiModel(row.id)
-      await reload()
-    } catch {
-      await reload()
-    }
+  async function testModel(row: { id: AiId; modelName: string; activateFlag: number }) {
+    await runCheck(row.id, row.modelName, (check) => {
+      row.activateFlag = check.activateFlag
+    })
   }
-
   async function remove(row: any) {
     try {
       await ElMessageBox.confirm(

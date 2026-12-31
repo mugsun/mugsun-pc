@@ -66,9 +66,27 @@
                   :style="{ background: cellBg(r, o) }"
                 >
                   <ElTooltip v-if="!isFutureCell(r, o)" :content="cellTip(r, o)" placement="top">
-                    <span class="track-retention-cell-text">{{ cellPct(r, o).toFixed(1) }}%</span>
+                    <ElButton
+                      v-if="canDrill"
+                      data-gate-action="query"
+                      link
+                      class="track-retention-cell-text"
+                      :aria-label="r.cohortDate + ' · ' + cellTip(r, o)"
+                      @click="openUsers(r, o)"
+                    >
+                      {{ cellPct(r, o).toFixed(1) }}%
+                    </ElButton>
+                    <span v-else class="track-retention-cell-text"
+                      >{{ cellPct(r, o).toFixed(1) }}%</span
+                    >
                   </ElTooltip>
-                  <span v-else class="track-retention-cell-empty">·</span>
+                  <span
+                    v-else
+                    class="track-retention-cell-empty"
+                    :title="t('pages.track.cohort.future')"
+                    :aria-label="t('pages.track.cohort.future')"
+                    >·</span
+                  >
                 </td>
               </tr>
             </tbody>
@@ -89,9 +107,22 @@
       </template>
     </div>
   </div>
+  <CohortUsersDrawer
+    v-if="cohort"
+    mode="retention"
+    :query="cohort"
+    :tenant-today="tenantToday"
+    :visible="true"
+    @update:visible="cohort = undefined"
+  />
 </template>
 
 <script setup lang="ts">
+  import { computed, ref, shallowRef } from 'vue'
+  import { isFutureRetentionDay } from '../shared/retentionDate'
+  import { hasPerm } from '@/utils/permission'
+  import CohortUsersDrawer from '../shared/CohortUsersDrawer.vue'
+  import type { TrackRetentionUsersQuery } from '@/api/track'
   import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { fetchTrackRetention } from '@/api/track'
@@ -110,10 +141,11 @@
   defineOptions({ name: 'TrackRetention' })
 
   const { t } = useI18n()
+  const cohort = shallowRef<TrackRetentionUsersQuery>()
+  const canDrill = computed(() => hasPerm('sys:track-retention:list'))
 
   /** 色阶上限：保留率 0–100% 映射主题色透明度 0–45%（0% 全透明） */
   const COLOR_MIX_MAX = 45
-  const DAY_MS = 24 * 3600 * 1000
 
   const { appOptions, appKey, days, appsLoading } = useTrackApp()
 
@@ -129,6 +161,7 @@
     () => appKey.value && JSON.stringify([appKey.value, days.value]),
     () => {
       rows.value = []
+      cohort.value = undefined
       searched.value = false
     }
   )
@@ -141,24 +174,20 @@
   const offsets = computed(() => Array.from({ length: queryDays.value }, (_, i) => i))
 
   // ===== 单元格计算 =====
-  /**
-   * 今天 0 点（墙钟日期，按 UTC 毫秒编码便于与 cohortDate 做整天加减）。
-   * 服务端按租户时区（默认 Asia/Shanghai）切天；前端拿不到租户时区，
-   * 用浏览器本地日期近似——管理员与租户同一时区时一致，避免 UTC+8 下 0–8 点把今天的 D+0 误判为未来格。
-   */
-  const todayUtcMs = (): number => {
-    const d = new Date()
-    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
-  }
-
-  const cohortUtcMs = (cohortDate: string): number => {
-    const t = Date.parse(`${cohortDate}T00:00:00Z`)
-    return Number.isNaN(t) ? 0 : t
-  }
-
-  /** cohort 日 + offset 超出今天（当地日期）即未来格，无数据 */
+  // 服务端按租户时区切天。只用两端给出的日历日期计算间隔，不读浏览器本地日期。
+  const tenantToday = ref('')
   const isFutureCell = (row: RetentionRow, offset: number): boolean =>
-    cohortUtcMs(row.cohortDate) + offset * DAY_MS > todayUtcMs()
+    isFutureRetentionDay(row.cohortDate, offset, tenantToday.value)
+
+  function openUsers(row: RetentionRow, dayOffset: number) {
+    cohort.value = {
+      appKey: appKey.value,
+      days: queryDays.value,
+      cohortDate: row.cohortDate,
+      dayOffset,
+      outcome: 'retained'
+    }
+  }
 
   const retainedCount = (row: RetentionRow, offset: number): number =>
     Number(row.retained?.[offset] ?? 0)
@@ -199,11 +228,12 @@
       (resp) => {
         searched.value = true
         rows.value = (resp?.rows ?? []).map((r: Partial<RetentionRow>) => ({
-          cohortDate: String(r.cohortDate ?? '').slice(0, 10),
+          cohortDate: r.cohortDate ?? '',
           cohortSize: Number(r.cohortSize ?? 0),
           retained: (r.retained ?? {}) as Record<string, number>
         }))
-        queryDays.value = Number(resp?.days ?? days.value)
+        tenantToday.value = resp?.today ?? ''
+        queryDays.value = Number(resp?.days ?? params.days)
       }
     )
   }
@@ -309,6 +339,14 @@
           min-width: 72px;
 
           .track-retention-cell-text {
+            width: 100%;
+            min-height: 28px;
+            font-variant-numeric: tabular-nums;
+
+            &:focus-visible {
+              outline: 2px solid var(--el-color-primary);
+            }
+
             color: var(--el-text-color-regular);
           }
 

@@ -105,7 +105,7 @@ describe('D2a 主数据工作台契约', () => {
       menu: 'save remove save save remove',
       region: 'save export import import save save remove',
       holiday: 'save save save remove',
-      user: 'add remove export import edit remove grant reset edit edit sys:login-log:list edit remove',
+      user: 'add remove export import edit remove list grant reset edit edit sys:login-log:list edit remove',
       role: 'save remove remove save remove grant',
       tenant: 'save remove remove save save remove'
     }

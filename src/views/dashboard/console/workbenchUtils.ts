@@ -323,8 +323,8 @@ export function workbenchSummary(
     userCount: workbenchCount(data.userCount),
     deptCount: workbenchCount(data.deptCount),
     roleCount: workbenchCount(data.roleCount),
-    todoCount: workbenchCount(data.todoCount),
-    noticeUnread: workbenchCount(data.noticeUnread),
+    todoCount: workbenchCount(data.pendingTodoCount ?? data.todoCount),
+    noticeUnread: workbenchCount(data.unreadNoticeCount ?? data.noticeUnread),
     todayLoginCount: logAvailable
       ? (workbenchCount(data.todayLoginCount) ?? workbenchCount(todayRow?.loginCount))
       : null,

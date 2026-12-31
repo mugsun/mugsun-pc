@@ -3,7 +3,11 @@
     <ElCard class="art-table-card" shadow="never">
       <div class="art-page-toolbar">
         <div class="art-page-toolbar__left">
-          <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
+          <ElButton
+            v-if="hasPerm('ai:secret:save')"
+            data-gate-action="edit"
+            type="primary"
+            @click="openEdit()"
             ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('aiSecret.add') }}</ElButton
           >
         </div>
@@ -72,9 +76,14 @@
         <ElButton data-gate-ignore="shell" @click="visible = false">{{
           $t('aiForm.cancel')
         }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
-          $t('aiForm.save')
-        }}</ElButton>
+        <ElButton
+          v-if="hasPerm('ai:secret:save')"
+          data-gate-action="edit"
+          type="primary"
+          :loading="saving"
+          @click="save"
+          >{{ $t('aiForm.save') }}</ElButton
+        >
       </template>
     </ElDialog>
   </div>
@@ -87,7 +96,11 @@
   import type { ColumnOption } from '@/types/component'
   import { computed, h, onMounted, reactive, ref, nextTick } from 'vue'
   import { ElButton, ElMessageBox, ElSwitch, ElTag } from 'element-plus'
-  import { showOneTimeCredentials } from '@/utils/security/oneTimePassword'
+  import { hasPerm } from '@/utils/permission'
+  import {
+    showOneTimeCredentials,
+    type OneTimeCredentialItem
+  } from '@/utils/security/oneTimePassword'
   import {
     fetchAiSecretPage,
     fetchRemoveAiSecret,
@@ -125,7 +138,7 @@
       minWidth: 160,
       className: 'font-mono-code',
       showOverflowTooltip: true,
-      formatter: (r: any) => r.apiKeyMask || r.apiKey || '***'
+      formatter: (r: { apiKeyMask?: string }) => r.apiKeyMask || '***'
     },
     {
       prop: 'scopeType',
@@ -187,17 +200,18 @@
       fixed: 'right',
       formatter: (row: any) =>
         h('div', { class: 'ops' }, [
-          h(
-            ElButton,
-            {
-              'data-gate-action': 'edit',
-              link: true,
-              type: 'primary',
-              size: 'small',
-              onClick: () => openEdit(row)
-            },
-            () => [h(ArtSvgIcon, { icon: 'ri:edit-line', class: 'btn-icon' }), t('aiSecret.edit')]
-          ),
+          hasPerm('ai:secret:save') &&
+            h(
+              ElButton,
+              {
+                'data-gate-action': 'edit',
+                link: true,
+                type: 'primary',
+                size: 'small',
+                onClick: () => openEdit(row)
+              },
+              () => [h(ArtSvgIcon, { icon: 'ri:edit-line', class: 'btn-icon' }), t('aiSecret.edit')]
+            ),
           h(
             ElButton,
             {
@@ -219,7 +233,19 @@
     loading.value = true
     try {
       const res = await fetchAiSecretPage({ pageNum: pageNum.value, pageSize: pageSize.value })
-      records.value = res?.records ?? []
+      // 只接收列表和编辑表单需要的字段。即使旧接口多返回明文，也不进入响应式状态。
+      records.value = (res?.records ?? []).map((row: Record<string, unknown>) => ({
+        id: row.id,
+        description: row.description,
+        apiKeyMask: row.apiKeyMask,
+        scopeType: row.scope ?? row.scopeType,
+        scopeId: row.scopeId,
+        rateLimit: row.rateLimit,
+        usedCount: row.usedCount,
+        status: row.status,
+        allowIps: row.allowIps,
+        expireTime: row.expireTime
+      }))
       total.value = res?.totalRow ?? res?.total ?? 0
     } finally {
       loading.value = false
@@ -232,22 +258,50 @@
     nextTick(() => formRef.value?.clearValidate())
   }
   async function save() {
-    if (!(await formRef.value?.validate().catch(() => false))) return
+    if (saving.value) return
     saving.value = true
     try {
-      const r = await fetchSaveAiSecret({ ...form })
+      if (!(await formRef.value?.validate().catch(() => false))) return
+      const editing = form.id != null
+      const { id, description, scopeType, scopeId, rateLimit, status, allowIps, expireTime } = form
+      const r = await fetchSaveAiSecret({
+        id,
+        description,
+        scope: scopeType,
+        scopeId,
+        rateLimit,
+        status,
+        allowIps,
+        expireTime
+      })
       visible.value = false
-      await reload()
-      if (r?.apiKey) {
-        await showOneTimeCredentials({
-          title: t('aiSecret.oneTimeTitle'),
-          tip: t('aiSecret.copyNow'),
-          items: [
-            { label: t('aiSecret.colDescription'), value: String(form.description || '') },
-            { label: t('aiSecret.colKey'), value: String(r.apiKey) }
-          ]
-        })
+      // 先交付仅有的一次凭证，列表刷新失败也不会丢失它。
+      const items: OneTimeCredentialItem[] = []
+      if (r?.createdOnce === true && r.apiKey && !editing) {
+        items.push(
+          { label: t('aiSecret.colDescription'), value: String(description || '') },
+          { label: t('aiSecret.colKey'), value: r.apiKey }
+        )
+        if (r.secretKey && r.secretKey !== r.apiKey) {
+          items.push({ label: t('aiSecret.secretKey'), value: r.secretKey })
+        }
       }
+      try {
+        if (items.length) {
+          await showOneTimeCredentials({
+            title: t('aiSecret.oneTimeTitle'),
+            tip: t('aiSecret.copyNow'),
+            items
+          })
+        }
+      } catch {
+        // 关闭或按 Esc 同样需要刷新已保存的记录。
+      } finally {
+        for (const item of items) item.value = ''
+        if (r && 'apiKey' in r) r.apiKey = ''
+        if (r && 'secretKey' in r) r.secretKey = ''
+      }
+      await reload()
     } catch {
       /* 失败文案由请求层弹出，弹窗留着方便改 */
     } finally {

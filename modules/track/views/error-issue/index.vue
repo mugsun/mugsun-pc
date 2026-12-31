@@ -74,11 +74,29 @@
       destroy-on-close
     >
       <div v-loading="detailLoading" class="track-issue-detail">
-        <ArtEmptyState
-          scene="empty-chart"
-          v-if="detailBackendMissing"
-          :description="$t('pages.track.errorIssue.backendMissing')"
-        />
+        <template v-if="detailError">
+          <ArtEmptyState
+            v-if="detailError.missing"
+            scene="empty-chart"
+            :description="$t('pages.track.errorIssue.backendMissing')"
+          >
+            <template #actions>
+              <ElButton data-gate-action="query" @click="retryDetail">
+                {{ t('pages.track.errorIssue.reload') }}
+              </ElButton>
+            </template>
+          </ArtEmptyState>
+          <ElAlert
+            v-else
+            type="error"
+            :closable="false"
+            :title="t('pages.track.errorIssue.detailFailed')"
+          >
+            <ElButton data-gate-action="query" @click="retryDetail">
+              {{ t('pages.track.errorIssue.reload') }}
+            </ElButton>
+          </ElAlert>
+        </template>
         <template v-else-if="detail">
           <div class="track-detail-meta">
             <ElTag size="small" :type="errorIssueStatusTagType(detail.status)" effect="plain">
@@ -172,10 +190,10 @@
             </ElButton>
             <ElButton
               data-gate-action="query"
-              v-if="canReplay && detail.latestSessionId"
+              v-if="canReplay && detail.latestSessionId?.trim()"
               type="primary"
               link
-              @click="openReplay(String(detail.latestSessionId))"
+              @click="openReplay(detail.latestSessionId, detail.lastSeenAt, detail.appKey)"
             >
               <ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />
               {{ $t('pages.track.errorIssue.openReplay') }}
@@ -194,18 +212,22 @@
               </span>
             </ElTooltip>
             <ElButton
-              data-gate-action="edit"
-              v-if="detail.latestUserId || detail.latestDistinctId"
+              data-gate-action="query"
+              v-if="canViewUser && hasIdentity(detail.latestDistinctId, detail.latestUserId)"
               type="primary"
               link
-              @click="goUser"
+              @click="openUser(detail.latestDistinctId, detail.appKey, detail.latestUserId)"
             >
               <ArtSvgIcon icon="ri:user-search-line" class="btn-icon" />
               {{ $t('pages.track.errorIssue.openUser') }}
             </ElButton>
-            <ElTooltip v-else :content="$t('pages.track.errorIssue.noUser')" placement="top">
+            <ElTooltip
+              v-else-if="canViewUser"
+              :content="$t('pages.track.errorIssue.noUser')"
+              placement="top"
+            >
               <span>
-                <ElButton data-gate-action="edit" type="primary" link disabled
+                <ElButton data-gate-action="query" type="primary" link disabled
                   ><ArtSvgIcon icon="ri:user-search-line" class="btn-icon" />{{
                     $t('pages.track.errorIssue.openUser')
                   }}</ElButton
@@ -266,17 +288,23 @@
       </template>
     </ElDialog>
 
-    <ReplayPlayerDrawer v-model:visible="replayVisible" :session-id="replaySessionId" />
+    <ReplayPlayerDrawer
+      v-model:visible="replayVisible"
+      :session-id="replaySessionId"
+      :app-key="replayAppKey"
+      :error-ts="errorTs"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useErrorLinks } from '../shared/useErrorLinks'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { computed, h, onDeactivated, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useWindowSize } from '@vueuse/core'
-  import { onBeforeRouteLeave, useRouter } from 'vue-router'
+  import { onBeforeRouteLeave } from 'vue-router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import {
@@ -319,7 +347,6 @@
   defineOptions({ name: 'TrackErrorIssue' })
 
   const { t } = useI18n()
-  const router = useRouter()
 
   const { appOptions, appKey, appsLoading } = useTrackApp()
 
@@ -333,7 +360,18 @@
 
   // 读：登录即可 / 复用 sys:track-error:list；写：sys:track-error-issue:edit（boot 种子未合前超管可测）
   const canEdit = computed(() => hasPerm('sys:track-error-issue:edit'))
-  const canReplay = computed(() => hasPerm('sys:track-replay:view'))
+  const {
+    canReplay,
+    canViewUser,
+    hasIdentity,
+    replayVisible,
+    replaySessionId,
+    replayAppKey,
+    errorTs,
+    openReplay,
+    openUser,
+    eventActions
+  } = useErrorLinks(appKey)
 
   const statusOptions = computed(() =>
     (['OPEN', 'ASSIGNED', 'RESOLVED'] as ErrorIssueStatus[]).map((value) => ({
@@ -519,7 +557,7 @@
   // ===== 详情 =====
   const detailVisible = ref(false)
   const detailLoading = ref(false)
-  const detailBackendMissing = ref(false)
+  const detailError = ref<{ id: string | number; appKey: string; missing: boolean }>()
   const detail = ref<ErrorIssueDetail | null>(null)
   const detailTitle = computed(() =>
     t('pages.track.errorIssue.detailTitle', {
@@ -531,6 +569,22 @@
     return String(appKey.value || row?.appKey || detail.value?.appKey || '').trim()
   }
 
+  let detailGeneration = 0
+  watch(
+    detailVisible,
+    (visible) => {
+      if (visible) return
+      ++detailGeneration
+      detailLoading.value = false
+      detailError.value = undefined
+    },
+    { flush: 'sync' }
+  )
+  const retryDetail = () => {
+    if (detailVisible.value && detailError.value && !detailLoading.value) {
+      void showDetail(detailError.value)
+    }
+  }
   const showDetail = async (row: Record<string, any>): Promise<void> => {
     if (row?.id === undefined || row?.id === null || row?.id === '') {
       ElMessage.warning(t('pages.track.errorIssue.needId'))
@@ -541,16 +595,17 @@
       ElMessage.warning(t('pages.track.errorIssue.needAppKey'))
       return
     }
+    const generation = ++detailGeneration
+    const target = { id: row.id, appKey: issueAppKey }
     detailVisible.value = true
     detailLoading.value = true
-    detailBackendMissing.value = false
+    detailError.value = undefined
     detail.value = null
     try {
-      const resp: any = await fetchTrackErrorIssueDetail({
-        id: row.id,
-        appKey: issueAppKey
-      })
-      detail.value = (resp ?? row) as ErrorIssueDetail
+      const resp = await fetchTrackErrorIssueDetail(target)
+      if (generation !== detailGeneration) return
+      if (!resp) throw new Error()
+      detail.value = resp
       if (detail.value?.fingerprint) {
         replaceEventsParams({
           appKey: issueAppKey,
@@ -561,15 +616,14 @@
         await fetchEventsData()
       }
     } catch (err) {
-      if (isErrorIssueBackendMissing(err) || (isHttpError(err) && err.code === 404)) {
-        detailBackendMissing.value = true
-        // 列表行兜底展示，写操作仍会 404
-        detail.value = row as ErrorIssueDetail
-      } else {
-        throw err
+      // 组内事件有独立的表格状态，不覆盖已成功加载的详情。
+      if (generation !== detailGeneration || detail.value) return
+      detailError.value = {
+        ...target,
+        missing: isErrorIssueBackendMissing(err) || (isHttpError(err) && err.code === 404)
       }
     } finally {
-      detailLoading.value = false
+      if (generation === detailGeneration) detailLoading.value = false
     }
   }
 
@@ -590,6 +644,12 @@
       immediate: false,
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
+        {
+          prop: 'operation',
+          label: t('pages.track.shared.operation'),
+          minWidth: 184,
+          formatter: eventActions
+        },
         {
           prop: 'time',
           label: t('pages.track.shared.time'),
@@ -763,37 +823,13 @@
     }
   }
 
-  // ===== 回放 / 业务用户 =====
-  const replayVisible = ref(false)
-  const replaySessionId = ref('')
-
-  const openReplay = (sessionId: string): void => {
-    replaySessionId.value = sessionId
-    replayVisible.value = true
-  }
-
-  const goUser = (): void => {
-    const d = detail.value
-    if (!d) return
-    const query: Record<string, string> = {}
-    if (d.latestUserId !== undefined && d.latestUserId !== null) {
-      query.userId = String(d.latestUserId)
-    } else if (d.latestDistinctId) {
-      query.distinctId = String(d.latestDistinctId)
-    } else {
-      ElMessage.info(t('pages.track.errorIssue.noUser'))
-      return
-    }
-    if (appKey.value) query.appKey = appKey.value
-    router.push({ path: '/track/user', query })
-  }
-
   const closeOverlays = (): void => {
     detailVisible.value = false
     replayVisible.value = false
     assignVisible.value = false
   }
 
+  watch(appKey, closeOverlays)
   onDeactivated(closeOverlays)
   onBeforeRouteLeave(() => {
     closeOverlays()

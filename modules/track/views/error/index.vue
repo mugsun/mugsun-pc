@@ -66,12 +66,18 @@
     </ElDrawer>
 
     <!-- 会话回放播放器抽屉（与回放列表页共用组件，嵌套于错误详情之上） -->
-    <ReplayPlayerDrawer v-model:visible="replayVisible" :session-id="replaySessionId" />
+    <ReplayPlayerDrawer
+      v-model:visible="replayVisible"
+      :session-id="replaySessionId"
+      :app-key="replayAppKey"
+      :error-ts="errorTs"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { computed, h, onDeactivated, ref } from 'vue'
+  import { useErrorLinks } from '../shared/useErrorLinks'
+  import { computed, h, onDeactivated, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
@@ -89,6 +95,8 @@
   const { t } = useI18n()
 
   const { appOptions, selectedApp, appKey, days, appsLoading } = useTrackApp()
+  const { replayVisible, replaySessionId, replayAppKey, errorTs, openReplay, eventActions } =
+    useErrorLinks(appKey)
   const replayEnabled = computed(() => Number(selectedApp.value?.replayEnabled) === 1)
 
   // ===== 指纹分组列表 =====
@@ -234,7 +242,7 @@
             h(ReplayEntryButton, {
               sessionId: row.sessionId,
               enabled: replayEnabled.value,
-              onOpen: openReplay
+              onOpen: (id: string) => openReplay(id, row.time, row.appKey)
             })
           ])
         : null,
@@ -276,6 +284,12 @@
       paginationKey: { current: 'pageNum', size: 'pageSize' },
       columnsFactory: () => [
         { type: 'expand', formatter: (row: any) => expandRow(row) },
+        {
+          prop: 'operation',
+          label: t('pages.track.shared.operation'),
+          minWidth: 184,
+          formatter: eventActions
+        },
         {
           prop: 'time',
           label: t('pages.track.shared.time'),
@@ -334,20 +348,12 @@
     await fetchDetailData()
   }
 
-  // ===== 会话回放联动：展开行回放入口打开共享播放器抽屉 =====
-  const replayVisible = ref(false)
-  const replaySessionId = ref('')
-
-  const openReplay = (sessionId: string): void => {
-    replaySessionId.value = sessionId
-    replayVisible.value = true
-  }
-
   const closeOverlays = (): void => {
     detailVisible.value = false
     replayVisible.value = false
   }
 
+  watch([appKey, days], closeOverlays)
   onDeactivated(closeOverlays)
   onBeforeRouteLeave(() => {
     closeOverlays()

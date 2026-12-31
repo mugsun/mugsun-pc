@@ -104,6 +104,7 @@
         @submit="handleDialogSubmit"
       />
 
+      <EffectivePermissionDrawer v-model="permissionUserId" />
       <UserRoleDialog
         v-model:visible="userRoleVisible"
         :user-data="currentRoleUser"
@@ -232,6 +233,7 @@
     fetchUserLocks
   } from '@/api/user'
   import { fetchDeptOptions } from '@/api/system-manage'
+  import EffectivePermissionDrawer from './modules/EffectivePermissionDrawer.vue'
   import UserDialog from './modules/user-dialog.vue'
   import UserRoleDialog from './modules/user-role-dialog.vue'
   import UserImportDialog from './modules/user-import-dialog.vue'
@@ -332,6 +334,7 @@
     }
   ])
 
+  const permissionUserId = ref<string | number | null>(null)
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
   const currentUserData = ref<Record<string, any>>({})
@@ -530,6 +533,13 @@
       formatter: (row: any) => {
         const isSelf = String(row.id) === selfId.value
         const moreItems: any[] = []
+        if (hasPerm('sys:user:list')) {
+          moreItems.push(
+            h(ElDropdownItem, { command: 'permissions' }, () =>
+              t('pages.system.user.effectiveTitle')
+            )
+          )
+        }
         if (hasPerm('sys:user:grant')) {
           moreItems.push(
             h(ElDropdownItem, { command: 'grant' }, () => t('pages.system.user.grant'))
@@ -558,7 +568,8 @@
           )
         }
         const onMoreCommand = (cmd: string) => {
-          if (cmd === 'grant') showUserRole(row)
+          if (cmd === 'permissions') permissionUserId.value = row.id
+          else if (cmd === 'grant') showUserRole(row)
           else if (cmd === 'resetPwd') resetPwd(row)
           else if (cmd === 'lock') openLock(row)
           else if (cmd === 'toggleLeader') toggleLeader(row)

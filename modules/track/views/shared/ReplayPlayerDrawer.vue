@@ -108,7 +108,6 @@
     assembleReplayBlocks,
     fillSeqGaps,
     groupReplayBlocksBySegment,
-    type ReplayBlockRef,
     type ReplayEventLike
   } from './replayEvents'
 
@@ -116,6 +115,7 @@
     visible: boolean
     sessionId: string
     appKey?: string
+    errorTs?: number
   }
 
   interface Emits {
@@ -262,7 +262,7 @@
     if (playerRef.value) playerRef.value.replaceChildren()
   }
 
-  const mountSegment = async (index: number, gen: number): Promise<void> => {
+  const mountSegment = async (index: number, gen: number, seekMs?: number): Promise<void> => {
     const seg = segments.value[index]
     if (gen !== loadGen) return
     destroyPlayer()
@@ -277,19 +277,20 @@
     const { default: Player } = await import('rrweb-player')
     if (gen !== loadGen || index !== activeSegmentIndex.value || !playerRef.value) return
     // 播放器尺寸随抽屉内容宽自适应（纵向按 16:10 收口，超高会话滚动播放区由播放器内部处理）
-    const width = playerRef.value.clientWidth || 880
+    const width = playerRef.value.clientWidth || playerRef.value.parentElement?.clientWidth || 880
     player = new Player({
       target: playerRef.value,
       props: {
         events: seg.events as any[],
         width,
         height: Math.round(width * 0.62),
-        autoPlay: true,
+        autoPlay: seekMs == null,
         skipInactive: true,
         speedOption: [1, 2, 4, 8]
       }
     })
     playerReady.value = true
+    if (seekMs != null) player.goto?.(seekMs, true)
   }
 
   const onSegmentChange = (val: string | number | boolean | undefined): void => {
@@ -302,7 +303,9 @@
   let opened = false
   let playing = ''
   const identity = () =>
-    props.visible && props.sessionId ? JSON.stringify([props.appKey, props.sessionId]) : ''
+    props.visible && props.sessionId
+      ? JSON.stringify([props.appKey, props.sessionId, props.errorTs])
+      : ''
   const onOpened = async (): Promise<void> => {
     if (!props.visible) return
     opened = true
@@ -319,7 +322,7 @@
     segments.value = []
     activeSegmentIndex.value = 0
     try {
-      const detail: any = await fetchTrackReplayDetail({ sessionId })
+      const detail = await fetchTrackReplayDetail({ sessionId })
       if (gen !== loadGen) return
       if (props.appKey && detail?.replay?.appKey && props.appKey !== detail.replay.appKey) {
         errorMsg.value = t('pages.track.shared.loadFailed')
@@ -330,11 +333,11 @@
       lastEventTs.value = detail?.replay?.lastEventTs ?? null
       // 打点事件流与块加载并行发起（showErrorMessage 已关，失败静默降级空数组不显示打点条）；
       // appKey 为后端必填参数（@RequestParam），取自 detail 投影
-      const eventsPromise: Promise<any[]> = fetchTrackReplayEvents({
+      const eventsPromise = fetchTrackReplayEvents({
         appKey: detail?.replay?.appKey,
         sessionId
       }).catch(() => [])
-      const groups = groupReplayBlocksBySegment((detail?.blocks ?? []) as ReplayBlockRef[])
+      const groups = groupReplayBlocksBySegment(detail?.blocks ?? [])
       if (groups.length === 0) {
         errorMsg.value = t('pages.track.shared.noBlocks')
         return
@@ -353,7 +356,7 @@
             continue
           }
           try {
-            const chunk: any = await fetchTrackReplayData({
+            const chunk = await fetchTrackReplayData({
               sessionId,
               seq,
               ...(group.segmentId ? { segmentId: group.segmentId } : {})
@@ -361,7 +364,7 @@
             // skipEnvelope 下后端错误信封也会原样返回，须按数组形态甄别
             if (Array.isArray(chunk)) {
               rawCount += chunk.length
-              perBlock.push(chunk as ReplayEventLike[])
+              perBlock.push(chunk)
             } else {
               perBlock.push(null)
               skipped++
@@ -415,8 +418,24 @@
       }
 
       segments.value = loaded
-      const firstPlayable = loaded.findIndex((seg) => !seg.errorMsg && seg.events.length > 0)
-      await mountSegment(firstPlayable >= 0 ? firstPlayable : 0, gen)
+      // 错误发生时可能已刷新页面。优先选时间覆盖错误的可播放段，落在缺口时定位到最近边界。
+      const anchor = props.errorTs
+      let index = loaded.findIndex((seg) => !seg.errorMsg && seg.events.length > 0)
+      let seekMs: number | undefined
+      let nearest = Infinity
+      if (anchor != null && Number.isFinite(anchor)) {
+        loaded.forEach((seg, i) => {
+          if (seg.errorMsg || seg.firstTs == null || seg.lastTs == null) return
+          const target = Math.max(seg.firstTs, Math.min(anchor, seg.lastTs))
+          const distance = Math.abs(anchor - target)
+          if (distance < nearest) {
+            nearest = distance
+            index = i
+            seekMs = target - seg.firstTs
+          }
+        })
+      }
+      await mountSegment(Math.max(0, index), gen, seekMs)
       if (gen !== loadGen) return
 
       // 汇合打点事件流（与块加载并行发起；过期代际结果丢弃）

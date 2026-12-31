@@ -56,7 +56,6 @@
     overview: ReturnType<typeof workbenchSummary>
     overviewLoading: boolean
     userStatusNorm: NormalizedUserStatus
-    todoFailed: boolean
   }>()
   const emit = defineEmits<{ open: [path: string] }>()
   const { t } = useI18n()
@@ -75,7 +74,7 @@
       alert?: boolean
     }>
   >(() => {
-    const todoNum = props.todoFailed ? null : props.overview.todoCount
+    const todoNum = props.overview.todoCount
     const hasTodo = todoNum != null && todoNum > 0
     const avgDept = calcAvgUsersPerDept(props.overview.userCount, props.overview.deptCount)
     const { activeRate, total } = props.userStatusNorm

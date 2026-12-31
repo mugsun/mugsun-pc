@@ -79,6 +79,8 @@ interface ExtendedAxiosRequestConfig extends AxiosRequestConfig {
   skipCancel?: boolean
   /** 本次 GET 独立取数，仍纳入路由中断。 */
   dedupe?: boolean
+  /** 仅允许只读的待办批量动作查询复用相同的在途 POST。 */
+  sharePending?: boolean
   /** 内部标记：本请求已因 401 刷新重试过一次（防循环重试） */
   _retried?: boolean
   /** 在调用入口捕获，重试与重放沿用原版本 */
@@ -449,8 +451,12 @@ async function request<T = any>(config: ExtendedAxiosRequestConfig): Promise<T> 
     // 在途去重 / 防重复提交
     const existing = pendingMap.get(key)
     if (existing) {
-      if (method === 'GET') {
-        // GET 透明去重：复用在途请求，不重复发起
+      if (
+        method === 'GET' ||
+        (method === 'POST' &&
+          config.sharePending === true &&
+          config.url === '/api/system/flow/task/batch-actions')
+      ) {
         return existing.promise as Promise<T>
       }
       // 变更类：拦截重复提交（在途窗口内的相同请求）

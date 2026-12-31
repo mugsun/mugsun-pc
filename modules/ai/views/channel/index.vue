@@ -30,6 +30,7 @@
           >
         </div>
       </div>
+      <AiCheckStatus v-if="latest && hasPerm('ai:channel:debug')" v-bind="latest" />
       <ArtTable
         :loading="loading"
         :data="records"
@@ -101,6 +102,10 @@
   </div>
 </template>
 <script setup lang="ts">
+  import { hasPerm } from '@/utils/permission'
+  import AiCheckStatus from '../shared/AiCheckStatus.vue'
+  import { useAiCheck } from '../shared/useAiCheck'
+  import type { AiId } from '../../api'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { FormInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
@@ -126,6 +131,7 @@
   }
   const typeLabel = (v: string) =>
     TYPE_LABEL_KEYS[v] ? t(TYPE_LABEL_KEYS[v]) : v === 'webhook' ? 'Webhook' : v || ''
+  const { checking, latest, runCheck } = useAiCheck(fetchDebugAiChannel)
   const loading = ref(false)
   const searched = ref(false)
   const records = ref<any[]>([])
@@ -209,14 +215,21 @@
               t('aiChannelList.edit')
             ]
           ),
-          h(
-            ElButton,
-            { 'data-gate-action': 'edit', link: true, size: 'small', onClick: () => debug(row) },
-            () => [
-              h(ArtSvgIcon, { icon: 'ri:flashlight-line', class: 'btn-icon' }),
-              t('aiChannelList.debug')
-            ]
-          ),
+          hasPerm('ai:channel:debug') &&
+            h(
+              ElButton,
+              {
+                'data-gate-action': 'query',
+                loading: checking.has(row.id),
+                link: true,
+                size: 'small',
+                onClick: () => debug(row)
+              },
+              () => [
+                h(ArtSvgIcon, { icon: 'ri:flashlight-line', class: 'btn-icon' }),
+                t('aiChannelList.debug')
+              ]
+            ),
           h(
             ElButton,
             {
@@ -291,12 +304,8 @@
       saving.value = false
     }
   }
-  async function debug(row: any) {
-    try {
-      await fetchDebugAiChannel(row.id)
-    } catch {
-      /* 没发出去时请求层会用服务器说明，不能再显示成成功 */
-    }
+  async function debug(row: { id: AiId; name: string }) {
+    await runCheck(row.id, row.name)
   }
   async function remove(row: any) {
     try {

@@ -15,7 +15,7 @@ export interface ErrorIssueRecord {
   title?: string
   message?: string
   status: ErrorIssueStatus
-  assigneeId?: number | null
+  assigneeId?: string | number | null
   assigneeName?: string | null
   firstRelease?: string | null
   lastRelease?: string | null
@@ -32,7 +32,7 @@ export interface ErrorIssueRecord {
 
 export interface ErrorIssueDetail extends ErrorIssueRecord {
   latestSessionId?: string | null
-  latestUserId?: number | null
+  latestUserId?: string | number | null
   latestDistinctId?: string | null
   latestEventId?: string | null
   latestUrlPath?: string | null

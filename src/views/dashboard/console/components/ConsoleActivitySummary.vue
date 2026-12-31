@@ -1,6 +1,7 @@
 <template>
+  <ElSkeleton v-if="pending && !overviewLoading" :rows="1" animated />
   <div
-    v-if="
+    v-else-if="
       !overviewLoading &&
       !logUnavailable &&
       (todayOperCount != null || todayLoginCount != null || !activityEmpty)
@@ -22,6 +23,7 @@
 
 <script setup lang="ts">
   defineProps<{
+    pending: boolean
     overviewLoading: boolean
     logUnavailable: boolean
     todayOperCount: number | null

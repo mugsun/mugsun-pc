@@ -724,6 +724,7 @@ describe('P5-P1-09 任务', () => {
       expect(page.tableData[0].jobName).toBe('B')
       expect(page.loading).toBe(false)
       expect(page.loadError).toBe('')
+      vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm')
       await page.run(page.tableData[0])
       expect(api.fetchRunJob).toHaveBeenCalledWith(1, 'b')
     }

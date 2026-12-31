@@ -22,8 +22,6 @@ export interface ShowOneTimeCredentialsOptions {
   items: OneTimeCredentialItem[]
 }
 
-/** 警告字色：浅底上 ≥4.5:1，不用 Element 默认 #e6a23c */
-const TIP_COLOR = '#b45309'
 const COPIED_HOLD_MS = 1500
 
 const OtpPanel = defineComponent({
@@ -61,14 +59,15 @@ const OtpPanel = defineComponent({
     }
 
     return () =>
-      h('div', { class: 'otp-box' }, [
+      h('div', { class: 'otp-box rr-block', 'data-track-mask': '' }, [
         h(
           'p',
           {
             class: 'otp-box__tip',
             style: {
               margin: '0 0 12px',
-              color: TIP_COLOR,
+              color: 'var(--el-text-color-primary)',
+              fontWeight: '600',
               lineHeight: '1.5',
               wordBreak: 'break-word'
             }
@@ -111,6 +110,8 @@ const OtpPanel = defineComponent({
                 h(
                   'code',
                   {
+                    class: 'rr-block',
+                    'data-track-mask': '',
                     style: {
                       flex: '1 1 120px',
                       fontFamily:
@@ -167,7 +168,7 @@ export function showOneTimeCredentials(options: ShowOneTimeCredentialsOptions): 
     closeOnPressEscape: true,
     distinguishCancelAndClose: true,
     draggable: true,
-    beforeClose: (action, _instance, done) => {
+    beforeClose: async (action, _instance, done) => {
       if (action === 'confirm') {
         done()
         return
@@ -178,37 +179,33 @@ export function showOneTimeCredentials(options: ShowOneTimeCredentialsOptions): 
         return
       }
       // ElMessageBoxOptions 类型不含 zIndex；无遮罩 + 运行时抬 overlay，叠在主 OTP 上同屏可见
-      void ElMessageBox.confirm(
-        $t('pages.system.otp.closeConfirm'),
-        $t('pages.system.otp.closeTitle'),
-        {
-          confirmButtonText: $t('pages.system.otp.keepViewing'),
-          cancelButtonText: $t('pages.system.otp.stillClose'),
-          type: 'warning',
-          distinguishCancelAndClose: true,
-          closeOnClickModal: false,
-          closeOnPressEscape: true,
-          modal: false,
-          customClass: 'otp-close-confirm-box',
-          confirmButtonClass: '',
-          cancelButtonClass: 'el-button--danger'
-        }
-      )
-        .then(() => {
-          // 继续查看：不关主弹窗
-        })
-        .catch((reason: string) => {
-          // 仍要关闭（cancel）；点二次确认的 X/Esc（close）则继续查看
-          if (reason === 'cancel') {
-            done()
-          }
-        })
       window.setTimeout(() => {
         document.querySelectorAll('.otp-close-confirm-box').forEach((box) => {
           const overlay = box.closest('.el-overlay') as HTMLElement | null
           if (overlay) overlay.style.zIndex = '10000'
         })
       }, 0)
+      try {
+        await ElMessageBox.confirm(
+          $t('pages.system.otp.closeConfirm'),
+          $t('pages.system.otp.closeTitle'),
+          {
+            confirmButtonText: $t('pages.system.otp.keepViewing'),
+            cancelButtonText: $t('pages.system.otp.stillClose'),
+            type: 'warning',
+            distinguishCancelAndClose: true,
+            closeOnClickModal: false,
+            closeOnPressEscape: true,
+            modal: false,
+            customClass: 'otp-close-confirm-box',
+            confirmButtonClass: '',
+            cancelButtonClass: 'el-button--danger'
+          }
+        )
+      } catch (reason) {
+        // 仅「仍要关闭」关主弹窗，二次确认的 X/Esc 继续查看。
+        if (reason === 'cancel') done()
+      }
     }
   }).then(() => undefined)
 }

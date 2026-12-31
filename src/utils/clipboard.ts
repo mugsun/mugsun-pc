@@ -6,6 +6,8 @@ function legacyCopyText(text: string): boolean {
   if (typeof document === 'undefined' || !document.body) return false
   const activeElement = document.activeElement as HTMLElement | null
   const textarea = document.createElement('textarea')
+  textarea.setAttribute('data-track-mask', '')
+  textarea.classList.add('rr-block')
   textarea.value = text
   textarea.setAttribute('readonly', '')
   textarea.style.position = 'fixed'

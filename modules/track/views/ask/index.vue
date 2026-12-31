@@ -155,7 +155,7 @@
               <ArtLineChart
                 :data="chartSeries"
                 :x-axis-data="chartLabels"
-                :colors="SERIES_COLORS"
+                :colors="seriesColors"
                 height="280px"
                 show-legend
               />
@@ -288,7 +288,7 @@
   import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, ref } from 'vue'
-  import { useClipboard } from '@vueuse/core'
+  import { useClipboard, useCssVar } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
@@ -530,7 +530,13 @@
     return row ? Object.keys(row) : []
   })
 
-  const SERIES_COLORS = ['#2b5ae0', '#0284c7', '#0e7a56', '#b45309']
+  const seriesTokens = ['primary', 'success', 'warning', 'danger'].map((name) =>
+    useCssVar('--el-color-' + name, undefined, { observe: true })
+  )
+  const seriesColors = computed(() => {
+    const palette = seriesTokens.map((token) => token.value?.trim() ?? '').filter(Boolean)
+    return palette.length ? palette : undefined
+  })
   const chartAdapted = computed(() => adaptAskChart(result.value?.series))
   const chartLabels = computed(() => chartAdapted.value.labels)
   const chartSeries = computed<LineDataItem[]>(() =>
@@ -612,8 +618,7 @@
           const { buildTrackAskMock } = await import('../../ask-mock')
           return buildTrackAskMock(params)
         }
-        const data = await fetchTrackAsk(params)
-        return (data?.data ?? data) as TrackAskResult
+        return fetchTrackAsk(params)
       },
       (answer) => {
         result.value = answer

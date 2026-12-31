@@ -28,7 +28,12 @@ export interface WorkbenchRecentOp {
   createTime?: string
 }
 
+export type ActivityDays = 7 | 14 | 30
+
 export interface WorkbenchOverview {
+  activityDays?: number
+  pendingTodoCount?: number
+  unreadNoticeCount?: number
   userCount?: number | null
   deptCount?: number | null
   roleCount?: number | null
@@ -52,8 +57,8 @@ export interface WorkbenchOverview {
 }
 
 /** 工作台概览：统计计数 + 图表聚合数据 + 个人动态 */
-export function fetchWorkbenchOverview() {
-  return request.get<WorkbenchOverview>({ url: '/api/system/workbench/overview' })
+export function fetchWorkbenchOverview(days?: ActivityDays) {
+  return request.get<WorkbenchOverview>({ url: '/api/system/workbench/overview', params: { days } })
 }
 
 /** 当前用户快捷入口 JSON（无则 null） */

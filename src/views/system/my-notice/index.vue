@@ -2,6 +2,16 @@
 <template>
   <div class="my-notice-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
+      <ElAlert
+        v-if="detailError"
+        type="error"
+        :closable="false"
+        :title="t('pages.system.myNotice.noticeMissing')"
+      >
+        <ElButton data-gate-action="query" @click="view(detailError)">{{
+          t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
       <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
         <template #left>
           <ElSegmented v-model="category" :options="CATEGORY_FILTERS" @change="onCategoryChange" />
@@ -9,7 +19,7 @@
       </ArtTableHeader>
 
       <ArtTable
-        :loading="loading"
+        :loading="loading || detailLoading"
         :data="data as any[]"
         :columns="columns"
         :pagination="pagination"
@@ -38,11 +48,12 @@
 
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { computed, h, reactive, ref } from 'vue'
+  import { computed, h, reactive, ref, watch, onDeactivated, onBeforeUnmount } from 'vue'
+  import { useRoute, useRouter } from 'vue-router'
   import { ElButton, ElTag } from 'element-plus'
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
   import { useTable } from '@/hooks/core/useTable'
-  import { fetchMyNoticePage, fetchReadNotice } from '@/api/system-manage'
+  import { fetchMyNoticePage, fetchReadNotice, fetchNoticeDetail } from '@/api/system-manage'
   import { DICT_CODE } from '@/utils/constants'
   import { formatTableTime } from '@/utils/date'
   import { useI18n } from 'vue-i18n'
@@ -169,29 +180,95 @@
     refreshData()
   }
 
-  // 查看详情：未读则标已读（按 id 去重防双击/冒泡重复提交）
+  const route = useRoute()
+  const router = useRouter()
+  const noticeQuery = computed(() =>
+    route.path === '/system/my-notice' && typeof route.query.noticeId === 'string'
+      ? route.query.noticeId
+      : ''
+  )
+  const detailLoading = ref(false)
+  interface NoticeTarget {
+    id: string | number
+    readFlag?: boolean
+  }
+  const detailError = ref<NoticeTarget>()
   const readingIds = new Set<string>()
-  const view = async (row: any) => {
-    Object.assign(current, {
-      title: row.title,
-      content: row.content,
-      category: row.category,
-      releaseTime: row.releaseTime
-    })
-    viewVisible.value = true
-    const key = String(row.id ?? '')
-    if (!row.readFlag && key && !readingIds.has(key)) {
-      readingIds.add(key)
-      try {
-        await fetchReadNotice(row.id)
-        row.readFlag = true
-      } catch {
-        /* 失败提示由请求层展示 */
-      } finally {
-        readingIds.delete(key)
+  let detailSeq = 0
+  let pendingLink: { id: string; seq: number } | undefined
+
+  function view(row: NoticeTarget) {
+    return loadDetail(row, false)
+  }
+
+  // 我的通知分页不含正文，按可见范围取详情，避免依赖当前筛选或页码。
+  async function loadDetail(row: NoticeTarget, fromLink: boolean) {
+    const key = String(row.id)
+    const seq = ++detailSeq
+    pendingLink = fromLink ? { id: key, seq } : undefined
+    const isCurrent = () =>
+      seq === detailSeq &&
+      (!fromLink ||
+        (pendingLink?.seq === seq && pendingLink.id === key && noticeQuery.value === key))
+    viewVisible.value = false
+    detailLoading.value = true
+    detailError.value = undefined
+    try {
+      const detail = await fetchNoticeDetail(row.id)
+      if (!isCurrent()) return
+      if (!detail || String(detail.id) !== key) throw new Error()
+      Object.assign(current, {
+        title: detail.title,
+        content: detail.content,
+        category: detail.category,
+        releaseTime: detail.releaseTime
+      })
+      viewVisible.value = true
+      if (isCurrent() && !row.readFlag && !detail.readFlag && !readingIds.has(key)) {
+        readingIds.add(key)
+        void fetchReadNotice(row.id)
+          .then(() => {
+            const item = data.value.find((record: any) => String(record.id) === key) as
+              { readFlag?: boolean } | undefined
+            if (item) item.readFlag = true
+          })
+          .catch(() => {
+            /* 请求层提示，保留未读状态 */
+          })
+          .finally(() => readingIds.delete(key))
+      }
+    } catch {
+      if (isCurrent()) detailError.value = row
+    } finally {
+      if (isCurrent()) {
+        detailLoading.value = false
+        // 本次直达已处理。失败时保留页内重试入口，刷新不重复请求。
+        if (fromLink) {
+          pendingLink = undefined
+          const query = { ...route.query }
+          delete query.noticeId
+          void router.replace({ path: route.path, query, hash: route.hash })
+        }
       }
     }
   }
+  watch(
+    noticeQuery,
+    (id) => {
+      if (pendingLink && pendingLink.id !== id) invalidate()
+      if (id) void loadDetail({ id }, true)
+    },
+    { immediate: true, flush: 'sync' }
+  )
+  function invalidate() {
+    ++detailSeq
+    pendingLink = undefined
+    viewVisible.value = false
+    detailLoading.value = false
+    detailError.value = undefined
+  }
+  onDeactivated(invalidate)
+  onBeforeUnmount(invalidate)
 </script>
 
 <style lang="scss" scoped>

@@ -4,6 +4,7 @@ import { fetchFlowMyTodo, fetchMyNoticePage, fetchTenantList } from '@/api/syste
 import {
   fetchWorkbenchOverview,
   type WorkbenchActivityDay,
+  type ActivityDays,
   type WorkbenchChartItem,
   type WorkbenchRecentOp
 } from '@/api/workbench'
@@ -39,6 +40,14 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
   const deptRaw = ref<WorkbenchChartItem[]>([])
   const hasTenantField = ref(false)
   const hasDeptField = ref(false)
+  const selectedDays = ref<ActivityDays>(7)
+  const activityDays = ref<ActivityDays>(7)
+  const activityOptions = computed(() =>
+    ([7, 14, 30] as const).map((days) => ({
+      value: days,
+      label: t('pages.dashboard.console.activityWindow', { days })
+    }))
+  )
   const activityData = ref<WorkbenchActivityDay[]>([])
   const recentOpsList = ref<WorkbenchRecentOp[]>([])
 
@@ -83,6 +92,12 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
   const todoState = cardState()
   const noticeState = cardState()
   const overviewState = cardState()
+  watch(
+    () => overviewState.pending,
+    (pending) => {
+      if (!pending && overviewState.failed) selectedDays.value = activityDays.value
+    }
+  )
   const shortcutsState = cardState()
   const states = [todoState, noticeState, overviewState, shortcutsState]
   const initialLoading = (state: CardState) =>
@@ -106,7 +121,7 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
       key: 'todo' as const,
       label: t('pages.dashboard.console.myTodo'),
       testId: 'queue-tab-todo',
-      count: todoState.failed || todoLoading.value ? '—' : todoList.value.length
+      count: todoState.failed || todoLoading.value ? '—' : (overview.todoCount ?? '—')
     },
     {
       key: 'ops' as const,
@@ -177,46 +192,57 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
     }
   }
 
+  const selectDays = (days: ActivityDays) => {
+    selectedDays.value = days
+    void loadOverview()
+  }
   const loadOverview = () =>
-    loadCard(overviewState, fetchWorkbenchOverview, (d) => {
-      const seq = overviewState.seq
-      Object.assign(overview, workbenchSummary(d))
+    loadCard(
+      overviewState,
+      () => fetchWorkbenchOverview(selectedDays.value),
+      (d) => {
+        const seq = overviewState.seq
+        const days = d.activityDays
+        activityDays.value = days === 7 || days === 14 || days === 30 ? days : selectedDays.value
+        selectedDays.value = activityDays.value
+        Object.assign(overview, workbenchSummary(d))
 
-      const charts = d.charts || {}
-      userStatusRaw.value = Array.isArray(charts.userStatus) ? charts.userStatus : []
-      activityData.value = Array.isArray(charts.activity7d) ? charts.activity7d : []
-      recentOpsList.value = Array.isArray(d.myRecentOps) ? d.myRecentOps.slice(0, 6) : []
+        const charts = d.charts || {}
+        userStatusRaw.value = Array.isArray(charts.userStatus) ? charts.userStatus : []
+        activityData.value = Array.isArray(charts.activity7d) ? charts.activity7d : []
+        recentOpsList.value = Array.isArray(d.myRecentOps) ? d.myRecentOps.slice(0, 6) : []
 
-      hasTenantField.value = Object.prototype.hasOwnProperty.call(charts, 'tenantUser')
-      hasDeptField.value = Object.prototype.hasOwnProperty.call(charts, 'deptUser')
-      tenantRaw.value = Array.isArray(charts.tenantUser) ? charts.tenantUser : []
-      if (tenantRaw.value.length) {
-        void withTenantNames(tenantRaw.value).then((rows) => {
-          if (seq === overviewState.seq) tenantRaw.value = rows
+        hasTenantField.value = Object.prototype.hasOwnProperty.call(charts, 'tenantUser')
+        hasDeptField.value = Object.prototype.hasOwnProperty.call(charts, 'deptUser')
+        tenantRaw.value = Array.isArray(charts.tenantUser) ? charts.tenantUser : []
+        if (tenantRaw.value.length) {
+          void withTenantNames(tenantRaw.value).then((rows) => {
+            if (seq === overviewState.seq) tenantRaw.value = rows
+          })
+        }
+        deptRaw.value = Array.isArray(charts.deptUser) ? charts.deptUser : []
+
+        if (!hasTenantField.value) {
+          distMode.value = 'dept'
+        } else if (tenantRaw.value.length === 0 && deptRaw.value.length > 0) {
+          distMode.value = 'dept'
+        } else if (overviewState.lastSuccess === null || !deptRaw.value.length) {
+          // 静默刷新不改变用户手选的分布维度。
+          distMode.value = 'tenant'
+        }
+
+        nextTick(() => {
+          if (seq !== overviewState.seq) return
+          if (!activityEmpty.value) renderTrend()
+          if (!pieEmpty.value) renderPie()
         })
       }
-      deptRaw.value = Array.isArray(charts.deptUser) ? charts.deptUser : []
-
-      if (!hasTenantField.value) {
-        distMode.value = 'dept'
-      } else if (tenantRaw.value.length === 0 && deptRaw.value.length > 0) {
-        distMode.value = 'dept'
-      } else if (overviewState.lastSuccess === null || !deptRaw.value.length) {
-        // 静默刷新不改变用户手选的分布维度。
-        distMode.value = 'tenant'
-      }
-
-      nextTick(() => {
-        if (seq !== overviewState.seq) return
-        if (!activityEmpty.value) renderTrend()
-        if (!pieEmpty.value) renderPie()
-      })
-    })
+    )
 
   const loadTodo = () =>
     loadCard(todoState, fetchFlowMyTodo, (rows) => {
       if (!Array.isArray(rows)) throw new TypeError()
-      todoList.value = rows.slice(0, 6)
+      todoList.value = rows.slice(0, 6).map((row) => ({ ...row, taskId: row.taskId ?? row.id }))
     })
 
   const loadNotice = () =>
@@ -262,6 +288,10 @@ export function useConsoleData(canOpen: (path: string) => boolean) {
   return {
     ...shortcuts,
     ...consoleCharts,
+    activityDays,
+    selectedDays,
+    selectDays,
+    activityOptions,
     overview,
     logUnavailable,
     todayOperCount,

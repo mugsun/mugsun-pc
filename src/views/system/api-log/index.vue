@@ -60,7 +60,7 @@
       >
         <ElDescriptions v-if="current" :column="1" border label-width="96px" class="al-desc">
           <ElDescriptionsItem :label="$t('pages.system.apiLog.traceId')">
-            <code class="api-log-code">{{ current.traceId || '—' }}</code>
+            <TraceIdLink :id="current.traceId || current.requestId" @open="openTrace" />
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.apiLog.title')">
             {{ current.title || '—' }}
@@ -112,6 +112,7 @@
           </ElDescriptionsItem>
         </ElDescriptions>
       </ElDialog>
+      <TraceTimelineDrawer v-model="activeTrace" />
     </ElCard>
   </div>
 </template>
@@ -128,6 +129,8 @@
     rangeQuery,
     readLogRange
   } from '../log/shared/useLogPage'
+  import TraceIdLink from '../log/shared/TraceIdLink.vue'
+  import TraceTimelineDrawer from '../log/shared/TraceTimelineDrawer.vue'
   import LogPayloadViewer from '../log/shared/LogPayloadViewer.vue'
   import { fetchApiLogPage } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
@@ -137,9 +140,15 @@
   defineOptions({ name: 'ApiLog' })
 
   const { t } = useI18n()
+  const activeTrace = ref('')
+  const openTrace = (id: string) => {
+    activeTrace.value = id
+  }
+
   interface LogDetail {
     id: string | number
     traceId?: string
+    requestId?: string
     title?: string
     method?: string
     operator?: string
@@ -212,7 +221,13 @@
         label: t('pages.system.apiLog.colRequestUri'),
         minWidth: 148,
         className: 'font-mono-code',
-        showOverflowTooltip: true
+        showOverflowTooltip: false,
+        formatter: (row: LogDetail) =>
+          h(TraceIdLink, {
+            uri: row.requestUri || '—',
+            id: row.traceId || row.requestId,
+            onOpen: openTrace
+          })
       },
       {
         prop: 'operator',

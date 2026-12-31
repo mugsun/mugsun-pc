@@ -175,12 +175,53 @@ export function fetchDefaultAiModel(id: AiId) {
     showSuccessMessage: true
   })
 }
+export interface AiCheckResult {
+  ok: boolean
+  success: boolean
+  latencyMs: number
+  provider: string
+  model: string
+  checkedAt: string
+  errorSummary: string
+  message: string
+}
+
+export interface AiModelCheckResult extends AiCheckResult {
+  activateFlag: 0 | 1
+}
+
+export interface AiChannelCheckResult extends AiCheckResult {
+  sent: boolean
+  channelCode: string
+  alias: string
+  content: string
+  httpSent: boolean
+  httpStatus: number
+  errorCode: string
+  httpResp: string
+}
+
+// 业务 400 的 R.data 由拦截器保存在 HttpError.data。仅恢复诊断结果，普通错误仍抛给页面。
+async function requestCheck<T extends AiCheckResult>(url: string, id: AiId): Promise<T> {
+  try {
+    return await request.post<T>({ url, data: { id }, showErrorMessage: false })
+  } catch (error) {
+    const failure = error as { code?: number; data?: Partial<T> }
+    const check = failure?.data
+    if (
+      failure?.code === 400 &&
+      check?.ok === false &&
+      typeof check.latencyMs === 'number' &&
+      typeof check.checkedAt === 'string'
+    ) {
+      return check as T
+    }
+    throw error
+  }
+}
+
 export function fetchTestAiModel(id: AiId) {
-  return request.post<any>({
-    url: '/api/system/ai/model/test',
-    data: { id },
-    showSuccessMessage: true
-  })
+  return requestCheck<AiModelCheckResult>('/api/system/ai/model/test', id)
 }
 
 // ===== 提示词 =====
@@ -354,11 +395,7 @@ export function fetchRemoveAiChannel(id: AiId) {
   })
 }
 export function fetchDebugAiChannel(id: AiId) {
-  return request.post<any>({
-    url: '/api/system/ai/channel/debug',
-    data: { id },
-    showSuccessMessage: true
-  })
+  return requestCheck<AiChannelCheckResult>('/api/system/ai/channel/debug', id)
 }
 
 // ===== 会话 / 对话 =====
@@ -771,8 +808,13 @@ export function fetchDashboardChartSessions(datasetId: AiId) {
 export function fetchAiSecretPage(params: Record<string, any>) {
   return request.get<any>({ url: '/api/system/ai/secret/page', params })
 }
-export function fetchSaveAiSecret(data: Record<string, any>) {
-  return request.post<any>({
+export type AiSecretSaved = { id: AiId; apiKeyMask: string } & (
+  | { createdOnce: true; apiKey: string; secretKey: string; secretPrefix: string; message: string }
+  | { createdOnce: false }
+)
+
+export function fetchSaveAiSecret(data: Record<string, unknown>) {
+  return request.post<AiSecretSaved>({
     url: '/api/system/ai/secret/submit',
     data,
     showSuccessMessage: true

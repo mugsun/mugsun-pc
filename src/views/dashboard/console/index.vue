@@ -54,7 +54,6 @@
           :overview="overview"
           :overview-loading="overviewLoading"
           :user-status-norm="userStatusNorm"
-          :todo-failed="todoState.failed"
           @open="go"
         />
         <section
@@ -62,9 +61,20 @@
           v-loading="overviewLoading"
           data-test="console-trend-card"
         >
-          <div class="card-head">
-            <span class="card-title">{{ $t('pages.dashboard.console.activityTrendTitle') }}</span>
+          <div class="card-head trend-head">
+            <span class="card-title">{{
+              t('pages.dashboard.console.activityTrendTitle', { days: activityDays })
+            }}</span>
+            <ElSegmented
+              data-test="activity-window"
+              :model-value="selectedDays"
+              :options="activityOptions"
+              @change="selectDays"
+            />
+          </div>
+          <div class="trend-subhead" :aria-busy="overviewState.pending">
             <ConsoleActivitySummary
+              :pending="overviewState.pending"
               :overview-loading="overviewLoading"
               :log-unavailable="logUnavailable"
               :today-oper-count="todayOperCount"
@@ -81,7 +91,7 @@
             :description="
               logUnavailable
                 ? $t('pages.dashboard.console.logServiceUnavailable')
-                : $t('pages.dashboard.console.activityEmpty')
+                : t('pages.dashboard.console.activityEmpty', { days: activityDays })
             "
           />
           <div
@@ -196,9 +206,9 @@
                 :key="item.taskId"
                 role="button"
                 tabindex="0"
-                @keydown.enter.prevent="go('/system/flow-todo')"
-                @keydown.space.prevent="go('/system/flow-todo')"
-                @click="go('/system/flow-todo')"
+                @keydown.enter.prevent="openTask(item.taskId)"
+                @keydown.space.prevent="openTask(item.taskId)"
+                @click="openTask(item.taskId)"
               >
                 <div class="queue-item__main">
                   <span class="queue-dot queue-dot--todo" aria-hidden="true"></span>
@@ -342,9 +352,9 @@
               :key="n.id"
               role="button"
               tabindex="0"
-              @keydown.enter.prevent="go('/system/my-notice')"
-              @keydown.space.prevent="go('/system/my-notice')"
-              @click="go('/system/my-notice')"
+              @keydown.enter.prevent="openNotice(n.id)"
+              @keydown.space.prevent="openNotice(n.id)"
+              @click="openNotice(n.id)"
             >
               <div class="notice-title-row">
                 <ElTag
@@ -406,6 +416,10 @@
   const { t } = useI18n()
   const router = useRouter()
   const go = (path: string) => router.push(path)
+  const openTask = (id: string | number) =>
+    router.push({ path: '/system/flow-todo', query: { taskId: String(id) } })
+  const openNotice = (id: string | number) =>
+    router.push({ path: '/system/my-notice', query: { noticeId: String(id) } })
 
   const canOpen = (path: string) =>
     router.resolve(path).matched.some((r) => r.name && r.name !== 'Exception404')
@@ -414,6 +428,10 @@
 
   const {
     overview,
+    activityDays,
+    selectedDays,
+    activityOptions,
+    selectDays,
     logUnavailable,
     todayOperCount,
     todayLoginCount,
@@ -540,6 +558,32 @@
       flex-direction: column;
       gap: 16px;
       min-width: 0;
+    }
+
+    .trend-card .trend-head {
+      flex-wrap: wrap;
+      gap: 8px;
+      height: auto;
+      margin-bottom: 8px;
+    }
+
+    .trend-head :deep(.el-segmented) {
+      max-width: 100%;
+    }
+
+    .trend-subhead {
+      margin-bottom: 8px;
+    }
+
+    @media (width <= 480px) {
+      .trend-head :deep(.el-segmented) {
+        width: 100%;
+        font-size: 12px;
+      }
+
+      .trend-head :deep(.el-segmented__item) {
+        padding: 0 4px;
+      }
     }
 
     .chart-card {

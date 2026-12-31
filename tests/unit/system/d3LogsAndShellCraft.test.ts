@@ -508,7 +508,10 @@ describe('D3 壳层交互', () => {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
       el.dispatchEvent(event)
       expect(event.defaultPrevented).toBe(true)
-      expect(push).toHaveBeenLastCalledWith(path)
+      expect(push).toHaveBeenLastCalledWith({
+        path,
+        query: path === '/system/flow-todo' ? { taskId: '1' } : { noticeId: '1' }
+      })
     }
   })
 })

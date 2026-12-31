@@ -38,17 +38,16 @@
   let probeSeq = 0
 
   const onOpen = (): void => {
-    if (props.sessionId) emit('open', props.sessionId)
+    if (available.value && props.sessionId?.trim()) emit('open', props.sessionId.trim())
   }
 
   const probe = async (): Promise<void> => {
     const seq = ++probeSeq
-    if (!props.enabled || !props.sessionId) {
-      available.value = false
-      return
-    }
+    available.value = false
+    const sessionId = props.sessionId?.trim()
+    if (!props.enabled || !sessionId) return
     try {
-      const detail: any = await fetchTrackReplayDetail({ sessionId: props.sessionId })
+      const detail = await fetchTrackReplayDetail({ sessionId })
       if (seq !== probeSeq) return
       available.value = (detail?.replay?.lastSeq ?? -1) >= 0
     } catch {

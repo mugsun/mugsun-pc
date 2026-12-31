@@ -5,12 +5,29 @@
       <ElTabs v-model="tab" @tab-change="onTabChange">
         <ElTabPane :label="$t('pages.system.flowTodo.tabTodo')" name="todo">
           <div class="flow-toolbar">
-            <ElButton data-gate-action="query" :loading="loading" @click="loadTodo"
+            <ElButton data-gate-action="query" :loading="loading" @click="loadTodo()"
               ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('pages.system.flowTodo.refresh')
               }}</ElButton
             >
           </div>
+          <ElAlert
+            v-if="todo.some((row) => row.actionsFailed)"
+            type="warning"
+            :closable="false"
+            :title="t('pages.system.flowTodo.actionsError')"
+          />
+          <ElAlert
+            v-if="taskMissing"
+            type="warning"
+            :title="t('pages.system.flowTodo.taskMissing')"
+            @close="taskMissing = false"
+          />
+          <ElAlert v-if="todoError" type="error" :closable="false" :title="todoError">
+            <ElButton data-gate-action="query" @click="loadTodo(pendingRetryTaskId)">{{
+              t('common.session.retry')
+            }}</ElButton>
+          </ElAlert>
           <ElTable :data="todo" height="100%" v-loading="loading">
             <ElTableColumn
               type="index"
@@ -52,6 +69,17 @@
               :fixed="fixedRight"
             >
               <template #default="{ row }">
+                <ElButton
+                  v-if="row.actionsFailed"
+                  data-gate-action="query"
+                  type="warning"
+                  link
+                  :loading="row.retrying"
+                  @click="retryActions(row)"
+                >
+                  <ArtSvgIcon v-if="!row.retrying" icon="ri:refresh-line" class="btn-icon" />
+                  {{ t('pages.system.flowTodo.retryActions') }}
+                </ElButton>
                 <ElButton
                   data-gate-action="edit"
                   v-if="can(row, 'pass')"
@@ -256,7 +284,24 @@
         class="flow-history-dialog"
         :close-on-click-modal="false"
       >
-        <ElTimeline>
+        <ElSkeleton v-if="historyLoading" animated :rows="3" />
+        <ElAlert
+          v-else-if="historyError"
+          type="error"
+          :closable="false"
+          :title="t('common.session.loadFailed')"
+        >
+          <ElButton data-gate-action="query" @click="showHistory(historyRow)">{{
+            t('common.session.retry')
+          }}</ElButton>
+        </ElAlert>
+        <ArtEmptyState
+          v-else-if="!history.length"
+          scene="empty-data"
+          size="compact"
+          :description="t('pages.system.flowTodo.noProgress')"
+        />
+        <ElTimeline v-else>
           <ElTimelineItem
             v-for="(h, i) in history"
             :key="i"
@@ -279,7 +324,18 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, computed, onMounted, onDeactivated } from 'vue'
+  import {
+    ref,
+    reactive,
+    computed,
+    onMounted,
+    onDeactivated,
+    onBeforeUnmount,
+    onActivated,
+    watch
+  } from 'vue'
+  import { useRoute, useRouter } from 'vue-router'
+  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ArrowDown } from '@element-plus/icons-vue'
@@ -301,6 +357,7 @@
     fetchFlowBackNodes,
     fetchFlowHistory,
     fetchFlowTaskButtons,
+    fetchFlowTaskBatchActions,
     fetchFlowTaskUserSelect
   } from '@/api/system-manage'
   import { useUserSelectSearch } from '@/hooks'
@@ -314,6 +371,20 @@
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const opLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '80px'))
   let loadSeq = 0
+  const route = useRoute()
+  const router = useRouter()
+  const taskQuery = computed(() =>
+    route.path === '/system/flow-todo' && typeof route.query.taskId === 'string'
+      ? route.query.taskId
+      : ''
+  )
+  const todoError = ref('')
+  const pendingRetryTaskId = ref('')
+  const taskMissing = ref(false)
+  let historySeq = 0
+  const historyRow = ref<any>()
+  const historyLoading = ref(false)
+  const historyError = ref(false)
 
   const dictStore = useDictStore()
 
@@ -435,27 +506,71 @@
   ] as const
   const hasMore = (row: any): boolean => MORE_ACTIONS.some((code) => can(row, code))
 
-  const loadTodo = async (): Promise<void> => {
-    const seq = ++loadSeq
-    loading.value = true
+  const retryActions = async (row: any) => {
+    if (row.retrying || loading.value || !todo.value.includes(row)) return
+    const seq = loadSeq
+    row.retrying = true
     try {
-      const rows = (await fetchFlowMyTodo()) || []
-      await Promise.all(
-        rows.map(async (row: any) => {
-          try {
-            row.buttons = (await fetchFlowTaskButtons(row.taskId)) || []
-          } catch {
-            row.buttons = []
-          }
-        })
-      )
+      const buttons = await fetchFlowTaskButtons(row.taskId)
+      if (seq !== loadSeq) return
+      row.buttons = buttons ?? []
+      row.actionsFailed = false
+    } catch {
+      // 保留当前行的失败提示和重试入口。
+    } finally {
+      row.retrying = false
+    }
+  }
+
+  function consumeTaskQuery(id: string, seq: number) {
+    if (!id || seq !== loadSeq || taskQuery.value !== id) return
+    const query = { ...route.query }
+    delete query.taskId
+    void router.replace({ path: route.path, query, hash: route.hash })
+  }
+
+  const loadTodo = async (retryId = ''): Promise<void> => {
+    const seq = ++loadSeq
+    const targetTaskId = taskQuery.value
+    const id = targetTaskId || retryId
+    pendingRetryTaskId.value = ''
+    loading.value = true
+    todoError.value = ''
+    taskMissing.value = false
+    todo.value = []
+    try {
+      const result = await fetchFlowMyTodo()
+      if (seq !== loadSeq) return
+      const rows = (result ?? []).map((row) => ({ ...row, buttons: [], actionsFailed: false }))
+      if (id && taskQuery.value === targetTaskId) {
+        const target = rows.find((row) => String(row.taskId) === id)
+        if (target) void showHistory(target)
+        else taskMissing.value = true
+        consumeTaskQuery(targetTaskId, seq)
+      }
+      for (let start = 0; start < rows.length; start += 100) {
+        const chunk = rows.slice(start, start + 100)
+        try {
+          const actions = await fetchFlowTaskBatchActions(chunk.map((row) => row.taskId))
+          if (seq !== loadSeq) return
+          for (const row of chunk) row.buttons = actions[String(row.taskId)] ?? []
+        } catch {
+          if (seq !== loadSeq) return
+          for (const row of chunk) row.actionsFailed = true
+        }
+      }
       if (seq === loadSeq) todo.value = rows
     } catch {
-      /* http 拦截器已弹错 */
+      if (seq === loadSeq) {
+        todoError.value = t('common.session.loadFailed')
+        if (taskQuery.value === targetTaskId) pendingRetryTaskId.value = id
+        consumeTaskQuery(targetTaskId, seq)
+      }
     } finally {
       if (seq === loadSeq) loading.value = false
     }
   }
+
   const loadCopy = async (): Promise<void> => {
     const seq = ++loadSeq
     loading.value = true
@@ -523,12 +638,20 @@
   }
 
   const showHistory = async (row: any): Promise<void> => {
+    const seq = ++historySeq
     opVisible.value = false
+    historyRow.value = row
+    history.value = []
+    historyError.value = false
+    historyLoading.value = true
+    historyVisible.value = true
     try {
-      history.value = (await fetchFlowHistory(row.instanceId)) || []
-      historyVisible.value = true
+      const records = await fetchFlowHistory(row.instanceId)
+      if (seq === historySeq) history.value = records ?? []
     } catch {
-      /* http 拦截器已弹错 */
+      if (seq === historySeq) historyError.value = true
+    } finally {
+      if (seq === historySeq) historyLoading.value = false
     }
   }
 
@@ -551,7 +674,28 @@
     loadTodo()
   })
 
-  onDeactivated(closeDialogs)
+  watch(taskQuery, (id) => {
+    if (!id) return
+    historyVisible.value = false
+    tab.value = 'todo'
+    void loadTodo()
+  })
+  let interrupted = false
+  onActivated(() => {
+    if (interrupted && !loading.value) onTabChange(tab.value)
+    interrupted = false
+  })
+  function invalidate() {
+    interrupted = loading.value
+    ++loadSeq
+    ++historySeq
+    loading.value = false
+  }
+  onBeforeUnmount(invalidate)
+  onDeactivated(() => {
+    invalidate()
+    closeDialogs()
+  })
 </script>
 
 <style scoped>
