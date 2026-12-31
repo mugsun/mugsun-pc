@@ -16,12 +16,20 @@
               $t('pages.system.errorLog.statusIgnored')
             }}</ElRadioButton>
           </ElRadioGroup>
+          <ElDatePicker
+            v-model="timeRange"
+            v-bind="timeItem.props"
+            style="width: min(360px, 100%); max-width: 100%"
+            @change="onStatusFilterChange"
+          />
         </template>
       </ArtTableHeader>
 
       <ArtTable
         :loading="loading"
-        :data="data as any[]"
+        :data="data as CrudRow[]"
+        :error-message="error?.message || ''"
+        @retry="refreshData"
         :columns="columns"
         :pagination="pagination"
         @pagination:size-change="handleSizeChange"
@@ -35,10 +43,9 @@
         width="min(720px, 94vw)"
         align-center
         destroy-on-close
-        @closed="current = {}"
         :close-on-click-modal="false"
       >
-        <ElDescriptions :column="1" border label-width="96px" class="el-log-desc">
+        <ElDescriptions v-if="current" :column="1" border label-width="96px" class="el-log-desc">
           <ElDescriptionsItem :label="$t('pages.system.errorLog.traceId')">
             <code class="error-log-code">{{ current.traceId || '—' }}</code>
           </ElDescriptionsItem>
@@ -67,24 +74,7 @@
             <code class="error-log-code">{{ formatLocation(current) }}</code>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.errorLog.stacktrace')">
-            <div class="error-log-code-block">
-              <pre
-                class="art-code-pre art-code-pre--error error-log-stack"
-                :class="{ 'has-copy': !!current.stacktrace }"
-                >{{ current.stacktrace || '—' }}</pre>
-              <ElButton
-                v-if="current.stacktrace"
-                data-gate-action="query"
-                link
-                type="primary"
-                size="small"
-                class="error-log-copy-btn"
-                @click="copyStacktrace(current.stacktrace)"
-                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-                  $t('common.copy')
-                }}</ElButton
-              >
-            </div>
+            <LogPayloadViewer :value="current.stacktrace" kind="stack" />
           </ElDescriptionsItem>
           <ElDescriptionsItem
             v-if="current.handleUser"
@@ -146,28 +136,56 @@
 
 <script setup lang="ts">
   import { h, onDeactivated, reactive, ref } from 'vue'
-  import { useClipboard } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/art-button-more/index.vue'
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
-  import { useTable } from '@/hooks/core/useTable'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import {
+    useLogPage,
+    logListOptions,
+    bindLogFilters,
+    rangeQuery,
+    readLogRange
+  } from '../log/shared/useLogPage'
+  import LogPayloadViewer from '../log/shared/LogPayloadViewer.vue'
   import { fetchErrorLogPage, fetchHandleErrorLog, fetchRemoveErrorLog } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
   import { hasPerm } from '@/utils/permission'
   import { DICT_CODE } from '@/utils/constants'
-  import { ElMessage, ElMessageBox, ElRadio, ElRadioButton, ElRadioGroup } from 'element-plus'
+  import { ElMessageBox, ElRadio, ElRadioButton, ElRadioGroup } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'ErrorLog' })
 
   const { t } = useI18n()
-  const { copy } = useClipboard({ legacy: true })
+  interface LogDetail {
+    id: string | number
+    traceId?: string
+    exceptionClass: string
+    locationClass?: string
+    locationFile?: string
+    locationLine?: number
+    locationMethod?: string
+    message?: string
+    requestMethod?: string
+    requestUri?: string
+    operator?: string
+    operatorName?: string
+    status?: number
+    createTime?: string
+    stacktrace?: string
+    handleUser?: string
+    handleUserName?: string
+    handleTime?: string
+    handleNote?: string
+  }
+  const filterFields = ['status']
+  const { timeItem, detailVisible, detail: current, openDetail } = useLogPage<LogDetail>()
+  const timeRange = ref<string[]>()
 
-  const detailVisible = ref(false)
-  const current = ref<Record<string, any>>({})
   const statusFilter = ref<number | ''>('')
 
   const handleVisible = ref(false)
@@ -179,99 +197,91 @@
     columnChecks,
     data,
     loading,
+    error,
     pagination,
     searchParams,
     handleSizeChange,
     handleCurrentChange,
-    getData,
+    replaceSearchParams,
+    fetchData,
     refreshData,
     refreshUpdate,
     refreshRemove
-  } = useTable({
-    core: {
-      apiFn: fetchErrorLogPage,
-      apiParams: { pageNum: 1, pageSize: 20 },
-      paginationKey: { current: 'pageNum', size: 'pageSize' },
-      columnsFactory: () => [
-        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
-        {
-          prop: 'exceptionClass',
-          label: t('pages.system.errorLog.colException'),
-          minWidth: 140,
-          fixed: 'left',
-          className: 'font-mono-code',
-          showOverflowTooltip: true,
-          formatter: (row: any) => shortClass(row.exceptionClass)
-        },
-        {
-          prop: 'requestUri',
-          label: t('pages.system.errorLog.colRequestUri'),
-          minWidth: 150,
-          className: 'font-mono-code',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'message',
-          label: t('pages.system.errorLog.message'),
-          minWidth: 140,
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'operator',
-          label: t('pages.system.errorLog.operator'),
-          width: 84,
-          showOverflowTooltip: true,
-          formatter: (row: any) => row.operatorName || row.operator || '—'
-        },
-        {
-          prop: 'status',
-          label: t('pages.system.errorLog.colStatus'),
-          width: 82,
-          showOverflowTooltip: false,
-          // 字典运行时驱动标签渲染
-          formatter: (row: any) =>
-            h(ArtDictTag, { code: DICT_CODE.ERROR_LOG_STATUS, value: row.status })
-        },
-        {
-          prop: 'createTime',
-          label: t('pages.system.errorLog.colTime'),
-          width: 168,
-          className: 'tabular-nums',
-          formatter: (row: any) => formatTableTime(row.createTime)
-        },
-        {
-          prop: 'operation',
-          label: t('pages.system.errorLog.colOperation'),
-          width: 116,
-          fixed: 'right',
-          formatter: (row: any) => {
-            const moreItems = getErrorLogMoreItems(row)
-            return h('div', { class: 'error-log-row-ops' }, [
-              h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) }),
-              moreItems.length
-                ? h(ArtButtonMore, {
-                    list: moreItems,
-                    onClick: (item: ButtonMoreItem) => handleErrorLogMore(item, row)
-                  })
-                : null
-            ])
-          }
+  } = useCrud({
+    listApi: fetchErrorLogPage,
+    ...logListOptions('sys:error-log', filterFields),
+    columnsFactory: () => [
+      { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
+      {
+        prop: 'exceptionClass',
+        label: t('pages.system.errorLog.colException'),
+        minWidth: 140,
+        fixed: 'left',
+        className: 'font-mono-code',
+        showOverflowTooltip: true,
+        formatter: (row: LogDetail) => shortClass(row.exceptionClass)
+      },
+      {
+        prop: 'requestUri',
+        label: t('pages.system.errorLog.colRequestUri'),
+        minWidth: 150,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'message',
+        label: t('pages.system.errorLog.message'),
+        minWidth: 140,
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'operator',
+        label: t('pages.system.errorLog.operator'),
+        width: 84,
+        showOverflowTooltip: true,
+        formatter: (row: LogDetail) => row.operatorName || row.operator || '—'
+      },
+      {
+        prop: 'status',
+        label: t('pages.system.errorLog.colStatus'),
+        width: 82,
+        showOverflowTooltip: false,
+        // 字典运行时驱动标签渲染
+        formatter: (row: LogDetail) =>
+          h(ArtDictTag, { code: DICT_CODE.ERROR_LOG_STATUS, value: row.status })
+      },
+      {
+        prop: 'createTime',
+        label: t('pages.system.errorLog.colTime'),
+        width: 168,
+        className: 'tabular-nums',
+        formatter: (row: LogDetail) => formatTableTime(row.createTime)
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.errorLog.colOperation'),
+        width: 116,
+        fixed: 'right',
+        formatter: (row: LogDetail) => {
+          const moreItems = getErrorLogMoreItems(row)
+          return h('div', { class: 'error-log-row-ops' }, [
+            h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) }),
+            moreItems.length
+              ? h(ArtButtonMore, {
+                  list: moreItems,
+                  onClick: (item: ButtonMoreItem) => handleErrorLogMore(item, row)
+                })
+              : null
+          ])
         }
-      ]
-    },
-    transform: {
-      responseAdapter: (resp: any) => ({
-        records: resp?.records ?? [],
-        total: resp?.totalRow ?? 0,
-        current: resp?.pageNumber ?? 1,
-        size: resp?.pageSize ?? 20
-      })
-    }
+      }
+    ]
   })
+  bindLogFilters(searchParams, filterFields, syncFiltersFromUrl)
 
   const shortClass = (cls: string): string => (cls ? cls.substring(cls.lastIndexOf('.') + 1) : '—')
 
-  const getErrorLogMoreItems = (row: Record<string, any>): ButtonMoreItem[] => {
+  const getErrorLogMoreItems = (row: LogDetail): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
     if (hasPerm('sys:error-log:handle') && row.status === 0) {
       items.push({
@@ -291,12 +301,12 @@
     return items
   }
 
-  const handleErrorLogMore = (item: ButtonMoreItem, row: Record<string, any>): void => {
+  const handleErrorLogMore = (item: ButtonMoreItem, row: LogDetail): void => {
     if (item.key === 'handle') showHandle(row)
     else if (item.key === 'remove') removeRow(row)
   }
 
-  const formatLocation = (row: Record<string, any>): string => {
+  const formatLocation = (row: LogDetail): string => {
     if (!row?.locationClass && !row?.locationMethod && !row?.locationFile) return '—'
     const cls = row.locationClass || ''
     const method = row.locationMethod ? `.${row.locationMethod}` : ''
@@ -306,40 +316,35 @@
     return `${cls}${method}${file}` || '—'
   }
 
-  const copyStacktrace = async (raw?: string): Promise<void> => {
-    if (!raw) return
-    try {
-      await copy(raw)
-      ElMessage.success(t('common.copied'))
-    } catch {
-      ElMessage.warning(t('common.copyFailed'))
-    }
+  function syncFiltersFromUrl(params: Record<string, unknown>) {
+    timeRange.value = readLogRange(params)
+    statusFilter.value = ['0', '1', '2'].includes(String(params.status))
+      ? Number(params.status)
+      : ''
   }
-
-  const onStatusFilterChange = (): void => {
-    const params = searchParams as Record<string, unknown>
-    if (statusFilter.value === '') {
-      delete params.status
-    } else {
-      params.status = statusFilter.value
-    }
-    // 筛选变化回到第一页，避免停留在超出结果范围的页码而看到空表
-    getData()
+  const onStatusFilterChange = () => {
+    replaceSearchParams({
+      ...rangeQuery({
+        timeRange: timeRange.value,
+        status: statusFilter.value === '' ? undefined : statusFilter.value
+      }),
+      pageNum: 1,
+      pageSize: pagination.size
+    })
+    void fetchData()
   }
 
   const closeDialogs = (): void => {
     detailVisible.value = false
     handleVisible.value = false
-    current.value = {}
   }
 
-  const showDetail = (row: Record<string, any>): void => {
+  const showDetail = (row: LogDetail) => {
     handleVisible.value = false
-    current.value = row
-    detailVisible.value = true
+    void openDetail(row)
   }
 
-  const showHandle = (row: Record<string, any>): void => {
+  const showHandle = (row: LogDetail): void => {
     detailVisible.value = false
     handleForm.id = row.id
     handleForm.status = 1
@@ -366,7 +371,7 @@
     }
   }
 
-  const removeRow = (row: Record<string, any>): void => {
+  const removeRow = (row: LogDetail): void => {
     ElMessageBox.confirm(
       t('pages.system.errorLog.removeConfirm', {
         target:
@@ -412,30 +417,6 @@
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
-  }
-
-  .error-log-code-block {
-    position: relative;
-    width: 100%;
-  }
-
-  .error-log-stack {
-    max-height: 280px;
-  }
-
-  .error-log-stack.has-copy {
-    padding-right: 72px;
-  }
-
-  .error-log-copy-btn {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    padding: 3px 8px;
-    color: var(--art-primary-text, var(--el-color-primary));
-    background: var(--el-bg-color-overlay, var(--default-box-color));
-    border: 1px solid var(--default-border);
-    border-radius: 5px;
   }
 
   .error-log-row-ops {

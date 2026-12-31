@@ -10,14 +10,15 @@
     />
     <ElCard class="art-table-card">
       <ArtTableHeader
+        v-model:columns="columnChecks"
         :loading="loading"
-        layout="refresh,size,fullscreen,settings"
+        layout="refresh,size,fullscreen,columns,settings"
         class="ds-header"
-        @refresh="load"
+        @refresh="refreshData"
       >
         <template #left>
           <ElButton
-            data-gate-action="edit"
+            data-gate-action="create"
             v-perm="'sys:data-scope:save'"
             type="primary"
             @click="openEdit()"
@@ -36,120 +37,55 @@
           </span>
         </template>
       </ArtTableHeader>
-      <div class="ds-table-scroll">
-        <ElTable
-          v-loading="loading"
-          :data="rows"
-          height="100%"
-          :border="isBorder"
-          :stripe="isZebra"
-          :size="tableSize"
-          :header-cell-style="headerCellStyle"
-        >
-          <ElTableColumn
-            type="index"
-            width="56"
-            :fixed="narrow ? false : 'left'"
-            :label="$t('table.column.index')"
-          />
-          <ElTableColumn
-            prop="scopeName"
-            :label="$t('pages.system.dataScope.name')"
-            min-width="130"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="resourceCode"
-            :label="$t('pages.system.dataScope.code')"
-            min-width="124"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="tableName"
-            :label="$t('pages.system.dataScope.table')"
-            min-width="108"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="deptColumn"
-            :label="$t('pages.system.dataScope.deptColumn')"
-            min-width="92"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="userColumn"
-            :label="$t('pages.system.dataScope.userColumn')"
-            min-width="88"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.dataScope.scopeType')" width="124">
-            <template #default="{ row }">{{ scopeLabel(row.scopeType) }}</template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.dataScope.status')" width="76" align="center">
-            <template #default="{ row }">
-              <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small">
-                {{
-                  row.status === 1
-                    ? $t('pages.system.dataScope.enabled')
-                    : $t('pages.system.dataScope.disabled')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('table.column.operation')"
-            width="144"
-            :fixed="narrow ? false : 'right'"
+      <ArtTable
+        :data="rows as CrudRow[]"
+        :loading="loading"
+        :columns="columns"
+        :pagination="paginationMobile"
+        :empty-text="$t('pages.system.dataScope.empty')"
+        :error-message="error?.message"
+        :has-active-filters="!!searchParams.name"
+        @retry="refreshData"
+        @reset-filters="resetSearch"
+        @pagination:size-change="handleSizeChange"
+        @pagination:current-change="handleCurrentChange"
+      >
+        <template #scopeType="{ row }">{{ scopeLabel(row.scopeType) }}</template>
+        <template #status="{ row }">
+          <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small">
+            {{
+              row.status === 1
+                ? $t('pages.system.dataScope.enabled')
+                : $t('pages.system.dataScope.disabled')
+            }}
+          </ElTag>
+        </template>
+        <template #operation="{ row }">
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:data-scope:save'"
+            link
+            type="primary"
+            @click="openEdit(row)"
+            ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{ $t('common.edit') }}</ElButton
           >
-            <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:data-scope:save'"
-                link
-                type="primary"
-                @click="openEdit(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('common.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:data-scope:remove'"
-                link
-                type="danger"
-                @click="removeRow(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.dataScope.delete')
-                }}</ElButton
-              >
-            </template>
-          </ElTableColumn>
-          <template #empty>
-            <span v-if="!loading">{{ $t('pages.system.dataScope.empty') }}</span>
-          </template>
-        </ElTable>
-      </div>
-      <div class="ds-pager">
-        <ElPagination
-          v-model:current-page="pageNum"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-          background
-          @size-change="onSizeChange"
-          @current-change="load"
-        />
-      </div>
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:data-scope:remove'"
+            link
+            type="danger"
+            @click="removeRow(row)"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.dataScope.delete')
+            }}</ElButton
+          >
+        </template>
+      </ArtTable>
     </ElCard>
 
     <ElDialog
       v-model="editVisible"
+      :before-close="beforeClose"
       :title="form.id ? $t('pages.system.dataScope.edit') : $t('pages.system.dataScope.add')"
       width="min(640px, 94vw)"
       align-center
@@ -299,14 +235,14 @@
 </template>
 
 <script setup lang="ts">
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import type { ColumnOption } from '@/types/component'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import type { FormInstance } from 'element-plus'
-  import { computed, onDeactivated, onMounted, reactive, ref, nextTick } from 'vue'
-  import { storeToRefs } from 'pinia'
-  import { useWindowSize } from '@vueuse/core'
+  import { computed, onDeactivated, reactive, ref, nextTick, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import { useTableStore } from '@/store/modules/table'
   import {
     fetchDataScopeEffective,
     fetchDataScopePage,
@@ -317,23 +253,12 @@
   defineOptions({ name: 'DataScope' })
 
   const { t, locale } = useI18n()
-  const { width: viewportWidth } = useWindowSize()
-  const narrow = computed(() => viewportWidth.value <= 768)
   const formLabelWidth = computed(() => (locale.value === 'en' ? '114px' : '84px'))
-  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
-  const headerCellStyle = computed(() => ({
-    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
-  }))
-  const loading = ref(true)
   const saving = ref(false)
-  const rows = ref<any[]>([])
-  const pageNum = ref(1)
-  const pageSize = ref(10)
-  const total = ref(0)
   const effective = ref<
     Array<{ table: string; deptColumn: string; userColumn: string; scopeType: number }>
   >([])
-  const editVisible = ref(false)
+  const editOpen = ref(false)
   const searchForm = ref({ name: '' })
   const formRef = ref<FormInstance>()
   const form = reactive({
@@ -346,6 +271,21 @@
     scopeType: 1,
     status: 1,
     remark: ''
+  })
+
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: editOpen
+  })
+  // 表单提交由业务逻辑关闭，取消与弹窗关闭按钮共用放弃确认。
+  const editVisible = computed({
+    get: () => editOpen.value,
+    set: (visible) => {
+      if (visible) editOpen.value = true
+      else
+        void beforeClose(() => {
+          editOpen.value = false
+        })
+    }
   })
 
   const searchItems = computed(() => [
@@ -364,39 +304,121 @@
     return t('pages.system.dataScope.scopeAll')
   }
 
-  async function load() {
-    loading.value = true
-    try {
-      const page = await fetchDataScopePage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: searchForm.value.name || undefined
-      })
-      rows.value = page?.records || page?.data?.records || []
-      total.value = Number(page?.totalRow ?? page?.data?.totalRow ?? 0)
-      const active = await fetchDataScopeEffective()
-      effective.value = Array.isArray(active) ? active : ((active as any)?.data ?? [])
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'index', label: t('table.column.index'), width: 64, fixed: 'left' },
+    {
+      prop: 'scopeName',
+      label: t('pages.system.dataScope.name'),
+      minWidth: 130,
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'resourceCode',
+      label: t('pages.system.dataScope.code'),
+      minWidth: 124,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'tableName',
+      label: t('pages.system.dataScope.table'),
+      minWidth: 108,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'deptColumn',
+      label: t('pages.system.dataScope.deptColumn'),
+      minWidth: 92,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'userColumn',
+      label: t('pages.system.dataScope.userColumn'),
+      minWidth: 88,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    { prop: 'scopeType', label: t('pages.system.dataScope.scopeType'), width: 124, useSlot: true },
+    {
+      prop: 'status',
+      label: t('pages.system.dataScope.status'),
+      width: 76,
+      align: 'center',
+      useSlot: true
+    },
+    {
+      prop: 'operation',
+      label: t('table.column.operation'),
+      width: 144,
+      fixed: 'right',
+      useSlot: true
     }
+  ]
+
+  // 规则和生效摘要属于同一轮查询，仅采纳最新请求的响应。
+  const fetchScopeList = async (params: Record<string, unknown>) => {
+    const [result, active] = await Promise.all([
+      fetchDataScopePage(params),
+      fetchDataScopeEffective().catch(() => null)
+    ])
+    const page = result?.data ?? result
+    return { ...page, active }
   }
+  const {
+    data: rows,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshData,
+    refreshCreate,
+    refreshUpdate,
+    refreshRemove
+  } = useCrud({
+    listApi: fetchScopeList,
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:data-scope',
+    shortcuts: true,
+    columnsFactory,
+    responseAdapter: (page) => {
+      const active: typeof effective.value | { data?: typeof effective.value } | null = page.active
+      effective.value = Array.isArray(active) ? active : (active?.data ?? [])
+      return {
+        records: page.records ?? [],
+        total: Number(page.totalRow ?? page.total ?? 0),
+        current: page.pageNumber ?? 1,
+        size: page.pageSize ?? 10
+      }
+    }
+  })
+
+  watch(
+    () => searchParams.name,
+    (name) => {
+      searchForm.value.name = typeof name === 'string' ? name : ''
+    },
+    { immediate: true }
+  )
 
   function handleSearch() {
-    pageNum.value = 1
-    load()
+    replaceSearchParams({ name: searchForm.value.name || undefined })
+    return fetchData()
   }
 
   function resetSearch() {
     searchForm.value.name = ''
-    pageNum.value = 1
-    load()
-  }
-
-  function onSizeChange() {
-    pageNum.value = 1
-    load()
+    return resetSearchParams()
   }
 
   function openEdit(row?: any) {
@@ -409,7 +431,8 @@
     form.scopeType = row?.scopeType ?? 1
     form.status = row?.status ?? 1
     form.remark = row?.remark ?? ''
-    editVisible.value = true
+    markClean()
+    editOpen.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
 
@@ -433,8 +456,8 @@
         status: form.status,
         remark: form.remark.trim()
       })
-      editVisible.value = false
-      await load()
+      editOpen.value = false
+      await (form.id ? refreshUpdate() : refreshCreate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -458,15 +481,14 @@
     }
     try {
       await fetchRemoveDataScope([row.id])
-      await load()
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
   }
 
-  onMounted(load)
   onDeactivated(() => {
-    editVisible.value = false
+    editOpen.value = false
   })
 </script>
 
@@ -483,19 +505,6 @@
 
   .ds-dialog-form :deep(.el-form-item) {
     margin-bottom: 16px;
-  }
-
-  .ds-table-scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .ds-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .effective {

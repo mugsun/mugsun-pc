@@ -1,46 +1,61 @@
 <!-- 表格头部，包含表格大小、刷新、全屏、列设置、其他设置 -->
 <template>
   <div
+    ref="headerRef"
     class="art-table-header flex-cb max-md:!block"
     :class="{ 'is-empty-left': !hasLeftSlot }"
     id="art-table-header"
   >
     <div
-      class="art-table-header__left flex flex-wrap items-center gap-2 [&_.el-button+.el-button]:!ml-0"
+      class="art-table-header__left flex min-w-0 max-w-full flex-wrap items-center gap-2 [&_.el-button+.el-button]:!ml-0"
     >
       <slot name="left"></slot>
     </div>
 
     <div class="art-table-header__right flex-c gap-1.5 md:justify-end max-md:mt-3 max-sm:!hidden">
-      <div
+      <ElTooltip
         v-if="showSearchBar != null"
-        class="button"
-        role="button"
-        tabindex="0"
-        :aria-label="t('common.search')"
-        @click="search"
-        @keydown.enter.prevent="search"
-        @keydown.space.prevent="search"
-        :class="{ active: showSearchBar }"
+        :content="searchLabel"
+        placement="top"
+        :show-after="350"
       >
-        <ArtSvgIcon icon="ri:search-line" />
-      </div>
-      <div
+        <div
+          class="button"
+          role="button"
+          tabindex="0"
+          :aria-label="searchLabel"
+          :aria-pressed="showSearchBar"
+          @click="search"
+          @keydown.enter.prevent="search"
+          @keydown.space.prevent="search"
+          :class="{ active: showSearchBar }"
+        >
+          <ArtSvgIcon icon="ri:search-line" />
+        </div>
+      </ElTooltip>
+      <ElTooltip
         v-if="shouldShow('refresh')"
-        class="button"
-        role="button"
-        tabindex="0"
-        :aria-label="t('common.refresh')"
-        @click="refresh"
-        @keydown.enter.prevent="refresh"
-        @keydown.space.prevent="refresh"
-        :class="{ loading: loading && isManualRefresh }"
+        :content="refreshLabel"
+        placement="top"
+        :show-after="350"
       >
-        <ArtSvgIcon
-          icon="ri:refresh-line"
-          :class="{ 'animate-spin': loading && isManualRefresh }"
-        />
-      </div>
+        <div
+          class="button"
+          role="button"
+          tabindex="0"
+          :aria-label="refreshLabel"
+          :aria-keyshortcuts="linkedWorkbench?.shortcuts ? 'R' : undefined"
+          @click="refresh"
+          @keydown.enter.prevent="refresh"
+          @keydown.space.prevent="refresh"
+          :class="{ loading: loading && isManualRefresh }"
+        >
+          <ArtSvgIcon
+            icon="ri:refresh-line"
+            :class="{ 'animate-spin': loading && isManualRefresh }"
+          />
+        </div>
+      </ElTooltip>
 
       <ElDropdown v-if="shouldShow('size')" @command="handleTableSizeChange">
         <div
@@ -48,6 +63,8 @@
           role="button"
           tabindex="0"
           :aria-label="t('table.size')"
+          :title="withKey(t('table.size'), 'Enter')"
+          aria-haspopup="menu"
           @keydown.enter.prevent="($event.currentTarget as HTMLElement)?.click()"
           @keydown.space.prevent="($event.currentTarget as HTMLElement)?.click()"
         >
@@ -74,19 +91,26 @@
         </template>
       </ElDropdown>
 
-      <div
+      <ElTooltip
         v-if="shouldShow('fullscreen')"
-        class="button"
-        role="button"
-        tabindex="0"
-        :aria-label="t('table.fullscreen')"
-        :class="{ active: isFullScreen }"
-        @click="toggleFullScreen"
-        @keydown.enter.prevent="toggleFullScreen"
-        @keydown.space.prevent="toggleFullScreen"
+        :content="fullscreenLabel"
+        placement="top"
+        :show-after="350"
       >
-        <ArtSvgIcon :icon="isFullScreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-line'" />
-      </div>
+        <div
+          class="button"
+          role="button"
+          tabindex="0"
+          :aria-label="fullscreenLabel"
+          :aria-pressed="isFullScreen"
+          :class="{ active: isFullScreen }"
+          @click="toggleFullScreen"
+          @keydown.enter.prevent="toggleFullScreen"
+          @keydown.space.prevent="toggleFullScreen"
+        >
+          <ArtSvgIcon :icon="isFullScreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-line'" />
+        </div>
+      </ElTooltip>
 
       <!-- 列设置 -->
       <ElPopover
@@ -102,6 +126,8 @@
             role="button"
             tabindex="0"
             :aria-label="t('table.columns')"
+            :title="withKey(t('table.columns'), 'Enter')"
+            aria-haspopup="dialog"
             @keydown.enter.prevent="($event.currentTarget as HTMLElement)?.click()"
             @keydown.space.prevent="($event.currentTarget as HTMLElement)?.click()"
           >
@@ -175,6 +201,8 @@
             role="button"
             tabindex="0"
             :aria-label="t('table.settings')"
+            :title="withKey(t('table.settings'), 'Enter')"
+            aria-haspopup="dialog"
             @keydown.enter.prevent="($event.currentTarget as HTMLElement)?.click()"
             @keydown.space.prevent="($event.currentTarget as HTMLElement)?.click()"
           >
@@ -216,9 +244,12 @@
     Text,
     computed,
     getCurrentInstance,
+    inject,
     ref,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
     onMounted,
-    onUnmounted,
     useSlots,
     type VNode
   } from 'vue'
@@ -228,7 +259,9 @@
   import { VueDraggable } from 'vue-draggable-plus'
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
-  import { ElButton, ElScrollbar } from 'element-plus'
+  import { tableWorkbenchKey } from '../art-table/workbench'
+  import { hasOpenDialog, isEditableTarget } from '@/hooks/core/useShortcutRegistry'
+  import { ElButton, ElScrollbar, ElTooltip } from 'element-plus'
   import { fetchResetTableColumn } from '@/api/table-column'
 
   defineOptions({ name: 'ArtTableHeader' })
@@ -299,6 +332,19 @@
     (e: 'reset-columns'): void
   }>()
 
+  const workbench = inject(tableWorkbenchKey, null)
+  const linkedWorkbench = computed(() => (workbench?.ownsColumns(columns.value) ? workbench : null))
+  const withKey = (action: string, key: string) => t('table.keyHint', { action, key })
+  const searchLabel = computed(() =>
+    t(props.showSearchBar ? 'table.hideSearch' : 'table.showSearch')
+  )
+  const refreshLabel = computed(() =>
+    linkedWorkbench.value?.shortcuts ? withKey(t('common.refresh'), 'R') : t('common.refresh')
+  )
+  const fullscreenLabel = computed(() =>
+    isFullScreen.value ? withKey(t('table.exitFullscreen'), 'Esc') : t('table.fullscreen')
+  )
+
   const resettingColumns = ref(false)
   const hasResetColumnsListener = computed(() => {
     const rawProps = instance?.vnode.props as Record<string, unknown> | undefined
@@ -307,10 +353,12 @@
 
   const handleResetColumns = async (): Promise<void> => {
     if (resettingColumns.value) return
-    if (!hasResetColumnsListener.value && props.tableKey) {
+    const reset = linkedWorkbench.value?.resetToDefault
+    if (!hasResetColumnsListener.value && (reset || props.tableKey)) {
       resettingColumns.value = true
       try {
-        await fetchResetTableColumn(props.tableKey)
+        if (reset) await reset()
+        else if (props.tableKey) await fetchResetTableColumn(props.tableKey)
       } catch (err) {
         console.warn('[表格列配置] 重置失败', err)
       } finally {
@@ -347,11 +395,11 @@
   }
 
   /** 表格大小选项配置 */
-  const tableSizeOptions = [
+  const tableSizeOptions = computed(() => [
     { value: TableSizeEnum.SMALL, label: t('table.sizeOptions.small') },
     { value: TableSizeEnum.DEFAULT, label: t('table.sizeOptions.default') },
     { value: TableSizeEnum.LARGE, label: t('table.sizeOptions.large') }
-  ]
+  ])
 
   const tableStore = useTableStore()
   const { tableSize, isZebra, isBorder, isHeaderBackground } = storeToRefs(tableStore)
@@ -409,34 +457,32 @@
   /** 是否手动点击刷新 */
   const isManualRefresh = ref(false)
 
-  /** 加载中 */
+  const headerRef = ref<HTMLElement>()
   const isFullScreen = ref(false)
+  let fullScreenTarget: Element | null = null
+  let originalOverflow = ''
 
-  /** 保存原始的 overflow 样式，用于退出全屏时恢复 */
-  const originalOverflow = ref('')
+  const exitFullScreen = () => {
+    if (!fullScreenTarget) return
+    fullScreenTarget.classList.remove('el-full-screen')
+    fullScreenTarget = null
+    document.body.style.overflow = originalOverflow
+    isFullScreen.value = false
+    tableStore.setIsFullScreen(false)
+  }
 
-  /**
-   * 切换全屏状态
-   * 进入全屏时会隐藏页面滚动条，退出时恢复原状态
-   */
   const toggleFullScreen = () => {
-    const el = document.querySelector(`.${props.fullClass}`)
-    if (!el) return
-
-    isFullScreen.value = !isFullScreen.value
-
-    if (isFullScreen.value) {
-      // 进入全屏：保存原始样式并隐藏滚动条
-      originalOverflow.value = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
-      el.classList.add('el-full-screen')
-      tableStore.setIsFullScreen(true)
-    } else {
-      // 退出全屏：恢复原始样式
-      document.body.style.overflow = originalOverflow.value
-      el.classList.remove('el-full-screen')
-      tableStore.setIsFullScreen(false)
-    }
+    if (fullScreenTarget) return exitFullScreen()
+    if (!listening || tableStore.isFullScreen) return
+    const selector = `.${props.fullClass}`
+    const target = headerRef.value?.closest(selector) ?? document.querySelector(selector)
+    if (!target) return
+    fullScreenTarget = target
+    originalOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    target.classList.add('el-full-screen')
+    isFullScreen.value = true
+    tableStore.setIsFullScreen(true)
   }
 
   /**
@@ -444,30 +490,33 @@
    * 需要保存引用以便在组件卸载时正确移除监听器
    */
   const handleEscapeKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && isFullScreen.value) {
-      toggleFullScreen()
+    if (
+      e.key === 'Escape' &&
+      isFullScreen.value &&
+      !e.defaultPrevented &&
+      !isEditableTarget(e.target) &&
+      !hasOpenDialog()
+    ) {
+      e.preventDefault()
+      exitFullScreen()
     }
   }
 
-  /** 组件挂载时注册全局事件监听器 */
-  onMounted(() => {
+  let listening = false
+  const bindEscape = () => {
+    if (listening) return
     document.addEventListener('keydown', handleEscapeKey)
-  })
-
-  /** 组件卸载时清理资源 */
-  onUnmounted(() => {
-    // 移除事件监听器
-    document.removeEventListener('keydown', handleEscapeKey)
-
-    // 如果组件在全屏状态下被卸载，恢复页面滚动状态
-    if (isFullScreen.value) {
-      document.body.style.overflow = originalOverflow.value
-      const el = document.querySelector(`.${props.fullClass}`)
-      if (el) {
-        el.classList.remove('el-full-screen')
-      }
-    }
-  })
+    listening = true
+  }
+  const deactivate = () => {
+    if (listening) document.removeEventListener('keydown', handleEscapeKey)
+    listening = false
+    exitFullScreen()
+  }
+  onMounted(bindEscape)
+  onActivated(bindEscape)
+  onDeactivated(deactivate)
+  onBeforeUnmount(deactivate)
 </script>
 
 <style lang="scss" scoped>

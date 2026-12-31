@@ -2,6 +2,7 @@
 <template>
   <ElDialog
     v-model="dialogVisible"
+    :before-close="beforeClose"
     :title="
       type === 'add'
         ? $t('pages.system.serialNumber.addBtn')
@@ -87,7 +88,7 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" :disabled="saving" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="handleSubmit">{{
@@ -99,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
@@ -155,9 +157,17 @@
     set: (value) => emit('update:visible', value)
   })
 
+  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+    enabled: dialogVisible
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
+
   watch(
-    () => props.visible,
-    (open) => {
+    () => [props.visible, props.ruleData] as const,
+    ([open]) => {
       if (!open) return
       const row = props.ruleData || {}
       Object.assign(formData, {
@@ -170,8 +180,10 @@
         stepRandomRange: row.stepRandomRange ?? 1,
         remark: row.remark || ''
       })
+      markClean()
       nextTick(() => formRef.value?.clearValidate())
-    }
+    },
+    { immediate: true }
   )
 
   const handleSubmit = async () => {

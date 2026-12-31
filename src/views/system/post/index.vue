@@ -41,10 +41,14 @@
       <ArtTable
         ref="tableRef"
         :loading="loading"
-        :data="data as any[]"
+        :data="data as CrudRow[]"
         :columns="columns"
         :pagination="paginationMobile"
         :empty-text="emptyText"
+        :error-message="error?.message"
+        :has-active-filters="searched"
+        @retry="refreshData"
+        @reset-filters="handleResetSearch"
         @selection-change="onSelectionChange"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
@@ -63,11 +67,11 @@
 </template>
 
 <script setup lang="ts">
-  import { h, ref, nextTick } from 'vue'
+  import { h, ref, nextTick, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
-  import { useTable } from '@/hooks/core/useTable'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import { fetchGetPostList, fetchSavePost, fetchRemovePost } from '@/api/system-manage'
   import PostDialog from './modules/post-dialog.vue'
   import { ElMessageBox, ElMessage } from 'element-plus'
@@ -132,8 +136,10 @@
   const {
     columns,
     columnChecks,
+    searchParams,
     data,
     loading,
+    error,
     pagination,
     paginationMobile,
     handleSizeChange,
@@ -145,75 +151,78 @@
     fetchData,
     replaceSearchParams,
     resetSearchParams
-  } = useTable({
-    core: {
-      apiFn: fetchGetPostList,
-      apiParams: { pageNum: 1, pageSize: 20 },
-      paginationKey: { current: 'pageNum', size: 'pageSize' },
-      columnsFactory: () => [
-        { type: 'selection', width: 48, fixed: 'left' },
-        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
-        {
-          prop: 'postName',
-          label: t('pages.system.post.fields.postName'),
-          minWidth: 180,
-          fixed: 'left',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'postCode',
-          label: t('pages.system.post.fields.postCode'),
-          minWidth: 160,
-          className: 'font-mono-code',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'category',
-          label: t('pages.system.post.fields.category'),
-          width: 120,
-          formatter: (row: any) => categoryLabel(row.category)
-        },
-        {
-          prop: 'sort',
-          label: t('pages.system.post.fields.sort'),
-          width: 96,
-          align: 'right'
-        },
-        {
-          prop: 'operation',
-          label: t('pages.system.post.fields.operation'),
-          width: 168,
-          fixed: 'right',
-          // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
-          formatter: (row: any) =>
-            h('div', [
-              hasPerm('sys:post:save')
-                ? h(ArtButtonTable, {
-                    type: 'edit',
-                    ariaLabel: `${t('common.edit')} ${row.postName || ''}`.trim(),
-                    onClick: () => showDialog('edit', row)
-                  })
-                : null,
-              hasPerm('sys:post:remove')
-                ? h(ArtButtonTable, {
-                    type: 'delete',
-                    ariaLabel: `${t('common.delete')} ${row.postName || ''}`.trim(),
-                    onClick: () => deleteRow(row)
-                  })
-                : null
-            ])
-        }
-      ]
-    },
-    transform: {
-      responseAdapter: (resp: any) => ({
-        records: resp?.records ?? [],
-        total: resp?.totalRow ?? 0,
-        current: resp?.pageNumber ?? 1,
-        size: resp?.pageSize ?? 20
-      })
-    }
+  } = useCrud({
+    urlSync: true,
+    persistKey: 'sys:post',
+    shortcuts: true,
+    listApi: fetchGetPostList,
+    columnsFactory: () => [
+      { type: 'selection', width: 48, fixed: 'left' },
+      { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+      {
+        prop: 'postName',
+        label: t('pages.system.post.fields.postName'),
+        minWidth: 180,
+        fixed: 'left',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'postCode',
+        label: t('pages.system.post.fields.postCode'),
+        minWidth: 160,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'category',
+        label: t('pages.system.post.fields.category'),
+        width: 120,
+        formatter: (row: CrudRow) => categoryLabel(String(row.category ?? ''))
+      },
+      {
+        prop: 'sort',
+        label: t('pages.system.post.fields.sort'),
+        width: 96,
+        align: 'right'
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.post.fields.operation'),
+        width: 168,
+        fixed: 'right',
+        // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
+        formatter: (row: CrudRow) =>
+          h('div', [
+            hasPerm('sys:post:save')
+              ? h(ArtButtonTable, {
+                  type: 'edit',
+                  ariaLabel: `${t('common.edit')} ${row.postName || ''}`.trim(),
+                  onClick: () => showDialog('edit', row)
+                })
+              : null,
+            hasPerm('sys:post:remove')
+              ? h(ArtButtonTable, {
+                  type: 'delete',
+                  ariaLabel: `${t('common.delete')} ${row.postName || ''}`.trim(),
+                  onClick: () => deleteRow(row)
+                })
+              : null
+          ])
+      }
+    ]
   })
+
+  watch(
+    () => [searchParams.postName, searchParams.postCode, searchParams.category],
+    () => {
+      searchForm.value = {
+        postName: searchParams.postName ?? '',
+        postCode: searchParams.postCode ?? '',
+        category: searchParams.category || undefined
+      }
+    },
+    { immediate: true }
+  )
 
   // ===== 查询栏联动 =====
   const handleSearch = async (params: Record<string, any>): Promise<void> => {

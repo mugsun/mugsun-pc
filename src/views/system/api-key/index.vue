@@ -2,188 +2,138 @@
 <template>
   <div class="apikey-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="apikey-toolbar">
-        <div class="apikey-filters">
-          <ElInput
-            v-model="keyword"
-            clearable
-            class="apikey-search"
-            :placeholder="$t('pages.system.apiKey.searchPlaceholder')"
-            @keyup.enter="search"
-            @clear="resetSearch"
-          />
-          <ElButton data-gate-action="query" type="primary" plain @click="search"
-            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-              $t('pages.system.apiKey.search')
-            }}</ElButton
-          >
-          <ElButton data-gate-action="query" @click="resetSearch">{{
-            $t('pages.system.apiKey.reset')
-          }}</ElButton>
-        </div>
-        <div class="apikey-actions">
-          <ElButton
-            data-gate-action="edit"
-            v-perm="'sys:api-key:generate'"
-            type="primary"
-            @click="showDialog"
-            ><ArtSvgIcon icon="ri:key-2-line" class="btn-icon" />{{
-              $t('pages.system.apiKey.generateBtn')
-            }}</ElButton
-          >
-          <ElButton
-            data-gate-action="delete"
-            v-perm="'sys:api-key:remove'"
-            type="danger"
-            :disabled="!selectedRows.length"
-            plain
-            @click="removeSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.apiKey.deleteSelected')
-            }}</ElButton
-          >
-        </div>
-      </div>
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        :loading="loading"
+        layout="refresh,size,fullscreen,columns,settings"
+        @refresh="refreshData"
+      >
+        <template #left>
+          <div class="apikey-toolbar">
+            <div class="apikey-filters">
+              <ElInput
+                type="search"
+                v-model="keyword"
+                clearable
+                class="apikey-search"
+                :placeholder="$t('pages.system.apiKey.searchPlaceholder')"
+                @keyup.enter="search"
+                @clear="resetSearch"
+              />
+              <ElButton data-gate-action="query" type="primary" plain @click="search"
+                ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                  $t('pages.system.apiKey.search')
+                }}</ElButton
+              >
+              <ElButton data-gate-action="query" @click="resetSearch">{{
+                $t('pages.system.apiKey.reset')
+              }}</ElButton>
+            </div>
+            <div class="apikey-actions">
+              <ElButton
+                data-gate-action="create"
+                v-perm="'sys:api-key:generate'"
+                type="primary"
+                @click="showDialog"
+                ><ArtSvgIcon icon="ri:key-2-line" class="btn-icon" />{{
+                  $t('pages.system.apiKey.generateBtn')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:api-key:remove'"
+                type="danger"
+                :disabled="!selectedRows.length"
+                plain
+                @click="removeSelected"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.apiKey.deleteSelected')
+                }}</ElButton
+              >
+            </div>
+          </div>
+        </template>
+      </ArtTableHeader>
 
       <div class="apikey-table-scroll">
-        <ElTable
-          :data="tableData"
+        <ArtTable
+          :data="tableData as CrudRow[]"
+          :loading="loading"
+          :columns="columns"
           class="apikey-table"
-          height="100%"
-          v-loading="loading"
-          @selection-change="onSelectionChange"
+          :show-table-header="false"
+          :pagination="paginationMobile"
+          :pagination-options="
+            paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+          "
+          :empty-text="emptyText"
+          :has-active-filters="filtering"
+          @reset-filters="resetSearch"
+          :error-message="error?.message"
+          @retry="refreshData"
+          @pagination:size-change="handleSizeChange"
+          @pagination:current-change="handleCurrentChange"
+          @selection-change="handleSelectionChange"
         >
-          <template #empty>
-            <span v-if="!loading">{{ emptyText }}</span>
+          <template #secretKey="{ row }">
+            <ArtSensitiveText :value="row.secretKey" type="secret" />
           </template>
-          <ElTableColumn type="selection" width="38" :fixed="narrow ? false : 'left'" />
-          <ElTableColumn
-            type="index"
-            :label="$t('pages.system.apiKey.colIndex')"
-            width="46"
-            :fixed="narrow ? false : 'left'"
-          />
-          <ElTableColumn
-            prop="name"
-            :label="$t('pages.system.apiKey.colName')"
-            min-width="84"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="accessKey"
-            label="AccessKey"
-            min-width="96"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="secretKey"
-            label="SecretKey"
-            min-width="116"
-            class-name="font-mono-code"
-          >
-            <template #default="{ row }">
-              <ArtSensitiveText :value="row.secretKey" type="secret" />
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="scope"
-            :label="$t('pages.system.apiKey.colScope')"
-            min-width="72"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.scope || '—' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="apiPath"
-            :label="$t('pages.system.apiKey.colPath')"
-            min-width="88"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.apiPath || '—' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="expireTime"
-            :label="$t('pages.system.apiKey.colExpire')"
-            width="160"
-            class-name="tabular-nums"
-          >
-            <template #default="{ row }">{{
-              row.expireTime ? formatTableTime(row.expireTime) : '—'
-            }}</template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.apiKey.colStatus')" width="68" align="center">
-            <template #default="{ row }">
-              <ElTag :type="row.status === 1 ? 'success' : 'info'">
-                {{
+          <template #scope="{ row }">{{ row.scope || '—' }}</template>
+          <template #apiPath="{ row }">{{ row.apiPath || '—' }}</template>
+          <template #expireTime="{ row }">{{
+            row.expireTime ? formatTableTime(row.expireTime) : '—'
+          }}</template>
+          <template #status="{ row }">
+            <ElTag :type="row.status === 1 ? 'success' : 'info'">
+              {{
+                row.status === 1
+                  ? $t('pages.system.apiKey.statusEnabled')
+                  : $t('pages.system.apiKey.statusDisabled')
+              }}
+            </ElTag>
+          </template>
+          <template #operation="{ row }">
+            <div class="apikey-op-actions">
+              <!-- 语义配色：启用用主题色，停用才用 warning -->
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:api-key:edit'"
+                link
+                :type="row.status === 1 ? 'warning' : 'primary'"
+                @click="toggle(row)"
+                ><ArtSvgIcon
+                  :icon="row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'"
+                  class="btn-icon"
+                />{{
                   row.status === 1
-                    ? $t('pages.system.apiKey.statusEnabled')
-                    : $t('pages.system.apiKey.statusDisabled')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.apiKey.colOperation')"
-            width="136"
-            :fixed="narrow ? false : 'right'"
-          >
-            <template #default="{ row }">
-              <div class="apikey-op-actions">
-                <!-- 语义配色：启用用主题色，停用才用 warning -->
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:api-key:edit'"
-                  link
-                  :type="row.status === 1 ? 'warning' : 'primary'"
-                  @click="toggle(row)"
-                  ><ArtSvgIcon
-                    :icon="row.status === 1 ? 'ri:close-circle-line' : 'ri:check-line'"
-                    class="btn-icon"
-                  />{{
-                    row.status === 1
-                      ? $t('pages.system.apiKey.statusDisabled')
-                      : $t('pages.system.apiKey.statusEnabled')
-                  }}</ElButton
-                >
-                <ArtButtonMore
-                  :list="moreActions"
-                  :text="$t('common.more')"
-                  @click="(item) => handleMoreAction(item, row)"
-                />
-              </div>
-            </template>
-          </ElTableColumn>
-        </ElTable>
-      </div>
-
-      <div v-if="total > 0" class="apikey-pager">
-        <ElPagination
-          v-model:current-page="pageNum"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-          background
-          @size-change="onSizeChange"
-          @current-change="loadData"
-        />
+                    ? $t('pages.system.apiKey.statusDisabled')
+                    : $t('pages.system.apiKey.statusEnabled')
+                }}</ElButton
+              >
+              <ArtButtonMore
+                :list="moreActions"
+                :text="$t('common.more')"
+                @click="(item) => handleMoreAction(item, row)"
+              />
+            </div>
+          </template>
+        </ArtTable>
       </div>
     </ElCard>
 
     <!-- 生成 -->
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
+      :show-close="!submitting"
+      :close-on-press-escape="!submitting"
       :title="$t('pages.system.apiKey.generateBtn')"
       width="min(500px, 94vw)"
       align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
+      <ElForm ref="formRef" :model="form" :rules="rules" :disabled="submitting" label-width="auto">
         <ElFormItem :label="$t('pages.system.apiKey.colName')" prop="name">
           <ElInput v-model="form.name" :placeholder="$t('pages.system.apiKey.namePlaceholder')" />
         </ElFormItem>
@@ -221,7 +171,7 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="submitting" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="submitting" @click="submit">{{
@@ -406,7 +356,13 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, computed, onDeactivated, onBeforeUnmount, onMounted } from 'vue'
+  import type { ColumnOption } from '@/types/component'
+  import { useCredentialSession } from '@/hooks/core/useCredentialSession'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { ref, reactive, computed, onDeactivated, onBeforeUnmount, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -439,10 +395,6 @@
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
 
-  const tableData = ref<any[]>([])
-  const loading = ref(true)
-  const pageNum = ref(1)
-
   const moreActions = computed<ButtonMoreItem[]>(() => {
     const items: ButtonMoreItem[] = []
     if (hasPerm('sys:api-key:log')) {
@@ -467,18 +419,21 @@
     if (item.key === 'logs') openLogs(row)
     else if (item.key === 'remove') void remove(row)
   }
-  const pageSize = ref(10)
-  const total = ref(0)
   const keyword = ref('')
-  const filtering = ref(false)
-  const selectedRows = ref<any[]>([])
   const emptyText = computed(() =>
     filtering.value ? t('pages.system.apiKey.emptySearch') : t('pages.system.apiKey.emptyList')
   )
-  const submitting = ref(false)
-  const dialogVisible = ref(false)
-  const resultVisible = ref(false)
+  const { submitting, dialogVisible, resultVisible, openEditor, closeEditor, run } =
+    useCredentialSession()
   const generated = ref<Record<string, any>>({})
+  // 只在一次性结果窗口打开期间保留返回值，关闭或离开页面立即清空。
+  watch(
+    resultVisible,
+    (visible) => {
+      if (!visible) generated.value = {}
+    },
+    { flush: 'sync' }
+  )
   const formRef = ref<FormInstance>()
 
   const form = reactive<Record<string, any>>({
@@ -516,67 +471,158 @@
     ]
   }))
 
-  const loadData = async (): Promise<void> => {
-    loading.value = true
-    try {
-      const resp = await fetchApiKeyPage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: filtering.value ? keyword.value.trim() : undefined
-      })
-      tableData.value = resp?.records ?? []
-      total.value = Number(resp?.totalRow ?? 0)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'selection', width: 38, fixed: narrow.value ? false : 'left' },
+    {
+      type: 'index',
+      label: t('pages.system.apiKey.colIndex'),
+      width: 46,
+      fixed: narrow.value ? false : 'left'
+    },
+    {
+      prop: 'name',
+      label: t('pages.system.apiKey.colName'),
+      minWidth: 84,
+      fixed: narrow.value ? false : 'left',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'accessKey',
+      label: 'AccessKey',
+      minWidth: 96,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'secretKey',
+      label: 'SecretKey',
+      minWidth: 116,
+      className: 'font-mono-code',
+      useSlot: true
+    },
+    {
+      prop: 'scope',
+      label: t('pages.system.apiKey.colScope'),
+      minWidth: 72,
+      className: 'font-mono-code',
+      showOverflowTooltip: true,
+      useSlot: true
+    },
+    {
+      prop: 'apiPath',
+      label: t('pages.system.apiKey.colPath'),
+      minWidth: 88,
+      className: 'font-mono-code',
+      showOverflowTooltip: true,
+      useSlot: true
+    },
+    {
+      prop: 'expireTime',
+      label: t('pages.system.apiKey.colExpire'),
+      width: 148,
+      className: 'tabular-nums',
+      useSlot: true
+    },
+    {
+      prop: 'status',
+      label: t('pages.system.apiKey.colStatus'),
+      width: 68,
+      align: 'center',
+      useSlot: true
+    },
+    {
+      prop: 'operation',
+      label: t('pages.system.apiKey.colOperation'),
+      width: 160,
+      fixed: narrow.value ? false : 'right',
+      useSlot: true
     }
-  }
+  ]
 
-  const search = (): void => {
-    filtering.value = !!keyword.value.trim()
-    pageNum.value = 1
-    loadData()
-  }
+  const {
+    data: tableData,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    selectedRows,
+    handleSelectionChange
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+    }) => {
+      const page = await fetchApiKeyPage({ pageNum, pageSize, name })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:api-key',
+    shortcuts: true,
+    columnsFactory
+  })
 
-  const resetSearch = (): void => {
+  const filtering = computed(() => !!searchParams.name)
+  watch(
+    () => [searchParams.name] as const,
+    ([queryName]) => {
+      keyword.value = queryName ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({ name: keyword.value.trim() || undefined })
+    return fetchData()
+  }
+  function resetSearch() {
     keyword.value = ''
-    filtering.value = false
-    pageNum.value = 1
-    loadData()
+    return resetSearchParams()
   }
 
-  const onSizeChange = (): void => {
-    pageNum.value = 1
-    loadData()
-  }
-
-  const onSelectionChange = (rows: any[]): void => {
-    selectedRows.value = rows || []
-  }
-
-  onMounted(loadData)
+  const { markClean, confirmDiscard } = useFormDirtyGuard(() => form, {
+    enabled: dialogVisible,
+    watchRouteLeave: true
+  })
+  const beforeClose = (done: () => void) => closeEditor(confirmDiscard, done)
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
 
   const showDialog = (): void => {
+    if (!openEditor()) return
     Object.assign(form, { name: '', scope: '', apiPath: '', expireTime: '', remark: '' })
+    markClean()
     dialogVisible.value = true
   }
 
   const submit = async (): Promise<void> => {
-    if (!formRef.value || submitting.value) return
-    await formRef.value.validate(async (valid) => {
-      if (!valid) return
-      submitting.value = true
-      try {
-        generated.value = (await fetchGenerateApiKey({ ...form })) || {}
-        dialogVisible.value = false
-        resultVisible.value = true
-        loadData()
-      } catch {
-        /* http 拦截器已弹错 */
-      } finally {
-        submitting.value = false
-      }
+    const editor = formRef.value
+    if (!editor || !dialogVisible.value) return
+    const payload = { ...form }
+    await run(async (current) => {
+      if (!(await editor.validate()) || !current()) return
+      const saved = await fetchGenerateApiKey(payload)
+      if (!current()) return
+      generated.value = saved || {}
+      dialogVisible.value = false
+      resultVisible.value = true
+      void refreshCreate()
     })
   }
 
@@ -585,7 +631,7 @@
     if (row.status !== 1) {
       try {
         await fetchEnableApiKey(row.id)
-        loadData()
+        refreshData()
       } catch {
         /* http 拦截器已弹错 */
       }
@@ -602,7 +648,7 @@
     )
       .then(async () => {
         await fetchDisableApiKey(row.id)
-        loadData()
+        refreshData()
       })
       .catch(() => {
         /* cancel */
@@ -620,7 +666,7 @@
     try {
       await fetchRemoveApiKey(row.id)
       selectedRows.value = []
-      loadData()
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -640,9 +686,9 @@
     })
     if (!confirmed) return
     try {
-      await fetchRemoveApiKeys(selectedRows.value.map((row) => row.id))
+      await fetchRemoveApiKeys(selectedRows.value.map((row) => row.id as string | number))
       selectedRows.value = []
-      loadData()
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -782,13 +828,6 @@
 
   .apikey-op-actions :deep(.el-button + .el-button) {
     margin-left: 0;
-  }
-
-  .apikey-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .apikey-result {

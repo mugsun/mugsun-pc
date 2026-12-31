@@ -2,162 +2,122 @@
 <template>
   <div class="gen-scheme-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="toolbar">
-        <ElInput
-          v-model="name"
-          clearable
-          class="name-input"
-          :placeholder="$t('pages.system.genScheme.namePlaceholder')"
-          @keyup.enter="handleSearch"
-        />
-        <ElButton data-gate-action="query" @click="handleSearch"
-          ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-            $t('pages.system.genScheme.search')
-          }}</ElButton
-        >
-        <ElButton data-gate-action="query" @click="reset">{{
-          $t('pages.system.genScheme.reset')
-        }}</ElButton>
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:gen-scheme:save'"
-          type="primary"
-          @click="openCreate"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.genScheme.create')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:gen-scheme:remove'"
-          type="danger"
-          :disabled="!selected.length"
-          plain
-          @click="removeSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.genScheme.removeBatch')
-          }}</ElButton
-        >
-      </div>
-      <ElAlert
-        v-if="!loading && rows.length === 0"
-        type="info"
-        :closable="false"
-        :title="$t('pages.system.genScheme.empty')"
-      />
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        :loading="loading"
+        layout="refresh,size,fullscreen,columns,settings"
+        @refresh="refreshData"
+      >
+        <template #left>
+          <div class="toolbar">
+            <ElInput
+              type="search"
+              v-model="name"
+              clearable
+              class="name-input"
+              :placeholder="$t('pages.system.genScheme.namePlaceholder')"
+              @keyup.enter="search"
+            />
+            <ElButton data-gate-action="query" @click="search"
+              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                $t('pages.system.genScheme.search')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="query" @click="resetSearch">{{
+              $t('pages.system.genScheme.reset')
+            }}</ElButton>
+            <ElButton
+              data-gate-action="create"
+              v-perm="'sys:gen-scheme:save'"
+              type="primary"
+              @click="openCreate"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('pages.system.genScheme.create')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              v-perm="'sys:gen-scheme:remove'"
+              type="danger"
+              :disabled="!selected.length"
+              plain
+              @click="removeSelected"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.genScheme.removeBatch')
+              }}</ElButton
+            >
+          </div>
+        </template>
+      </ArtTableHeader>
       <div class="gen-scheme-table-wrap">
-        <ElTable
-          v-loading="loading"
-          :data="rows"
+        <ArtTable
+          :data="rows as CrudRow[]"
+          :loading="loading"
+          :columns="columns"
           class="gen-scheme-table"
-          height="100%"
-          @selection-change="onSelect"
+          :show-table-header="false"
+          :pagination="paginationMobile"
+          :pagination-options="
+            paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+          "
+          :empty-text="$t('pages.system.genScheme.empty')"
+          :has-active-filters="filtering"
+          @reset-filters="resetSearch"
+          :error-message="error?.message"
+          @retry="refreshData"
+          @pagination:size-change="handleSizeChange"
+          @pagination:current-change="handleCurrentChange"
+          @selection-change="handleSelectionChange"
         >
-          <ElTableColumn type="selection" width="44" :fixed="fixedLeft" />
-          <ElTableColumn
-            type="index"
-            :label="$t('table.column.index')"
-            width="52"
-            :fixed="fixedLeft"
-          />
-          <ElTableColumn
-            prop="schemeName"
-            :label="$t('pages.system.genScheme.name')"
-            min-width="108"
-            show-overflow-tooltip
-            :fixed="fixedLeft"
-          />
-          <ElTableColumn
-            prop="schemeCode"
-            :label="$t('pages.system.genScheme.code')"
-            min-width="112"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="moduleName"
-            :label="$t('pages.system.genScheme.module')"
-            min-width="80"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="basePackage"
-            :label="$t('pages.system.genScheme.basePackage')"
-            min-width="140"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="author"
-            :label="$t('pages.system.genScheme.author')"
-            width="84"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.genScheme.status')" width="84">
-            <template #default="{ row }">
-              <ElTag :type="row.status === 1 ? 'success' : 'info'">{{
-                row.status === 1
-                  ? $t('pages.system.genScheme.enabled')
-                  : $t('pages.system.genScheme.disabled')
-              }}</ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('table.column.operation')" width="196" :fixed="fixedRight">
-            <template #default="{ row }">
-              <div class="gen-scheme-op-actions">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:gen-scheme:save'"
-                  link
-                  type="primary"
-                  @click="openEdit(row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('common.edit')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="toggle"
-                  v-if="row.status !== 1"
-                  v-perm="'sys:gen-scheme:enable'"
-                  link
-                  type="primary"
-                  @click="enableOne(row)"
-                  ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-                    $t('pages.system.genScheme.enable')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="delete"
-                  v-perm="'sys:gen-scheme:remove'"
-                  link
-                  type="danger"
-                  @click="removeOne(row)"
-                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('pages.system.genScheme.remove')
-                  }}</ElButton
-                >
-              </div>
-            </template>
-          </ElTableColumn>
-        </ElTable>
-      </div>
-      <div v-if="pagination.total > 0" class="gen-scheme-pager">
-        <ElPagination
-          v-model:current-page="pagination.current"
-          v-model:page-size="pagination.size"
-          background
-          :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
-          :total="pagination.total"
-          @current-change="load"
-          @size-change="handleSizeChange"
-        />
+          <template #status="{ row }">
+            <ElTag :type="row.status === 1 ? 'success' : 'info'">{{
+              row.status === 1
+                ? $t('pages.system.genScheme.enabled')
+                : $t('pages.system.genScheme.disabled')
+            }}</ElTag>
+          </template>
+          <template #operation="{ row }">
+            <div class="gen-scheme-op-actions">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:gen-scheme:save'"
+                link
+                type="primary"
+                @click="openEdit(row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('common.edit')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="toggle"
+                v-if="row.status !== 1"
+                v-perm="'sys:gen-scheme:enable'"
+                link
+                type="primary"
+                @click="enableOne(row)"
+                ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+                  $t('pages.system.genScheme.enable')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:gen-scheme:remove'"
+                link
+                type="danger"
+                @click="removeOne(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.genScheme.remove')
+                }}</ElButton
+              >
+            </div>
+          </template>
+        </ArtTable>
       </div>
     </ElCard>
 
     <ElDialog
       v-model="visible"
+      :before-close="beforeClose"
       :title="form.id ? $t('pages.system.genScheme.edit') : $t('pages.system.genScheme.create')"
       width="min(640px, 94vw)"
       align-center
@@ -168,22 +128,38 @@
       <ElForm ref="formRef" :model="form" :rules="rules" :label-width="formLabelWidth">
         <ElRow :gutter="16">
           <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.system.genScheme.name')" prop="schemeName">
+            <ElFormItem
+              :label="$t('pages.system.genScheme.name')"
+              prop="schemeName"
+              :error="submitted ? requiredErrors.schemeName : undefined"
+            >
               <ElInput v-model="form.schemeName" maxlength="64" />
             </ElFormItem>
           </ElCol>
           <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.system.genScheme.code')" prop="schemeCode">
+            <ElFormItem
+              :label="$t('pages.system.genScheme.code')"
+              prop="schemeCode"
+              :error="submitted ? requiredErrors.schemeCode : undefined"
+            >
               <ElInput v-model="form.schemeCode" maxlength="40" />
             </ElFormItem>
           </ElCol>
           <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.system.genScheme.module')" prop="moduleName">
+            <ElFormItem
+              :label="$t('pages.system.genScheme.module')"
+              prop="moduleName"
+              :error="submitted ? requiredErrors.moduleName : undefined"
+            >
               <ElInput v-model="form.moduleName" maxlength="32" />
             </ElFormItem>
           </ElCol>
           <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.system.genScheme.basePackage')" prop="basePackage">
+            <ElFormItem
+              :label="$t('pages.system.genScheme.basePackage')"
+              prop="basePackage"
+              :error="submitted ? requiredErrors.basePackage : undefined"
+            >
               <ElInput v-model="form.basePackage" maxlength="120" />
             </ElFormItem>
           </ElCol>
@@ -193,7 +169,11 @@
             </ElFormItem>
           </ElCol>
           <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.system.genScheme.author')" prop="author">
+            <ElFormItem
+              :label="$t('pages.system.genScheme.author')"
+              prop="author"
+              :error="submitted ? requiredErrors.author : undefined"
+            >
               <ElInput v-model="form.author" maxlength="32" />
             </ElFormItem>
           </ElCol>
@@ -213,7 +193,7 @@
         </ElRow>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="visible = false">{{
+        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="submit">{{
@@ -225,7 +205,12 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import type { ColumnOption } from '@/types/component'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { computed, onDeactivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
@@ -244,12 +229,9 @@
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const formLabelWidth = computed(() => (locale.value === 'en' ? '122px' : '84px'))
   const name = ref('')
-  const loading = ref(true)
-  const rows = ref<any[]>([])
-  const selected = ref<any[]>([])
-  const pagination = reactive({ current: 1, size: 20, total: 0 })
   const visible = ref(false)
   const saving = ref(false)
+  const submitted = ref(false)
   const formRef = ref<FormInstance>()
   const form = reactive({
     id: '' as string,
@@ -281,42 +263,125 @@
     ]
   }))
 
-  async function load() {
-    loading.value = true
-    try {
-      const page = await fetchGenSchemePage({
-        pageNum: pagination.current,
-        pageSize: pagination.size,
-        name: name.value.trim() || undefined
-      })
-      rows.value = page?.records || []
-      pagination.total = Number(page?.totalRow || 0)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'selection', width: 44, fixed: fixedLeft.value },
+    { type: 'index', label: t('table.column.index'), width: 52, fixed: fixedLeft.value },
+    {
+      prop: 'schemeName',
+      label: t('pages.system.genScheme.name'),
+      minWidth: 108,
+      fixed: fixedLeft.value,
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'schemeCode',
+      label: t('pages.system.genScheme.code'),
+      minWidth: 112,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'moduleName',
+      label: t('pages.system.genScheme.module'),
+      minWidth: 80,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'basePackage',
+      label: t('pages.system.genScheme.basePackage'),
+      minWidth: 140,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'author',
+      label: t('pages.system.genScheme.author'),
+      width: 84,
+      showOverflowTooltip: true
+    },
+    { prop: 'status', label: t('pages.system.genScheme.status'), width: 84, useSlot: true },
+    {
+      prop: 'operation',
+      label: t('table.column.operation'),
+      width: 196,
+      fixed: fixedRight.value,
+      useSlot: true
     }
-  }
+  ]
 
-  function handleSearch() {
-    pagination.current = 1
-    load()
-  }
+  const {
+    data: rows,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate,
+    selectedRows: selected,
+    handleSelectionChange
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+    }) => {
+      const page = await fetchGenSchemePage({ pageNum, pageSize, name })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 20 },
+    urlSync: true,
+    persistKey: 'sys:gen-scheme',
+    shortcuts: true,
+    columnsFactory
+  })
 
-  function handleSizeChange() {
-    pagination.current = 1
-    load()
+  const filtering = computed(() => !!searchParams.name)
+  watch(
+    () => [searchParams.name] as const,
+    ([queryName]) => {
+      name.value = queryName ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({ name: name.value.trim() || undefined })
+    return fetchData()
   }
-
-  function reset() {
+  function resetSearch() {
     name.value = ''
-    pagination.current = 1
-    load()
+    return resetSearchParams()
   }
 
-  function onSelect(list: any[]) {
-    selected.value = list
-  }
+  const requiredErrors = computed(() => ({
+    schemeName: !form.schemeName?.trim() ? t('pages.system.genScheme.nameRequired') : '',
+    schemeCode: !form.schemeCode?.trim() ? t('pages.system.genScheme.codeRequired') : '',
+    moduleName: !form.moduleName?.trim() ? t('pages.system.genScheme.moduleRequired') : '',
+    basePackage: !form.basePackage?.trim() ? t('pages.system.genScheme.packageRequired') : '',
+    author: !form.author?.trim() ? t('pages.system.genScheme.authorRequired') : ''
+  }))
+
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: visible,
+    watchRouteLeave: true
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      visible.value = false
+    })
 
   function openCreate() {
     Object.assign(form, {
@@ -330,6 +395,8 @@
       parentMenuId: '',
       remark: ''
     })
+    submitted.value = false
+    markClean()
     visible.value = true
   }
 
@@ -345,11 +412,15 @@
       parentMenuId: row.parentMenuId ? String(row.parentMenuId) : '',
       remark: row.remark || ''
     })
+    submitted.value = false
+    markClean()
     visible.value = true
   }
 
   async function submit() {
     if (!formRef.value || saving.value) return
+    submitted.value = true
+    if (Object.values(requiredErrors.value).some(Boolean)) return
     await formRef.value.validate(async (valid) => {
       if (!valid) return
       saving.value = true
@@ -357,7 +428,7 @@
         await fetchSaveGenScheme({ ...form, id: form.id || undefined })
         visible.value = false
         ElMessage.success(t('pages.system.genScheme.saved'))
-        await load()
+        await (!form.id ? refreshCreate() : refreshUpdate())
       } catch {
         /* http 拦截器已弹错 */
       } finally {
@@ -370,7 +441,7 @@
     try {
       await fetchEnableGenScheme(String(row.id))
       ElMessage.success(t('pages.system.genScheme.enabledDone', { name: row.schemeName }))
-      await load()
+      await refreshData()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -391,7 +462,7 @@
     } catch {
       return
     }
-    await load()
+    await refreshRemove()
   }
 
   function removeOne(row: any) {
@@ -406,7 +477,6 @@
     removeIds(selected.value.map((row) => String(row.id)))
   }
 
-  onMounted(load)
   onDeactivated(() => {
     visible.value = false
     ElMessageBox.close()
@@ -458,13 +528,6 @@
 
   .gen-scheme-op-actions :deep(.el-button + .el-button) {
     margin-left: 0;
-  }
-
-  .gen-scheme-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .art-table-card :deep(.el-alert) {

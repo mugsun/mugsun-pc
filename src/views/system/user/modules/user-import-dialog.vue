@@ -2,6 +2,7 @@
 <template>
   <ElDialog
     v-model="dialogVisible"
+    :before-close="beforeClose"
     :title="$t('pages.system.user.importDialog.title')"
     width="min(680px, 94vw)"
     align-center
@@ -122,7 +123,7 @@
 
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('pages.system.user.importDialog.close')
         }}</ElButton>
         <ElButton
@@ -141,6 +142,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import FileSaver from 'file-saver'
   import { useClipboard } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -178,6 +180,20 @@
   const importing = ref(false)
   const result = ref<UserImportResult | null>(null)
 
+  const { markClean, beforeClose } = useFormDirtyGuard(
+    () => ({
+      updateSupport: updateSupport.value,
+      file: file.value && [file.value.name, file.value.size, file.value.lastModified]
+    }),
+    {
+      enabled: dialogVisible
+    }
+  )
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
+
   // 每次关闭后复位（文件/结果/开关），下次打开是干净表单
   const resetState = (): void => {
     uploadRef.value?.clearFiles()
@@ -185,6 +201,7 @@
     result.value = null
     updateSupport.value = false
     importing.value = false
+    markClean()
   }
 
   const handleFileChange = (uploadFile: UploadFile): void => {
@@ -211,6 +228,7 @@
     try {
       const data = await importUser(file.value, updateSupport.value)
       result.value = data ?? { successCount: 0, failCount: 0, failList: [], createdList: [] }
+      markClean()
       if (result.value.failCount === 0) {
         ElMessage.success(
           t('pages.system.user.importDialog.importSuccess', { count: result.value.successCount })

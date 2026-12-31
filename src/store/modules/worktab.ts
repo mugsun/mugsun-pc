@@ -94,6 +94,15 @@ export const useWorktabStore = defineStore(
     let pendingNavigation: { path: string; tab?: WorkTab } | undefined
     let operation: symbol | undefined
 
+    // 同一毫秒内的快速切换也保持访问顺序，兼容持久化恢复的页签。
+    const visit = (tab: WorkTab) => {
+      tab.lastVisitedAt = opened.value.reduce(
+        (latest, item) => Math.max(latest, (item.lastVisitedAt || 0) + 1),
+        Date.now()
+      )
+      current.value = tab
+    }
+
     const openTab = (tab: WorkTab): void => {
       if (pendingNavigation?.path === tab.path) {
         pendingNavigation.tab = tab
@@ -127,7 +136,7 @@ export const useWorktabStore = defineStore(
           opened.value.push(newTab)
         }
 
-        current.value = newTab
+        visit(newTab)
       } else {
         // 动态路由参数或查询变更时复用同一标签
         const existingTab = opened.value[existingIndex]
@@ -144,7 +153,7 @@ export const useWorktabStore = defineStore(
           icon: tab.icon || existingTab.icon
         }
 
-        current.value = opened.value[existingIndex]
+        visit(opened.value[existingIndex])
       }
     }
 
@@ -207,6 +216,7 @@ export const useWorktabStore = defineStore(
           useCommon().refresh()
           return true
         }
+        let activatedByGuard = false
         if (leaving) {
           const location = { path, query: target.query }
           const destination = router.resolve(location).fullPath
@@ -217,13 +227,19 @@ export const useWorktabStore = defineStore(
             return false
           }
           pendingNavigation = undefined
-          if (pending.tab) openTab(pending.tab)
+          if (pending.tab) {
+            openTab(pending.tab)
+            activatedByGuard = true
+          }
         }
         // 不覆盖导航过程中新增的页签，也不按旧索引删除已被替换的页面。
         const removed = closing.filter((tab) => getTab(tab.path) === tab && isTabClosable(tab))
         markTabsToRemove(removed)
         if (removed.length) opened.value = opened.value.filter((tab) => !removed.includes(tab))
-        current.value = getTab(path) ?? target
+        const activated = getTab(path)
+        if (!activated) current.value = target
+        else if (!activatedByGuard && (!closing.length || leaving)) visit(activated)
+        else current.value = activated
         return true
       } catch {
         // 路由守卫抛错和返回 NavigationFailure 都不提交本次操作。
@@ -381,7 +397,7 @@ export const useWorktabStore = defineStore(
 
         if (!isCurrentValid && validTabs.length > 0) {
           console.warn('当前激活标签无效，已自动切换')
-          current.value = validTabs[0]
+          visit(validTabs[0])
         } else if (!isCurrentValid) {
           current.value = {}
         }

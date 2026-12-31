@@ -2,143 +2,123 @@
 <template>
   <div class="oss-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="art-page-toolbar">
-        <div class="art-page-toolbar__left">
-          <ElInput
-            v-model="keyword"
-            clearable
-            class="oss-search-input"
-            :placeholder="$t('pages.system.oss.colName')"
-            @keyup.enter="loadData"
-            @clear="loadData"
-          />
-          <ElButton data-gate-action="query" type="primary" plain @click="loadData"
-            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-              $t('table.searchBar.search')
-            }}</ElButton
-          >
-          <ElButton data-gate-action="query" @click="resetSearch">{{
-            $t('common.reset')
-          }}</ElButton>
-        </div>
-        <div class="art-page-toolbar__right">
-          <ElButton
-            data-gate-action="create"
-            type="primary"
-            v-perm="'sys:oss:save'"
-            @click="showDialog('add')"
-            v-ripple
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-              $t('pages.system.oss.addBtn')
-            }}</ElButton
-          >
-        </div>
-      </div>
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        :loading="loading"
+        layout="refresh,size,fullscreen,columns,settings"
+        @refresh="refreshData"
+      >
+        <template #left>
+          <div class="art-page-toolbar">
+            <div class="art-page-toolbar__left">
+              <ElInput
+                type="search"
+                v-model="keyword"
+                clearable
+                class="oss-search-input"
+                :placeholder="$t('pages.system.oss.colName')"
+                @keyup.enter="search"
+                @clear="search"
+              />
+              <ElButton data-gate-action="query" type="primary" plain @click="search"
+                ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                  $t('table.searchBar.search')
+                }}</ElButton
+              >
+              <ElButton data-gate-action="query" @click="resetSearch">{{
+                $t('common.reset')
+              }}</ElButton>
+            </div>
+            <div class="art-page-toolbar__right">
+              <ElButton
+                data-gate-action="create"
+                type="primary"
+                v-perm="'sys:oss:save'"
+                @click="showDialog('add')"
+                v-ripple
+                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                  $t('pages.system.oss.addBtn')
+                }}</ElButton
+              >
+            </div>
+          </div>
+        </template>
+      </ArtTableHeader>
 
       <div class="oss-table-scroll">
-        <ElTable :data="tableData" height="100%" v-loading="loading">
-          <template #empty>
-            <ArtEmptyState
-              :scene="keyword.trim() ? 'empty-search' : 'empty-data'"
-              size="compact"
-              :description="$t('pages.system.oss.empty')"
+        <ArtTable
+          :data="tableData as CrudRow[]"
+          :loading="loading"
+          :columns="columns"
+          :show-table-header="false"
+          :pagination="paginationMobile"
+          :pagination-options="
+            paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+          "
+          :empty-text="$t('pages.system.oss.empty')"
+          :has-active-filters="filtering"
+          @reset-filters="resetSearch"
+          :error-message="error?.message"
+          @retry="refreshData"
+          @pagination:size-change="handleSizeChange"
+          @pagination:current-change="handleCurrentChange"
+        >
+          <template v-if="!error && !filtering" #empty-actions>
+            <ElButton
+              data-gate-action="create"
+              v-perm="'sys:oss:save'"
+              type="primary"
+              size="small"
+              @click="showDialog('add')"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('pages.system.oss.addBtn')
+              }}</ElButton
             >
-              <template v-if="!keyword.trim()" #actions>
-                <ElButton
-                  data-gate-action="create"
-                  v-perm="'sys:oss:save'"
-                  type="primary"
-                  size="small"
-                  @click="showDialog('add')"
-                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                    $t('pages.system.oss.addBtn')
-                  }}</ElButton
-                >
-              </template>
-            </ArtEmptyState>
           </template>
-          <ElTableColumn
-            type="index"
-            :label="$t('pages.system.oss.colIndex')"
-            width="64"
-            :fixed="narrow ? false : 'left'"
-          />
-          <ElTableColumn
-            prop="name"
-            :label="$t('pages.system.oss.colName')"
-            min-width="136"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="ossCode"
-            :label="$t('pages.system.oss.colCode')"
-            min-width="140"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn prop="category" :label="$t('pages.system.oss.colCategory')" width="148">
-            <template #default="{ row }">
-              <ElTag :type="categoryTagType(row.category)" size="small">
-                {{ categoryLabel(row.category) }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="storagePath"
-            :label="$t('pages.system.oss.colPath')"
-            min-width="180"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.storagePath || row.ossDomain || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.oss.colStatus')" width="92">
-            <template #default="{ row }">
-              <ElTag :type="row.status === 1 ? 'success' : 'info'">
-                {{
-                  row.status === 1
-                    ? $t('pages.system.oss.statusEnabled')
-                    : $t('pages.system.oss.statusDisabled')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.oss.colOperation')"
-            width="184"
-            :fixed="narrow ? false : 'right'"
-          >
-            <template #default="{ row }">
-              <div class="oss-row-ops">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:oss:edit'"
-                  link
-                  type="primary"
-                  @click="probeRow(row)"
-                  ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
-                    $t('pages.system.oss.probeBtn')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:oss:save'"
-                  link
-                  type="primary"
-                  @click="showDialog('edit', row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('pages.system.oss.editBtn')
-                  }}</ElButton
-                >
-                <ArtButtonMore
-                  :list="getOssMoreItems(row)"
-                  @click="(item) => handleOssMore(item, row)"
-                />
-              </div>
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <template #category="{ row }">
+            <ElTag :type="categoryTagType(row.category)" size="small">
+              {{ categoryLabel(row.category) }}
+            </ElTag>
+          </template>
+          <template #storagePath="{ row }">{{ row.storagePath || row.ossDomain || '-' }}</template>
+          <template #status="{ row }">
+            <ElTag :type="row.status === 1 ? 'success' : 'info'">
+              {{
+                row.status === 1
+                  ? $t('pages.system.oss.statusEnabled')
+                  : $t('pages.system.oss.statusDisabled')
+              }}
+            </ElTag>
+          </template>
+          <template #operation="{ row }">
+            <div class="oss-row-ops">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:oss:edit'"
+                link
+                type="primary"
+                @click="probeRow(row)"
+                ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                  $t('pages.system.oss.probeBtn')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:oss:save'"
+                link
+                type="primary"
+                @click="showDialog('edit', row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('pages.system.oss.editBtn')
+                }}</ElButton
+              >
+              <ArtButtonMore
+                :list="getOssMoreItems(row)"
+                @click="(item) => handleOssMore(item, row)"
+              />
+            </div>
+          </template>
+        </ArtTable>
       </div>
 
       <OssDialog
@@ -154,8 +134,10 @@
 </template>
 
 <script setup lang="ts">
-  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { computed, ref, onMounted, onDeactivated } from 'vue'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { computed, ref, onDeactivated, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import {
     fetchOssPage,
@@ -216,36 +198,104 @@
     }
   }
 
-  const tableData = ref<any[]>([])
   const keyword = ref('')
-  const loading = ref(false)
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
   const currentData = ref<Record<string, any>>({})
 
-  const loadData = async (): Promise<void> => {
-    loading.value = true
-    try {
-      const resp = await fetchOssPage({
-        pageNum: 1,
-        pageSize: 50,
-        name: keyword.value.trim() || undefined
-      })
-      tableData.value = resp?.records ?? []
-    } finally {
-      loading.value = false
-    }
-  }
+  const {
+    data: tableData,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+    }) => {
+      const page = await fetchOssPage({ pageNum, pageSize, name })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 50 },
+    urlSync: true,
+    persistKey: 'sys:oss',
+    shortcuts: true,
+    columnsFactory: () => [
+      {
+        type: 'index',
+        label: t('pages.system.oss.colIndex'),
+        width: 64,
+        fixed: narrow.value ? false : 'left'
+      },
+      {
+        prop: 'name',
+        label: t('pages.system.oss.colName'),
+        minWidth: 136,
+        fixed: narrow.value ? false : 'left',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'ossCode',
+        label: t('pages.system.oss.colCode'),
+        minWidth: 140,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      { prop: 'category', label: t('pages.system.oss.colCategory'), width: 148, useSlot: true },
+      {
+        prop: 'storagePath',
+        label: t('pages.system.oss.colPath'),
+        minWidth: 180,
+        className: 'font-mono-code',
+        showOverflowTooltip: true,
+        useSlot: true
+      },
+      { prop: 'status', label: t('pages.system.oss.colStatus'), width: 92, useSlot: true },
+      {
+        prop: 'operation',
+        label: t('pages.system.oss.colOperation'),
+        width: 184,
+        fixed: narrow.value ? false : 'right',
+        useSlot: true
+      }
+    ]
+  })
 
-  const resetSearch = (): void => {
+  const filtering = computed(() => !!searchParams.name)
+  watch(
+    () => [searchParams.name] as const,
+    ([queryName]) => {
+      keyword.value = queryName ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({ name: keyword.value.trim() || undefined })
+    return fetchData()
+  }
+  function resetSearch() {
     keyword.value = ''
-    loadData()
+    return resetSearchParams()
   }
 
-  onMounted(loadData)
-
-  // KeepAlive 切走 Tab 时关闭弹窗，避免 ElDialog teleport 到 body 后遮挡其他页
   onDeactivated(() => {
     dialogVisible.value = false
   })
@@ -271,7 +321,7 @@
     try {
       await fetchEnableOss(row.id)
       ElMessage.success(t('pages.system.oss.enableSuccess'))
-      loadData()
+      refreshData()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -292,7 +342,7 @@
       .then(async () => {
         await fetchSaveOss({ ...row, status: 0 })
         ElMessage.success(t('pages.system.oss.disableSuccess'))
-        loadData()
+        refreshData()
       })
       .catch(() => {})
   }
@@ -310,7 +360,7 @@
       .then(async () => {
         await fetchRemoveOss(row.id)
         ElMessage.success(t('pages.system.oss.deleteSuccess'))
-        loadData()
+        await refreshRemove()
       })
       .catch(() => {})
   }
@@ -353,7 +403,7 @@
       await fetchSaveOss(form)
       dialogVisible.value = false
       ElMessage.success(t('pages.system.oss.saveSuccess'))
-      loadData()
+      void (dialogType.value === 'add' ? refreshCreate() : refreshUpdate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {

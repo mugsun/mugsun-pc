@@ -5,7 +5,7 @@
       code: '403',
       title: '403',
       desc: $t('exceptionPage.403'),
-      btnText: $t('exceptionPage.gohome')
+      btnText: $t('exceptionPage.workbench')
     }"
   />
 </template>

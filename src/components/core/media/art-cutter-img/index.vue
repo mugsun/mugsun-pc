@@ -4,6 +4,7 @@
     <div class="cutter-component">
       <div class="title">{{ title }}</div>
       <ImgCutter
+        :key="cutterVersion"
         ref="imgCutterModal"
         @cutDown="cutDownImg"
         @onPrintImg="cutterPrintImg"
@@ -24,7 +25,6 @@
           </ElButton>
         </template>
         <template #confirm>
-          <!-- <ElButton type="primary" style="margin-left: 10px">确定</ElButton> -->
           <div></div>
         </template>
       </ImgCutter>
@@ -36,7 +36,7 @@
         class="preview-box"
         :style="{
           width: `${cutterProps.cutWidth}px`,
-          height: `${cutterProps.cutHeight}px`
+          aspectRatio: `${cutterProps.cutWidth} / ${cutterProps.cutHeight}`
         }"
       >
         <img
@@ -54,6 +54,8 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, ref, watch } from 'vue'
+  import { useWindowSize } from '@vueuse/core'
   import ImgCutter from 'vue-img-cutter'
   import { useI18n } from 'vue-i18n'
 
@@ -122,6 +124,7 @@
 
     // 输入图片
     imgUrl?: string
+    modelValue?: string | null
   }
 
   interface CutterResult {
@@ -135,7 +138,7 @@
     // 基础配置默认值
     isModal: false,
     tool: true,
-    toolBgc: '#fff',
+    toolBgc: 'var(--el-bg-color)',
     title: '',
     previewTitle: '',
     showPreview: true,
@@ -168,17 +171,36 @@
     previewMode: true
   })
 
-  const emit = defineEmits(['update:imgUrl', 'error', 'imageLoadComplete', 'imageLoadError'])
+  const emit = defineEmits([
+    'update:modelValue',
+    'update:imgUrl',
+    'error',
+    'imageLoadComplete',
+    'imageLoadError'
+  ])
 
   const temImgPath = ref('')
-  const imgCutterModal = ref()
+  const cutterVersion = ref(0)
+  const imgCutterModal = ref<{ handleOpen: (image: { name: string; src: string }) => void }>()
+  const { width } = useWindowSize()
+  const scale = computed(() => Math.min(1, Math.max(1, width.value - 80) / props.boxWidth))
 
-  const cutterProps = computed(() => ({
-    ...props,
-    WatermarkText: props.watermarkText,
-    WatermarkFontSize: props.watermarkFontSize,
-    WatermarkColor: props.watermarkColor
-  }))
+  const cutterProps = computed(() => {
+    const options = { ...props }
+    delete options.modelValue
+    delete options.imgUrl
+    const fit = (size: number) => Math.round(size * scale.value)
+    return {
+      ...options,
+      boxWidth: fit(props.boxWidth),
+      boxHeight: fit(props.boxHeight),
+      cutWidth: fit(props.cutWidth),
+      cutHeight: fit(props.cutHeight),
+      WatermarkText: props.watermarkText,
+      WatermarkFontSize: props.watermarkFontSize,
+      WatermarkColor: props.watermarkColor
+    }
+  })
 
   function preloadImage(url: string): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -190,36 +212,32 @@
     })
   }
 
-  async function initImgCutter() {
-    if (props.imgUrl) {
+  watch(
+    () => (props.modelValue === undefined ? props.imgUrl : props.modelValue),
+    async (url, previous, onCleanup) => {
+      temImgPath.value = url || ''
+      if (!url) {
+        // 仅清空预览会留下裁剪画布，下一次 onPrintImg 又会写回旧图片。
+        if (previous) cutterVersion.value++
+        return
+      }
+      let stale = false
+      onCleanup(() => {
+        stale = true
+      })
       try {
-        await preloadImage(props.imgUrl)
+        await preloadImage(url)
+        if (stale) return
         imgCutterModal.value?.handleOpen({
           name: t('components.cutterImg.defaultImageName'),
-          src: props.imgUrl
+          src: url
         })
       } catch (error) {
+        if (stale) return
         emit('error', error)
-        console.error('图片加载失败:', error)
       }
-    }
-  }
-
-  onMounted(() => {
-    if (props.imgUrl) {
-      temImgPath.value = props.imgUrl
-      initImgCutter()
-    }
-  })
-
-  watch(
-    () => props.imgUrl,
-    (newVal) => {
-      if (newVal) {
-        temImgPath.value = newVal
-        initImgCutter()
-      }
-    }
+    },
+    { immediate: true }
   )
 
   function cutterPrintImg(result: { dataURL: string }) {
@@ -227,14 +245,15 @@
   }
 
   function cutDownImg(result: CutterResult) {
+    emit('update:modelValue', result.dataURL)
     emit('update:imgUrl', result.dataURL)
   }
 
-  function handleImageLoadComplete(result: any) {
+  function handleImageLoadComplete(result: unknown) {
     emit('imageLoadComplete', result)
   }
 
-  function handleImageLoadError(error: any) {
+  function handleImageLoadError(error: unknown) {
     emit('error', error)
     emit('imageLoadError', error)
   }
@@ -255,6 +274,8 @@
   .cutter-container {
     display: flex;
     flex-flow: row wrap;
+    gap: 16px 30px;
+    max-width: 100%;
 
     .title {
       padding-bottom: 10px;
@@ -262,12 +283,15 @@
       font-weight: 500;
     }
 
-    .cutter-component {
-      margin-right: 30px;
+    .cutter-component,
+    .preview-container {
+      min-width: 0;
+      max-width: 100%;
     }
 
     .preview-container {
       .preview-box {
+        max-width: 100%;
         background-color: var(--art-active-color) !important;
 
         .preview-img {
@@ -302,7 +326,15 @@
     }
 
     :deep(.i-dialog-footer) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
       margin-top: 60px !important;
+
+      .el-button + .el-button {
+        margin-left: 0;
+      }
     }
 
     :deep(.dockBtn) {
@@ -329,14 +361,41 @@
     }
   }
 
-  .dark {
+  @media (width <= 480px) {
+    .cutter-container {
+      justify-content: center;
+
+      :deep(.dialogMain) {
+        box-sizing: border-box;
+        max-width: calc(100vw - 24px) !important;
+        max-height: calc(100dvh - 32px);
+        overflow: auto;
+      }
+
+      :deep(.dockMain) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        justify-content: center;
+        height: auto;
+      }
+
+      :deep(.i-dialog-footer) {
+        height: auto;
+        white-space: normal;
+      }
+    }
+  }
+
+  html.dark {
     .cutter-container {
       :deep(.toolBox) {
         border: transparent;
       }
 
       :deep(.dialogMain) {
-        background-color: transparent !important;
+        color: var(--el-text-color-primary);
+        background-color: var(--el-bg-color) !important;
       }
 
       :deep(.i-dialog-footer) {

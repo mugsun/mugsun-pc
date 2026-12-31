@@ -2,19 +2,40 @@
 <template>
   <Transition name="art-bulk-bar">
     <div
-      v-if="selectedCount > 0"
+      v-if="selectedCount > 0 || failedCount > 0"
       class="art-bulk-action-bar"
       :class="`is-${mode}`"
       role="region"
+      :aria-label="t('table.bulkAction.label')"
+      :aria-busy="executing"
       aria-live="polite"
     >
       <div class="art-bulk-action-bar__info">
-        <span class="art-bulk-action-bar__dot" aria-hidden="true" />
-        <span class="art-bulk-action-bar__text tabular-nums">{{ selectedText }}</span>
+        <template v-if="selectedCount > 0">
+          <span class="art-bulk-action-bar__dot" aria-hidden="true" />
+          <span class="art-bulk-action-bar__text tabular-nums">{{ selectedText }}</span>
+        </template>
+        <span v-if="failedCount > 0" class="art-bulk-action-bar__failed tabular-nums">
+          {{ t('table.bulkAction.failed', { count: failedCount }) }}
+        </span>
       </div>
       <div class="art-bulk-action-bar__actions">
-        <slot />
+        <slot v-if="selectedCount > 0" />
         <ElButton
+          v-if="failedCount > 0"
+          type="danger"
+          plain
+          size="small"
+          data-gate-action="delete"
+          :loading="executing"
+          @click="emit('retry')"
+        >
+          <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />
+          {{ t('table.bulkAction.retry') }}
+        </ElButton>
+        <ElButton
+          v-if="selectedCount > 0"
+          :disabled="executing"
           link
           type="info"
           size="small"
@@ -42,16 +63,22 @@
     defineProps<{
       /** 当前已勾选行数量 */
       selectedCount: number
+      /** 可独立于当前勾选显示上次操作的失败项。 */
+      failedCount?: number
+      executing?: boolean
       /** 呈现模式：inline 紧贴表头下方不遮挡分页；floating 底部悬浮胶囊 */
       mode?: 'inline' | 'floating'
     }>(),
     {
-      mode: 'inline'
+      mode: 'inline',
+      failedCount: 0,
+      executing: false
     }
   )
 
   const emit = defineEmits<{
     (e: 'clear'): void
+    (e: 'retry'): void
   }>()
 
   const { t, te } = useI18n()
@@ -101,6 +128,7 @@
 
     &__info {
       display: inline-flex;
+      flex-wrap: wrap;
       gap: 8px;
       align-items: center;
       font-size: 13px;
@@ -113,6 +141,11 @@
       height: 8px;
       background-color: var(--el-color-primary);
       border-radius: 50%;
+    }
+
+    &__failed {
+      color: var(--el-text-color-primary);
+      border-bottom: 2px solid var(--el-color-danger);
     }
 
     &__actions {
@@ -128,6 +161,36 @@
 
     &__clear {
       font-size: 13px;
+    }
+  }
+
+  @media (width <= 480px) {
+    .art-bulk-action-bar {
+      gap: 8px;
+      max-width: 100%;
+      padding: 8px 12px;
+
+      &.is-floating {
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        width: calc(100vw - 32px);
+        min-width: 0;
+        padding: 12px;
+        border-radius: var(--art-radius-sm, 6px);
+      }
+
+      &__actions {
+        width: 100%;
+        min-width: 0;
+
+        :deep(.el-button) {
+          max-width: 100%;
+          height: auto;
+          min-height: 32px;
+          line-height: 1.4;
+          overflow-wrap: anywhere;
+          white-space: normal;
+        }
+      }
     }
   }
 

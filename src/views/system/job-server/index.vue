@@ -2,150 +2,124 @@
 <template>
   <div class="job-server-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="toolbar">
-        <div class="toolbar-filters">
-          <ElInput
-            v-model="name"
-            clearable
-            class="name-input"
-            :placeholder="$t('pages.system.jobServer.namePlaceholder')"
-            @keyup.enter="handleSearch"
-            @clear="reset"
-          />
-          <ElButton data-gate-action="query" type="primary" plain @click="handleSearch"
-            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-              $t('pages.system.jobServer.search')
-            }}</ElButton
-          >
-          <ElButton data-gate-action="query" @click="reset">{{
-            $t('pages.system.jobServer.reset')
-          }}</ElButton>
-        </div>
-        <div class="toolbar-actions">
-          <ElButton
-            data-gate-action="create"
-            v-perm="'sys:job-server:save'"
-            type="primary"
-            @click="openCreate"
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-              $t('pages.system.jobServer.create')
-            }}</ElButton
-          >
-          <ElButton data-gate-action="edit" v-perm="'sys:job-server:sync'" @click="syncAll"
-            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-              $t('pages.system.jobServer.syncAll')
-            }}</ElButton
-          >
-          <ElButton
-            data-gate-action="delete"
-            v-perm="'sys:job-server:remove'"
-            type="danger"
-            :disabled="!selected.length"
-            plain
-            @click="removeSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.jobServer.removeBatch')
-            }}</ElButton
-          >
-        </div>
-      </div>
-      <ElAlert
-        v-if="!loading && rows.length === 0"
-        type="info"
-        :closable="false"
-        :title="$t('pages.system.jobServer.empty')"
-      />
-      <div class="js-table-scroll">
-        <ElTable v-loading="loading" :data="rows" height="100%" @selection-change="onSelect">
-          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
-          <ElTableColumn
-            type="index"
-            :label="$t('table.column.index')"
-            width="64"
-            :fixed="narrow ? false : 'left'"
-          />
-          <ElTableColumn
-            prop="serverName"
-            :label="$t('pages.system.jobServer.name')"
-            min-width="136"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="serverUrl"
-            :label="$t('pages.system.jobServer.url')"
-            min-width="200"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="appName"
-            :label="$t('pages.system.jobServer.appName')"
-            min-width="120"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.jobServer.syncStatus')" width="96">
-            <template #default="{ row }">
-              <ElTag
-                :type="row.syncStatus === 1 ? 'success' : row.syncStatus === 0 ? 'danger' : 'info'"
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        :loading="loading"
+        layout="refresh,size,fullscreen,columns,settings"
+        @refresh="refreshData"
+      >
+        <template #left>
+          <div class="toolbar">
+            <div class="toolbar-filters">
+              <ElInput
+                type="search"
+                v-model="name"
+                clearable
+                class="name-input"
+                :placeholder="$t('pages.system.jobServer.namePlaceholder')"
+                @keyup.enter="search"
+                @clear="resetSearch"
+              />
+              <ElButton data-gate-action="query" type="primary" plain @click="search"
+                ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                  $t('pages.system.jobServer.search')
+                }}</ElButton
               >
-                {{ syncLabel(row.syncStatus) }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('table.column.operation')"
-            width="184"
-            :fixed="narrow ? false : 'right'"
-          >
-            <template #default="{ row }">
-              <div class="js-row-ops">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:job-server:sync'"
-                  link
-                  type="primary"
-                  @click="syncOne(row)"
-                  ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-                    $t('pages.system.jobServer.sync')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:job-server:save'"
-                  link
-                  type="primary"
-                  @click="openEdit(row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('common.edit')
-                  }}</ElButton
-                >
-                <ArtButtonMore
-                  :list="getServerMoreItems()"
-                  @click="(item) => handleServerMore(item, row)"
-                />
-              </div>
-            </template>
-          </ElTableColumn>
-        </ElTable>
-      </div>
-      <div class="js-pager">
-        <ElPagination
-          v-model:current-page="pageNum"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-          background
-          @size-change="onSizeChange"
-          @current-change="load"
-        />
+              <ElButton data-gate-action="query" @click="resetSearch">{{
+                $t('pages.system.jobServer.reset')
+              }}</ElButton>
+            </div>
+            <div class="toolbar-actions">
+              <ElButton
+                data-gate-action="create"
+                v-perm="'sys:job-server:save'"
+                type="primary"
+                @click="openCreate"
+                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                  $t('pages.system.jobServer.create')
+                }}</ElButton
+              >
+              <ElButton data-gate-action="edit" v-perm="'sys:job-server:sync'" @click="syncAll"
+                ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                  $t('pages.system.jobServer.syncAll')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:job-server:remove'"
+                type="danger"
+                :disabled="!selected.length"
+                plain
+                @click="removeSelected"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.jobServer.removeBatch')
+                }}</ElButton
+              >
+            </div>
+          </div>
+        </template>
+      </ArtTableHeader>
+      <div class="js-table-scroll">
+        <ArtTable
+          :data="rows as CrudRow[]"
+          :loading="loading"
+          :columns="columns"
+          :show-table-header="false"
+          :pagination="paginationMobile"
+          :pagination-options="
+            paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+          "
+          :empty-text="$t('pages.system.jobServer.empty')"
+          :has-active-filters="filtering"
+          @reset-filters="resetSearch"
+          :error-message="error?.message"
+          @retry="refreshData"
+          @pagination:size-change="handleSizeChange"
+          @pagination:current-change="handleCurrentChange"
+          @selection-change="handleSelectionChange"
+        >
+          <template #syncStatus="{ row }">
+            <ElTag
+              :type="row.syncStatus === 1 ? 'success' : row.syncStatus === 0 ? 'danger' : 'info'"
+            >
+              {{ syncLabel(row.syncStatus) }}
+            </ElTag>
+          </template>
+          <template #operation="{ row }">
+            <div class="js-row-ops">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:job-server:sync'"
+                link
+                type="primary"
+                @click="syncOne(row)"
+                ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                  $t('pages.system.jobServer.sync')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:job-server:save'"
+                link
+                type="primary"
+                @click="openEdit(row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('common.edit')
+                }}</ElButton
+              >
+              <ArtButtonMore
+                :list="getServerMoreItems()"
+                @click="(item) => handleServerMore(item, row)"
+              />
+            </div>
+          </template>
+        </ArtTable>
       </div>
     </ElCard>
 
     <ElDialog
       v-model="visible"
+      :before-close="beforeClose"
       :title="form.id ? $t('pages.system.jobServer.edit') : $t('pages.system.jobServer.create')"
       width="min(480px, 94vw)"
       align-center
@@ -196,7 +170,7 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="visible = false">{{
+        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="submit">{{
@@ -208,7 +182,11 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { computed, onDeactivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -230,12 +208,6 @@
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
   const name = ref('')
-  const rows = ref<any[]>([])
-  const pageNum = ref(1)
-  const pageSize = ref(10)
-  const total = ref(0)
-  const loading = ref(false)
-  const selected = ref<any[]>([])
   const visible = ref(false)
   const saving = ref(false)
   const formRef = ref<FormInstance>()
@@ -293,42 +265,112 @@
     return t('pages.system.jobServer.pending')
   }
 
-  async function load() {
-    loading.value = true
-    try {
-      const page = await fetchJobServerPage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: name.value || undefined
-      })
-      rows.value = page?.records || []
-      total.value = Number(page?.totalRow ?? 0)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
-    }
-  }
+  const {
+    data: rows,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate,
+    selectedRows: selected,
+    handleSelectionChange
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+    }) => {
+      const page = await fetchJobServerPage({ pageNum, pageSize, name })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:job-server',
+    shortcuts: true,
+    columnsFactory: () => [
+      { type: 'selection', width: 48, fixed: narrow.value ? false : 'left' },
+      {
+        type: 'index',
+        label: t('table.column.index'),
+        width: 64,
+        fixed: narrow.value ? false : 'left'
+      },
+      {
+        prop: 'serverName',
+        label: t('pages.system.jobServer.name'),
+        minWidth: 136,
+        fixed: narrow.value ? false : 'left',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'serverUrl',
+        label: t('pages.system.jobServer.url'),
+        minWidth: 200,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'appName',
+        label: t('pages.system.jobServer.appName'),
+        minWidth: 120,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'syncStatus',
+        label: t('pages.system.jobServer.syncStatus'),
+        width: 96,
+        useSlot: true
+      },
+      {
+        prop: 'operation',
+        label: t('table.column.operation'),
+        width: 184,
+        fixed: narrow.value ? false : 'right',
+        useSlot: true
+      }
+    ]
+  })
 
-  function handleSearch() {
-    pageNum.value = 1
-    load()
+  const filtering = computed(() => !!searchParams.name)
+  watch(
+    () => [searchParams.name] as const,
+    ([queryName]) => {
+      name.value = queryName ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({ name: name.value.trim() || undefined })
+    return fetchData()
   }
-
-  function reset() {
+  function resetSearch() {
     name.value = ''
-    pageNum.value = 1
-    load()
+    return resetSearchParams()
   }
 
-  function onSizeChange() {
-    pageNum.value = 1
-    load()
-  }
-
-  function onSelect(list: any[]) {
-    selected.value = list
-  }
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: visible,
+    watchRouteLeave: true
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      visible.value = false
+    })
 
   function openCreate() {
     Object.assign(form, {
@@ -339,6 +381,7 @@
       password: '',
       remark: ''
     })
+    markClean()
     visible.value = true
   }
 
@@ -351,6 +394,7 @@
       password: '',
       remark: row.remark || ''
     })
+    markClean()
     visible.value = true
   }
 
@@ -364,7 +408,7 @@
         visible.value = false
         if (result?.synced) ElMessage.success(t('pages.system.jobServer.savedSynced'))
         else ElMessage.warning(result?.message || t('pages.system.jobServer.failed'))
-        await load()
+        await (!form.id ? refreshCreate() : refreshUpdate())
       } catch {
         /* http 拦截器已弹错 */
       } finally {
@@ -382,7 +426,7 @@
     try {
       const result = await fetchSyncJobServer(String(row.id))
       showSync(result)
-      await load()
+      await refreshData()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -392,7 +436,7 @@
     try {
       const result = await fetchSyncJobServer()
       showSync(result)
-      await load()
+      await refreshData()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -419,7 +463,7 @@
     } catch {
       return
     }
-    await load()
+    await refreshRemove()
   }
 
   function removeOne(row: any) {
@@ -458,7 +502,6 @@
     removeIds(selected.value.map((row) => String(row.id)))
   }
 
-  onMounted(load)
   onDeactivated(() => {
     visible.value = false
   })
@@ -508,13 +551,6 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-  }
-
-  .js-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .name-input {

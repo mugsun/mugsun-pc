@@ -43,6 +43,7 @@ import {
   extractTableData,
   updatePaginationFromResponse,
   createSmartDebounce,
+  isDebouncedCanceledError,
   createErrorHandler
 } from '../../utils/table/tableUtils'
 import { tableConfig } from '../../utils/table/tableConfig'
@@ -50,7 +51,7 @@ import { tableConfig } from '../../utils/table/tableConfig'
 // 类型推导工具类型
 type InferApiParams<T> = T extends (params: infer P, ...args: any[]) => any ? P : never
 type InferApiResponse<T> = T extends (...args: any[]) => Promise<infer R> ? R : never
-type InferRecordType<T> = T extends Api.Common.PaginatedResponse<infer U> ? U : never
+type InferRecordType<T> = T extends { records: (infer U)[] } ? U : T extends (infer U)[] ? U : never
 
 /** URL Query 双向同步配置 */
 export interface UseTableSyncUrlOptions {
@@ -256,7 +257,13 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
     typeof syncUrl === 'object' && Array.isArray(syncUrl.keys) ? new Set(syncUrl.keys) : null
   const initialRoutePath = urlSyncActive ? syncUrlRoute!.path : ''
   const trackedUrlKeys = new Set<string>([
-    ...Object.keys(defaultApiParamsRecord).filter((k) => k !== pageKey && k !== sizeKey)
+    ...Object.keys(defaultApiParamsRecord).filter(
+      (k) =>
+        k !== pageKey &&
+        k !== sizeKey &&
+        !excludeParams.includes(k) &&
+        (!allowedUrlKeys || allowedUrlKeys.has(k))
+    )
   ])
   if (allowedUrlKeys) {
     allowedUrlKeys.forEach((k) => trackedUrlKeys.add(k))
@@ -549,6 +556,13 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
       }
 
       if (urlSyncActive) {
+        // getData({ q }) 直接传参时，翻页也要沿用刚写入 URL 的筛选值。
+        if (params) {
+          const current = searchParams as Record<string, unknown>
+          for (const [key, value] of Object.entries(params)) {
+            if (key !== pageKey && key !== sizeKey && isTrackableUrlKey(key)) current[key] = value
+          }
+        }
         writeParamsToUrl(requestParams as Record<string, unknown>)
       }
 
@@ -632,10 +646,7 @@ function useTableImpl<TApiFn extends (params: any, ...args: any[]) => Promise<an
       if (abortController !== currentController) {
         return { records: [], total: 0, current: 1, size: 10 }
       }
-      if (
-        currentController.signal.aborted ||
-        (err instanceof Error && err.message === '请求已取消')
-      ) {
+      if (currentController.signal.aborted || isDebouncedCanceledError(err)) {
         // 仅当自身仍是当前活跃请求且被主动取消时才回到 idle
         loadingState.value = 'idle'
         return { records: [], total: 0, current: 1, size: 10 }

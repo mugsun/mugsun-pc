@@ -11,10 +11,16 @@ export { useAuth } from './core/useAuth'
 export { useDict } from './core/useDict'
 
 // 表格数据管理方案
-export { useTable } from './core/useTable'
+export { useTable, type UseTableSyncUrlOptions } from './core/useTable'
 
 // 页面级 CRUD 一体封装
-export { useCrud } from './core/useCrud'
+export {
+  useCrud,
+  type UseCrudOptions,
+  type CrudShortcuts,
+  type CrudBulkResult,
+  type CrudRow
+} from './core/useCrud'
 
 // 表格列配置管理
 export { useTableColumns } from './core/useTableColumns'

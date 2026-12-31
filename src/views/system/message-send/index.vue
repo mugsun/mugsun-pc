@@ -5,8 +5,27 @@
       <!-- 表单为自由增长内容（变量行/多选标签可撑高）：.art-table-card 卡片体 overflow:hidden 裁剪，
            须自备内部滚动（同 track-timeline 范式），防矮视口下发送按钮不可达 -->
       <div class="send-form-wrap">
-        <ElForm :model="form" label-width="auto" class="send-form">
-          <ElFormItem :label="$t('pages.system.messageSend.recipientLabel')" required>
+        <ElForm
+          ref="formRef"
+          :model="form"
+          @submit.prevent="send"
+          label-width="auto"
+          class="send-form"
+        >
+          <ElFormItem
+            :label="$t('pages.system.messageSend.recipientLabel')"
+            prop="recipientIds"
+            :error="submitted ? requiredErrors.recipientIds : undefined"
+            :rules="[
+              {
+                type: 'array',
+                required: true,
+                min: 1,
+                message: t('pages.system.messageSend.recipientRequired'),
+                trigger: 'change'
+              }
+            ]"
+          >
             <ElSelect
               v-model="form.recipientIds"
               multiple
@@ -48,7 +67,19 @@
           </ElFormItem>
 
           <template v-if="!form.templateId">
-            <ElFormItem :label="$t('pages.system.messageSend.titleLabel')" required>
+            <ElFormItem
+              :label="$t('pages.system.messageSend.titleLabel')"
+              prop="title"
+              :error="submitted ? requiredErrors.title : undefined"
+              :rules="[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('pages.system.messageSend.titleRequired'),
+                  trigger: 'blur'
+                }
+              ]"
+            >
               <ElInput
                 v-model="form.title"
                 :placeholder="$t('pages.system.messageSend.titlePlaceholder', { key: '{key}' })"
@@ -128,8 +159,9 @@
 </template>
 
 <script setup lang="ts">
-  import { reactive } from 'vue'
-  import { ElMessage } from 'element-plus'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { computed, reactive, nextTick, ref, onMounted } from 'vue'
+  import type { FormInstance } from 'element-plus'
   import { fetchMsgTemplateList, fetchSendMessage } from '@/api/message'
   import { useUserSelectSearch } from '@/hooks'
   import { useI18n } from 'vue-i18n'
@@ -153,6 +185,15 @@
     vars: [] as Array<{ key: string; value: string }>
   })
 
+  const submitted = ref(false)
+  const formRef = ref<FormInstance>()
+  const { markClean } = useFormDirtyGuard(() => form, { watchRouteLeave: true })
+  const requiredErrors = computed(() => ({
+    recipientIds: !form.recipientIds.length ? t('pages.system.messageSend.recipientRequired') : '',
+    title:
+      !form.templateId && !form.title?.trim() ? t('pages.system.messageSend.titleRequired') : ''
+  }))
+
   const stripHtml = (html: string) => (html || '').replace(/<[^>]+>/g, '')
 
   const onTemplateChange = (id: any) => {
@@ -162,10 +203,10 @@
   }
 
   const send = async () => {
-    if (!form.recipientIds.length)
-      return ElMessage.warning(t('pages.system.messageSend.recipientRequired'))
-    if (!form.templateId && !form.title?.trim())
-      return ElMessage.warning(t('pages.system.messageSend.titleRequired'))
+    if (sending.value) return
+    submitted.value = true
+    if (Object.values(requiredErrors.value).some(Boolean)) return
+    if (!(await formRef.value?.validate().catch(() => false))) return
     const params: Record<string, string> = {}
     form.vars.forEach((v: any) => {
       if (v.key?.trim()) params[v.key.trim()] = v.value ?? ''
@@ -188,7 +229,10 @@
         content: '',
         vars: []
       })
+      submitted.value = false
       syncSelected([])
+      markClean()
+      nextTick(() => formRef.value?.clearValidate())
     } catch {
       /* 失败提示由请求层展示 */
     } finally {

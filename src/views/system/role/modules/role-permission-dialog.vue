@@ -2,6 +2,7 @@
 <template>
   <ElDialog
     v-model="dialogVisible"
+    :before-close="beforeGrantClose"
     :title="dialogTitle"
     width="min(560px, 94vw)"
     align-center
@@ -65,9 +66,7 @@
     </div>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
+        <ElButton data-gate-ignore="shell" @click="cancelGrant">{{ $t('common.cancel') }}</ElButton>
         <ElButton
           data-gate-action="edit"
           type="primary"
@@ -87,7 +86,33 @@
   import { ElMessageBox } from 'element-plus'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
 
+  import type { Ref } from 'vue'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+
   type GrantId = string | number
+
+  // 仅跟踪实际授权差异。异步回显、过滤和展开树都不会产生脏态。
+  export function useGrantDirtyGuard(
+    visible: Ref<boolean>,
+    changes: Readonly<Ref<{ added: number; removed: number }>>,
+    generation: Readonly<Ref<number>>
+  ) {
+    const { confirmDiscard, markClean } = useFormDirtyGuard(
+      () => changes.value.added > 0 || changes.value.removed > 0,
+      { enabled: visible }
+    )
+    const beforeGrantClose = async (done: () => void) => {
+      const current = generation.value
+      if (!(await confirmDiscard()) || !visible.value || generation.value !== current) return
+      markClean(false)
+      done()
+    }
+    const cancelGrant = () =>
+      beforeGrantClose(() => {
+        visible.value = false
+      })
+    return { beforeGrantClose, cancelGrant }
+  }
 
   // 同一套集合审阅也用于角色的自定义部门，数字与字符串形式的同一 ID 只计一次。
   export function useGrantReview(baseline: () => GrantId[], draft: () => GrantId[]) {
@@ -287,6 +312,7 @@
       return treeRef.value.getCheckedKeys(false)
     }
   )
+  const { beforeGrantClose, cancelGrant } = useGrantDirtyGuard(dialogVisible, changes, generation)
   const filterText = ref('')
   const allExpanded = ref(true)
   const selectedCountText = computed(() =>

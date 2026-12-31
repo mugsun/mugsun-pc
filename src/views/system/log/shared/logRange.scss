@@ -1,0 +1,40 @@
+// 日期范围弹层挂在 body，窄屏将预设和双月面板改为纵向排列。
+@media (width <= 768px) {
+  .log-range-popper.el-popper {
+    max-width: 96vw;
+    max-height: 80dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+
+    .el-date-range-picker.has-sidebar {
+      width: min(340px, 94vw);
+    }
+
+    .el-picker-panel__sidebar {
+      position: static;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+      border-right: 0;
+    }
+
+    .el-picker-panel__sidebar + .el-picker-panel__body {
+      min-width: 0;
+      margin-left: 0;
+    }
+
+    .el-date-range-picker__content {
+      float: none;
+      width: 100%;
+    }
+
+    .el-date-range-picker__time-header {
+      flex-wrap: wrap;
+
+      .el-date-range-picker__editors-wrap {
+        flex: 1 1 100%;
+        padding: 4px 0;
+      }
+    }
+  }
+}

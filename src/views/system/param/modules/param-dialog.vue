@@ -2,6 +2,7 @@
 <template>
   <ElDialog
     v-model="dialogVisible"
+    :before-close="beforeClose"
     :title="type === 'add' ? $t('pages.system.param.addParam') : $t('pages.system.param.editParam')"
     width="min(500px, 94vw)"
     align-center
@@ -50,7 +51,7 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" :disabled="saving" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton
@@ -66,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
 
@@ -140,6 +142,14 @@
         ]
   }))
 
+  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+    enabled: dialogVisible
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
+
   watch(
     () => [props.visible, props.paramData] as const,
     ([visible]) => {
@@ -152,6 +162,7 @@
         formData.paramValue = typeof src.paramValue === 'string' ? src.paramValue : ''
         formData.remark = typeof src.remark === 'string' ? src.remark : ''
         formData.sensitive = Boolean(src.sensitive)
+        markClean()
         nextTick(() => formRef.value?.clearValidate())
       }
     },

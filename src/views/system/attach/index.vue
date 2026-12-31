@@ -46,9 +46,16 @@
       <ArtTable
         ref="tableRef"
         :loading="loading"
-        :data="data as any[]"
+        :data="data as CrudRow[]"
+        :error-message="error?.message"
+        @retry="refreshData"
+        :has-active-filters="!!(searchParams.filename || searchParams.ext)"
+        @reset-filters="handleResetSearch"
         :columns="columns"
-        :pagination="pagination"
+        :pagination="paginationMobile"
+        :pagination-options="
+          paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+        "
         :empty-text="emptyText"
         @selection-change="onSelectionChange"
         @pagination:size-change="handleSizeChange"
@@ -62,7 +69,7 @@
 <script setup lang="ts">
   import { computed, h, ref, watch, onBeforeUnmount } from 'vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
-  import { useTable } from '@/hooks/core/useTable'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import { fetchAttachPage } from '@/api/attach'
   import {
     fetchUploadFile,
@@ -77,6 +84,8 @@
   import { renderAttachRowActions } from './row-actions'
 
   defineOptions({ name: 'Attach' })
+
+  type AttachmentRow = CrudRow & { previewUrl?: string; fileSize: number; createTime?: string }
 
   const { t } = useI18n()
 
@@ -117,7 +126,9 @@
   // ===== 图片预览（私有附件经 download-stream 鉴权链取字节 → objectURL） =====
   const previewObjectUrls = new Set<string>()
 
-  const loadPreviews = (rows: any[]): void => {
+  let previewRevision = 0
+  const loadPreviews = (rows: AttachmentRow[]): void => {
+    const revision = ++previewRevision
     // 换页/刷新即回收上一批 objectURL，防内存泄漏
     previewObjectUrls.forEach((url) => URL.revokeObjectURL(url))
     previewObjectUrls.clear()
@@ -133,6 +144,7 @@
           showErrorMessage: false
         })
         // 鉴权失败时后端回 JSON 错误信封而非图片字节，此类 blob 不生成预览
+        if (revision !== previewRevision) return
         if (blob instanceof Blob && blob.type.startsWith('image/')) {
           const url = URL.createObjectURL(blob)
           previewObjectUrls.add(url)
@@ -145,6 +157,7 @@
   }
 
   onBeforeUnmount(() => {
+    previewRevision++
     previewObjectUrls.forEach((url) => URL.revokeObjectURL(url))
     previewObjectUrls.clear()
   })
@@ -162,96 +175,111 @@
     data,
     loading,
     pagination,
+    paginationMobile,
+    error,
+    searchParams,
+    refreshCreate,
+    refreshRemove,
     handleSizeChange,
     handleCurrentChange,
     refreshData,
     fetchData,
     replaceSearchParams,
     resetSearchParams
-  } = useTable({
-    core: {
-      apiFn: fetchAttachPage,
-      apiParams: { pageNum: 1, pageSize: 20 },
-      // 后端分页参数为 pageNum/pageSize
-      paginationKey: { current: 'pageNum', size: 'pageSize' },
-      columnsFactory: () => [
-        { type: 'selection', width: 44, fixed: 'left' },
-        { type: 'index', width: 56, fixed: 'left', label: t('pages.system.attach.colIndex') },
-        {
-          prop: 'preview',
-          label: t('pages.system.attach.colPreview'),
-          width: 72,
-          fixed: 'left',
-          showOverflowTooltip: false,
-          // 图片附件缩略图（el-image 点击放大预览）；非图片/未加载完成显示占位
-          formatter: (row: any) =>
-            row.previewUrl
-              ? h(ElImage, {
-                  src: row.previewUrl,
-                  previewSrcList: [row.previewUrl],
-                  fit: 'cover',
-                  previewTeleported: true,
-                  style: 'width:44px;height:44px;border-radius:4px;display:block'
-                })
-              : h('span', { style: 'color:var(--el-text-color-secondary)' }, '—')
-        },
-        {
-          prop: 'name',
-          label: t('pages.system.attach.filenameLabel'),
-          minWidth: 150,
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'ext',
-          label: t('pages.system.attach.extLabel'),
-          width: 72,
-          className: 'font-mono-code'
-        },
-        {
-          prop: 'fileSize',
-          label: t('pages.system.attach.colSize'),
-          width: 92,
-          align: 'right',
-          className: 'tabular-nums',
-          formatter: (row: any) => formatSize(row.fileSize)
-        },
-        {
-          prop: 'platform',
-          label: t('pages.system.attach.colPlatform'),
-          width: 108,
-          className: 'font-mono-code',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'createTime',
-          label: t('pages.system.attach.colUploadTime'),
-          width: 168,
-          className: 'tabular-nums',
-          formatter: (row: any) => formatTableTime(row.createTime)
-        },
-        {
-          prop: 'operation',
-          label: t('pages.system.attach.colOperation'),
-          width: 148,
-          fixed: 'right',
-          formatter: (row: any) =>
-            renderAttachRowActions(row, { t, onDownload: download, onDelete: deleteRow })
-        }
-      ]
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      filename,
+      ext
+    }: {
+      pageNum: number
+      pageSize: number
+      filename?: string
+      ext?: string
+    }) => {
+      const page = await fetchAttachPage({ pageNum, pageSize, filename, ext })
+      return { pageNumber: pageNum, ...page }
     },
-    transform: {
-      // 适配后端 mybatis-flex Page：records + totalRow
-      responseAdapter: (resp: any) => ({
-        records: resp?.records ?? [],
-        total: resp?.totalRow ?? 0,
-        current: resp?.pageNumber ?? 1,
-        size: resp?.pageSize ?? 20
-      })
-    }
+    persistKey: 'sys:attach',
+    urlSync: true,
+    shortcuts: true,
+    apiParams: { pageNum: 1, pageSize: 20 },
+    columnsFactory: () => [
+      { type: 'selection', width: 44, fixed: 'left' },
+      { type: 'index', width: 56, fixed: 'left', label: t('pages.system.attach.colIndex') },
+      {
+        prop: 'preview',
+        label: t('pages.system.attach.colPreview'),
+        width: 72,
+        fixed: 'left',
+        showOverflowTooltip: false,
+        // 图片附件缩略图（el-image 点击放大预览）；非图片/未加载完成显示占位
+        formatter: (row: AttachmentRow) =>
+          row.previewUrl
+            ? h(ElImage, {
+                src: row.previewUrl,
+                previewSrcList: [row.previewUrl],
+                fit: 'cover',
+                previewTeleported: true,
+                style: 'width:44px;height:44px;border-radius:4px;display:block'
+              })
+            : h('span', { style: 'color:var(--el-text-color-secondary)' }, '—')
+      },
+      {
+        prop: 'name',
+        label: t('pages.system.attach.filenameLabel'),
+        minWidth: 150,
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'ext',
+        label: t('pages.system.attach.extLabel'),
+        width: 72,
+        className: 'font-mono-code'
+      },
+      {
+        prop: 'fileSize',
+        label: t('pages.system.attach.colSize'),
+        width: 92,
+        align: 'right',
+        className: 'tabular-nums',
+        formatter: (row: AttachmentRow) => formatSize(row.fileSize)
+      },
+      {
+        prop: 'platform',
+        label: t('pages.system.attach.colPlatform'),
+        width: 108,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'createTime',
+        label: t('pages.system.attach.colUploadTime'),
+        width: 168,
+        className: 'tabular-nums',
+        formatter: (row: AttachmentRow) => formatTableTime(row.createTime)
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.attach.colOperation'),
+        width: 148,
+        fixed: 'right',
+        formatter: (row: AttachmentRow) =>
+          renderAttachRowActions(row, { t, onDownload: download, onDelete: deleteRow })
+      }
+    ]
   })
+  watch(
+    () => [searchParams.filename, searchParams.ext] as const,
+    ([filename, ext]) => {
+      searchForm.value = { filename: filename ?? '', ext: ext ?? '' }
+    },
+    { immediate: true }
+  )
 
   // 数据到位后懒加载图片缩略图（每页图片数量有限，逐条取流）
-  watch(data, (rows) => loadPreviews(rows as any[]))
+  watch(data, (rows) => loadPreviews(rows as AttachmentRow[]))
 
   // ===== 查询栏联动 =====
   const handleSearch = async (params: Record<string, any>): Promise<void> => {
@@ -335,7 +363,7 @@
         await fetchUploadFile(file)
       }
       ElMessage.success(t('pages.system.attach.uploadSuccess'))
-      refreshData()
+      refreshCreate()
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -369,7 +397,7 @@
         ElMessage.success(t('pages.system.attach.deleteSuccess'))
         selectedRows.value = []
         tableRef.value?.elTableRef?.clearSelection()
-        refreshData()
+        await refreshRemove()
       })
       .catch(() => {})
   }
@@ -393,7 +421,7 @@
         ElMessage.success(t('pages.system.attach.deleteSuccess'))
         selectedRows.value = []
         tableRef.value?.elTableRef?.clearSelection()
-        refreshData()
+        await refreshRemove()
       })
       .catch(() => {})
   }

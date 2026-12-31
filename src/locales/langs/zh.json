@@ -195,6 +195,8 @@
     "undo": "撤销"
   },
   "search": {
+    "menusFailed": "页面导航搜索失败",
+    "dataFailed": "业务数据搜索失败",
     "placeholder": "搜索页面",
     "historyTitle": "搜索历史",
     "dataTitle": "数据联想",
@@ -577,6 +579,7 @@
     "queryDoneRows": "查询完成，共 {n} 行"
   },
   "aiChat": {
+    "backToBottom": "回到底部",
     "emptySessions": "暂无会话，点击「新对话」发起对话",
     "selectModel": "选择模型",
     "knowledgeOptional": "知识库（可选）",
@@ -893,6 +896,13 @@
     "evening": "晚上好！"
   },
   "exceptionPage": {
+    "workbench": "返回工作台",
+    "permissionHelp": "当前账号没有此页面的访问权限。请联系管理员开通权限，或切换账号。也可以返回工作台查看可用功能。",
+    "copy": "复制诊断信息",
+    "back": "返回上一页",
+    "retry": "重新尝试",
+    "switchAccount": "切换账号",
+    "switchConfirm": "将退出当前账号并前往登录页，是否继续？",
     "403": "抱歉，您无权访问该页面",
     "404": "抱歉，您访问的页面不存在",
     "500": "抱歉，服务器出错了",
@@ -1187,13 +1197,27 @@
     "border": "边框",
     "headerBackground": "表头背景",
     "resetColumns": "恢复默认",
+    "showSearch": "展开筛选",
+    "hideSearch": "收起筛选",
+    "exitFullscreen": "退出全屏",
+    "keyHint": "{action}（{key}）",
     "bulkAction": {
+      "label": "批量操作",
+      "failed": "{count} 项操作失败",
+      "retry": "重试失败项",
       "selected": "已选 {count} 项",
       "clear": "取消选择"
     }
   },
   "hooks": {
     "crud": {
+      "bulkConfirm": "确定删除所选的 {count} 项{label}吗？（{names}）",
+      "bulkSummary": "成功 {succeeded} 条，失败 {failed} 条，跳过 {skipped} 条",
+      "shortcutGroup": "列表操作",
+      "focusSearch": "聚焦搜索框",
+      "refresh": "刷新列表",
+      "create": "新建记录",
+      "clearSelection": "取消选择",
       "defaultLabel": "数据",
       "deleteConfirmMessage": "确定删除{label}\"{name}\"吗？",
       "deleteConfirmTitle": "删除{label}"
@@ -1308,6 +1332,7 @@
       "feedback": "意见反馈"
     },
     "artTable": {
+      "noMatches": "没有符合当前筛选条件的数据",
       "emptyText": "暂无数据",
       "retry": "重新加载",
       "resetFilters": "清空筛选",
@@ -1643,7 +1668,9 @@
         "edit": "编辑",
         "shortcutsEmpty": "暂无快捷入口，点击右上角「编辑」勾选常用页面",
         "shortcutsDialogTitle": "配置快捷入口",
-        "shortcutsDialogTip": "勾选需要在工作台展示的功能页（可多选）",
+        "moveUp": "上移",
+        "moveDown": "下移",
+        "shortcutsDialogTip": "勾选要展示的入口，拖动已选项或使用上移、下移按钮调整顺序。",
         "save": "保存",
         "saveSuccess": "保存成功",
         "statUserCount": "用户数",
@@ -4069,6 +4096,8 @@
         "emptyList": "暂无客户档案，点击「新增客户」录入客户信息",
         "emptySearch": "没有符合条件的客户。换个名称再查",
         "namePlaceholder": "请输入客户名称",
+        "nameTooLong": "客户名称不能超过 64 个字符",
+        "phoneTooLong": "联系电话不能超过 32 个字符",
         "phonePlaceholder": "请输入电话",
         "remarkPlaceholder": "备注",
         "save": "保存",
@@ -4164,6 +4193,24 @@
         "msgTokenFailed": "获取令牌失败",
         "msgTokenNetworkError": "换取令牌请求失败（网络错误）",
         "msgApiNetworkError": "接口调用请求失败（网络错误）"
+      },
+      "logShared": {
+        "last15m": "近 15 分钟",
+        "lastHour": "近 1 小时",
+        "lastDay": "近 24 小时",
+        "lastWeek": "近 7 天",
+        "copyRaw": "复制原文",
+        "copyFormatted": "复制格式化",
+        "showRaw": "查看原文",
+        "showFormatted": "查看格式化",
+        "expand": "展开",
+        "collapse": "收起",
+        "truncated": "仅显示前 {count} 个字符。复制可获取完整内容。",
+        "compare": "查看差异",
+        "noDiff": "无法比较快照，请查看下方原文。",
+        "before": "变更前快照",
+        "after": "变更后快照",
+        "clientId": "客户端编号"
       },
       "oauthLog": {
         "allStatus": "全部状态",

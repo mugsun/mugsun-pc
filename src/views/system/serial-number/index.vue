@@ -4,14 +4,16 @@
     <ElCard class="art-table-card">
       <div class="sn-body">
         <ArtTableHeader
+          v-model:columns="columnChecks"
           :loading="loading"
-          layout="refresh,size,fullscreen,settings"
+          layout="refresh,size,fullscreen,columns,settings"
           class="sn-header"
-          @refresh="loadData"
+          @refresh="refreshData"
         >
           <template #left>
             <ElInput
               v-model="keyword"
+              type="search"
               clearable
               class="sn-search"
               :placeholder="$t('pages.system.serialNumber.searchPlaceholder')"
@@ -49,106 +51,53 @@
           </template>
         </ArtTableHeader>
 
-        <div class="sn-table-wrap">
-          <ElTable
-            v-loading="loading"
-            :data="tableData"
-            :border="isBorder"
-            :stripe="isZebra"
-            :size="tableSize"
-            :header-cell-style="headerCellStyle"
-            height="100%"
-            :empty-text="emptyText"
-            @selection-change="onSelectionChange"
-          >
-            <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
-            <ElTableColumn
-              prop="code"
-              :label="$t('pages.system.serialNumber.colCode')"
-              min-width="148"
-              :fixed="narrow ? false : 'left'"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="businessName"
-              :label="$t('pages.system.serialNumber.colName')"
-              min-width="160"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="format"
-              :label="$t('pages.system.serialNumber.colFormat')"
-              min-width="220"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              :label="$t('pages.system.serialNumber.colRule')"
-              width="100"
-              align="center"
-            >
-              <template #default="{ row }">{{ ruleLabel(row.ruleType) }}</template>
-            </ElTableColumn>
-            <ElTableColumn
-              :label="$t('pages.system.serialNumber.colLast')"
-              width="112"
-              align="right"
-              class-name="tabular-nums"
-            >
-              <template #default="{ row }">{{ row.lastNumber ?? '—' }}</template>
-            </ElTableColumn>
-            <ElTableColumn
-              :label="$t('pages.system.serialNumber.colOperation')"
-              width="212"
-              :fixed="narrow ? false : 'right'"
-            >
-              <template #default="{ row }">
-                <div class="sn-row-actions">
-                  <ElButton
-                    data-gate-action="edit"
-                    v-perm="'sys:serial:save'"
-                    link
-                    type="primary"
-                    @click="showDialog('edit', row)"
-                    ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                      $t('pages.system.serialNumber.editBtn')
-                    }}</ElButton
-                  >
-                  <ElButton
-                    data-gate-action="edit"
-                    v-perm="'sys:serial:generate'"
-                    link
-                    type="success"
-                    @click="generate(row)"
-                    ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
-                      $t('pages.system.serialNumber.generateBtn')
-                    }}</ElButton
-                  >
-                  <ArtButtonMore
-                    v-if="moreActionItems.length"
-                    :list="moreActionItems"
-                    :text="$t('common.more')"
-                    @click="(item) => handleMoreAction(item, row)"
-                  />
-                </div>
-              </template>
-            </ElTableColumn>
-          </ElTable>
-        </div>
-
-        <div class="sn-pager">
-          <ElPagination
-            v-model:current-page="pageNum"
-            v-model:page-size="pageSize"
-            :page-sizes="[10, 20, 50, 100]"
-            :total="total"
-            :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-            background
-            @size-change="onSizeChange"
-            @current-change="loadData"
-          />
-        </div>
+        <ArtTable
+          @selection-change="onSelectionChange"
+          :data="tableData as CrudRow[]"
+          :loading="loading"
+          :columns="columns"
+          :pagination="paginationMobile"
+          :empty-text="emptyText"
+          :error-message="error?.message"
+          :has-active-filters="filtering"
+          @retry="refreshData"
+          @reset-filters="resetSearch"
+          @pagination:size-change="handleSizeChange"
+          @pagination:current-change="handleCurrentChange"
+        >
+          <template #ruleType="{ row }">{{ ruleLabel(row.ruleType) }}</template>
+          <template #lastNumber="{ row }">{{ row.lastNumber ?? '—' }}</template>
+          <template #operation="{ row }">
+            <div class="sn-row-actions">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:serial:save'"
+                link
+                type="primary"
+                @click="showDialog('edit', row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('pages.system.serialNumber.editBtn')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:serial:generate'"
+                link
+                type="success"
+                @click="generate(row)"
+                ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                  $t('pages.system.serialNumber.generateBtn')
+                }}</ElButton
+              >
+              <ArtButtonMore
+                v-if="moreActionItems.length"
+                :list="moreActionItems"
+                :text="$t('common.more')"
+                @click="(item) => handleMoreAction(item, row)"
+              />
+            </div>
+          </template>
+        </ArtTable>
       </div>
 
       <SerialNumberDialog
@@ -189,16 +138,15 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onDeactivated, onMounted, ref } from 'vue'
-  import { storeToRefs } from 'pinia'
-  import { useWindowSize } from '@vueuse/core'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import type { ColumnOption } from '@/types/component'
+  import { computed, onDeactivated, ref, watch } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import ArtButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/art-button-more/index.vue'
-  import { useTableStore } from '@/store/modules/table'
   import { hasPerm } from '@/utils/permission'
   import {
     fetchGenerateSerialNumber,
@@ -212,12 +160,6 @@
   defineOptions({ name: 'SerialNumber' })
 
   const { t } = useI18n()
-  const { width: viewportWidth } = useWindowSize()
-  const narrow = computed(() => viewportWidth.value <= 768)
-  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
-  const headerCellStyle = computed(() => ({
-    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
-  }))
 
   const moreActionItems = computed<ButtonMoreItem[]>(() => {
     const items: ButtonMoreItem[] = []
@@ -243,14 +185,9 @@
     if (item.key === 'records') void openRecords(row)
     else if (item.key === 'delete') void deleteRow(row)
   }
-  const tableData = ref<any[]>([])
-  const loading = ref(true)
   const keyword = ref('')
-  const filtering = ref(false)
-  const selectedRows = ref<any[]>([])
-  const pageNum = ref(1)
-  const pageSize = ref(10)
-  const total = ref(0)
+  type SelectedRow = { id: string | number }
+  const selectedRows = ref<SelectedRow[]>([])
   const dialogType = ref<'add' | 'edit'>('add')
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
@@ -272,42 +209,109 @@
     return t('pages.system.serialNumber.ruleNone')
   }
 
-  const loadData = async () => {
-    loading.value = true
-    try {
-      const res = await fetchSerialNumberPage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: filtering.value ? keyword.value.trim() : undefined
-      })
-      tableData.value = res?.records || []
-      total.value = res?.totalRow ?? 0
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'selection', width: 48, fixed: 'left' },
+    {
+      prop: 'code',
+      label: t('pages.system.serialNumber.colCode'),
+      minWidth: 148,
+      className: 'font-mono-code',
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'businessName',
+      label: t('pages.system.serialNumber.colName'),
+      minWidth: 160,
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'format',
+      label: t('pages.system.serialNumber.colFormat'),
+      minWidth: 220,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'ruleType',
+      label: t('pages.system.serialNumber.colRule'),
+      width: 100,
+      align: 'center',
+      useSlot: true
+    },
+    {
+      prop: 'lastNumber',
+      label: t('pages.system.serialNumber.colLast'),
+      width: 112,
+      align: 'right',
+      className: 'tabular-nums',
+      useSlot: true
+    },
+    {
+      prop: 'operation',
+      label: t('pages.system.serialNumber.colOperation'),
+      width: 212,
+      fixed: 'right',
+      useSlot: true
     }
-  }
+  ]
 
-  const onSizeChange = () => {
-    pageNum.value = 1
-    loadData()
-  }
+  const {
+    data: tableData,
+    loading: listLoading,
+    error,
+    columns,
+    columnChecks,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshData,
+    refreshCreate,
+    refreshUpdate,
+    refreshRemove
+  } = useCrud({
+    listApi: fetchSerialNumberPage,
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:serial-number',
+    shortcuts: true,
+    columnsFactory
+  })
+
+  // 首次挂载前也显示骨架，防止空态一闪而过。
+  const loading = ref(true)
+  watch(
+    listLoading,
+    (pending) => {
+      loading.value = pending
+    },
+    { flush: 'sync' }
+  )
+
+  const filtering = computed(() => !!searchParams.name)
+  watch(
+    () => searchParams.name,
+    (name) => {
+      keyword.value = typeof name === 'string' ? name : ''
+    },
+    { immediate: true }
+  )
 
   const search = () => {
-    filtering.value = !!keyword.value.trim()
-    pageNum.value = 1
-    loadData()
+    replaceSearchParams({ name: keyword.value.trim() || undefined })
+    return fetchData()
   }
 
   const resetSearch = () => {
     keyword.value = ''
-    filtering.value = false
-    pageNum.value = 1
-    loadData()
+    return resetSearchParams()
   }
 
-  const onSelectionChange = (rows: any[]) => {
+  const onSelectionChange = (rows: SelectedRow[]) => {
     selectedRows.value = rows
   }
 
@@ -322,7 +326,7 @@
     try {
       await fetchSaveSerialNumber(form)
       dialogVisible.value = false
-      await loadData()
+      await (dialogType.value === 'add' ? refreshCreate() : refreshUpdate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -342,7 +346,7 @@
     }
     try {
       await fetchRemoveSerialNumber(row.id)
-      await loadData()
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -364,7 +368,7 @@
     }
     try {
       await fetchRemoveSerialNumber(selectedRows.value.map((row) => row.id))
-      await loadData()
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -394,7 +398,7 @@
         (numbers || []).join('\n'),
         t('pages.system.serialNumber.generateTitle')
       ).catch(() => {})
-      await loadData()
+      await refreshUpdate()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -411,7 +415,6 @@
     }
   }
 
-  onMounted(loadData)
   onDeactivated(() => {
     dialogVisible.value = false
     recordVisible.value = false
@@ -423,11 +426,6 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-  }
-
-  .sn-table-wrap {
-    flex: 1;
-    min-height: 0;
   }
 
   .sn-header {
@@ -444,11 +442,5 @@
 
   .sn-search {
     width: 220px;
-  }
-
-  .sn-pager {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 </style>

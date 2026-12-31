@@ -12,10 +12,27 @@ function sumTableColumnWidths(relPath: string, tableSelector?: string): number {
   const src = read(relPath)
   const tpl = parse(src).descriptor.template?.content ?? ''
   const tableMatch = tableSelector
-    ? tpl.match(new RegExp(`<ElTable[^>]*class="[^"]*${tableSelector}[^"]*"[\\s\\S]*?<\\/ElTable>`))
+    ? tpl.match(
+        new RegExp(
+          `<(?:ElTable|ArtTable)\\b[^>]*class="[^"]*${tableSelector}[^"]*"[\\s\\S]*?<\\/(?:ElTable|ArtTable)>`
+        )
+      )
     : tpl.match(/<(?:ElTable|ArtTable)\b[\s\S]*?<\/(?:ElTable|ArtTable)>/)
   expect(tableMatch, `${relPath} 未匹配到目标表格`).not.toBeNull()
   const body = tableMatch![0]
+  if (body.includes(':columns="columns"')) {
+    const factory = src.match(
+      /const columnsFactory = \(\): ColumnOption\[\] => \[([\s\S]*?)\n {2}\]/
+    )
+    expect(factory, relPath).not.toBeNull()
+    const columns = [...factory![1].matchAll(/\{([^{}]*)\}/g)]
+    expect(columns.length).toBeGreaterThan(0)
+    return columns.reduce((total, [, config]) => {
+      const width = config.match(/\b(?:minWidth|width): (\d+)/)
+      expect(width, relPath + ' 列缺少显式宽度 ' + config).not.toBeNull()
+      return total + Number(width![1])
+    }, 0)
+  }
   let total = 0
   for (const m of body.matchAll(/<ElTableColumn\b([^>]*)\/?>/g)) {
     const attrs = m[1]
@@ -117,8 +134,11 @@ describe('Group 2 9页根治与防回退守卫', () => {
 
     const tds = read('src/views/system/tenant-datasource/index.vue')
     expect(tds).toContain('const loading = ref(true)')
-    expect(tds).toMatch(/<ElTable[\s\S]*?v-loading="loading"/)
-    expect(tds).toMatch(/<template #empty>[\s\S]*?v-if="!loading"[\s\S]*?<\/template>/)
+    expect(tds).toMatch(/<ArtTable\b[^>]*:loading="loading"/)
+    const table = read('src/components/core/tables/art-table/index.vue')
+    expect(table).toMatch(
+      /<template #empty>[\s\S]*?v-if="isFirstLoading"[\s\S]*?v-else-if="loading"[\s\S]*?<ArtEmptyState\s+v-else/
+    )
     expect(tds).toMatch(
       /formLabelWidth\s*=\s*computed\(\(\)\s*=>\s*\(locale\.value\s*===\s*'en'\s*\?\s*'132px'\s*:\s*'108px'\)\)/
     )
@@ -164,10 +184,10 @@ describe('Group 2 9页根治与防回退守卫', () => {
   it('#68 tenant 保持 000000 平台租户保护逻辑完好，#72 api-key 保留权限码', () => {
     const tenant = read('src/views/system/tenant/index.vue')
     expect(tenant).toContain("row.tenantCode !== '000000'")
-    expect(tenant).toContain(':selectable="canSelect"')
+    expect(tenant).toMatch(/type: 'selection',\s*selectable: canSelect/)
     expect(tenant).toContain('data-testid="tenant-captcha"')
     const tenantOpWidth = tenant.match(
-      /:label="\$t\('pages\.system\.tenant\.actions'\)"\s+width="(\d+)"/
+      /label: t\('pages\.system\.tenant\.actions'\),\s*width: (\d+)/
     )
     expect(Number(tenantOpWidth?.[1] || 0)).toBeGreaterThanOrEqual(212)
 

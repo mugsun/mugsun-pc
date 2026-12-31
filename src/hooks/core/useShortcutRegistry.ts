@@ -59,8 +59,25 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   if (target.isContentEditable) return true
   if (target.getAttribute('role') === 'textbox') return true
   return Boolean(
-    target.closest('[contenteditable="true"], .el-input, .el-textarea, .w-e-text-container')
+    target.closest(
+      '[contenteditable]:not([contenteditable="false"]), [role="textbox"], .el-input, .el-textarea, .w-e-text-container'
+    )
   )
+}
+
+/** Element Plus 会缓存已关闭的遮罩，不能只检查 DOM 是否存在。 */
+export function hasOpenDialog(): boolean {
+  const dialogs = document.querySelectorAll(
+    'dialog[open], [role="dialog"], [role="alertdialog"], .el-dialog, .el-drawer, .el-message-box'
+  )
+  return Array.from(dialogs).some((dialog) => {
+    for (let el: Element | null = dialog; el; el = el.parentElement) {
+      if (el.matches('[hidden], [aria-hidden="true"]')) return false
+      const style = getComputedStyle(el)
+      if (style.display === 'none' || style.visibility === 'hidden') return false
+    }
+    return true
+  })
 }
 
 function createBuiltinShortcuts(): ShortcutEntry[] {

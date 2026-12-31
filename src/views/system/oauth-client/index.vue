@@ -5,158 +5,117 @@
       v-model="searchForm"
       :items="searchItems"
       :span="6"
-      @search="handleSearch"
-      @reset="handleResetSearch"
+      @search="search"
+      @reset="resetSearch"
     />
     <ElCard class="art-table-card">
       <!-- 卡片体为定高裁剪（全局 overflow:hidden），内容须自备内部滚动，防矮视口裁切 -->
       <div class="oauth-body-scroll">
-        <div class="oauth-toolbar">
-          <ElButton
-            data-gate-action="create"
-            v-perm="'sys:oauth:manage'"
-            type="primary"
-            @click="showCreate"
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-              $t('pages.system.oauthClient.create')
-            }}</ElButton
-          >
-        </div>
+        <ArtTableHeader
+          v-model:columns="columnChecks"
+          :loading="loading"
+          layout="refresh,size,fullscreen,columns,settings"
+          @refresh="refreshData"
+        >
+          <template #left>
+            <div class="oauth-toolbar">
+              <ElButton
+                data-gate-action="create"
+                v-perm="'sys:oauth:manage'"
+                type="primary"
+                @click="showCreate"
+                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                  $t('pages.system.oauthClient.create')
+                }}</ElButton
+              >
+            </div>
+          </template>
+        </ArtTableHeader>
 
         <div class="oauth-table-wrap">
-          <ElTable :data="tableData" class="oauth-table" height="100%" v-loading="loading">
-            <template #empty>
-              <span v-if="!loading">{{ emptyText }}</span>
-            </template>
-            <ElTableColumn
-              type="index"
-              :label="$t('table.column.index')"
-              width="48"
-              :fixed="narrow ? false : 'left'"
-            />
-            <ElTableColumn
-              prop="name"
-              :label="$t('pages.system.oauthClient.name')"
-              min-width="96"
-              :fixed="narrow ? false : 'left'"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="clientId"
-              label="ClientId"
-              min-width="112"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="clientSecret"
-              label="ClientSecret"
-              min-width="110"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-            />
-            <ElTableColumn :label="$t('pages.system.oauthClient.grantTypes')" min-width="112">
-              <template #default="{ row }">
-                <!-- 多授权类型时允许折行，避免被右侧固定操作列横切半截标签 -->
-                <div class="oauth-grant-tags">
-                  <ElTag
-                    v-for="g in (row.grantTypes || '').split(',').filter(Boolean)"
-                    :key="g"
-                    size="small"
-                    class="oauth-tag"
-                  >
-                    {{ grantLabel(g) }}
-                  </ElTag>
-                </div>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn
-              prop="scopes"
-              :label="$t('pages.system.oauthClient.scopes')"
-              min-width="92"
-              class-name="font-mono-code"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              :label="$t('pages.system.oauthClient.validity')"
-              width="96"
-              align="right"
-              class-name="tabular-nums"
-              prop="accessTokenValidity"
-            />
-            <ElTableColumn :label="$t('pages.system.oauthClient.status')" width="72">
-              <template #default="{ row }">
-                <ElTag :type="row.status === 1 ? 'success' : 'info'">
-                  {{
-                    row.status === 1
-                      ? $t('pages.system.oauthClient.enabled')
-                      : $t('pages.system.oauthClient.disabled')
-                  }}
+          <ArtTable
+            :data="tableData as CrudRow[]"
+            :loading="loading"
+            :columns="columns"
+            class="oauth-table"
+            :show-table-header="false"
+            :pagination="paginationMobile"
+            :pagination-options="
+              paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+            "
+            :empty-text="emptyText"
+            :has-active-filters="filtering"
+            @reset-filters="resetSearch"
+            :error-message="error?.message"
+            @retry="refreshData"
+            @pagination:size-change="handleSizeChange"
+            @pagination:current-change="handleCurrentChange"
+          >
+            <template #grantTypes="{ row }">
+              <!-- 多授权类型时允许折行，避免被右侧固定操作列横切半截标签 -->
+              <div class="oauth-grant-tags">
+                <ElTag
+                  v-for="g in (row.grantTypes || '').split(',').filter(Boolean)"
+                  :key="g"
+                  size="small"
+                  class="oauth-tag"
+                >
+                  {{ grantLabel(g) }}
                 </ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn
-              :label="$t('pages.system.oauthClient.actions')"
-              width="140"
-              :fixed="narrow ? false : 'right'"
-            >
-              <template #default="{ row }">
-                <div class="oauth-op-actions">
-                  <ElButton
-                    data-gate-action="edit"
-                    v-perm="'sys:oauth:manage'"
-                    link
-                    type="primary"
-                    @click="showEdit(row)"
-                    ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                      $t('pages.system.oauthClient.edit')
-                    }}</ElButton
-                  >
-                  <ElDropdown
-                    v-perm="'sys:oauth:manage'"
-                    trigger="click"
-                    class="oauth-more"
-                    @command="(c: string) => onMoreCommand(c, row)"
-                  >
-                    <ElButton data-gate-ignore="shell" link type="info">
-                      {{ $t('pages.system.oauthClient.more') }}
-                      <ElIcon class="oauth-more-icon"><ArrowDown /></ElIcon>
-                    </ElButton>
-                    <template #dropdown>
-                      <ElDropdownMenu>
-                        <ElDropdownItem command="resetSecret">{{
-                          $t('pages.system.oauthClient.resetSecret')
-                        }}</ElDropdownItem>
-                        <ElDropdownItem command="toggle">
-                          {{
-                            row.status === 1
-                              ? $t('pages.system.oauthClient.disabled')
-                              : $t('pages.system.oauthClient.enabled')
-                          }}
-                        </ElDropdownItem>
-                        <ElDropdownItem command="remove" divided>{{
-                          $t('pages.system.oauthClient.delete')
-                        }}</ElDropdownItem>
-                      </ElDropdownMenu>
-                    </template>
-                  </ElDropdown>
-                </div>
-              </template>
-            </ElTableColumn>
-          </ElTable>
-        </div>
-
-        <div v-if="total > 0" class="oauth-pager">
-          <ElPagination
-            background
-            :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-            :total="total"
-            v-model:page-size="pageSize"
-            :page-sizes="[10, 20, 50, 100]"
-            :current-page="pageNum"
-            @size-change="onSizeChange"
-            @current-change="onPage"
-          />
+              </div>
+            </template>
+            <template #status="{ row }">
+              <ElTag :type="row.status === 1 ? 'success' : 'info'">
+                {{
+                  row.status === 1
+                    ? $t('pages.system.oauthClient.enabled')
+                    : $t('pages.system.oauthClient.disabled')
+                }}
+              </ElTag>
+            </template>
+            <template #operation="{ row }">
+              <div class="oauth-op-actions">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:oauth:manage'"
+                  link
+                  type="primary"
+                  @click="showEdit(row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.oauthClient.edit')
+                  }}</ElButton
+                >
+                <ElDropdown
+                  v-perm="'sys:oauth:manage'"
+                  trigger="click"
+                  class="oauth-more"
+                  @command="(c: string) => onMoreCommand(c, row)"
+                >
+                  <ElButton data-gate-ignore="shell" link type="info">
+                    {{ $t('pages.system.oauthClient.more') }}
+                    <ElIcon class="oauth-more-icon"><ArrowDown /></ElIcon>
+                  </ElButton>
+                  <template #dropdown>
+                    <ElDropdownMenu>
+                      <ElDropdownItem command="resetSecret">{{
+                        $t('pages.system.oauthClient.resetSecret')
+                      }}</ElDropdownItem>
+                      <ElDropdownItem command="toggle">
+                        {{
+                          row.status === 1
+                            ? $t('pages.system.oauthClient.disabled')
+                            : $t('pages.system.oauthClient.enabled')
+                        }}
+                      </ElDropdownItem>
+                      <ElDropdownItem command="remove" divided>{{
+                        $t('pages.system.oauthClient.delete')
+                      }}</ElDropdownItem>
+                    </ElDropdownMenu>
+                  </template>
+                </ElDropdown>
+              </div>
+            </template>
+          </ArtTable>
         </div>
       </div>
     </ElCard>
@@ -164,6 +123,9 @@
     <!-- 新建/编辑 -->
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
+      :show-close="!submitting"
+      :close-on-press-escape="!submitting"
       :title="
         form.id ? $t('pages.system.oauthClient.editTitle') : $t('pages.system.oauthClient.create')
       "
@@ -172,7 +134,7 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
+      <ElForm ref="formRef" :model="form" :rules="rules" :disabled="submitting" label-width="auto">
         <ElFormItem :label="$t('pages.system.oauthClient.name')" prop="name">
           <ElInput
             v-model="form.name"
@@ -228,7 +190,7 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="submitting" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="submitting" @click="submit">{{
@@ -291,7 +253,13 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, reactive, onDeactivated, onBeforeUnmount, onMounted } from 'vue'
+  import type { ColumnOption } from '@/types/component'
+  import { useCredentialSession } from '@/hooks/core/useCredentialSession'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { computed, ref, reactive, onDeactivated, onBeforeUnmount, watch } from 'vue'
   import { useClipboard, useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
@@ -326,15 +294,17 @@
   }
 
   const scopeOptions = ['user:read', 'user:write']
-  const tableData = ref<any[]>([])
-  const loading = ref(true)
-  const submitting = ref(false)
-  const total = ref(0)
-  const pageNum = ref(1)
-  const pageSize = ref(10)
-  const dialogVisible = ref(false)
-  const resultVisible = ref(false)
+  const { submitting, dialogVisible, resultVisible, openEditor, closeEditor, run } =
+    useCredentialSession()
   const generated = ref<Record<string, any>>({})
+  // 只在一次性结果窗口打开期间保留返回值，关闭或离开页面立即清空。
+  watch(
+    resultVisible,
+    (visible) => {
+      if (!visible) generated.value = {}
+    },
+    { flush: 'sync' }
+  )
   const formRef = ref<FormInstance>()
 
   const form = reactive<Record<string, any>>({
@@ -372,7 +342,6 @@
         : g
 
   const searchForm = ref({ name: '' })
-  const filtering = ref(false)
   const searchItems = computed(() => [
     {
       key: 'name',
@@ -387,46 +356,130 @@
       : t('pages.system.oauthClient.empty')
   )
 
-  const loadData = async (): Promise<void> => {
-    loading.value = true
-    filtering.value = Boolean(searchForm.value.name)
-    try {
-      const resp = await fetchOauthClientPage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: searchForm.value.name || undefined
-      })
-      tableData.value = resp?.records ?? []
-      total.value = resp?.totalRow ?? 0
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
+  const columnsFactory = (): ColumnOption[] => [
+    {
+      type: 'index',
+      label: t('table.column.index'),
+      width: 48,
+      fixed: narrow.value ? false : 'left'
+    },
+    {
+      prop: 'name',
+      label: t('pages.system.oauthClient.name'),
+      minWidth: 96,
+      fixed: narrow.value ? false : 'left',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'clientId',
+      label: 'ClientId',
+      minWidth: 112,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'clientSecret',
+      label: 'ClientSecret',
+      minWidth: 110,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'grantTypes',
+      label: t('pages.system.oauthClient.grantTypes'),
+      minWidth: 112,
+      useSlot: true
+    },
+    {
+      prop: 'scopes',
+      label: t('pages.system.oauthClient.scopes'),
+      minWidth: 92,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      label: t('pages.system.oauthClient.validity'),
+      width: 96,
+      align: 'right',
+      className: 'tabular-nums',
+      prop: 'accessTokenValidity'
+    },
+    { prop: 'status', label: t('pages.system.oauthClient.status'), width: 72, useSlot: true },
+    {
+      prop: 'operation',
+      label: t('pages.system.oauthClient.actions'),
+      width: 140,
+      fixed: narrow.value ? false : 'right',
+      useSlot: true
     }
+  ]
+
+  const {
+    data: tableData,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+    }) => {
+      const page = await fetchOauthClientPage({ pageNum, pageSize, name })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:oauth-client',
+    shortcuts: true,
+    columnsFactory
+  })
+
+  const filtering = computed(() => !!searchParams.name)
+  watch(
+    () => [searchParams.name] as const,
+    ([queryName]) => {
+      searchForm.value.name = queryName ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({ name: searchForm.value.name || undefined })
+    return fetchData()
+  }
+  function resetSearch() {
+    searchForm.value.name = ''
+    return resetSearchParams()
   }
 
-  const handleSearch = async (): Promise<void> => {
-    pageNum.value = 1
-    await loadData()
-  }
-
-  const handleResetSearch = async (): Promise<void> => {
-    searchForm.value = { name: '' }
-    pageNum.value = 1
-    await loadData()
-  }
-
-  const onPage = (p: number): void => {
-    pageNum.value = p
-    loadData()
-  }
-
-  const onSizeChange = (): void => {
-    pageNum.value = 1
-    loadData()
-  }
-
-  onMounted(loadData)
+  const { markClean, confirmDiscard } = useFormDirtyGuard(
+    () => ({ ...form, grantTypes: grantList.value, scopes: scopeList.value }),
+    {
+      enabled: dialogVisible,
+      watchRouteLeave: true
+    }
+  )
+  const beforeClose = (done: () => void) => closeEditor(confirmDiscard, done)
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
 
   const resetForm = (): void => {
     Object.assign(form, {
@@ -443,11 +496,14 @@
   }
 
   const showCreate = (): void => {
+    if (!openEditor()) return
     resetForm()
+    markClean()
     dialogVisible.value = true
   }
 
   const showEdit = (row: any): void => {
+    if (!openEditor()) return
     Object.assign(form, {
       id: row.id,
       name: row.name,
@@ -457,57 +513,58 @@
     })
     grantList.value = (row.grantTypes || '').split(',').filter(Boolean)
     scopeList.value = (row.scopes || '').split(',').filter(Boolean)
+    markClean()
     dialogVisible.value = true
   }
 
   const submit = async (): Promise<void> => {
-    if (!formRef.value) return
-    form.grantTypes = grantList.value.join(',')
-    await formRef.value.validate(async (valid) => {
-      if (!valid) return
-      submitting.value = true
-      try {
-        const payload = {
-          ...form,
-          grantTypes: grantList.value.join(','),
-          scopes: scopeList.value.join(',')
-        }
-        const saved = (await fetchSaveOauthClient(payload)) || {}
-        dialogVisible.value = false
-        // 新建返回明文密钥
-        if (!form.id && saved.clientSecret && !saved.clientSecret.includes('*')) {
-          generated.value = saved
-          resultVisible.value = true
-        } else {
-          ElMessage.success(t('pages.system.oauthClient.msgSaved'))
-        }
-        loadData()
-      } catch {
-        /* http 拦截器已弹错 */
-      } finally {
-        submitting.value = false
+    const editor = formRef.value
+    if (!editor || !dialogVisible.value) return
+    const creating = form.id == null
+    const payload = {
+      ...form,
+      grantTypes: grantList.value.join(','),
+      scopes: scopeList.value.join(',')
+    }
+    await run(async (current) => {
+      if (!(await editor.validate()) || !current()) return
+      const saved = (await fetchSaveOauthClient(payload)) || {}
+      if (!current()) return
+      dialogVisible.value = false
+      if (creating && saved.clientSecret && !saved.clientSecret.includes('*')) {
+        generated.value = saved
+        resultVisible.value = true
+      } else {
+        ElMessage.success(t('pages.system.oauthClient.msgSaved'))
       }
+      void (creating ? refreshCreate() : refreshUpdate())
     })
   }
 
-  const resetSecret = (row: any): void => {
-    ElMessageBox.confirm(
-      t('pages.system.oauthClient.confirmReset', { name: row.name }),
-      t('pages.system.oauthClient.resetSecret'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
+  const resetSecret = async (row: { id: string | number; name: string }): Promise<void> => {
+    if (dialogVisible.value) return
+    const { id, name } = row
+    await run(async (current) => {
+      try {
+        await ElMessageBox.confirm(
+          t('pages.system.oauthClient.confirmReset', { name }),
+          t('pages.system.oauthClient.resetSecret'),
+          {
+            confirmButtonText: t('common.confirm'),
+            cancelButtonText: t('common.cancel'),
+            type: 'warning'
+          }
+        )
+      } catch {
+        return
       }
-    )
-      .then(async () => {
-        generated.value = (await fetchResetOauthSecret(row.id)) || {}
-        resultVisible.value = true
-        loadData()
-      })
-      .catch(() => {
-        /* cancel */
-      })
+      if (!current()) return
+      const saved = await fetchResetOauthSecret(id)
+      if (!current()) return
+      generated.value = saved || {}
+      resultVisible.value = true
+      void refreshData()
+    })
   }
 
   const toggle = (row: any): void => {
@@ -525,7 +582,7 @@
         .then(async () => {
           await fetchDisableOauthClient(row.id)
           ElMessage.success(t('pages.system.oauthClient.msgDisabled'))
-          loadData()
+          refreshData()
         })
         .catch(() => {
           /* cancel */
@@ -534,7 +591,7 @@
       fetchEnableOauthClient(row.id)
         .then(() => {
           ElMessage.success(t('pages.system.oauthClient.msgEnabled'))
-          loadData()
+          refreshData()
         })
         .catch(() => {})
     }
@@ -553,7 +610,7 @@
       .then(async () => {
         await fetchRemoveOauthClient(row.id)
         ElMessage.success(t('pages.system.oauthClient.msgDeleted'))
-        loadData()
+        await refreshRemove()
       })
       .catch(() => {
         /* cancel */
@@ -617,13 +674,6 @@
 
   .oauth-op-actions :deep(.el-button + .el-button) {
     margin-left: 0;
-  }
-
-  .oauth-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .oauth-tag {

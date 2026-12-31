@@ -1,0 +1,124 @@
+.console-page {
+  // 卡片公共头部与标题节奏
+  .card-title {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--art-gray-900);
+    letter-spacing: -0.01em;
+  }
+
+  .card-head {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .card-action-link {
+    height: 24px;
+    padding: 0 6px;
+    margin-right: -6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    border-radius: 5px;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--theme-color) 10%, transparent);
+    }
+  }
+
+  // ===== Row 2: 近 7 天活跃趋势 =====
+  .trend-card {
+    min-height: 268px;
+
+    .trend-chart-box {
+      width: 100%;
+      height: 220px;
+    }
+  }
+
+  // ===== Row 3: 分布双卡（等高 2 列）=====
+  .dist-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: stretch;
+
+    @media (width < 768px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .dist-card {
+    min-height: 244px;
+  }
+
+  // 中空环形图 + 右侧明细
+  .donut-split {
+    display: flex;
+    flex: 1;
+    gap: 20px;
+    align-items: center;
+    min-height: 176px;
+
+    @media (width < 460px) {
+      flex-direction: column;
+      gap: 14px;
+    }
+  }
+
+  .donut-stage {
+    position: relative;
+    flex-shrink: 0;
+    width: 152px;
+    height: 152px;
+  }
+
+  .donut-chart-box {
+    width: 100%;
+    height: 100%;
+  }
+
+  .donut-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    pointer-events: none;
+
+    &__num {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--art-gray-900);
+      letter-spacing: -0.02em;
+    }
+
+    &__sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--art-gray-500);
+    }
+  }
+
+  // ===== 右轨：快捷入口 Launchpad（首屏可见！）=====
+  .shortcuts-card {
+    display: flex;
+    flex-direction: column;
+    padding: 16px 18px;
+    border-radius: 10px !important;
+  }
+}

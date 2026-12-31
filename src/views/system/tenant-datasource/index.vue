@@ -9,8 +9,8 @@
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="art-page-toolbar">
-        <div class="art-page-toolbar__left">
+      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
+        <template #left>
           <ElButton
             data-gate-action="create"
             v-perm="'sys:tenant-datasource:save'"
@@ -31,8 +31,8 @@
               $t('pages.system.tenantDatasource.deleteSelected')
             }}</ElButton
           >
-        </div>
-      </div>
+        </template>
+      </ArtTableHeader>
 
       <ElAlert
         class="tds-info-banner"
@@ -42,163 +42,105 @@
         :title="$t('pages.system.tenantDatasource.alertTip')"
       />
 
-      <div class="tds-table-wrap">
-        <ElTable
-          v-loading="loading"
-          :data="tableData"
-          class="tds-table"
-          height="100%"
-          @selection-change="onSelectionChange"
-        >
-          <template #empty>
-            <ArtEmptyState
-              v-if="!loading"
-              :scene="filtering ? 'empty-search' : 'empty-data'"
-              size="compact"
-              :description="emptyText"
+      <ArtTable
+        class="tds-table"
+        @selection-change="onSelectionChange"
+        :data="tableData as CrudRow[]"
+        :loading="loading"
+        :columns="columns"
+        :pagination="paginationMobile"
+        :empty-text="emptyText"
+        :error-message="error?.message"
+        :has-active-filters="filtering"
+        @retry="refreshData"
+        @reset-filters="handleResetSearch"
+        @pagination:size-change="handleSizeChange"
+        @pagination:current-change="handleCurrentChange"
+      >
+        <template #dsUrl="{ row }">
+          <div class="tds-url-cell">
+            <ElTag
+              v-if="detectDbDialect(row.dsUrl)"
+              :type="detectDbDialect(row.dsUrl)!.type"
+              size="small"
+              class="tds-dialect-tag"
             >
-              <template v-if="!filtering" #actions>
-                <ElButton
-                  data-gate-action="create"
-                  v-perm="'sys:tenant-datasource:save'"
-                  type="primary"
-                  size="small"
-                  @click="showCreate"
-                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                    $t('pages.system.tenantDatasource.create')
-                  }}</ElButton
-                >
-              </template>
-            </ArtEmptyState>
-          </template>
-          <ElTableColumn type="selection" width="40" :fixed="narrow ? false : 'left'" />
-          <ElTableColumn
-            type="index"
-            :label="$t('table.column.index')"
-            width="48"
-            :fixed="narrow ? false : 'left'"
-          />
-          <ElTableColumn
-            prop="tenantCode"
-            :label="$t('pages.system.tenantDatasource.tenantCode')"
-            width="84"
-            :fixed="narrow ? false : 'left'"
-            class-name="font-mono-code"
-          />
-          <ElTableColumn
-            prop="dsUrl"
-            :label="$t('pages.system.tenantDatasource.dsUrl')"
-            min-width="180"
-            show-overflow-tooltip
+              {{ detectDbDialect(row.dsUrl)!.label }}
+            </ElTag>
+            <span class="font-mono-code tds-url-text">{{ row.dsUrl }}</span>
+          </div>
+        </template>
+        <template #isolationType="{ row }">
+          <!-- schema 策略展示「Schema + schema 名」，列宽按内容预留，避免溢出被裁 -->
+          <ElTag :type="row.isolationType === 2 ? 'warning' : 'primary'">
+            {{
+              row.isolationType === 2
+                ? $t('pages.system.tenantDatasource.schemaTag', { name: row.schemaName || '' })
+                : $t('pages.system.tenantDatasource.isolatedDb')
+            }}
+          </ElTag>
+        </template>
+        <template #status="{ row }">
+          <ElTag :type="row.status === 1 ? 'success' : 'info'">
+            {{
+              row.status === 1
+                ? $t('pages.system.tenantDatasource.enabled')
+                : $t('pages.system.tenantDatasource.disabled')
+            }}
+          </ElTag>
+        </template>
+        <template #operation="{ row }">
+          <div class="tds-op-actions">
+            <ElButton
+              data-gate-action="query"
+              v-perm="'sys:tenant-datasource:save'"
+              link
+              type="primary"
+              @click="testRow(row)"
+              ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                $t('pages.system.tenantDatasource.testConnection')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="edit"
+              v-perm="'sys:tenant-datasource:save'"
+              link
+              type="primary"
+              @click="showEdit(row)"
+              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                $t('pages.system.tenantDatasource.edit')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              v-perm="'sys:tenant-datasource:remove'"
+              link
+              type="danger"
+              @click="remove(row)"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.tenantDatasource.delete')
+              }}</ElButton
+            >
+          </div>
+        </template>
+        <template v-if="!filtering && !error" #empty-actions
+          ><ElButton
+            data-gate-action="create"
+            v-perm="'sys:tenant-datasource:save'"
+            type="primary"
+            size="small"
+            @click="showCreate"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.tenantDatasource.create')
+            }}</ElButton
           >
-            <template #default="{ row }">
-              <div class="tds-url-cell">
-                <ElTag
-                  v-if="detectDbDialect(row.dsUrl)"
-                  :type="detectDbDialect(row.dsUrl)!.type"
-                  size="small"
-                  class="tds-dialect-tag"
-                >
-                  {{ detectDbDialect(row.dsUrl)!.label }}
-                </ElTag>
-                <span class="font-mono-code tds-url-text">{{ row.dsUrl }}</span>
-              </div>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="dsUsername"
-            :label="$t('pages.system.tenantDatasource.username')"
-            min-width="84"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.tenantDatasource.isolation')" width="112">
-            <template #default="{ row }">
-              <!-- schema 策略展示「Schema + schema 名」，列宽按内容预留，避免溢出被裁 -->
-              <ElTag :type="row.isolationType === 2 ? 'warning' : 'primary'">
-                {{
-                  row.isolationType === 2
-                    ? $t('pages.system.tenantDatasource.schemaTag', { name: row.schemaName || '' })
-                    : $t('pages.system.tenantDatasource.isolatedDb')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.tenantDatasource.status')" width="72">
-            <template #default="{ row }">
-              <ElTag :type="row.status === 1 ? 'success' : 'info'">
-                {{
-                  row.status === 1
-                    ? $t('pages.system.tenantDatasource.enabled')
-                    : $t('pages.system.tenantDatasource.disabled')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="remark"
-            :label="$t('pages.system.tenantDatasource.remark')"
-            min-width="84"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            :label="$t('pages.system.tenantDatasource.actions')"
-            width="204"
-            :fixed="narrow ? false : 'right'"
-          >
-            <template #default="{ row }">
-              <div class="tds-op-actions">
-                <ElButton
-                  data-gate-action="query"
-                  v-perm="'sys:tenant-datasource:save'"
-                  link
-                  type="primary"
-                  @click="testRow(row)"
-                  ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
-                    $t('pages.system.tenantDatasource.testConnection')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:tenant-datasource:save'"
-                  link
-                  type="primary"
-                  @click="showEdit(row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('pages.system.tenantDatasource.edit')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="delete"
-                  v-perm="'sys:tenant-datasource:remove'"
-                  link
-                  type="danger"
-                  @click="remove(row)"
-                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('pages.system.tenantDatasource.delete')
-                  }}</ElButton
-                >
-              </div>
-            </template>
-          </ElTableColumn>
-        </ElTable>
-      </div>
-      <div v-if="total > 0" class="tds-pager">
-        <ElPagination
-          v-model:current-page="pageNum"
-          v-model:page-size="pageSize"
-          background
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-          @current-change="loadData"
-          @size-change="handleSizeChange"
-        />
-      </div>
+        </template>
+      </ArtTable>
     </ElCard>
 
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
       :title="
         form.id
           ? $t('pages.system.tenantDatasource.editTitle')
@@ -301,7 +243,7 @@
         </ElRow>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="query" :loading="testing" @click="testForm"
@@ -318,9 +260,10 @@
 </template>
 
 <script setup lang="ts">
-  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { computed, ref, reactive, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import type { ColumnOption } from '@/types/component'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { computed, ref, reactive, onMounted, onDeactivated, onBeforeUnmount, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -339,12 +282,10 @@
 
   const { t, locale } = useI18n()
   const formLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '108px'))
-  const { width: winWidth } = useWindowSize()
-  const narrow = computed(() => winWidth.value <= 768)
 
   const searchForm = ref({ tenantCode: '' })
-  const filtering = ref(false)
-  const selectedRows = ref<any[]>([])
+  type SelectedRow = { id: string | number; tenantCode: string }
+  const selectedRows = ref<SelectedRow[]>([])
   const searchItems = computed(() => [
     {
       key: 'tenantCode',
@@ -384,12 +325,7 @@
       : t('pages.system.tenantDatasource.empty')
   )
 
-  const tableData = ref<any[]>([])
   const tenantOptions = ref<any[]>([])
-  const loading = ref(true)
-  const pageNum = ref(1)
-  const pageSize = ref(20)
-  const total = ref(0)
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
   const testing = ref(false)
@@ -406,6 +342,14 @@
     status: 1,
     remark: ''
   })
+
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: dialogVisible
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
 
   const rules = computed<FormRules>(() => ({
     tenantCode: [
@@ -479,46 +423,111 @@
     }
   }
 
-  const loadData = async (): Promise<void> => {
-    loading.value = true
-    filtering.value = Boolean(searchForm.value.tenantCode)
-    try {
-      selectedRows.value = []
-      const resp = await fetchTenantDatasourcePage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        tenantCode: searchForm.value.tenantCode || undefined
-      })
-      tableData.value = resp?.records ?? []
-      total.value = resp?.totalRow ?? resp?.total ?? 0
-    } finally {
-      loading.value = false
-    }
-  }
+  onMounted(loadTenants)
 
-  onMounted(() => {
-    void loadData()
-    void loadTenants()
-  })
-
-  const handleSizeChange = (): void => {
-    pageNum.value = 1
-    void loadData()
-  }
-
-  const onSelectionChange = (rows: any[]): void => {
+  const onSelectionChange = (rows: SelectedRow[]): void => {
     selectedRows.value = rows
   }
 
-  const handleSearch = async (): Promise<void> => {
-    pageNum.value = 1
-    await loadData()
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'selection', width: 40, fixed: 'left' },
+    { type: 'index', label: t('table.column.index'), width: 64, fixed: 'left' },
+    {
+      prop: 'tenantCode',
+      label: t('pages.system.tenantDatasource.tenantCode'),
+      width: 84,
+      className: 'font-mono-code',
+      fixed: 'left'
+    },
+    {
+      prop: 'dsUrl',
+      label: t('pages.system.tenantDatasource.dsUrl'),
+      minWidth: 180,
+      showOverflowTooltip: true,
+      useSlot: true
+    },
+    {
+      prop: 'dsUsername',
+      label: t('pages.system.tenantDatasource.username'),
+      minWidth: 84,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'isolationType',
+      label: t('pages.system.tenantDatasource.isolation'),
+      width: 112,
+      useSlot: true
+    },
+    { prop: 'status', label: t('pages.system.tenantDatasource.status'), width: 72, useSlot: true },
+    {
+      prop: 'remark',
+      label: t('pages.system.tenantDatasource.remark'),
+      minWidth: 84,
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'operation',
+      label: t('pages.system.tenantDatasource.actions'),
+      width: 204,
+      fixed: 'right',
+      useSlot: true
+    }
+  ]
+
+  const {
+    data: tableData,
+    loading: listLoading,
+    error,
+    columns,
+    columnChecks,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshData,
+    refreshCreate,
+    refreshUpdate,
+    refreshRemove
+  } = useCrud({
+    listApi: fetchTenantDatasourcePage,
+    apiParams: { pageNum: 1, pageSize: 20 },
+    urlSync: true,
+    persistKey: 'sys:tenant-datasource',
+    shortcuts: true,
+    columnsFactory
+  })
+
+  // 首次挂载前也显示骨架，防止空态一闪而过。
+  const loading = ref(true)
+  watch(
+    listLoading,
+    (pending) => {
+      loading.value = pending
+    },
+    { flush: 'sync' }
+  )
+
+  const filtering = computed(() => !!searchParams.tenantCode)
+  watch(
+    () => searchParams.tenantCode,
+    (code) => {
+      searchForm.value.tenantCode = typeof code === 'string' ? code : ''
+    },
+    { immediate: true }
+  )
+
+  const handleSearch = () => {
+    replaceSearchParams({ tenantCode: searchForm.value.tenantCode || undefined })
+    return fetchData()
   }
 
-  const handleResetSearch = async (): Promise<void> => {
-    searchForm.value = { tenantCode: '' }
-    pageNum.value = 1
-    await loadData()
+  const handleResetSearch = () => {
+    searchForm.value.tenantCode = ''
+    return resetSearchParams()
   }
 
   const showCreate = (): void => {
@@ -533,6 +542,7 @@
       status: 1,
       remark: ''
     })
+    markClean()
     dialogVisible.value = true
   }
 
@@ -548,6 +558,7 @@
       status: row.status,
       remark: row.remark
     })
+    markClean()
     dialogVisible.value = true
   }
 
@@ -591,7 +602,7 @@
       await fetchSubmitTenantDatasource(buildPayload())
       ElMessage.success(t('pages.system.tenantDatasource.msgSaved'))
       dialogVisible.value = false
-      loadData()
+      await (form.id ? refreshUpdate() : refreshCreate())
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正，避免未捕获 [VueError] HttpError */
     } finally {
@@ -613,7 +624,7 @@
     try {
       await fetchRemoveTenantDatasource(ids)
       ElMessage.success(t('pages.system.tenantDatasource.msgDeleted'))
-      loadData()
+      await refreshRemove()
     } catch {
       /* request error toast */
     }
@@ -668,11 +679,6 @@
     margin-bottom: 12px;
   }
 
-  .tds-table-wrap {
-    flex: 1;
-    min-height: 0;
-  }
-
   .tds-table :deep(.el-table__header .cell) {
     white-space: nowrap;
   }
@@ -709,13 +715,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .tds-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .tds-dialog-form :deep(.el-form-item) {

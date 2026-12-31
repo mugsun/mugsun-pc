@@ -12,7 +12,9 @@
       <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData" />
       <ArtTable
         :loading="loading"
-        :data="data as any[]"
+        :data="data as CrudRow[]"
+        :error-message="error?.message || ''"
+        @retry="refreshData"
         :columns="columns"
         :pagination="pagination"
         :empty-text="$t('pages.system.usualLog.empty')"
@@ -23,12 +25,24 @@
 
     <ElDialog
       v-model="detailVisible"
+      @close="closeDetail"
       :title="$t('pages.system.usualLog.detailTitle')"
       width="min(560px, 94vw)"
       align-center
       :close-on-click-modal="false"
     >
-      <ElDescriptions v-if="detail" :column="1" border label-width="96px" class="ul-desc">
+      <ElSkeleton v-if="detailLoading" :rows="4" animated />
+      <ElAlert
+        v-else-if="detailFailed"
+        type="error"
+        :closable="false"
+        :title="t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" @click="retryDetail">{{
+          t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
+      <ElDescriptions v-else-if="detail" :column="1" border label-width="96px" class="ul-desc">
         <ElDescriptionsItem :label="$t('pages.system.usualLog.level')">
           <ElTag :type="levelTagType(detail.logLevel)" size="small">
             {{ levelLabel(detail.logLevel) }}
@@ -38,23 +52,7 @@
           <code class="ul-code">{{ detail.logId || '—' }}</code>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.usualLog.data')">
-          <div class="ul-code-block">
-            <pre class="art-code-pre ul-code-pre" :class="{ 'has-copy': !!detail.logData }">{{
-              formatJsonBlock(detail.logData)
-            }}</pre>
-            <ElButton
-              v-if="detail.logData"
-              data-gate-action="query"
-              link
-              type="primary"
-              size="small"
-              class="ul-copy-btn"
-              @click="copyPayload(detail.logData)"
-              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-                $t('common.copy')
-              }}</ElButton
-            >
-          </div>
+          <LogPayloadViewer :value="detail.logData" />
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.usualLog.method')">
           <ArtHttpMethodTag v-if="detail.method" :method="detail.method" />
@@ -70,9 +68,11 @@
           <span class="tabular-nums">{{ formatTableTime(detail.createTime) }}</span>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.usualLog.userAgent')">
-          <pre class="art-code-pre ul-ua-pre">{{
-            detail.userAgent || $t('pages.system.usualLog.userAgentEmpty')
-          }}</pre>
+          <LogPayloadViewer
+            kind="text"
+            :value="detail.userAgent"
+            :empty-text="$t('pages.system.usualLog.userAgentEmpty')"
+          />
         </ElDescriptionsItem>
       </ElDescriptions>
     </ElDialog>
@@ -82,40 +82,47 @@
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
-  import { computed, h, onDeactivated, ref } from 'vue'
-  import { useClipboard } from '@vueuse/core'
+  import { computed, h, ref } from 'vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
-  import { useTable } from '@/hooks/core/useTable'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import {
+    useLogPage,
+    logListOptions,
+    bindLogFilters,
+    rangeQuery,
+    readLogRange
+  } from '../log/shared/useLogPage'
+  import LogPayloadViewer from '../log/shared/LogPayloadViewer.vue'
   import { fetchUsualLogDetail, fetchUsualLogPage } from '@/api/system-manage'
-  import { ElButton, ElMessage, ElTag } from 'element-plus'
+  import { ElButton, ElTag } from 'element-plus'
   import { formatTableTime } from '@/utils/date'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'UsualLog' })
 
   const { t } = useI18n()
-  const { copy } = useClipboard({ legacy: true })
-  const detailVisible = ref(false)
-  const detail = ref<any>(null)
-
-  function formatJsonBlock(raw?: string): string {
-    if (!raw) return '—'
-    try {
-      return JSON.stringify(JSON.parse(raw), null, 2)
-    } catch {
-      return raw
-    }
+  interface LogDetail {
+    id: string | number
+    logLevel?: string
+    logId?: string
+    logData?: string
+    method?: string
+    requestUri?: string
+    remoteIp?: string
+    createTime?: string
+    userAgent?: string
   }
-
-  async function copyPayload(raw?: string): Promise<void> {
-    if (!raw) return
-    try {
-      await copy(formatJsonBlock(raw))
-      ElMessage.success(t('common.copied'))
-    } catch {
-      ElMessage.warning(t('common.copyFailed'))
-    }
-  }
+  const filterFields = ['level', 'logId', 'uri']
+  const {
+    timeItem,
+    detailVisible,
+    detail,
+    openDetail,
+    detailLoading,
+    detailFailed,
+    closeDetail,
+    retryDetail
+  } = useLogPage<LogDetail>(fetchUsualLogDetail)
 
   function levelLabel(value?: string) {
     if (value === 'info') return t('pages.system.usualLog.info')
@@ -132,21 +139,22 @@
     return 'info'
   }
 
-  async function openDetail(row: any) {
-    try {
-      detail.value = await fetchUsualLogDetail(row.id)
-      detailVisible.value = true
-    } catch {
-      /* http 拦截器已弹错 */
-    }
-  }
-
   const searchForm = ref({
+    timeRange: undefined as string[] | undefined,
     level: '',
     logId: '',
     uri: ''
   })
+  const syncSearchFormFromUrl = (params: Record<string, unknown>) => {
+    searchForm.value = {
+      timeRange: readLogRange(params),
+      level: typeof params.level === 'string' ? params.level : '',
+      logId: typeof params.logId === 'string' ? params.logId : '',
+      uri: typeof params.uri === 'string' ? params.uri : ''
+    }
+  }
   const searchItems = computed(() => [
+    timeItem.value,
     {
       key: 'level',
       label: t('pages.system.usualLog.level'),
@@ -181,119 +189,106 @@
     columnChecks,
     data,
     loading,
+    error,
     pagination,
     handleSizeChange,
     handleCurrentChange,
     refreshData,
     fetchData,
+    searchParams,
     replaceSearchParams,
     resetSearchParams
-  } = useTable({
-    core: {
-      apiFn: fetchUsualLogPage,
-      apiParams: { pageNum: 1, pageSize: 20 },
-      paginationKey: { current: 'pageNum', size: 'pageSize' },
-      columnsFactory: () => [
-        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
-        {
-          prop: 'logLevel',
-          label: t('pages.system.usualLog.level'),
-          width: 78,
-          fixed: 'left',
-          showOverflowTooltip: false,
-          formatter: (row: any) =>
-            h(ElTag, { type: levelTagType(row.logLevel), size: 'small' }, () =>
-              levelLabel(row.logLevel)
-            )
-        },
-        {
-          prop: 'logId',
-          label: t('pages.system.usualLog.logId'),
-          minWidth: 108,
-          className: 'font-mono-code',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'logData',
-          label: t('pages.system.usualLog.data'),
-          minWidth: 116,
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'method',
-          label: t('pages.system.usualLog.method'),
-          width: 76,
-          className: 'font-mono-code',
-          showOverflowTooltip: false
-        },
-        {
-          prop: 'requestUri',
-          label: t('pages.system.usualLog.uri'),
-          minWidth: 128,
-          className: 'font-mono-code',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'remoteIp',
-          label: 'IP',
-          width: 116,
-          className: 'font-mono-code',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'createTime',
-          label: t('pages.system.usualLog.time'),
-          width: 168,
-          className: 'tabular-nums',
-          formatter: (row: any) => formatTableTime(row.createTime)
-        },
-        {
-          prop: 'operation',
-          label: t('table.column.operation'),
-          width: 84,
-          fixed: 'right',
-          formatter: (row: any) =>
-            h(
-              ElButton,
-              {
-                'data-gate-action': 'query',
-                link: true,
-                type: 'primary',
-                size: 'small',
-                onClick: () => openDetail(row)
-              },
-              () => [
-                h(ArtSvgIcon, { icon: 'ri:eye-line', class: 'btn-icon' }),
-                t('pages.system.usualLog.detail')
-              ]
-            )
-        }
-      ]
-    },
-    transform: {
-      responseAdapter: (resp: any) => ({
-        records: resp?.records ?? [],
-        total: resp?.totalRow ?? 0,
-        current: resp?.pageNumber ?? 1,
-        size: resp?.pageSize ?? 20
-      })
-    }
+  } = useCrud({
+    listApi: fetchUsualLogPage,
+    ...logListOptions('sys:usual-log', filterFields),
+    columnsFactory: () => [
+      { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
+      {
+        prop: 'logLevel',
+        label: t('pages.system.usualLog.level'),
+        width: 78,
+        fixed: 'left',
+        showOverflowTooltip: false,
+        formatter: (row: LogDetail) =>
+          h(ElTag, { type: levelTagType(row.logLevel), size: 'small' }, () =>
+            levelLabel(row.logLevel)
+          )
+      },
+      {
+        prop: 'logId',
+        label: t('pages.system.usualLog.logId'),
+        minWidth: 108,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'logData',
+        label: t('pages.system.usualLog.data'),
+        minWidth: 116,
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'method',
+        label: t('pages.system.usualLog.method'),
+        width: 76,
+        className: 'font-mono-code',
+        showOverflowTooltip: false
+      },
+      {
+        prop: 'requestUri',
+        label: t('pages.system.usualLog.uri'),
+        minWidth: 128,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'remoteIp',
+        label: 'IP',
+        width: 116,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'createTime',
+        label: t('pages.system.usualLog.time'),
+        width: 168,
+        className: 'tabular-nums',
+        formatter: (row: LogDetail) => formatTableTime(row.createTime)
+      },
+      {
+        prop: 'operation',
+        label: t('table.column.operation'),
+        width: 84,
+        fixed: 'right',
+        formatter: (row: LogDetail) =>
+          h(
+            ElButton,
+            {
+              'data-gate-action': 'query',
+              link: true,
+              type: 'primary',
+              size: 'small',
+              onClick: () => openDetail(row)
+            },
+            () => [
+              h(ArtSvgIcon, { icon: 'ri:eye-line', class: 'btn-icon' }),
+              t('pages.system.usualLog.detail')
+            ]
+          )
+      }
+    ]
   })
+  bindLogFilters(searchParams, filterFields, syncSearchFormFromUrl)
 
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
-    replaceSearchParams({ ...params, pageNum: 1, pageSize: pagination.size || 20 })
+  const handleSearch = async (params: Record<string, unknown>): Promise<void> => {
+    replaceSearchParams({ ...rangeQuery(params), pageNum: 1, pageSize: pagination.size || 20 })
     await fetchData()
   }
 
   const handleResetSearch = async (): Promise<void> => {
-    searchForm.value = { level: '', logId: '', uri: '' }
+    searchForm.value = { timeRange: undefined, level: '', logId: '', uri: '' }
     await resetSearchParams()
   }
-
-  onDeactivated(() => {
-    detailVisible.value = false
-    detail.value = null
-  })
 </script>
 
 <style scoped>
@@ -309,33 +304,5 @@
     font-family: var(--art-font-mono);
     font-size: 12px;
     word-break: break-all;
-  }
-
-  .ul-code-block {
-    position: relative;
-    width: 100%;
-  }
-
-  .ul-code-pre {
-    max-height: 240px;
-  }
-
-  .ul-code-pre.has-copy {
-    padding-right: 72px;
-  }
-
-  .ul-ua-pre {
-    max-height: 120px;
-  }
-
-  .ul-copy-btn {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    padding: 3px 8px;
-    color: var(--art-primary-text, var(--el-color-primary));
-    background: var(--el-bg-color-overlay, var(--default-box-color));
-    border: 1px solid var(--default-border);
-    border-radius: 5px;
   }
 </style>

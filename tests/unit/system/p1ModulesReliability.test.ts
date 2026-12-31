@@ -950,6 +950,45 @@ describe('Cloud 刷新与日志配置', () => {
     expect(s.loggerError.value).toBe('')
     expect(s.loggerMeta.value).toBeNull()
   })
+  it.each(['confirm', 'cancel'])(
+    '日志确认期间过期，%s 后释放锁，新鲜后才能继承',
+    async (action) => {
+      const stale = ref(false)
+      const s = mount(() => useInstanceLoggers(() => stale.value))
+      const target = { serviceId: 'one', instanceId: '1' }
+      const row = { name: 'root', configuredLevel: 'INFO', effectiveLevel: 'INFO' }
+      api.fetchCloudInstanceLoggers.mockResolvedValue({ ...target, loggers: [row] })
+      api.updateCloudInstanceLogger.mockResolvedValue({
+        ...target,
+        loggerName: 'root',
+        applied: true
+      })
+      const pending = deferred<'confirm'>()
+      const confirm = vi
+        .spyOn(ElMessageBox, 'confirm')
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValue('confirm')
+      await s.open(target)
+      s.draftLevels.value.root = INHERIT_SENTINEL
+      const first = s.applyLoggerLevel(s.loggers.value[0])
+      expect(s.applyingLogger.value).toBe('root')
+      stale.value = true
+      if (action === 'confirm') pending.resolve('confirm')
+      else pending.reject('cancel')
+      await first
+      expect(s.applyingLogger.value).toBe('')
+      await s.applyLoggerLevel(s.loggers.value[0])
+      expect(confirm).toHaveBeenCalledOnce()
+      expect(api.updateCloudInstanceLogger).not.toHaveBeenCalled()
+      stale.value = false
+      await s.applyLoggerLevel(s.loggers.value[0])
+      expect(api.updateCloudInstanceLogger).toHaveBeenCalledExactlyOnceWith('one', '1', {
+        loggerName: 'root',
+        configuredLevel: null
+      })
+    }
+  )
+
   it('确认期间换实例禁止提交，对显式配置选择继承时发送 null', async () => {
     const s = mount(useInstanceLoggers)
     const a = { serviceId: 'one', instanceId: '1' },
@@ -977,10 +1016,11 @@ describe('Cloud 刷新与日志配置', () => {
       configuredLevel: null
     })
   })
-  it('同一日志器永久写入迟到，关抽屉后成功的临时写入仍按时恢复继承', async () => {
+  it('同一日志器永久写入迟到，关抽屉且总览过期后已生效的临时写入仍按时恢复继承', async () => {
     vi.useFakeTimers()
     vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm')
-    const s = mount(useInstanceLoggers)
+    const stale = ref(false)
+    const s = mount(() => useInstanceLoggers(() => stale.value))
     const target = { serviceId: 'service', instanceId: '1' }
     const rows = (configuredLevel: string | null) => ({
       ...target,
@@ -1011,6 +1051,7 @@ describe('Cloud 刷新与日志配置', () => {
     s.drawerVisible.value = false
     second.resolve(applied)
     await temporary
+    stale.value = true
     first.resolve(applied)
     await permanent
     await vi.advanceTimersByTimeAsync(299999)

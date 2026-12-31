@@ -13,7 +13,10 @@ const fetchPresignedPut = vi.fn()
 const fetchUploadFile = vi.fn()
 const fetchCreateAttach = vi.fn()
 const refreshData = vi.fn()
-vi.mock('@/locales', () => ({ $t: (k: string) => k }))
+vi.mock('@/locales', () => ({
+  default: { global: { te: () => false, t: (k: string) => k } },
+  $t: (k: string) => k
+}))
 vi.mock('@/api/system-manage', () => ({
   fetchPresignedPut: (...a: unknown[]) => fetchPresignedPut(...a),
   fetchUploadFile: (...a: unknown[]) => fetchUploadFile(...a),
@@ -28,14 +31,17 @@ vi.mock('@/hooks/core/useTable', async () => {
   const { ref } = await import('vue')
   return {
     useTable: () => ({
+      searchParams: {},
       columns: ref([]),
       columnChecks: ref([]),
       data: ref([]),
       loading: ref(false),
+      paginationMobile: ref({ current: 1, size: 20, total: 0, small: false }),
       pagination: ref({ current: 1, size: 20, total: 0 }),
       handleSizeChange: () => {},
       handleCurrentChange: () => {},
-      refreshData: (...a: unknown[]) => refreshData(...a),
+      refreshData,
+      refreshCreate: refreshData,
       fetchData: () => Promise.resolve(),
       replaceSearchParams: () => {},
       resetSearchParams: () => {}
@@ -105,6 +111,7 @@ function mount() {
   app.use(ElementPlus).use(createI18n({ legacy: false, locale: 'zh', messages: { zh } }))
   app.component('ArtTableHeader', TableHeaderStub)
   app.component('ArtTable', EmptyStub)
+  app.component('ArtSvgIcon', EmptyStub)
   app.directive('ripple', {})
   app.directive('perm', {})
   app.mount(host)

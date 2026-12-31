@@ -195,6 +195,28 @@ export const updatePaginationFromResponse = <T>(
   }
 }
 
+const canceledMessage = '请求已取消'
+
+export class DebouncedCanceledError extends Error {
+  readonly name = 'DebouncedCanceledError'
+  readonly canceled = true
+
+  constructor() {
+    super(canceledMessage)
+  }
+}
+
+/** 兼容跨窗口、请求层取消标志以及旧版防抖抛出的普通 Error。 */
+export function isDebouncedCanceledError(err: unknown): boolean {
+  if (err instanceof DebouncedCanceledError) return true
+  if (!err || typeof err !== 'object') return false
+  return (
+    ('canceled' in err && err.canceled === true) ||
+    ('name' in err && err.name === 'DebouncedCanceledError') ||
+    (err instanceof Error && err.message === canceledMessage)
+  )
+}
+
 /**
  * 创建智能防抖函数 - 支持取消和立即执行
  */
@@ -209,10 +231,9 @@ export const createSmartDebounce = <T extends (...args: any[]) => Promise<any>>(
   let activeReject: ((reason: unknown) => void) | null = null
   let generation = 0
 
-  const cancelReason = () => new Error('请求已取消')
   const rejectPending = () => {
     const reject = lastReject || activeReject
-    reject?.(cancelReason())
+    reject?.(new DebouncedCanceledError())
     lastResolve = null
     lastReject = null
     activeReject = null

@@ -38,9 +38,16 @@
       <ArtTable
         ref="tableRef"
         :loading="loading"
-        :data="data as any[]"
+        :data="data as CrudRow[]"
+        :error-message="error?.message"
+        @retry="refreshData"
+        :has-active-filters="searched"
+        @reset-filters="handleResetSearch"
         :columns="columns"
-        :pagination="pagination"
+        :pagination="paginationMobile"
+        :pagination-options="
+          paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+        "
         :empty-text="emptyText"
         @selection-change="onSelectionChange"
         @pagination:size-change="handleSizeChange"
@@ -64,10 +71,10 @@
 
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { h, ref, nextTick } from 'vue'
+  import { h, ref, nextTick, watch, computed, onActivated } from 'vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtDictTag from '@/components/core/base/art-dict-tag/index.vue'
-  import { useTable } from '@/hooks/core/useTable'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import { fetchNoticePage, fetchSaveNotice, fetchRemoveNotice } from '@/api/system-manage'
   import NoticeDialog from './modules/notice-dialog.vue'
   import ReadRecordDialog from './modules/read-record-dialog.vue'
@@ -79,6 +86,13 @@
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'Notice' })
+
+  type NoticeRow = CrudRow & {
+    category: string
+    isTop: number
+    allVisible: number
+    releaseTime?: string
+  }
 
   const { t } = useI18n()
 
@@ -145,146 +159,178 @@
     data,
     loading,
     pagination,
+    paginationMobile,
+    error,
+    searchParams,
+    refreshCreate,
+    refreshRemove,
+    refreshUpdate,
     handleSizeChange,
     handleCurrentChange,
     refreshData,
     fetchData,
     replaceSearchParams,
     resetSearchParams
-  } = useTable({
-    core: {
-      apiFn: fetchNoticePage,
-      apiParams: { pageNum: 1, pageSize: 20 },
-      paginationKey: { current: 'pageNum', size: 'pageSize' },
-      columnsFactory: () => [
-        { type: 'selection', width: 40, fixed: 'left' },
-        { type: 'index', width: 52, fixed: 'left', label: t('pages.system.notice.colIndex') },
-        {
-          prop: 'title',
-          label: t('pages.system.notice.colTitle'),
-          minWidth: 128,
-          fixed: 'left',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'category',
-          label: t('pages.system.notice.colCategory'),
-          width: 74,
-          showOverflowTooltip: false,
-          // 字典运行时驱动标签渲染
-          formatter: (row: any) =>
-            h(ArtDictTag, { code: DICT_CODE.NOTICE_CATEGORY, value: row.category })
-        },
-        {
-          prop: 'isTop',
-          label: t('pages.system.notice.colTop'),
-          width: 66,
-          showOverflowTooltip: false,
-          formatter: (row: any) =>
-            row.isTop === 1
-              ? h(ElTag, { type: 'danger' }, () => t('pages.system.notice.colTop'))
-              : h(ElTag, { type: 'info' }, () => t('pages.system.notice.tagNormal'))
-        },
-        {
-          prop: 'allVisible',
-          label: t('pages.system.notice.colScope'),
-          width: 80,
-          showOverflowTooltip: false,
-          formatter: (row: any) =>
-            row.allVisible === 0
-              ? h(ElTag, { type: 'warning' }, () => t('pages.system.notice.scopeCustom'))
-              : h(ElTag, { type: 'success' }, () => t('pages.system.notice.scopeAll'))
-        },
-        {
-          prop: 'viewUv',
-          label: t('pages.system.notice.colViewUv'),
-          width: 82,
-          align: 'right',
-          className: 'tabular-nums'
-        },
-        {
-          prop: 'viewPv',
-          label: t('pages.system.notice.colViewPv'),
-          width: 82,
-          align: 'right',
-          className: 'tabular-nums'
-        },
-        {
-          prop: 'releaseTime',
-          label: t('pages.system.notice.colReleaseTime'),
-          width: 148,
-          className: 'tabular-nums',
-          formatter: (row: any) => formatTableTime(row.releaseTime)
-        },
-        {
-          prop: 'operation',
-          label: t('pages.system.notice.colOperation'),
-          width: 202,
-          fixed: 'right',
-          // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
-          formatter: (row: any) =>
-            h('div', [
-              hasPerm('sys:notice:manage')
-                ? h(
-                    ElButton,
-                    {
-                      'data-gate-action': 'edit',
-                      size: 'small',
-                      link: true,
-                      type: 'primary',
-                      onClick: () => showDialog('edit', row)
-                    },
-                    () => [
-                      h(ArtSvgIcon, { icon: 'ri:edit-line', class: 'btn-icon' }),
-                      t('common.edit')
-                    ]
-                  )
-                : null,
-              hasPerm('sys:notice:manage')
-                ? h(
-                    ElButton,
-                    {
-                      'data-gate-action': 'query',
-                      size: 'small',
-                      link: true,
-                      type: 'primary',
-                      onClick: () => showRead(row)
-                    },
-                    () => [
-                      h(ArtSvgIcon, { icon: 'ri:eye-line', class: 'btn-icon' }),
-                      t('pages.system.notice.readRecord')
-                    ]
-                  )
-                : null,
-              hasPerm('sys:notice:manage')
-                ? h(
-                    ElButton,
-                    {
-                      'data-gate-action': 'delete',
-                      size: 'small',
-                      link: true,
-                      type: 'danger',
-                      onClick: () => deleteRow(row)
-                    },
-                    () => [
-                      h(ArtSvgIcon, { icon: 'ri:delete-bin-line', class: 'btn-icon' }),
-                      t('common.delete')
-                    ]
-                  )
-                : null
-            ])
-        }
-      ]
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      title,
+      category,
+      beginTime,
+      endTime
+    }: {
+      pageNum: number
+      pageSize: number
+      title?: string
+      category?: string
+      beginTime?: string
+      endTime?: string
+    }) => {
+      const page = await fetchNoticePage({ pageNum, pageSize, title, category, beginTime, endTime })
+      return { pageNumber: pageNum, ...page }
     },
-    transform: {
-      responseAdapter: (resp: any) => ({
-        records: resp?.records ?? [],
-        total: resp?.totalRow ?? 0,
-        current: resp?.pageNumber ?? 1,
-        size: resp?.pageSize ?? 20
-      })
-    }
+    persistKey: 'sys:notice',
+    urlSync: true,
+    shortcuts: true,
+    apiParams: { pageNum: 1, pageSize: 20 },
+    columnsFactory: () => [
+      { type: 'selection', width: 40, fixed: 'left' },
+      { type: 'index', width: 52, fixed: 'left', label: t('pages.system.notice.colIndex') },
+      {
+        prop: 'title',
+        label: t('pages.system.notice.colTitle'),
+        minWidth: 128,
+        fixed: 'left',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'category',
+        label: t('pages.system.notice.colCategory'),
+        width: 74,
+        showOverflowTooltip: false,
+        // 字典运行时驱动标签渲染
+        formatter: (row: NoticeRow) =>
+          h(ArtDictTag, { code: DICT_CODE.NOTICE_CATEGORY, value: row.category })
+      },
+      {
+        prop: 'isTop',
+        label: t('pages.system.notice.colTop'),
+        width: 66,
+        showOverflowTooltip: false,
+        formatter: (row: NoticeRow) =>
+          row.isTop === 1
+            ? h(ElTag, { type: 'danger' }, () => t('pages.system.notice.colTop'))
+            : h(ElTag, { type: 'info' }, () => t('pages.system.notice.tagNormal'))
+      },
+      {
+        prop: 'allVisible',
+        label: t('pages.system.notice.colScope'),
+        width: 80,
+        showOverflowTooltip: false,
+        formatter: (row: NoticeRow) =>
+          row.allVisible === 0
+            ? h(ElTag, { type: 'warning' }, () => t('pages.system.notice.scopeCustom'))
+            : h(ElTag, { type: 'success' }, () => t('pages.system.notice.scopeAll'))
+      },
+      {
+        prop: 'viewUv',
+        label: t('pages.system.notice.colViewUv'),
+        width: 82,
+        align: 'right',
+        className: 'tabular-nums'
+      },
+      {
+        prop: 'viewPv',
+        label: t('pages.system.notice.colViewPv'),
+        width: 82,
+        align: 'right',
+        className: 'tabular-nums'
+      },
+      {
+        prop: 'releaseTime',
+        label: t('pages.system.notice.colReleaseTime'),
+        width: 148,
+        className: 'tabular-nums',
+        formatter: (row: NoticeRow) => formatTableTime(row.releaseTime)
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.notice.colOperation'),
+        width: 202,
+        fixed: 'right',
+        // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
+        formatter: (row: NoticeRow) =>
+          h('div', [
+            hasPerm('sys:notice:manage')
+              ? h(
+                  ElButton,
+                  {
+                    'data-gate-action': 'edit',
+                    size: 'small',
+                    link: true,
+                    type: 'primary',
+                    onClick: () => showDialog('edit', row)
+                  },
+                  () => [
+                    h(ArtSvgIcon, { icon: 'ri:edit-line', class: 'btn-icon' }),
+                    t('common.edit')
+                  ]
+                )
+              : null,
+            hasPerm('sys:notice:manage')
+              ? h(
+                  ElButton,
+                  {
+                    'data-gate-action': 'query',
+                    size: 'small',
+                    link: true,
+                    type: 'primary',
+                    onClick: () => showRead(row)
+                  },
+                  () => [
+                    h(ArtSvgIcon, { icon: 'ri:eye-line', class: 'btn-icon' }),
+                    t('pages.system.notice.readRecord')
+                  ]
+                )
+              : null,
+            hasPerm('sys:notice:manage')
+              ? h(
+                  ElButton,
+                  {
+                    'data-gate-action': 'delete',
+                    size: 'small',
+                    link: true,
+                    type: 'danger',
+                    onClick: () => deleteRow(row)
+                  },
+                  () => [
+                    h(ArtSvgIcon, { icon: 'ri:delete-bin-line', class: 'btn-icon' }),
+                    t('common.delete')
+                  ]
+                )
+              : null
+          ])
+      }
+    ]
   })
+  watch(
+    () =>
+      [
+        searchParams.title,
+        searchParams.category,
+        searchParams.beginTime,
+        searchParams.endTime
+      ] as const,
+    ([title, category, beginTime, endTime]) => {
+      searchForm.value = {
+        title: title ?? '',
+        category,
+        timeRange: beginTime && endTime ? [beginTime, endTime] : undefined
+      }
+    },
+    { immediate: true }
+  )
 
   const showDialog = (type: DialogType, row?: Record<string, any>): void => {
     dialogType.value = type
@@ -336,7 +382,7 @@
         ElMessage.success(t('pages.system.notice.deleteSuccess'))
         selectedRows.value = []
         tableRef.value?.elTableRef?.clearSelection()
-        refreshData()
+        await refreshRemove()
       })
       .catch(() => {})
   }
@@ -360,7 +406,7 @@
         ElMessage.success(t('pages.system.notice.deleteSuccess'))
         selectedRows.value = []
         tableRef.value?.elTableRef?.clearSelection()
-        refreshData()
+        await refreshRemove()
       })
       .catch(() => {})
   }
@@ -371,7 +417,7 @@
       await fetchSaveNotice(form)
       dialogVisible.value = false
       ElMessage.success(t('pages.system.notice.saveSuccess'))
-      await refreshData()
+      await (dialogType.value === 'add' ? refreshCreate() : refreshUpdate())
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {

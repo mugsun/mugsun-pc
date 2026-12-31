@@ -8,6 +8,7 @@ import {
   ref,
   type App,
   type Component,
+  type Ref,
   type ComponentPublicInstance
 } from 'vue'
 import { createI18n } from 'vue-i18n'
@@ -38,6 +39,10 @@ const api = vi.hoisted(() => ({
   fetchGisLayerDetail: vi.fn(),
   fetchGisLayerList: vi.fn(async () => []),
   fetchGisSpatialStatus: vi.fn(),
+  fetchGisSpatialBbox: vi.fn(),
+  fetchGisAnalyze: vi.fn(),
+  fetchTrackAppPage: vi.fn(),
+  fetchTrackGeo: vi.fn(),
   fetchGisStatus: vi.fn(async () => ({
     enabled: true,
     providers: [{ provider: 'tianditu', enabled: true, configured: true }]
@@ -46,6 +51,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/api/cache', () => api)
 vi.mock('@/utils/ui/confirmDanger', () => api)
 vi.mock('@/api/track', () => api)
+vi.mock('@/modules/flags', () => ({ isTrackRuntimeOn: () => true }))
 vi.mock('../../../modules/gis/api', () => api)
 vi.mock('@/api/user', () => ({ fetchUserPage: vi.fn() }))
 vi.mock('@/utils/http/error', () => ({ isNetworkError: () => false }))
@@ -84,15 +90,17 @@ vi.mock('@/gis/olOverlay', () => ({
     list: () => [],
     exportAll: () => [],
     set: vi.fn(),
+    fit: vi.fn(),
     setCluster: vi.fn(),
     destroy: vi.fn()
   }),
-  collectionToSketch: () => []
+  collectionToSketch: (result?: { features?: unknown[] }) => result?.features ?? []
 }))
 const setView = vi.fn()
 vi.mock('@/gis/olMap', () => ({
   OL_ROLE_SKETCH: 'sketch',
   createOlMap: () => ({ on: vi.fn(), setTarget: vi.fn(), updateSize: vi.fn() }),
+  readOlExtentLonLat: () => ({ minLon: 100, minLat: 30, maxLon: 120, maxLat: 40 }),
   readOlView: () => ({ center: [112, 35], zoom: 8 }),
   setOlView: setView,
   applyOlBasemap: vi.fn()
@@ -504,6 +512,17 @@ describe.skipIf(!loadTrack)('用户时间线', () => {
 })
 
 interface Workspace {
+  query: {
+    queryLayerId: Ref<string>
+    queryBusy: Ref<boolean>
+    queryHint: Ref<string>
+    querySkipped: Ref<number>
+    runQueryBbox: Action
+    bufferSelected: Action
+  }
+  runtime: { overlays: { set: ReturnType<typeof vi.fn>; fit: ReturnType<typeof vi.fn> } }
+  selectedId?: string
+  trackHeatOn: boolean
   mapReady: boolean
   sceneName: string
   loadedSceneId?: string
@@ -538,6 +557,121 @@ async function workspace(cached = false) {
   expect(await vm.onSelectScene('1')).toBe(true)
   return vm
 }
+describe.skipIf(!loadGis)('GIS 空间操作归属', () => {
+  const result = { features: [point('hit')], count: 1, engine: 'test', skipped: 2 }
+  async function switchScene(vm: Workspace) {
+    const original = vm.runtime.overlays
+    api.fetchGisSceneDetail.mockResolvedValueOnce(scene('2'))
+    const opening = vm.onSelectScene('2')
+    expect(vm.query.queryBusy.value).toBe(false)
+    expect(await opening).toBe(true)
+    expect(vm.runtime.overlays).not.toBe(original)
+    return vm.runtime.overlays
+  }
+
+  it('范围与缓冲区返回时已是 B 场景，不添加临时层、不移动视区、不改提示', async () => {
+    const vm = await workspace()
+    const bbox = deferred()
+    const buffer = deferred()
+    api.fetchGisSpatialBbox.mockReturnValueOnce(bbox.promise)
+    api.fetchGisAnalyze.mockReturnValueOnce(buffer.promise)
+    vm.query.queryLayerId.value = '1'
+    vm.selectedId = '1'
+    const first = vm.query.runQueryBbox()
+    const second = vm.query.bufferSelected()
+    expect(api.fetchGisSpatialBbox).toHaveBeenCalledOnce()
+    expect(api.fetchGisAnalyze).toHaveBeenCalledOnce()
+    expect(vm.query.queryBusy.value).toBe(true)
+    const target = await switchScene(vm)
+    vm.query.queryHint.value = 'B'
+    bbox.resolve(result)
+    buffer.resolve({ collection: result })
+    await Promise.all([first, second])
+    expect(target.set).not.toHaveBeenCalled()
+    expect(target.fit).not.toHaveBeenCalled()
+    expect(vm.query.queryHint.value).toBe('B')
+    expect(vm.query.querySkipped.value).toBe(0)
+  })
+  it('旧请求失败和 finally 不影响 B 的新查询，新结果仍可绘制并定位', async () => {
+    const vm = await workspace()
+    const slow = deferred()
+    const recent = deferred()
+    api.fetchGisSpatialBbox.mockReturnValueOnce(slow.promise).mockReturnValueOnce(recent.promise)
+    vm.query.queryLayerId.value = '1'
+    const old = vm.query.runQueryBbox()
+    const target = await switchScene(vm)
+    vm.query.queryLayerId.value = '2'
+    const fresh = vm.query.runQueryBbox()
+    slow.reject(new Error('A'))
+    await old
+    expect(vm.query.queryBusy.value).toBe(true)
+    expect(vm.query.queryHint.value).toBe('')
+    recent.resolve(result)
+    await fresh
+    expect(vm.query.queryBusy.value).toBe(false)
+    expect(vm.query.queryHint.value).toContain('test')
+    expect(target.set).toHaveBeenCalledOnce()
+    expect(target.fit).toHaveBeenCalledExactlyOnceWith('ov-spatial-query')
+    vm.selectedId = '2'
+    api.fetchGisAnalyze.mockResolvedValueOnce({ collection: result })
+    await vm.query.bufferSelected()
+    expect(target.fit).toHaveBeenLastCalledWith('ov-buffer-tmp')
+  })
+  it('同一场景的新查询未完成时，旧结果也不能绘制或释放 busy', async () => {
+    const vm = await workspace()
+    const slow = deferred()
+    const recent = deferred()
+    api.fetchGisSpatialBbox.mockReturnValueOnce(slow.promise).mockReturnValueOnce(recent.promise)
+    vm.query.queryLayerId.value = '1'
+    const first = vm.query.runQueryBbox()
+    const second = vm.query.runQueryBbox()
+    slow.resolve(result)
+    await first
+    expect(vm.runtime.overlays.set).not.toHaveBeenCalled()
+    expect(vm.query.queryBusy.value).toBe(true)
+    recent.resolve(result)
+    await second
+    expect(vm.query.queryBusy.value).toBe(false)
+    expect(vm.runtime.overlays.set).toHaveBeenCalledOnce()
+  })
+  it('缓存失活即释放 busy，迟到查询不得更改提示和视区', async () => {
+    const vm = await workspace(true)
+    const slow = deferred()
+    api.fetchGisSpatialBbox.mockReturnValueOnce(slow.promise)
+    vm.query.queryLayerId.value = '1'
+    const pending = vm.query.runQueryBbox()
+    expect(vm.query.queryBusy.value).toBe(true)
+    visible.value = false
+    await nextTick()
+    expect(vm.query.queryBusy.value).toBe(false)
+    vm.query.queryHint.value = 'inactive'
+    slow.resolve(result)
+    await pending
+    expect(vm.query.queryHint.value).toBe('inactive')
+    expect(vm.runtime.overlays.set).not.toHaveBeenCalled()
+    expect(vm.runtime.overlays.fit).not.toHaveBeenCalled()
+  })
+  it.skipIf(!loadTrack)('热力图的地理数据迟到不能打开 B 的图层或移动视区', async () => {
+    const vm = await workspace()
+    const slow = deferred()
+    const geo = { points: [{ lon: 110, lat: 35 }] }
+    api.fetchTrackAppPage.mockResolvedValue({ records: [{ appKey: 'demo' }] })
+    api.fetchTrackGeo.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(geo)
+    vm.onMoreTool('trackHeat')
+    await vi.waitFor(() => expect(api.fetchTrackGeo).toHaveBeenCalledOnce())
+    const target = await switchScene(vm)
+    slow.resolve(geo)
+    await nextTick()
+    expect(vm.trackHeatOn).toBe(false)
+    expect(target.set).not.toHaveBeenCalled()
+    expect(target.fit).not.toHaveBeenCalled()
+    vm.onMoreTool('trackHeat')
+    await vi.waitFor(() => expect(vm.trackHeatOn).toBe(true))
+    expect(target.set).toHaveBeenCalledOnce()
+    expect(target.fit).toHaveBeenCalledOnce()
+  })
+})
+
 describe.skipIf(!loadGis)('GIS 编辑文档', () => {
   it('深链打开后新建并编辑，缓存返回即使携带旧链接也保留身份和历史，允许新导航', async () => {
     route.query = { sceneId: '1', tab: 'map' }

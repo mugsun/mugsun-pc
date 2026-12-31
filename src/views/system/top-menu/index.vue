@@ -5,19 +5,20 @@
       :items="searchItems"
       :span="6"
       :button-left-limit="0"
-      @search="load"
+      @search="handleSearch"
       @reset="resetSearch"
     />
     <ElCard class="art-table-card">
       <ArtTableHeader
+        v-model:columns="columnChecks"
         :loading="loading"
-        layout="refresh,size,fullscreen,settings"
+        layout="refresh,size,fullscreen,columns,settings"
         class="tm-header"
-        @refresh="load"
+        @refresh="refreshData"
       >
         <template #left>
           <ElButton
-            data-gate-action="edit"
+            data-gate-action="create"
             v-perm="'sys:top-menu:save'"
             type="primary"
             @click="openEdit()"
@@ -27,108 +28,63 @@
           >
         </template>
       </ArtTableHeader>
-      <div class="tm-table-wrap">
-        <ElTable
-          v-loading="loading"
-          :data="rows"
-          height="100%"
-          :border="isBorder"
-          :stripe="isZebra"
-          :size="tableSize"
-          :header-cell-style="headerCellStyle"
-        >
-          <ElTableColumn
-            type="index"
-            width="64"
-            :fixed="narrow ? false : 'left'"
-            :label="$t('table.column.index')"
+      <ArtTable
+        :data="rows as CrudRow[]"
+        :loading="loading"
+        :columns="columns"
+        :pagination="paginationMobile"
+        :empty-text="$t('pages.system.topMenu.empty')"
+        :error-message="error?.message"
+        :has-active-filters="!!searchParams.name"
+        @retry="refreshData"
+        @reset-filters="resetSearch"
+        @pagination:size-change="handleSizeChange"
+        @pagination:current-change="handleCurrentChange"
+      >
+        <template #path="{ row }">{{ row.path || '—' }}</template>
+        <template #isMain="{ row }">
+          <ElSwitch
+            :model-value="row.isMain === 1"
+            :disabled="!canSave"
+            :before-change="() => setHome(row)"
           />
-          <ElTableColumn
-            prop="name"
-            :label="$t('pages.system.topMenu.name')"
-            min-width="150"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="code"
-            :label="$t('pages.system.topMenu.code')"
-            min-width="148"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="path"
-            :label="$t('pages.system.topMenu.path')"
-            min-width="200"
-            class-name="font-mono-code"
-            show-overflow-tooltip
+        </template>
+        <template #operation="{ row }">
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:top-menu:grant'"
+            link
+            type="primary"
+            @click="openGrant(row)"
+            ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
+              $t('pages.system.topMenu.grant')
+            }}</ElButton
           >
-            <template #default="{ row }">{{ row.path || '—' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="sort"
-            :label="$t('pages.system.topMenu.sort')"
-            width="84"
-            align="right"
-            class-name="tabular-nums"
-          />
-          <ElTableColumn :label="$t('pages.system.topMenu.home')" width="96" align="center">
-            <template #default="{ row }">
-              <ElSwitch
-                :model-value="row.isMain === 1"
-                :disabled="!canSave"
-                :before-change="() => setHome(row)"
-              />
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('table.column.operation')"
-            width="248"
-            :fixed="narrow ? false : 'right'"
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:top-menu:save'"
+            link
+            type="primary"
+            @click="openEdit(row)"
+            ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{ $t('common.edit') }}</ElButton
           >
-            <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:top-menu:grant'"
-                link
-                type="primary"
-                @click="openGrant(row)"
-                ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
-                  $t('pages.system.topMenu.grant')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:top-menu:save'"
-                link
-                type="primary"
-                @click="openEdit(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('common.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:top-menu:remove'"
-                link
-                type="danger"
-                @click="removeRow(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.topMenu.delete')
-                }}</ElButton
-              >
-            </template>
-          </ElTableColumn>
-          <template #empty>
-            <span>{{ $t('pages.system.topMenu.empty') }}</span>
-          </template>
-        </ElTable>
-      </div>
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:top-menu:remove'"
+            link
+            type="danger"
+            @click="removeRow(row)"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.topMenu.delete')
+            }}</ElButton
+          >
+        </template>
+      </ArtTable>
     </ElCard>
 
     <ElDialog
       v-model="editVisible"
+      :before-close="beforeClose"
       :title="form.id ? $t('pages.system.topMenu.edit') : $t('pages.system.topMenu.add')"
       width="min(480px, 94vw)"
       align-center
@@ -200,6 +156,7 @@
 
     <ElDialog
       v-model="grantVisible"
+      :before-close="beforeGrantClose"
       :title="grantTitle"
       width="min(560px, 94vw)"
       align-center
@@ -272,7 +229,7 @@
       </div>
       <template #footer>
         <div class="dialog-footer">
-          <ElButton data-gate-ignore="shell" @click="grantVisible = false">{{
+          <ElButton data-gate-ignore="shell" @click="cancelGrant">{{
             $t('common.cancel')
           }}</ElButton>
           <ElButton
@@ -290,15 +247,18 @@
 </template>
 
 <script setup lang="ts">
-  import { useGrantEditor } from '@/views/system/role/modules/role-permission-dialog.vue'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import type { ColumnOption } from '@/types/component'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import {
+    useGrantEditor,
+    useGrantDirtyGuard
+  } from '@/views/system/role/modules/role-permission-dialog.vue'
   import type { FormInstance } from 'element-plus'
-  import { computed, nextTick, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
-  import { storeToRefs } from 'pinia'
-  import { useWindowSize } from '@vueuse/core'
+  import { computed, nextTick, onDeactivated, reactive, ref, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import { useTableStore } from '@/store/modules/table'
   import IconSelector from '@/views/system/menu/modules/icon-selector.vue'
   import {
     fetchGrantTopMenu,
@@ -314,17 +274,9 @@
   defineOptions({ name: 'TopMenu' })
 
   const { t } = useI18n()
-  const { width: winWidth } = useWindowSize()
-  const narrow = computed(() => winWidth.value <= 768)
-  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
-  const headerCellStyle = computed(() => ({
-    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
-  }))
   const topMenuStore = useTopMenuStore()
   const canSave = computed(() => hasPerm('sys:top-menu:save'))
-  const loading = ref(false)
   const saving = ref(false)
-  const rows = ref<any[]>([])
   const searchForm = ref({ name: '' })
   const searchItems = computed(() => [
     {
@@ -335,9 +287,23 @@
     }
   ])
 
-  const editVisible = ref(false)
+  const editOpen = ref(false)
   const formRef = ref<FormInstance>()
   const form = reactive({ id: '', name: '', code: '', icon: '', path: '', sort: 0 })
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: editOpen
+  })
+  // 表单提交由业务逻辑关闭，取消与弹窗关闭按钮共用放弃确认。
+  const editVisible = computed({
+    get: () => editOpen.value,
+    set: (visible) => {
+      if (visible) editOpen.value = true
+      else
+        void beforeClose(() => {
+          editOpen.value = false
+        })
+    }
+  })
   const grantVisible = ref(false)
   const grantName = ref('')
   const linkNodes = ref(false)
@@ -368,6 +334,7 @@
       return treeRef.value.getCheckedKeys(false).map(String)
     }
   )
+  const { beforeGrantClose, cancelGrant } = useGrantDirtyGuard(grantVisible, changes, generation)
   watch(
     grantVisible,
     (visible) => {
@@ -403,23 +370,95 @@
     treeRef.value?.filter(val)
   })
 
-  const load = async () => {
-    loading.value = true
-    try {
-      const page = await fetchTopMenuPage({
-        pageNum: 1,
-        pageSize: 50,
-        name: searchForm.value.name || undefined
-      })
-      rows.value = page?.records || []
-    } finally {
-      loading.value = false
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'index', label: t('table.column.index'), width: 64, fixed: 'left' },
+    {
+      prop: 'name',
+      label: t('pages.system.topMenu.name'),
+      minWidth: 150,
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'code',
+      label: t('pages.system.topMenu.code'),
+      minWidth: 148,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'path',
+      label: t('pages.system.topMenu.path'),
+      minWidth: 200,
+      className: 'font-mono-code',
+      showOverflowTooltip: true,
+      useSlot: true
+    },
+    {
+      prop: 'sort',
+      label: t('pages.system.topMenu.sort'),
+      width: 84,
+      align: 'right',
+      className: 'tabular-nums'
+    },
+    {
+      prop: 'isMain',
+      label: t('pages.system.topMenu.home'),
+      width: 96,
+      align: 'center',
+      useSlot: true
+    },
+    {
+      prop: 'operation',
+      label: t('table.column.operation'),
+      width: 248,
+      fixed: 'right',
+      useSlot: true
     }
+  ]
+
+  const {
+    data: rows,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshData,
+    refreshCreate,
+    refreshUpdate,
+    refreshRemove
+  } = useCrud({
+    listApi: fetchTopMenuPage,
+    apiParams: { pageNum: 1, pageSize: 50 },
+    urlSync: true,
+    persistKey: 'sys:top-menu',
+    shortcuts: true,
+    columnsFactory
+  })
+
+  watch(
+    () => searchParams.name,
+    (name) => {
+      searchForm.value.name = typeof name === 'string' ? name : ''
+    },
+    { immediate: true }
+  )
+
+  function handleSearch() {
+    replaceSearchParams({ name: searchForm.value.name || undefined })
+    return fetchData()
   }
 
-  const resetSearch = () => {
+  function resetSearch() {
     searchForm.value.name = ''
-    load()
+    return resetSearchParams()
   }
 
   const openEdit = (row?: any) => {
@@ -429,7 +468,8 @@
     form.icon = row?.icon || ''
     form.path = row?.path || ''
     form.sort = row?.sort ?? 0
-    editVisible.value = true
+    markClean()
+    editOpen.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
 
@@ -445,8 +485,8 @@
         path: form.path.trim(),
         sort: form.sort
       })
-      editVisible.value = false
-      await load()
+      editOpen.value = false
+      await (form.id ? refreshUpdate() : refreshCreate())
       await topMenuStore.load()
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
@@ -462,7 +502,7 @@
     }
     try {
       await fetchTopMenuHome(String(row.id))
-      await load()
+      await refreshData()
       await topMenuStore.load()
       return true
     } catch {
@@ -485,7 +525,7 @@
     } catch {
       return
     }
-    await load()
+    await refreshRemove().catch(() => undefined)
     await topMenuStore.load()
   }
 
@@ -535,8 +575,6 @@
       await topMenuStore.load()
     }
   }
-
-  onMounted(load)
 </script>
 
 <style scoped>
@@ -548,11 +586,6 @@
   .tm-header {
     flex-shrink: 0;
     margin-bottom: 12px;
-  }
-
-  .tm-table-wrap {
-    flex: 1;
-    min-height: 0;
   }
 
   .grant-panel-header {

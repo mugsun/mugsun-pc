@@ -2,6 +2,7 @@
 <template>
   <ElDialog
     v-model="dialogVisible"
+    :before-close="beforeClose"
     :title="type === 'add' ? $t('pages.system.menu.addMenu') : $t('pages.system.menu.editMenu')"
     width="min(680px, 94vw)"
     align-center
@@ -118,7 +119,7 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="handleSubmit">{{
@@ -130,6 +131,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
   import IconSelector from './icon-selector.vue'
@@ -221,6 +223,14 @@
     ]
   }))
 
+  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+    enabled: dialogVisible
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
+
   watch(
     () => [props.visible, props.menuData],
     ([visible]) => {
@@ -241,6 +251,7 @@
           isExternal: d.isExternal ?? 0,
           isPublic: d.isPublic ?? 0
         })
+        markClean()
         nextTick(() => formRef.value?.clearValidate())
       }
     },

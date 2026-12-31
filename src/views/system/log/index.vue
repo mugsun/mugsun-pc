@@ -29,7 +29,7 @@
         :loading="loading"
         :error-message="error?.message || ''"
         :has-active-filters="hasActiveFilters"
-        :data="data as any[]"
+        :data="data as CrudRow[]"
         :columns="columns"
         :pagination="pagination"
         @retry="refreshData"
@@ -78,10 +78,9 @@
         width="min(640px, 94vw)"
         align-center
         destroy-on-close
-        @closed="current = {}"
         :close-on-click-modal="false"
       >
-        <ElDescriptions :column="1" border label-width="96px" class="log-desc">
+        <ElDescriptions v-if="current" :column="1" border label-width="96px" class="log-desc">
           <ElDescriptionsItem :label="$t('pages.system.log.fieldTitle')">
             {{ current.title || '—' }}
           </ElDescriptionsItem>
@@ -118,41 +117,10 @@
             <span class="tabular-nums">{{ formatTableTime(current.createTime) }}</span>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="$t('pages.system.log.fieldParams')">
-            <div class="log-code-block">
-              <pre class="art-code-pre log-code-pre" :class="{ 'has-copy': !!current.params }">{{
-                formatJsonBlock(current.params)
-              }}</pre>
-              <ElButton
-                v-if="current.params"
-                data-gate-action="query"
-                link
-                type="primary"
-                size="small"
-                class="log-copy-btn"
-                @click="copyPayload(current.params)"
-                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-                  $t('common.copy')
-                }}</ElButton
-              >
-            </div>
+            <LogPayloadViewer :value="current.params" />
           </ElDescriptionsItem>
           <ElDescriptionsItem v-if="current.errorMsg" :label="$t('pages.system.log.fieldError')">
-            <div class="log-code-block">
-              <pre class="art-code-pre art-code-pre--error log-code-pre has-copy">{{
-                current.errorMsg
-              }}</pre>
-              <ElButton
-                data-gate-action="query"
-                link
-                type="primary"
-                size="small"
-                class="log-copy-btn"
-                @click="copyPayload(current.errorMsg)"
-                ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-                  $t('common.copy')
-                }}</ElButton
-              >
-            </div>
+            <LogPayloadViewer :value="current.errorMsg" kind="stack" />
           </ElDescriptionsItem>
         </ElDescriptions>
       </ElDialog>
@@ -161,12 +129,19 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, h, onDeactivated, ref } from 'vue'
-  import { useClipboard } from '@vueuse/core'
+  import { computed, h, onBeforeUnmount, onDeactivated, ref } from 'vue'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
-  import { useTable } from '@/hooks/core/useTable'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import {
+    useLogPage,
+    logListOptions,
+    bindLogFilters,
+    rangeQuery,
+    readLogRange
+  } from './shared/useLogPage'
+  import LogPayloadViewer from './shared/LogPayloadViewer.vue'
   import { fetchOperLogPage, fetchOperLogVerify } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
   import { ElMessage, ElTag } from 'element-plus'
@@ -175,13 +150,34 @@
   defineOptions({ name: 'OperLog' })
 
   const { t } = useI18n()
-  const { copy } = useClipboard({ legacy: true })
+  interface LogDetail {
+    id: string | number
+    title?: string
+    method?: string
+    operator?: string
+    operatorName?: string
+    requestMethod?: string
+    requestUri?: string
+    ip?: string
+    duration?: number
+    status?: number
+    createTime?: string
+    params?: string
+    errorMsg?: string
+  }
+  const filterFields = ['title', 'operator', 'status']
+  const { timeItem, detailVisible, detail: current, openDetail } = useLogPage<LogDetail>()
 
-  const detailVisible = ref(false)
-  const current = ref<Record<string, any>>({})
   const verifyVisible = ref(false)
   const verifyLoading = ref(false)
-  const verifyResult = ref<Record<string, any>>({})
+  let verifyGeneration = 0
+  const verifyResult = ref<{
+    valid?: boolean
+    message?: string
+    tamperedId?: string | number
+    reason?: string
+    verifiedBefore?: number
+  }>({})
 
   // ===== 查询栏 =====
   const searchForm = ref({
@@ -216,19 +212,7 @@
         ]
       }
     },
-    {
-      key: 'timeRange',
-      label: t('pages.system.log.searchTimeRange'),
-      type: 'datetimerange',
-      span: 8,
-      props: {
-        type: 'datetimerange',
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
-        startPlaceholder: t('pages.system.log.startTime'),
-        endPlaceholder: t('pages.system.log.endTime'),
-        clearable: true
-      }
-    }
+    timeItem.value
   ])
 
   const toOptionalNumber = (val: unknown): number | undefined => {
@@ -238,13 +222,11 @@
   }
 
   const syncSearchFormFromUrl = (params: Record<string, unknown>): void => {
-    const beginTime = typeof params.beginTime === 'string' ? params.beginTime : ''
-    const endTime = typeof params.endTime === 'string' ? params.endTime : ''
     searchForm.value = {
       title: typeof params.title === 'string' ? params.title : '',
       operator: typeof params.operator === 'string' ? params.operator : '',
       status: toOptionalNumber(params.status),
-      timeRange: beginTime && endTime ? [beginTime, endTime] : undefined
+      timeRange: readLogRange(params)
     }
   }
 
@@ -269,135 +251,100 @@
     handleCurrentChange,
     refreshData,
     fetchData,
+    searchParams,
     replaceSearchParams,
     resetSearchParams
-  } = useTable({
-    core: {
-      apiFn: fetchOperLogPage,
-      apiParams: { pageNum: 1, pageSize: 20 },
-      paginationKey: { current: 'pageNum', size: 'pageSize' },
-      columnsFactory: () => [
-        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
-        {
-          prop: 'title',
-          label: t('pages.system.log.fieldTitle'),
-          minWidth: 112,
-          fixed: 'left',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'requestMethod',
-          label: t('pages.system.log.colRequestMethod'),
-          width: 88,
-          showOverflowTooltip: false,
-          formatter: (row: any) => h(ArtHttpMethodTag, { method: row.requestMethod })
-        },
-        {
-          prop: 'requestUri',
-          label: t('pages.system.log.colRequestUri'),
-          minWidth: 152,
-          className: 'font-mono-code',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'operator',
-          label: t('pages.system.log.operator'),
-          width: 96,
-          showOverflowTooltip: true,
-          // 后端富化 operatorName（昵称/用户名），历史/已删用户回退原 id
-          formatter: (row: any) => row.operatorName || row.operator || '—'
-        },
-        {
-          prop: 'duration',
-          label: t('pages.system.log.colDuration'),
-          width: 96,
-          align: 'right',
-          className: 'tabular-nums'
-        },
-        {
-          prop: 'status',
-          label: t('pages.system.log.status'),
-          width: 76,
-          showOverflowTooltip: false,
-          formatter: (row: any) =>
-            row.status === 1
-              ? h(ElTag, { type: 'success', size: 'small' }, () =>
-                  t('pages.system.log.statusSuccess')
-                )
-              : h(ElTag, { type: 'danger', size: 'small' }, () => t('pages.system.log.statusFail'))
-        },
-        {
-          prop: 'createTime',
-          label: t('pages.system.log.colTime'),
-          width: 168,
-          className: 'tabular-nums',
-          formatter: (row: any) => formatTableTime(row.createTime)
-        },
-        {
-          prop: 'operation',
-          label: t('pages.system.log.colOperation'),
-          width: 88,
-          fixed: 'right',
-          formatter: (row: any) =>
-            h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })
-        }
-      ]
-    },
-    syncUrl: true,
-    hooks: {
-      onUrlSync: syncSearchFormFromUrl
-    },
-    transform: {
-      responseAdapter: (resp: any) => ({
-        records: resp?.records ?? [],
-        total: resp?.totalRow ?? 0,
-        current: resp?.pageNumber ?? 1,
-        size: resp?.pageSize ?? 20
-      })
-    }
+  } = useCrud({
+    listApi: fetchOperLogPage,
+    ...logListOptions('sys:log', filterFields),
+    columnsFactory: () => [
+      { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
+      {
+        prop: 'title',
+        label: t('pages.system.log.fieldTitle'),
+        minWidth: 112,
+        fixed: 'left',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'requestMethod',
+        label: t('pages.system.log.colRequestMethod'),
+        width: 88,
+        showOverflowTooltip: false,
+        formatter: (row: LogDetail) => h(ArtHttpMethodTag, { method: row.requestMethod })
+      },
+      {
+        prop: 'requestUri',
+        label: t('pages.system.log.colRequestUri'),
+        minWidth: 152,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'operator',
+        label: t('pages.system.log.operator'),
+        width: 96,
+        showOverflowTooltip: true,
+        // 后端富化 operatorName（昵称/用户名），历史/已删用户回退原 id
+        formatter: (row: LogDetail) => row.operatorName || row.operator || '—'
+      },
+      {
+        prop: 'duration',
+        label: t('pages.system.log.colDuration'),
+        width: 96,
+        align: 'right',
+        className: 'tabular-nums'
+      },
+      {
+        prop: 'status',
+        label: t('pages.system.log.status'),
+        width: 76,
+        showOverflowTooltip: false,
+        formatter: (row: LogDetail) =>
+          row.status === 1
+            ? h(ElTag, { type: 'success', size: 'small' }, () =>
+                t('pages.system.log.statusSuccess')
+              )
+            : h(ElTag, { type: 'danger', size: 'small' }, () => t('pages.system.log.statusFail'))
+      },
+      {
+        prop: 'createTime',
+        label: t('pages.system.log.colTime'),
+        width: 168,
+        className: 'tabular-nums',
+        formatter: (row: LogDetail) => formatTableTime(row.createTime)
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.log.colOperation'),
+        width: 88,
+        fixed: 'right',
+        formatter: (row: LogDetail) =>
+          h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })
+      }
+    ]
   })
+  bindLogFilters(searchParams, filterFields, syncSearchFormFromUrl)
+
+  const closeVerification = () => {
+    verifyGeneration++
+    verifyLoading.value = false
+    verifyVisible.value = false
+  }
 
   const closeDialogs = (): void => {
-    verifyVisible.value = false
+    closeVerification()
     detailVisible.value = false
-    current.value = {}
   }
 
-  const formatJsonBlock = (raw?: string): string => {
-    if (!raw) return '—'
-    try {
-      return JSON.stringify(JSON.parse(raw), null, 2)
-    } catch {
-      return raw
-    }
-  }
-
-  const copyPayload = async (raw: string): Promise<void> => {
-    try {
-      await copy(formatJsonBlock(raw))
-      ElMessage.success(t('common.copied'))
-    } catch {
-      ElMessage.warning(t('common.copyFailed'))
-    }
-  }
-
-  const showDetail = (row: Record<string, any>): void => {
-    closeDialogs()
-    current.value = row
-    detailVisible.value = true
+  const showDetail = (row: LogDetail) => {
+    closeVerification()
+    void openDetail(row)
   }
 
   // ===== 查询栏联动 =====
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
-    // 时间范围数组展开为 beginTime/endTime（后端 create_time 区间），其余条件原样透传
-    const { timeRange, ...rest } = params
-    const query: Record<string, any> = { ...rest, pageNum: 1, pageSize: pagination.size || 20 }
-    if (Array.isArray(timeRange) && timeRange.length === 2) {
-      query.beginTime = timeRange[0]
-      query.endTime = timeRange[1]
-    }
-    // 替换全部查询参数（防旧条件残留），回到第一页
-    replaceSearchParams(query)
+  const handleSearch = async (params: Record<string, unknown>): Promise<void> => {
+    replaceSearchParams({ ...rangeQuery(params), pageNum: 1, pageSize: pagination.size })
     await fetchData()
   }
 
@@ -414,9 +361,12 @@
   /** 审计完整性验签：全量校验（不传 limit），检出篡改精确定位首个被篡改记录 */
   const verify = async (): Promise<void> => {
     closeDialogs()
+    const mine = verifyGeneration
     verifyLoading.value = true
     try {
-      verifyResult.value = (await fetchOperLogVerify()) ?? {}
+      const result = await fetchOperLogVerify()
+      if (mine !== verifyGeneration) return
+      verifyResult.value = result ?? {}
       verifyVisible.value = true
       if (verifyResult.value.valid) {
         ElMessage.success(verifyResult.value.message || t('pages.system.log.verifyChainOk'))
@@ -424,11 +374,12 @@
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      verifyLoading.value = false
+      if (mine === verifyGeneration) verifyLoading.value = false
     }
   }
 
   onDeactivated(closeDialogs)
+  onBeforeUnmount(closeDialogs)
 </script>
 
 <style scoped>
@@ -451,30 +402,6 @@
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
-  }
-
-  .log-code-block {
-    position: relative;
-    width: 100%;
-  }
-
-  .log-code-pre {
-    max-height: 240px;
-  }
-
-  .log-code-pre.has-copy {
-    padding-right: 72px;
-  }
-
-  .log-copy-btn {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    padding: 3px 8px;
-    color: var(--art-primary-text, var(--el-color-primary));
-    background: var(--el-bg-color-overlay, var(--default-box-color));
-    border: 1px solid var(--default-border);
-    border-radius: 5px;
   }
 
   .verify-detail {

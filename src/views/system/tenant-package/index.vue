@@ -10,121 +10,83 @@
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="tpkg-toolbar">
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:tenant-package:save'"
-          type="primary"
-          @click="showCreate"
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.tenantPackage.create')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:tenant-package:remove'"
-          type="danger"
-          :disabled="!selectedRows.length"
-          plain
-          @click="removeSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.tenantPackage.deleteSelected')
-          }}</ElButton
-        >
-      </div>
+      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
+        <template #left>
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:tenant-package:save'"
+            type="primary"
+            @click="showCreate"
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.tenantPackage.create')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:tenant-package:remove'"
+            type="danger"
+            :disabled="!selectedRows.length"
+            plain
+            @click="removeSelected"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.tenantPackage.deleteSelected')
+            }}</ElButton
+          >
+        </template>
+      </ArtTableHeader>
 
-      <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
-           内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
-      <div v-loading="loading" class="tpkg-table-wrap">
-        <ElTable :data="tableData" height="100%" @selection-change="onSelectionChange">
-          <template #empty>
-            <span>{{ emptyText }}</span>
-          </template>
-          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
-          <ElTableColumn
-            type="index"
-            :label="$t('table.column.index')"
-            width="64"
-            :fixed="narrow ? false : 'left'"
-          />
-          <ElTableColumn
-            prop="name"
-            :label="$t('pages.system.tenantPackage.name')"
-            min-width="150"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            :label="$t('pages.system.tenantPackage.menuCount')"
-            width="110"
-            align="right"
-            class-name="tabular-nums"
+      <ArtTable
+        @selection-change="onSelectionChange"
+        :data="tableData as CrudRow[]"
+        :loading="loading"
+        :columns="columns"
+        :pagination="paginationMobile"
+        :empty-text="emptyText"
+        :error-message="error?.message"
+        :has-active-filters="filtering"
+        @retry="refreshData"
+        @reset-filters="handleResetSearch"
+        @pagination:size-change="handleSizeChange"
+        @pagination:current-change="handleCurrentChange"
+      >
+        <template #menuKeys="{ row }">{{ keyCount(row.menuKeys) }}</template>
+        <template #status="{ row }">
+          <ElTag :type="row.status === 1 ? 'success' : 'info'">
+            {{
+              row.status === 1
+                ? $t('pages.system.tenantPackage.enabled')
+                : $t('pages.system.tenantPackage.disabled')
+            }}
+          </ElTag>
+        </template>
+        <template #operation="{ row }">
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:tenant-package:save'"
+            link
+            type="primary"
+            @click="showEdit(row)"
+            ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+              $t('pages.system.tenantPackage.edit')
+            }}</ElButton
           >
-            <template #default="{ row }">{{ keyCount(row.menuKeys) }}</template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.tenantPackage.status')" width="92">
-            <template #default="{ row }">
-              <ElTag :type="row.status === 1 ? 'success' : 'info'">
-                {{
-                  row.status === 1
-                    ? $t('pages.system.tenantPackage.enabled')
-                    : $t('pages.system.tenantPackage.disabled')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="remark"
-            :label="$t('pages.system.tenantPackage.remark')"
-            min-width="160"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            :label="$t('pages.system.tenantPackage.actions')"
-            width="168"
-            :fixed="narrow ? false : 'right'"
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:tenant-package:remove'"
+            link
+            type="danger"
+            @click="remove(row)"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.tenantPackage.delete')
+            }}</ElButton
           >
-            <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:tenant-package:save'"
-                link
-                type="primary"
-                @click="showEdit(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.tenantPackage.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:tenant-package:remove'"
-                link
-                type="danger"
-                @click="remove(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.tenantPackage.delete')
-                }}</ElButton
-              >
-            </template>
-          </ElTableColumn>
-        </ElTable>
-      </div>
-      <div class="tpkg-pager">
-        <ElPagination
-          v-model:current-page="pageNum"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-          background
-          @current-change="loadData"
-          @size-change="handleSizeChange"
-        />
-      </div>
+        </template>
+      </ArtTable>
     </ElCard>
 
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
       :title="
         form.id
           ? $t('pages.system.tenantPackage.editTitle')
@@ -211,7 +173,7 @@
       </ElForm>
       <template #footer>
         <div class="dialog-footer">
-          <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+          <ElButton data-gate-ignore="shell" @click="handleCancel">{{
             $t('common.cancel')
           }}</ElButton>
           <ElButton
@@ -228,17 +190,10 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    computed,
-    ref,
-    reactive,
-    watch,
-    onMounted,
-    nextTick,
-    onDeactivated,
-    onBeforeUnmount
-  } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import type { ColumnOption } from '@/types/component'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { computed, ref, reactive, watch, nextTick, onDeactivated, onBeforeUnmount } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -257,8 +212,6 @@
 
   const { t, locale } = useI18n()
   const formLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '84px'))
-  const { width: winWidth } = useWindowSize()
-  const narrow = computed(() => winWidth.value <= 768)
 
   // ===== 查询栏 =====
   const searchForm = ref({
@@ -306,29 +259,23 @@
 
   const menuTree = computed(() => buildTree(asyncRoutes))
 
-  const tableData = ref<any[]>([])
-  const selectedRows = ref<any[]>([])
-  const filtering = ref(false)
-  const loading = ref(false)
-  const pageNum = ref(1)
-  const pageSize = ref(20)
-  const total = ref(0)
+  type SelectedRow = { id: string | number }
+  const selectedRows = ref<SelectedRow[]>([])
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
   const formRef = ref<FormInstance>()
   const treeRef = ref<any>()
   const treeFilter = ref('')
   const allExpanded = ref(true)
-  const checkedMenuCount = ref(0)
+  const checkedMenuKeys = ref<string[]>([])
+  const checkedMenuCount = computed(() => checkedMenuKeys.value.length)
 
   const selectedMenuCountText = computed(() =>
-    locale.value === 'en'
-      ? `${checkedMenuCount.value} selected`
-      : `已选 ${checkedMenuCount.value} 项`
+    t('common.session.selected', { count: checkedMenuCount.value })
   )
 
   const syncCheckedMenuCount = (): void => {
-    checkedMenuCount.value = treeRef.value?.getCheckedKeys(true)?.length ?? 0
+    checkedMenuKeys.value = [...(treeRef.value?.getCheckedKeys(true) ?? [])].sort()
   }
 
   const filterMenuNode = (value: string, data: Record<string, any>): boolean => {
@@ -373,6 +320,17 @@
 
   const form = reactive<Record<string, any>>({ id: null, name: '', status: 1, remark: '' })
 
+  const { markClean, beforeClose } = useFormDirtyGuard(
+    () => ({ form, menuKeys: checkedMenuKeys.value }),
+    {
+      enabled: dialogVisible
+    }
+  )
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
+
   const rules = computed<FormRules>(() => ({
     name: [
       { required: true, message: t('pages.system.tenantPackage.namePlaceholder'), trigger: 'blur' },
@@ -389,64 +347,103 @@
       : t('pages.system.tenantPackage.empty')
   )
 
-  const onSelectionChange = (rows: any[]): void => {
+  const onSelectionChange = (rows: SelectedRow[]): void => {
     selectedRows.value = rows
   }
 
-  // 查询条件以 searchForm 为唯一事实源（v-model 已同步），CRUD 刷新后过滤仍生效
-  const currentParams = (): Record<string, any> => ({
-    name: searchForm.value.name || undefined,
-    status: searchForm.value.status
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'selection', width: 48, fixed: 'left' },
+    { type: 'index', label: t('table.column.index'), width: 64, fixed: 'left' },
+    {
+      prop: 'name',
+      label: t('pages.system.tenantPackage.name'),
+      minWidth: 150,
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'menuKeys',
+      label: t('pages.system.tenantPackage.menuCount'),
+      width: 110,
+      align: 'right',
+      className: 'tabular-nums',
+      useSlot: true
+    },
+    { prop: 'status', label: t('pages.system.tenantPackage.status'), width: 92, useSlot: true },
+    {
+      prop: 'remark',
+      label: t('pages.system.tenantPackage.remark'),
+      minWidth: 160,
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'operation',
+      label: t('pages.system.tenantPackage.actions'),
+      width: 168,
+      fixed: 'right',
+      useSlot: true
+    }
+  ]
+
+  const {
+    data: tableData,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshData,
+    refreshCreate,
+    refreshUpdate,
+    refreshRemove
+  } = useCrud({
+    listApi: fetchTenantPackagePage,
+    apiParams: { pageNum: 1, pageSize: 20 },
+    urlSync: true,
+    persistKey: 'sys:tenant-package',
+    shortcuts: true,
+    columnsFactory
   })
 
-  const loadData = async (): Promise<void> => {
-    loading.value = true
-    filtering.value = Boolean(searchForm.value.name || searchForm.value.status !== undefined)
-    try {
-      selectedRows.value = []
-      const resp = await fetchTenantPackagePage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        ...currentParams()
-      })
-      tableData.value = resp?.records ?? []
-      total.value = resp?.totalRow ?? 0
-    } finally {
-      loading.value = false
-    }
+  const filtering = computed(() => !!searchParams.name || searchParams.status != null)
+  watch(
+    () => [searchParams.name, searchParams.status],
+    ([name, status]) => {
+      searchForm.value = {
+        name: typeof name === 'string' ? name : '',
+        status: status === '0' || status === 0 ? 0 : status === '1' || status === 1 ? 1 : undefined
+      }
+    },
+    { immediate: true }
+  )
+
+  const handleSearch = () => {
+    const { name, status } = searchForm.value
+    replaceSearchParams({ name: name || undefined, status })
+    return fetchData()
   }
 
-  onMounted(loadData)
-
-  // ===== 查询栏联动 =====
-  const handleSearch = async (): Promise<void> => {
-    pageNum.value = 1
-    await loadData()
-  }
-
-  const handleResetSearch = async (): Promise<void> => {
-    searchForm.value = {
-      name: '',
-      status: undefined
-    }
-    pageNum.value = 1
-    await loadData()
-  }
-
-  const handleSizeChange = (): void => {
-    pageNum.value = 1
-    void loadData()
+  const handleResetSearch = () => {
+    searchForm.value = { name: '', status: undefined }
+    return resetSearchParams()
   }
 
   const showCreate = (): void => {
     Object.assign(form, { id: null, name: '', status: 1, remark: '' })
     treeFilter.value = ''
     allExpanded.value = true
-    checkedMenuCount.value = 0
+    checkedMenuKeys.value = []
     dialogVisible.value = true
     nextTick(() => {
       treeRef.value?.setCheckedKeys([])
       syncCheckedMenuCount()
+      markClean()
     })
   }
 
@@ -459,6 +456,7 @@
     nextTick(() => {
       treeRef.value?.setCheckedKeys(keys)
       syncCheckedMenuCount()
+      markClean()
     })
   }
 
@@ -473,7 +471,7 @@
       await fetchSubmitTenantPackage({ ...form, menuKeys: keys.join(',') })
       ElMessage.success(t('pages.system.tenantPackage.msgSaved'))
       dialogVisible.value = false
-      loadData()
+      await (form.id ? refreshUpdate() : refreshCreate())
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {
@@ -490,7 +488,7 @@
       .then(async () => {
         await fetchRemoveTenantPackage(ids)
         ElMessage.success(t('pages.system.tenantPackage.msgDeleted'))
-        loadData()
+        await refreshRemove()
       })
       .catch(() => {
         /* cancel or request error toast */
@@ -529,31 +527,6 @@
   .tpkg-page :deep(.art-table-card > .el-card__body) {
     display: flex;
     flex-direction: column;
-  }
-
-  .tpkg-toolbar {
-    display: flex;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .tpkg-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .tpkg-table-wrap {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .tpkg-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .tpkg-tree-panel {

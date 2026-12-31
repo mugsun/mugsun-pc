@@ -78,6 +78,8 @@ export interface SettingState {
 
 // 多标签
 export interface WorkTab {
+  /** 上次成功激活时间（毫秒），兼容旧缓存。 */
+  lastVisitedAt?: number
   /** 标签标题 */
   title: string
   /** 自定义标题 */

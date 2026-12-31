@@ -4,166 +4,130 @@
     <ElCard class="art-table-card">
       <ElTabs v-model="activeTab" class="rl-tabs" @tab-change="handleTabChange">
         <ElTabPane :label="$t('pages.system.rateLimit.tabRules')" name="rules">
-          <div class="rl-toolbar">
-            <div class="rl-filters">
-              <ElInput
-                v-model="ruleSearch.name"
-                clearable
-                class="rl-input"
-                :placeholder="$t('pages.system.rateLimit.searchName')"
-                @keyup.enter="loadRules(1)"
-                @clear="loadRules(1)"
-              />
-              <ElInput
-                v-model="ruleSearch.pathPattern"
-                clearable
-                class="rl-input"
-                :placeholder="$t('pages.system.rateLimit.searchPath')"
-                @keyup.enter="loadRules(1)"
-                @clear="loadRules(1)"
-              />
-              <ElSelect
-                v-model="ruleSearch.status"
-                clearable
-                class="rl-select"
-                :placeholder="$t('pages.system.rateLimit.colStatus')"
-                @change="loadRules(1)"
-              >
-                <ElOption :value="1" :label="$t('pages.system.rateLimit.enabled')" />
-                <ElOption :value="0" :label="$t('pages.system.rateLimit.disabled')" />
-              </ElSelect>
-              <ElButton data-gate-action="query" type="primary" plain @click="loadRules(1)"
-                ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-                  $t('common.search')
-                }}</ElButton
-              >
-              <ElButton data-gate-action="query" @click="resetRuleSearch">{{
-                $t('common.reset')
-              }}</ElButton>
-            </div>
-            <div class="rl-actions">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:rate-limit:save'"
-                type="primary"
-                @click="openEdit()"
-                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                  $t('pages.system.rateLimit.addBtn')
-                }}</ElButton
-              >
-            </div>
-          </div>
+          <ArtTableHeader
+            v-model:columns="columnChecks"
+            :loading="!mounted || loading"
+            layout="refresh,size,fullscreen,columns,settings"
+            @refresh="refreshData"
+          >
+            <template #left>
+              <div class="rl-toolbar">
+                <div class="rl-filters">
+                  <ElInput
+                    type="search"
+                    v-model="ruleSearch.name"
+                    :disabled="activeTab !== 'rules'"
+                    clearable
+                    class="rl-input"
+                    :placeholder="$t('pages.system.rateLimit.searchName')"
+                    @keyup.enter="search"
+                    @clear="search"
+                  />
+                  <ElInput
+                    v-model="ruleSearch.pathPattern"
+                    clearable
+                    class="rl-input"
+                    :placeholder="$t('pages.system.rateLimit.searchPath')"
+                    @keyup.enter="search"
+                    @clear="search"
+                  />
+                  <ElSelect
+                    v-model="ruleSearch.status"
+                    clearable
+                    class="rl-select"
+                    :placeholder="$t('pages.system.rateLimit.colStatus')"
+                    @change="search"
+                  >
+                    <ElOption :value="1" :label="$t('pages.system.rateLimit.enabled')" />
+                    <ElOption :value="0" :label="$t('pages.system.rateLimit.disabled')" />
+                  </ElSelect>
+                  <ElButton data-gate-action="query" type="primary" plain @click="search"
+                    ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                      $t('common.search')
+                    }}</ElButton
+                  >
+                  <ElButton data-gate-action="query" @click="resetSearch">{{
+                    $t('common.reset')
+                  }}</ElButton>
+                </div>
+                <div class="rl-actions">
+                  <ElButton
+                    data-gate-action="create"
+                    v-perm="'sys:rate-limit:save'"
+                    type="primary"
+                    :disabled="activeTab !== 'rules'"
+                    @click="openEdit()"
+                    ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                      $t('pages.system.rateLimit.addBtn')
+                    }}</ElButton
+                  >
+                </div>
+              </div>
+            </template>
+          </ArtTableHeader>
 
           <div class="rl-table-scroll">
-            <ElTable v-loading="ruleLoading" :data="ruleRows" height="100%">
-              <ElTableColumn
-                type="index"
-                width="56"
-                :fixed="narrow ? false : 'left'"
-                :label="$t('pages.system.rateLimit.colIndex')"
-              />
-              <ElTableColumn
-                prop="ruleName"
-                :label="$t('pages.system.rateLimit.colName')"
-                min-width="120"
-                :fixed="narrow ? false : 'left'"
-                show-overflow-tooltip
-              />
-              <ElTableColumn
-                prop="ruleCode"
-                :label="$t('pages.system.rateLimit.colCode')"
-                min-width="116"
-                class-name="font-mono-code"
-                show-overflow-tooltip
-              />
-              <ElTableColumn
-                prop="pathPattern"
-                :label="$t('pages.system.rateLimit.colPath')"
-                min-width="150"
-                class-name="font-mono-code"
-                show-overflow-tooltip
-              />
-              <ElTableColumn
-                prop="httpMethod"
-                :label="$t('pages.system.rateLimit.colMethod')"
-                width="76"
-              >
-                <template #default="{ row }">
-                  <ElTag size="small" effect="plain" class="nowrap-tag">{{ row.httpMethod }}</ElTag>
-                </template>
-              </ElTableColumn>
-              <ElTableColumn :label="$t('pages.system.rateLimit.colDimension')" width="88">
-                <template #default="{ row }">
-                  <ElTag size="small" type="info" class="nowrap-tag">{{
-                    dimensionLabel(row.limitType)
-                  }}</ElTag>
-                </template>
-              </ElTableColumn>
-              <ElTableColumn
-                :label="$t('pages.system.rateLimit.colQuota')"
-                width="112"
-                class-name="tabular-nums"
-              >
-                <template #default="{ row }">
-                  {{
-                    $t('pages.system.rateLimit.quotaText', {
-                      count: row.limitCount,
-                      seconds: row.windowSeconds
-                    })
-                  }}
-                </template>
-              </ElTableColumn>
-              <ElTableColumn :label="$t('pages.system.rateLimit.colStatus')" width="76">
-                <template #default="{ row }">
-                  <ElTag :type="row.status === 1 ? 'success' : 'info'" class="nowrap-tag">
-                    {{
-                      row.status === 1
-                        ? $t('pages.system.rateLimit.enabled')
-                        : $t('pages.system.rateLimit.disabled')
-                    }}
-                  </ElTag>
-                </template>
-              </ElTableColumn>
-              <ElTableColumn
-                :label="$t('pages.system.rateLimit.colOperation')"
-                width="120"
-                :fixed="narrow ? false : 'right'"
-              >
-                <template #default="{ row }">
-                  <div class="rl-row-ops">
-                    <ElButton
-                      data-gate-action="edit"
-                      v-perm="'sys:rate-limit:save'"
-                      link
-                      type="primary"
-                      @click="openEdit(row)"
-                      ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                        $t('common.edit')
-                      }}</ElButton
-                    >
-                    <ArtButtonMore
-                      :list="getRuleMoreItems(row)"
-                      @click="(item) => handleRuleMore(item, row)"
-                    />
-                  </div>
-                </template>
-              </ElTableColumn>
-              <template #empty>
-                <span>{{ $t('pages.system.rateLimit.emptyRules') }}</span>
+            <ArtTable
+              :data="ruleRows as CrudRow[]"
+              :loading="!mounted || loading"
+              :columns="columns"
+              :show-table-header="false"
+              :pagination="paginationMobile"
+              :pagination-options="
+                paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+              "
+              :empty-text="$t('pages.system.rateLimit.emptyRules')"
+              :has-active-filters="filtering"
+              @reset-filters="resetSearch"
+              :error-message="error?.message"
+              @retry="refreshData"
+              @pagination:size-change="handleSizeChange"
+              @pagination:current-change="handleCurrentChange"
+            >
+              <template #httpMethod="{ row }">
+                <ElTag size="small" effect="plain" class="nowrap-tag">{{ row.httpMethod }}</ElTag>
               </template>
-            </ElTable>
-          </div>
-
-          <div class="rl-pagination">
-            <ElPagination
-              v-model:current-page="rulePage.pageNum"
-              v-model:page-size="rulePage.pageSize"
-              :total="rulePage.total"
-              :page-sizes="[10, 20, 50]"
-              :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-              @current-change="loadRules"
-              @size-change="() => loadRules(1)"
-            />
+              <template #limitType="{ row }">
+                <ElTag size="small" type="info" class="nowrap-tag">{{
+                  dimensionLabel(row.limitType)
+                }}</ElTag>
+              </template>
+              <template #quota="{ row }">
+                {{
+                  $t('pages.system.rateLimit.quotaText', {
+                    count: row.limitCount,
+                    seconds: row.windowSeconds
+                  })
+                }}
+              </template>
+              <template #status="{ row }">
+                <ElTag :type="row.status === 1 ? 'success' : 'info'" class="nowrap-tag">
+                  {{
+                    row.status === 1
+                      ? $t('pages.system.rateLimit.enabled')
+                      : $t('pages.system.rateLimit.disabled')
+                  }}
+                </ElTag>
+              </template>
+              <template #operation="{ row }">
+                <div class="rl-row-ops">
+                  <ElButton
+                    data-gate-action="edit"
+                    v-perm="'sys:rate-limit:save'"
+                    link
+                    type="primary"
+                    @click="openEdit(row)"
+                    ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                      $t('common.edit')
+                    }}</ElButton
+                  >
+                  <ArtButtonMore
+                    :list="getRuleMoreItems(row)"
+                    @click="(item) => handleRuleMore(item, row)"
+                  />
+                </div>
+              </template>
+            </ArtTable>
           </div>
         </ElTabPane>
 
@@ -171,6 +135,7 @@
           <div class="rl-toolbar">
             <div class="rl-filters">
               <ElInput
+                type="search"
                 v-model="logSearch.ruleCode"
                 clearable
                 class="rl-input"
@@ -297,6 +262,7 @@
 
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
       :title="
         form.id ? $t('pages.system.rateLimit.editTitle') : $t('pages.system.rateLimit.addBtn')
       "
@@ -307,21 +273,33 @@
     >
       <p class="rl-hint">{{ $t('pages.system.rateLimit.dialogHint') }}</p>
       <ElForm ref="formRef" :model="form" :rules="formRules" label-width="auto">
-        <ElFormItem :label="$t('pages.system.rateLimit.colName')" prop="ruleName">
+        <ElFormItem
+          :label="$t('pages.system.rateLimit.colName')"
+          prop="ruleName"
+          :error="submitted ? requiredErrors.ruleName : undefined"
+        >
           <ElInput
             v-model="form.ruleName"
             maxlength="64"
             :placeholder="$t('pages.system.rateLimit.namePlaceholder')"
           />
         </ElFormItem>
-        <ElFormItem :label="$t('pages.system.rateLimit.colCode')" prop="ruleCode">
+        <ElFormItem
+          :label="$t('pages.system.rateLimit.colCode')"
+          prop="ruleCode"
+          :error="submitted ? requiredErrors.ruleCode : undefined"
+        >
           <ElInput
             v-model="form.ruleCode"
             maxlength="64"
             :placeholder="$t('pages.system.rateLimit.codePlaceholder')"
           />
         </ElFormItem>
-        <ElFormItem :label="$t('pages.system.rateLimit.colPath')" prop="pathPattern">
+        <ElFormItem
+          :label="$t('pages.system.rateLimit.colPath')"
+          prop="pathPattern"
+          :error="submitted ? requiredErrors.pathPattern : undefined"
+        >
           <ElInput
             v-model="form.pathPattern"
             maxlength="128"
@@ -354,7 +332,11 @@
         </ElRow>
         <ElRow :gutter="12">
           <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.system.rateLimit.limitCount')" prop="limitCount">
+            <ElFormItem
+              :label="$t('pages.system.rateLimit.limitCount')"
+              prop="limitCount"
+              :error="submitted ? requiredErrors.limitCount : undefined"
+            >
               <ElInputNumber
                 v-model="form.limitCount"
                 :min="1"
@@ -364,7 +346,11 @@
             </ElFormItem>
           </ElCol>
           <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.system.rateLimit.windowSeconds')" prop="windowSeconds">
+            <ElFormItem
+              :label="$t('pages.system.rateLimit.windowSeconds')"
+              prop="windowSeconds"
+              :error="submitted ? requiredErrors.windowSeconds : undefined"
+            >
               <ElInputNumber
                 v-model="form.windowSeconds"
                 :min="1"
@@ -388,7 +374,7 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" :disabled="saving" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="saveRule">{{
@@ -400,9 +386,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessageBox } from 'element-plus'
-  import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import { computed, nextTick, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { hasPerm } from '@/utils/permission'
@@ -426,14 +416,12 @@
   const narrow = computed(() => viewportWidth.value <= 768)
 
   const activeTab = ref<'rules' | 'logs'>('rules')
-  const ruleLoading = ref(true)
   const logLoading = ref(false)
   const saving = ref(false)
   const dialogVisible = ref(false)
+  const submitted = ref(false)
   const formRef = ref<FormInstance>()
 
-  const ruleRows = ref<any[]>([])
-  const rulePage = reactive({ pageNum: 1, pageSize: 20, total: 0 })
   const ruleSearch = reactive<{ name: string; pathPattern: string; status: number | undefined }>({
     name: '',
     pathPattern: '',
@@ -508,24 +496,148 @@
     return val.replace('T', ' ').replace(/\.\d+$/, '')
   }
 
-  const loadRules = async (pageNum?: number): Promise<void> => {
-    if (typeof pageNum === 'number') rulePage.pageNum = pageNum
-    ruleLoading.value = true
-    try {
-      const resp = await fetchRateLimitPage({
-        pageNum: rulePage.pageNum,
-        pageSize: rulePage.pageSize,
-        name: ruleSearch.name || undefined,
-        pathPattern: ruleSearch.pathPattern || undefined,
-        status: ruleSearch.status
+  const binaryFilter = (value: unknown) => {
+    if (value === '0' || value === 0) return 0
+    if (value === '1' || value === 1) return 1
+    return undefined
+  }
+
+  const {
+    data: ruleRows,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name,
+      pathPattern,
+      status
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+      pathPattern?: string
+      status?: number | string
+    }) => {
+      const page = await fetchRateLimitPage({
+        pageNum,
+        pageSize,
+        name,
+        pathPattern,
+        status: binaryFilter(status)
       })
-      ruleRows.value = resp?.records ?? []
-      rulePage.total = Number(resp?.totalRow ?? resp?.total ?? 0)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      ruleLoading.value = false
-    }
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 20 },
+    urlSync: true,
+    persistKey: 'sys:rate-limit',
+    shortcuts: true,
+    columnsFactory: () => [
+      {
+        type: 'index',
+        width: 56,
+        fixed: narrow.value ? false : 'left',
+        label: t('pages.system.rateLimit.colIndex')
+      },
+      {
+        prop: 'ruleName',
+        label: t('pages.system.rateLimit.colName'),
+        minWidth: 120,
+        fixed: narrow.value ? false : 'left',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'ruleCode',
+        label: t('pages.system.rateLimit.colCode'),
+        minWidth: 116,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'pathPattern',
+        label: t('pages.system.rateLimit.colPath'),
+        minWidth: 150,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'httpMethod',
+        label: t('pages.system.rateLimit.colMethod'),
+        width: 76,
+        useSlot: true
+      },
+      {
+        prop: 'limitType',
+        label: t('pages.system.rateLimit.colDimension'),
+        width: 88,
+        useSlot: true
+      },
+      {
+        prop: 'quota',
+        label: t('pages.system.rateLimit.colQuota'),
+        width: 112,
+        className: 'tabular-nums',
+        useSlot: true
+      },
+      { prop: 'status', label: t('pages.system.rateLimit.colStatus'), width: 76, useSlot: true },
+      {
+        prop: 'operation',
+        label: t('pages.system.rateLimit.colOperation'),
+        width: 120,
+        fixed: narrow.value ? false : 'right',
+        useSlot: true
+      }
+    ]
+  })
+
+  // useCrud 在挂载时启动请求，首次渲染也应展示骨架屏。
+  const mounted = ref(false)
+  onMounted(() => {
+    mounted.value = true
+  })
+
+  const filtering = computed(
+    () =>
+      !!searchParams.name ||
+      !!searchParams.pathPattern ||
+      binaryFilter(searchParams.status) !== undefined
+  )
+  watch(
+    () => [searchParams.name, searchParams.pathPattern, searchParams.status] as const,
+    ([queryName, queryPathPattern, queryStatus]) => {
+      ruleSearch.name = queryName ?? ''
+      ruleSearch.pathPattern = queryPathPattern ?? ''
+      ruleSearch.status = binaryFilter(queryStatus)
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({
+      name: ruleSearch.name.trim() || undefined,
+      pathPattern: ruleSearch.pathPattern.trim() || undefined,
+      status: ruleSearch.status
+    })
+    return fetchData()
+  }
+  function resetSearch() {
+    ruleSearch.name = ''
+    ruleSearch.pathPattern = ''
+    ruleSearch.status = undefined
+    return resetSearchParams()
   }
 
   const loadLogs = async (pageNum?: number): Promise<void> => {
@@ -552,15 +664,8 @@
     if (tab === 'logs') {
       loadLogs(1)
     } else {
-      loadRules()
+      refreshData()
     }
-  }
-
-  const resetRuleSearch = (): void => {
-    ruleSearch.name = ''
-    ruleSearch.pathPattern = ''
-    ruleSearch.status = undefined
-    loadRules(1)
   }
 
   const resetLogSearch = (): void => {
@@ -569,6 +674,23 @@
     logSearch.clientIp = ''
     loadLogs(1)
   }
+
+  const requiredErrors = computed(() => ({
+    ruleName: !form.ruleName?.trim() ? t('pages.system.rateLimit.nameRequired') : '',
+    ruleCode: !form.ruleCode?.trim() ? t('pages.system.rateLimit.codeRequired') : '',
+    pathPattern: !form.pathPattern?.trim() ? t('pages.system.rateLimit.pathRequired') : '',
+    limitCount: !form.limitCount ? t('pages.system.rateLimit.quotaRequired') : '',
+    windowSeconds: !form.windowSeconds ? t('pages.system.rateLimit.windowRequired') : ''
+  }))
+
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: dialogVisible,
+    watchRouteLeave: true
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
 
   const openEdit = (row?: any): void => {
     form.id = row?.id
@@ -581,12 +703,16 @@
     form.windowSeconds = row?.windowSeconds ?? 60
     form.status = row?.status ?? 1
     form.remark = row?.remark ?? ''
+    submitted.value = false
+    markClean()
     dialogVisible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
 
   const saveRule = async (): Promise<void> => {
     if (saving.value) return
+    submitted.value = true
+    if (Object.values(requiredErrors.value).some(Boolean)) return
     const valid = await formRef.value?.validate().catch(() => false)
     if (!valid) return
     saving.value = true
@@ -604,7 +730,7 @@
         remark: form.remark.trim()
       })
       dialogVisible.value = false
-      await loadRules()
+      await (!form.id ? refreshCreate() : refreshUpdate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -619,7 +745,7 @@
       } else {
         await fetchDisableRateLimit(row.id)
       }
-      await loadRules()
+      await refreshData()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -637,7 +763,7 @@
     )
       .then(async () => {
         await fetchRemoveRateLimit([row.id])
-        await loadRules()
+        await refreshRemove()
       })
       .catch(() => {})
   }
@@ -687,7 +813,6 @@
       .catch(() => {})
   }
 
-  onMounted(() => loadRules(1))
   onDeactivated(() => {
     dialogVisible.value = false
   })
@@ -792,9 +917,17 @@
   }
 
   @media (width <= 640px) {
+    .rl-toolbar,
+    .rl-filters {
+      width: 100%;
+      min-width: 0;
+    }
+
     .rl-input,
     .rl-select {
       width: 100%;
+      min-width: 0;
+      max-width: 100%;
     }
   }
 </style>

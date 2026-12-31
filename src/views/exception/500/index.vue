@@ -5,7 +5,7 @@
       code: '500',
       title: '500',
       desc: $t('exceptionPage.500'),
-      btnText: $t('exceptionPage.gohome')
+      btnText: $t('exceptionPage.workbench')
     }"
   />
 </template>

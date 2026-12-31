@@ -288,6 +288,7 @@
       <ElDialog
         v-if="colVisible"
         v-model="colVisible"
+        :before-close="beforeClose"
         :title="
           $t('pages.system.genModeling.columnsConfigTitle', {
             name: editing?.table?.tableName || ''
@@ -296,7 +297,6 @@
         width="min(760px, 94vw)"
         align-center
         destroy-on-close
-        @closed="colVisible = false"
         :close-on-click-modal="false"
       >
         <div class="modeling-tip">{{ $t('pages.system.genModeling.columnsTip') }}</div>
@@ -372,6 +372,9 @@
           </ElTableColumn>
         </ElTable>
         <template #footer>
+          <ElButton data-gate-ignore="shell" @click="handleCancel">{{
+            $t('common.cancel')
+          }}</ElButton>
           <ElButton data-gate-action="edit" @click="addEditCol"
             ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
               $t('pages.system.genModeling.addColumn')
@@ -404,6 +407,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, onDeactivated, onMounted, ref } from 'vue'
   import { useClipboard, useWindowSize } from '@vueuse/core'
@@ -486,6 +490,18 @@
   const colVisible = ref(false)
   const colSaving = ref(false)
   const editing = ref<any>(null)
+  const { markClean, beforeClose } = useFormDirtyGuard(editing, {
+    enabled: colVisible,
+    watchRouteLeave: true
+  })
+
+  const handleCancel = () =>
+    beforeClose(() => {
+      colVisible.value = false
+    })
+  const draftGuard = useFormDirtyGuard(() => ({ prompt: nl.value, candidate: candidate.value }), {
+    watchRouteLeave: true
+  })
   const candidateFormRef = ref<FormInstance>()
   const candidateRules = computed<FormRules>(() => ({
     tableName: [
@@ -507,6 +523,8 @@
   }))
 
   const genDraft = async (): Promise<void> => {
+    if (drafting.value || confirming.value) return
+    if (candidate.value && !(await draftGuard.confirmDiscard())) return
     drafting.value = true
     try {
       candidate.value = await fetchAiDraft(nl.value)
@@ -517,7 +535,9 @@
     }
   }
 
-  const startBlank = (): void => {
+  const startBlank = async (): Promise<void> => {
+    if (drafting.value || confirming.value) return
+    if (candidate.value && !(await draftGuard.confirmDiscard())) return
     candidate.value = {
       table: { tableName: '', tableComment: '' },
       columns: [
@@ -554,6 +574,7 @@
   }
 
   const confirmBuild = async (build: boolean): Promise<void> => {
+    if (drafting.value || confirming.value) return
     if (candidateFormRef.value) {
       const ok = await candidateFormRef.value.validate().catch(() => false)
       if (!ok) {
@@ -587,6 +608,7 @@
       )
       candidate.value = null
       nl.value = ''
+      draftGuard.markClean()
       activeTab.value = 'manage'
       loadTables()
     } catch {
@@ -682,6 +704,7 @@
       const meta: any = await fetchGenMeta(row.id)
       ;(meta.columns || []).forEach((c: any) => (c._origName = c.columnName))
       editing.value = meta
+      markClean()
       colVisible.value = true
     } catch {
       /* http 拦截器已弹错 */
@@ -704,6 +727,7 @@
   }
 
   const saveColumns = async (sync: boolean): Promise<void> => {
+    if (colSaving.value) return
     colSaving.value = true
     try {
       const table = editing.value.table
@@ -716,6 +740,7 @@
         return rest
       })
       await fetchSaveGenMeta({ table, columns })
+      markClean()
       if (sync) {
         await fetchDdlSync(table.id, false)
         ElMessage.success(t('pages.system.genModeling.saveAndSyncSuccess'))

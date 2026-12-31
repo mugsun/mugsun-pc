@@ -2,11 +2,11 @@
 <template>
   <ElDialog
     v-model="dialogVisible"
+    :before-close="beforeClose"
     :title="type === 'add' ? $t('pages.system.notice.addBtn') : $t('pages.system.notice.editTitle')"
     width="min(820px, 94vw)"
     align-center
     class="notice-dialog"
-    @open="onOpen"
     :close-on-click-modal="false"
   >
     <ElForm ref="formRef" :model="formData" :rules="rules" :label-width="formLabelWidth">
@@ -38,7 +38,7 @@
         </ElCol>
         <ElCol :xs="24" :sm="15">
           <ElFormItem :label="$t('pages.system.notice.colScope')" prop="allVisible">
-            <ElRadioGroup v-model="formData.allVisible">
+            <ElRadioGroup v-model="formData.allVisible" :disabled="!scopeReady">
               <ElRadio :value="1">{{ $t('pages.system.notice.scopeAll') }}</ElRadio>
               <ElRadio :value="0">{{ $t('pages.system.notice.scopeCustom') }}</ElRadio>
             </ElRadioGroup>
@@ -50,8 +50,18 @@
           </ElFormItem>
         </ElCol>
       </ElRow>
+      <ElAlert
+        v-if="detailState === 'failed'"
+        type="error"
+        :closable="false"
+        :title="$t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" link @click="loadDetail">
+          {{ $t('common.session.retry') }}
+        </ElButton>
+      </ElAlert>
       <ElFormItem
-        v-if="formData.allVisible === 0"
+        v-if="scopeReady && formData.allVisible === 0"
         :label="$t('pages.system.notice.scopeTargetLabel')"
       >
         <ElTransfer
@@ -73,18 +83,26 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" :disabled="saving" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="handleSubmit">{{
-          $t('pages.system.notice.submitBtn')
-        }}</ElButton>
+        <ElButton
+          data-gate-action="edit"
+          type="primary"
+          :loading="saving || detailState === 'loading'"
+          :disabled="!scopeReady"
+          @click="handleSubmit"
+        >
+          {{ $t('pages.system.notice.submitBtn') }}
+        </ElButton>
       </div>
     </template>
   </ElDialog>
 </template>
 
 <script setup lang="ts">
+  import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
   import ArtWangEditor from '@/components/core/forms/art-wang-editor/index.vue'
@@ -139,6 +157,18 @@
   const { userOptions, searchUsers, syncSelected, ensureUsers } = useUserSelectSearch()
   const deptOptions = ref<Array<{ label: string; value: number | string }>>([])
   const selectedKeys = ref<string[]>([])
+
+  const { markClean, beforeClose } = useFormDirtyGuard(
+    () => ({ form: formData, recipients: selectedKeys.value }),
+    {
+      enabled: dialogVisible,
+      watchRouteLeave: true
+    }
+  )
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
 
   const transferData = computed(() => [
     ...deptOptions.value.map((d) => ({
@@ -219,45 +249,71 @@
     deptOptions.value = cachedDepts
   }
 
-  const onOpen = async () => {
-    const d = props.noticeData || {}
-    Object.assign(formData, defaultForm(), {
-      id: d.id ?? undefined,
-      title: d.title ?? '',
-      category: d.category || 'notice',
-      isTop: d.isTop ?? 0,
-      allVisible: d.allVisible ?? 1,
-      content: d.content ?? ''
-    })
-    selectedKeys.value = []
-    formRef.value?.clearValidate()
-    if (formData.allVisible === 0) {
-      await loadTransferSource()
-    }
-    // 编辑态：拉详情回显可见范围明细（员工选项按 id 精确补拉，保证已选标签完整）
-    if (props.type === 'edit' && formData.id != null) {
-      try {
-        const detail = await fetchNoticeDetail(formData.id)
-        formData.allVisible = detail?.allVisible ?? 1
-        if (formData.allVisible === 0) {
-          await loadTransferSource()
-        }
-        selectedKeys.value = (detail?.scopeList || []).map(
-          (s: any) => `${s.scopeType === 2 ? 'd' : 'u'}:${s.scopeId}`
-        )
-        const userIds = (detail?.scopeList || [])
-          .filter((s: any) => s.scopeType !== 2)
-          .map((s: any) => Number(s.scopeId))
-        if (userIds.length) await ensureUsers(userIds)
-      } catch {
-        /* 失败提示由请求层展示 */
+  type Scope = { scopeType: number; scopeId: number | string }
+  const detailState = ref<'loading' | 'ready' | 'failed'>('ready')
+  const scopeReady = computed(() => detailState.value === 'ready')
+  let revision = 0
+  let initial = defaultForm()
+
+  const loadDetail = async () => {
+    const current = ++revision
+    const owns = () => current === revision && props.visible
+    detailState.value = 'loading'
+    try {
+      if (initial.id == null) throw new Error('Missing notice ID')
+      const detail = await fetchNoticeDetail(initial.id)
+      if (!owns()) return
+      const visibility = detail?.allVisible
+      const scopes: Scope[] = visibility === 0 ? detail.scopeList : []
+      if (
+        (detail?.id != null && String(detail.id) !== String(initial.id)) ||
+        (visibility !== 0 && visibility !== 1) ||
+        !Array.isArray(scopes) ||
+        scopes.some((s) => ![1, 2].includes(s?.scopeType) || s.scopeId == null)
+      ) {
+        detailState.value = 'failed'
+        return
       }
+      const users = scopes.filter((s) => s.scopeType === 1).map((s) => Number(s.scopeId))
+      if (users.length) await ensureUsers(users)
+      if (!owns()) return
+      formData.allVisible = visibility
+      selectedKeys.value = scopes.map((s) => `${s.scopeType === 2 ? 'd' : 'u'}:${s.scopeId}`)
+      // 重试也沿用打开时的基线，等待期间的标题、正文修改仍是草稿。
+      markClean({ form: { ...initial, allVisible: visibility }, recipients: selectedKeys.value })
+      detailState.value = 'ready'
+    } catch {
+      if (owns()) detailState.value = 'failed'
     }
   }
 
-  onMounted(() => {
-    if (props.visible) void onOpen()
+  onBeforeUnmount(() => {
+    revision++
   })
+
+  watch(
+    [() => props.visible, () => props.type, () => props.noticeData?.id],
+    ([visible, type]) => {
+      revision++
+      if (!visible) return
+      const d = props.noticeData || {}
+      initial = {
+        id: d.id ?? undefined,
+        title: d.title ?? '',
+        category: d.category || 'notice',
+        isTop: d.isTop ?? 0,
+        allVisible: d.allVisible ?? 1,
+        content: d.content ?? ''
+      }
+      Object.assign(formData, initial)
+      selectedKeys.value = []
+      markClean()
+      formRef.value?.clearValidate()
+      if (type === 'edit') void loadDetail()
+      else detailState.value = 'ready'
+    },
+    { immediate: true }
+  )
 
   watch(
     () => formData.allVisible,
@@ -276,9 +332,10 @@
   )
 
   const handleSubmit = async () => {
-    if (props.saving || !formRef.value) return
+    if (props.saving || !props.visible || !scopeReady.value || !formRef.value) return
+    const current = revision
     await formRef.value.validate((valid) => {
-      if (!valid) return
+      if (!valid || current !== revision || props.saving || !scopeReady.value) return
       if (formData.allVisible === 0 && selectedKeys.value.length === 0) {
         ElMessage.warning(t('pages.system.notice.scopeRequired'))
         return

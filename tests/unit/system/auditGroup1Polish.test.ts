@@ -11,7 +11,8 @@ function sumElTableColumnWidths(tableMarkup: string): number {
   let total = 0
   for (const m of tableMarkup.matchAll(/<ElTableColumn\b[^>]*>/g)) {
     const w = m[0].match(/\b(?:min-)?width="(\d+)"/)
-    if (w) total += Number(w[1])
+    expect(w, m[0]).not.toBeNull()
+    total += Number(w![1])
   }
   return total
 }
@@ -47,13 +48,25 @@ function sumVisibleColumnsFactoryWidths(src: string): number {
         const chunk = body.slice(objStart, i + 1)
         if (!/\bchecked:\s*false\b/.test(chunk) && !/\bvisible:\s*false\b/.test(chunk)) {
           const w = chunk.match(/\b(?:minWidth|width):\s*(\d+)/)
-          if (w) total += Number(w[1])
+          expect(w, chunk).not.toBeNull()
+          total += Number(w![1])
         }
         objStart = -1
       }
     }
   }
   return total
+}
+
+function tableWidth(src: string, index = 0): number {
+  const tables = [...src.matchAll(/<(ElTable|ArtTable)\b[\s\S]*?<\/\1>/g)]
+  const table = tables[index]?.[0]
+  expect(table, `缺少第 ${index + 1} 张表格`).toBeTruthy()
+  const width = table.includes(':columns="columns"')
+    ? sumVisibleColumnsFactoryWidths(src)
+    : sumElTableColumnWidths(table)
+  expect(width).toBeGreaterThan(0)
+  return width
 }
 
 const textOf = (msgs: unknown, key: string): unknown =>
@@ -85,10 +98,8 @@ describe('Group 1 系统管理 16 页精修与 1280px 视口守卫', () => {
     const src = readSrc('src/views/system/help-doc/index.vue')
     expect(src).toContain(':disabled="!selectedCatalog || !selectedDocs.length"')
     expect(src).toContain('ArtButtonMore')
-    const tables = [...src.matchAll(/<ElTable\b[\s\S]*?<\/ElTable>/g)].map((m) => m[0])
-    expect(tables.length).toBeGreaterThanOrEqual(2)
-    expect(sumElTableColumnWidths(tables[0])).toBeLessThanOrEqual(350)
-    expect(sumElTableColumnWidths(tables[1])).toBeLessThanOrEqual(510)
+    expect(tableWidth(src, 0)).toBeLessThanOrEqual(350)
+    expect(tableWidth(src, 1)).toBeLessThanOrEqual(510)
   })
 
   it('#40 feedback / #46 online / #47 client / #48 job: 表格列宽 <= 960px，job 空值统一 —', () => {
@@ -99,8 +110,7 @@ describe('Group 1 系统管理 16 页精修与 1280px 视口守卫', () => {
       'src/views/system/job/index.vue'
     ]) {
       const src = readSrc(rel)
-      const mainTable = src.match(/<ElTable\b[\s\S]*?<\/ElTable>/)?.[0] ?? ''
-      const width = sumElTableColumnWidths(mainTable)
+      const width = tableWidth(src)
       expect(width, `${rel} total width=${width}`).toBeGreaterThan(0)
       expect(width, `${rel} total width=${width}`).toBeLessThanOrEqual(960)
     }
@@ -111,8 +121,7 @@ describe('Group 1 系统管理 16 页精修与 1280px 视口守卫', () => {
 
   it('#43 sms: 列表总宽 <= 960px，弹窗补齐 4 项必填校验（编辑态豁免 secretKey）', () => {
     const listSrc = readSrc('src/views/system/sms/index.vue')
-    const mainTable = listSrc.match(/<ElTable\b[\s\S]*?<\/ElTable>/)?.[0] ?? ''
-    expect(sumElTableColumnWidths(mainTable)).toBeLessThanOrEqual(960)
+    expect(tableWidth(listSrc)).toBeLessThanOrEqual(960)
 
     const dlgSrc = readSrc('src/views/system/sms/modules/sms-dialog.vue')
     expect(dlgSrc).toContain("t('pages.system.sms.signatureRequired')")

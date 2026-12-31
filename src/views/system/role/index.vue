@@ -55,7 +55,7 @@
         :loading="loading"
         :error-message="error?.message || ''"
         :has-active-filters="filtering"
-        :data="data as any[]"
+        :data="data as CrudRow[]"
         :columns="columns"
         :pagination="paginationMobile"
         :empty-text="emptyText"
@@ -90,7 +90,7 @@
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtBulkActionBar from '@/components/core/tables/art-bulk-action-bar/index.vue'
-  import { useTable } from '@/hooks/core/useTable'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import { fetchRolePage, saveRole, removeRole } from '@/api/role'
   import RoleDialog from './modules/role-dialog.vue'
   import RolePermissionDialog from './modules/role-permission-dialog.vue'
@@ -166,6 +166,7 @@
   const {
     columns,
     columnChecks,
+    searchParams,
     data,
     loading,
     error,
@@ -180,84 +181,77 @@
     fetchData,
     replaceSearchParams,
     resetSearchParams
-  } = useTable({
-    core: {
-      apiFn: fetchRolePage,
-      apiParams: { pageNum: 1, pageSize: 20 },
-      paginationKey: { current: 'pageNum', size: 'pageSize' },
-      columnsFactory: () => [
-        { type: 'selection', width: 48, fixed: 'left' },
-        { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
-        {
-          prop: 'roleName',
-          label: t('pages.system.role.fields.roleName'),
-          minWidth: 160,
-          fixed: 'left',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'roleCode',
-          label: t('pages.system.role.fields.roleCode'),
-          minWidth: 148,
-          className: 'font-mono-code',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'dataScope',
-          label: t('pages.system.role.fields.dataScope'),
-          minWidth: 150,
-          showOverflowTooltip: true,
-          formatter: (row: any) => scopeLabels.value[row.dataScope as number] ?? '-'
-        },
-        { prop: 'sort', label: t('pages.system.role.fields.sort'), width: 96, align: 'right' },
-        {
-          prop: 'operation',
-          label: t('pages.system.role.fields.operation'),
-          width: 240,
-          fixed: 'right',
-          // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
-          formatter: (row: any) =>
-            h('div', [
-              hasPerm('sys:role:save')
-                ? h(ArtButtonTable, {
-                    type: 'edit',
-                    ariaLabel: `${t('common.edit')} ${row.roleName || ''}`.trim(),
-                    onClick: () => showDialog('edit', row)
-                  })
-                : null,
-              hasPerm('sys:role:remove')
-                ? h(ArtButtonTable, {
-                    type: 'delete',
-                    ariaLabel: `${t('common.delete')} ${row.roleName || ''}`.trim(),
-                    onClick: () => deleteRow(row)
-                  })
-                : null,
-              hasPerm('sys:role:grant')
-                ? h(ArtButtonTable, {
-                    gateAction: 'edit',
-                    icon: 'ri:shield-keyhole-line',
-                    text: t('pages.system.role.grant'),
-                    ariaLabel: `${t('pages.system.role.grant')} ${row.roleName || ''}`.trim(),
-                    onClick: () => showPermission(row)
-                  })
-                : null
-            ])
-        }
-      ]
-    },
-    syncUrl: true,
-    hooks: {
-      onUrlSync: syncSearchFormFromUrl
-    },
-    transform: {
-      responseAdapter: (resp: any) => ({
-        records: resp?.records ?? [],
-        total: resp?.totalRow ?? 0,
-        current: resp?.pageNumber ?? 1,
-        size: resp?.pageSize ?? 20
-      })
-    }
+  } = useCrud({
+    urlSync: true,
+    persistKey: 'sys:role',
+    shortcuts: true,
+    listApi: fetchRolePage,
+    columnsFactory: () => [
+      { type: 'selection', width: 48, fixed: 'left' },
+      { type: 'index', width: 64, fixed: 'left', label: t('table.column.index') },
+      {
+        prop: 'roleName',
+        label: t('pages.system.role.fields.roleName'),
+        minWidth: 160,
+        fixed: 'left',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'roleCode',
+        label: t('pages.system.role.fields.roleCode'),
+        minWidth: 148,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'dataScope',
+        label: t('pages.system.role.fields.dataScope'),
+        minWidth: 150,
+        showOverflowTooltip: true,
+        formatter: (row: CrudRow) => scopeLabels.value[Number(row.dataScope)] ?? '-'
+      },
+      { prop: 'sort', label: t('pages.system.role.fields.sort'), width: 96, align: 'right' },
+      {
+        prop: 'operation',
+        label: t('pages.system.role.fields.operation'),
+        width: 240,
+        fixed: 'right',
+        // 操作列由 h() 渲染（指令够不到），用 hasPerm() 函数按真实权限码门控
+        formatter: (row: CrudRow) =>
+          h('div', [
+            hasPerm('sys:role:save')
+              ? h(ArtButtonTable, {
+                  type: 'edit',
+                  ariaLabel: `${t('common.edit')} ${row.roleName || ''}`.trim(),
+                  onClick: () => showDialog('edit', row)
+                })
+              : null,
+            hasPerm('sys:role:remove')
+              ? h(ArtButtonTable, {
+                  type: 'delete',
+                  ariaLabel: `${t('common.delete')} ${row.roleName || ''}`.trim(),
+                  onClick: () => deleteRow(row)
+                })
+              : null,
+            hasPerm('sys:role:grant')
+              ? h(ArtButtonTable, {
+                  gateAction: 'edit',
+                  icon: 'ri:shield-keyhole-line',
+                  text: t('pages.system.role.grant'),
+                  ariaLabel: `${t('pages.system.role.grant')} ${row.roleName || ''}`.trim(),
+                  onClick: () => showPermission(row)
+                })
+              : null
+          ])
+      }
+    ]
   })
+
+  watch(
+    () => [searchParams.roleName, searchParams.roleCode],
+    () => syncSearchFormFromUrl(searchParams),
+    { immediate: true }
+  )
 
   // ===== 查询栏联动 =====
   const handleSearch = async (params: Record<string, any>): Promise<void> => {

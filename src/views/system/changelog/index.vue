@@ -3,133 +3,114 @@
   <div class="changelog-page art-full-height">
     <ElCard class="art-table-card">
       <div class="cl-body">
-        <div class="cl-toolbar">
-          <div class="cl-filters">
-            <ElInput
-              v-model="keyword"
-              clearable
-              class="cl-search"
-              :placeholder="$t('pages.system.changelog.searchPlaceholder')"
-              @keyup.enter="search"
-              @clear="resetSearch"
-            />
-            <ElButton data-gate-action="query" type="primary" plain @click="search"
-              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-                $t('pages.system.changelog.search')
-              }}</ElButton
-            >
-            <ElButton data-gate-action="query" @click="resetSearch">{{
-              $t('pages.system.changelog.reset')
-            }}</ElButton>
-          </div>
-          <div class="cl-actions">
-            <ElButton
-              data-gate-action="create"
-              v-perm="'sys:changelog:manage'"
-              type="primary"
-              @click="showDialog('add')"
-              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                $t('pages.system.changelog.addRecord')
-              }}</ElButton
-            >
-            <ElButton
-              data-gate-action="delete"
-              v-perm="'sys:changelog:manage'"
-              type="danger"
-              :disabled="!selectedRows.length"
-              plain
-              @click="deleteSelected"
-              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                $t('pages.system.changelog.deleteSelected')
-              }}</ElButton
-            >
-          </div>
-        </div>
-
-        <div class="cl-table-wrap">
-          <ElTable
-            v-loading="loading"
-            :data="tableData"
-            height="100%"
-            :empty-text="emptyText"
-            @selection-change="onSelectionChange"
-          >
-            <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
-            <ElTableColumn
-              prop="version"
-              :label="$t('pages.system.changelog.version')"
-              width="116"
-              :fixed="narrow ? false : 'left'"
-              class-name="font-mono-code"
-            />
-            <ElTableColumn :label="$t('pages.system.changelog.type')" width="96">
-              <template #default="{ row }">
-                <ElTag :type="typeMeta(row.changeType).tag">{{
-                  typeMeta(row.changeType).label
-                }}</ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn
-              prop="title"
-              :label="$t('pages.system.changelog.title')"
-              min-width="200"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              :label="$t('pages.system.changelog.publishTime')"
-              width="176"
-              class-name="tabular-nums"
-            >
-              <template #default="{ row }">{{ formatPublishTime(row.publishTime) }}</template>
-            </ElTableColumn>
-            <ElTableColumn
-              :label="$t('pages.system.changelog.colOperation')"
-              width="168"
-              :fixed="narrow ? false : 'right'"
-            >
-              <template #default="{ row }">
+        <ArtTableHeader
+          v-model:columns="columnChecks"
+          :loading="loading"
+          layout="refresh,size,fullscreen,columns,settings"
+          @refresh="refreshData"
+        >
+          <template #left>
+            <div class="cl-toolbar">
+              <div class="cl-filters">
+                <ElInput
+                  type="search"
+                  v-model="keyword"
+                  clearable
+                  class="cl-search"
+                  :placeholder="$t('pages.system.changelog.searchPlaceholder')"
+                  @keyup.enter="search"
+                  @clear="resetSearch"
+                />
+                <ElButton data-gate-action="query" type="primary" plain @click="search"
+                  ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                    $t('pages.system.changelog.search')
+                  }}</ElButton
+                >
+                <ElButton data-gate-action="query" @click="resetSearch">{{
+                  $t('pages.system.changelog.reset')
+                }}</ElButton>
+              </div>
+              <div class="cl-actions">
                 <ElButton
-                  data-gate-action="edit"
+                  data-gate-action="create"
                   v-perm="'sys:changelog:manage'"
-                  link
                   type="primary"
-                  @click="showDialog('edit', row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('common.edit')
+                  @click="showDialog('add')"
+                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                    $t('pages.system.changelog.addRecord')
                   }}</ElButton
                 >
                 <ElButton
                   data-gate-action="delete"
                   v-perm="'sys:changelog:manage'"
-                  link
                   type="danger"
-                  @click="deleteRow(row)"
+                  :disabled="!selectedRows.length"
+                  plain
+                  @click="deleteSelected"
                   ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('common.delete')
+                    $t('pages.system.changelog.deleteSelected')
                   }}</ElButton
                 >
-              </template>
-            </ElTableColumn>
-          </ElTable>
-        </div>
+              </div>
+            </div>
+          </template>
+        </ArtTableHeader>
 
-        <div class="cl-pager">
-          <ElPagination
-            v-model:current-page="pageNum"
-            v-model:page-size="pageSize"
-            :page-sizes="[10, 20, 50, 100]"
-            :total="total"
-            :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-            background
-            @size-change="onSizeChange"
-            @current-change="loadData"
-          />
+        <div class="cl-table-wrap">
+          <ArtTable
+            :data="tableData as CrudRow[]"
+            :loading="loading"
+            :columns="columns"
+            :show-table-header="false"
+            :pagination="paginationMobile"
+            :pagination-options="
+              paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+            "
+            :empty-text="emptyText"
+            :has-active-filters="filtering"
+            @reset-filters="resetSearch"
+            :error-message="error?.message"
+            @retry="refreshData"
+            @pagination:size-change="handleSizeChange"
+            @pagination:current-change="handleCurrentChange"
+            @selection-change="handleSelectionChange"
+          >
+            <template #type="{ row }">
+              <ElTag :type="typeMeta(row.changeType).tag">{{
+                typeMeta(row.changeType).label
+              }}</ElTag>
+            </template>
+            <template #publishTime="{ row }">{{ formatPublishTime(row.publishTime) }}</template>
+            <template #operation="{ row }">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:changelog:manage'"
+                link
+                type="primary"
+                @click="showDialog('edit', row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('common.edit')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:changelog:manage'"
+                link
+                type="danger"
+                @click="deleteRow(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('common.delete')
+                }}</ElButton
+              >
+            </template>
+          </ArtTable>
         </div>
       </div>
     </ElCard>
 
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
       :title="
         form.id
           ? $t('pages.system.changelog.editRecordTitle')
@@ -190,12 +171,9 @@
       </ElForm>
       <template #footer>
         <div class="dialog-footer">
-          <ElButton
-            data-gate-ignore="shell"
-            :disabled="submitting"
-            @click="dialogVisible = false"
-            >{{ $t('common.cancel') }}</ElButton
-          >
+          <ElButton data-gate-ignore="shell" :disabled="submitting" @click="handleCancel">{{
+            $t('common.cancel')
+          }}</ElButton>
           <ElButton data-gate-action="edit" type="primary" :loading="submitting" @click="submit">{{
             $t('pages.system.changelog.submitBtn')
           }}</ElButton>
@@ -206,7 +184,11 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { computed, nextTick, onDeactivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -233,14 +215,7 @@
 
   const formatPublishTime = (v?: string | number | null): string => formatTableTime(v)
 
-  const tableData = ref<any[]>([])
-  const loading = ref(false)
   const keyword = ref('')
-  const filtering = ref(false)
-  const selectedRows = ref<any[]>([])
-  const pageNum = ref(1)
-  const pageSize = ref(10)
-  const total = ref(0)
   const dialogVisible = ref(false)
   const submitting = ref(false)
   const formRef = ref<FormInstance>()
@@ -273,44 +248,100 @@
     title: [{ required: true, message: t('pages.system.changelog.ruleTitle'), trigger: 'blur' }]
   }))
 
-  const loadData = async () => {
-    loading.value = true
-    try {
-      const res = await fetchChangelogPage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: filtering.value ? keyword.value.trim() : undefined
-      })
-      tableData.value = res?.records || []
-      total.value = res?.totalRow ?? 0
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
-    }
-  }
+  const {
+    data: tableData,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate,
+    selectedRows,
+    handleSelectionChange
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+    }) => {
+      const page = await fetchChangelogPage({ pageNum, pageSize, name })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:changelog',
+    shortcuts: true,
+    columnsFactory: () => [
+      { type: 'selection', width: 48, fixed: narrow.value ? false : 'left' },
+      {
+        prop: 'version',
+        label: t('pages.system.changelog.version'),
+        width: 116,
+        fixed: narrow.value ? false : 'left',
+        className: 'font-mono-code'
+      },
+      { prop: 'type', label: t('pages.system.changelog.type'), width: 96, useSlot: true },
+      {
+        prop: 'title',
+        label: t('pages.system.changelog.title'),
+        minWidth: 200,
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'publishTime',
+        label: t('pages.system.changelog.publishTime'),
+        width: 176,
+        className: 'tabular-nums',
+        useSlot: true
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.changelog.colOperation'),
+        width: 168,
+        fixed: narrow.value ? false : 'right',
+        useSlot: true
+      }
+    ]
+  })
 
-  const onSizeChange = () => {
-    pageNum.value = 1
-    loadData()
+  const filtering = computed(() => !!searchParams.name)
+  watch(
+    () => [searchParams.name] as const,
+    ([queryName]) => {
+      keyword.value = queryName ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({ name: keyword.value.trim() || undefined })
+    return fetchData()
   }
-
-  const search = () => {
-    filtering.value = !!keyword.value.trim()
-    pageNum.value = 1
-    loadData()
-  }
-
-  const resetSearch = () => {
+  function resetSearch() {
     keyword.value = ''
-    filtering.value = false
-    pageNum.value = 1
-    loadData()
+    return resetSearchParams()
   }
 
-  const onSelectionChange = (rows: any[]) => {
-    selectedRows.value = rows
-  }
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: dialogVisible,
+    watchRouteLeave: true
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
 
   const showDialog = (type: 'add' | 'edit', row?: any) => {
     Object.assign(form, {
@@ -321,6 +352,7 @@
       content: type === 'edit' ? row.content || '' : '',
       publishTime: type === 'edit' ? row.publishTime || '' : ''
     })
+    markClean()
     dialogVisible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
@@ -332,7 +364,7 @@
     try {
       await fetchSaveChangelog({ ...form, publishTime: form.publishTime || null })
       dialogVisible.value = false
-      await loadData()
+      await (!form.id ? refreshCreate() : refreshUpdate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -352,7 +384,7 @@
     }
     try {
       await fetchRemoveChangelog([row.id])
-      await loadData()
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -373,14 +405,13 @@
       return
     }
     try {
-      await fetchRemoveChangelog(selectedRows.value.map((row) => row.id))
-      await loadData()
+      await fetchRemoveChangelog(selectedRows.value.map((row) => row.id as string | number))
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
   }
 
-  onMounted(loadData)
   onDeactivated(() => {
     dialogVisible.value = false
   })
@@ -421,11 +452,5 @@
 
   .cl-search {
     width: 220px;
-  }
-
-  .cl-pager {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 </style>

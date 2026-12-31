@@ -6,15 +6,16 @@
       :items="searchItems"
       :span="6"
       :button-left-limit="0"
-      @search="handleSearch"
-      @reset="handleResetSearch"
+      @search="search"
+      @reset="resetSearch"
     />
     <ElCard class="art-table-card">
       <ArtTableHeader
+        v-model:columns="columnChecks"
         :loading="loading"
-        layout="refresh,size,fullscreen,settings"
+        layout="refresh,size,fullscreen,columns,settings"
         class="client-header"
-        @refresh="loadData"
+        @refresh="refreshData"
       >
         <template #left>
           <ElButton
@@ -41,119 +42,69 @@
       </ArtTableHeader>
 
       <div class="client-table-scroll">
-        <ElTable
-          :data="tableData"
-          height="100%"
-          :border="isBorder"
-          :stripe="isZebra"
-          :size="tableSize"
-          :header-cell-style="headerCellStyle"
-          v-loading="loading"
-          @selection-change="onSelectionChange"
+        <ArtTable
+          :data="tableData as CrudRow[]"
+          :loading="loading"
+          :columns="columns"
+          :show-table-header="false"
+          :pagination="paginationMobile"
+          :pagination-options="
+            paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+          "
+          :empty-text="emptyText"
+          :has-active-filters="filtering"
+          @reset-filters="resetSearch"
+          :error-message="error?.message"
+          @retry="refreshData"
+          @pagination:size-change="handleSizeChange"
+          @pagination:current-change="handleCurrentChange"
+          @selection-change="handleSelectionChange"
         >
-          <template #empty>
-            <span>{{ emptyText }}</span>
+          <template #captchaEnabled="{ row }">
+            <ElTag :type="row.captchaEnabled === 1 ? 'success' : 'info'" size="small">
+              {{
+                row.captchaEnabled === 1
+                  ? $t('pages.system.client.captchaOn')
+                  : $t('pages.system.client.captchaOff')
+              }}
+            </ElTag>
           </template>
-          <ElTableColumn
-            type="selection"
-            width="44"
-            :fixed="narrow ? false : 'left'"
-            :selectable="canSelect"
-          />
-          <ElTableColumn
-            prop="clientId"
-            :label="$t('pages.system.client.colClientId')"
-            min-width="120"
-            :fixed="narrow ? false : 'left'"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="clientName"
-            :label="$t('pages.system.client.colName')"
-            min-width="130"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.client.colCaptcha')" width="92" align="center">
-            <template #default="{ row }">
-              <ElTag :type="row.captchaEnabled === 1 ? 'success' : 'info'" size="small">
-                {{
-                  row.captchaEnabled === 1
-                    ? $t('pages.system.client.captchaOn')
-                    : $t('pages.system.client.captchaOff')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="maxOnline"
-            :label="$t('pages.system.client.colMaxOnline')"
-            width="128"
-            align="right"
-            class-name="tabular-nums"
-          />
-          <ElTableColumn
-            :label="$t('pages.system.client.colTokenTimeout')"
-            width="108"
-            align="right"
-            class-name="tabular-nums"
-          >
-            <template #default="{ row }">{{ formatSecondsDuration(row.tokenTimeout) }}</template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.client.colStatus')" width="84" align="center">
-            <template #default="{ row }">
-              <ElTag :type="row.status === 1 ? 'success' : 'danger'" size="small">
-                {{
-                  row.status === 1
-                    ? $t('pages.system.client.statusEnabled')
-                    : $t('pages.system.client.statusDisabled')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.client.colOperation')"
-            width="124"
-            :fixed="narrow ? false : 'right'"
-          >
-            <template #default="{ row }">
-              <div class="client-row-ops">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:client:save'"
-                  link
-                  type="primary"
-                  @click="openEdit(row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('pages.system.client.editBtn')
-                  }}</ElButton
-                >
-                <ArtButtonMore
-                  v-if="!isBuiltin(row)"
-                  :list="getClientMoreItems(row)"
-                  @click="(item) => handleClientMore(item, row)"
-                />
-              </div>
-            </template>
-          </ElTableColumn>
-        </ElTable>
-      </div>
-
-      <div class="client-pager">
-        <ElPagination
-          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-          :total="total"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :current-page="pageNum"
-          @size-change="onSizeChange"
-          @current-change="onPage"
-        />
+          <template #tokenTimeout="{ row }">{{ formatSecondsDuration(row.tokenTimeout) }}</template>
+          <template #status="{ row }">
+            <ElTag :type="row.status === 1 ? 'success' : 'danger'" size="small">
+              {{
+                row.status === 1
+                  ? $t('pages.system.client.statusEnabled')
+                  : $t('pages.system.client.statusDisabled')
+              }}
+            </ElTag>
+          </template>
+          <template #operation="{ row }">
+            <div class="client-row-ops">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:client:save'"
+                link
+                type="primary"
+                @click="openEdit(row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('pages.system.client.editBtn')
+                }}</ElButton
+              >
+              <ArtButtonMore
+                v-if="!isBuiltin(row)"
+                :list="getClientMoreItems(row)"
+                @click="(item) => handleClientMore(item, row)"
+              />
+            </div>
+          </template>
+        </ArtTable>
       </div>
     </ElCard>
 
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
       :title="
         dialogType === 'add'
           ? $t('pages.system.client.addBtn')
@@ -196,7 +147,7 @@
       </ElForm>
       <template #footer>
         <div class="dialog-footer">
-          <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+          <ElButton data-gate-ignore="shell" @click="handleCancel">{{
             $t('common.cancel')
           }}</ElButton>
           <ElButton
@@ -213,8 +164,10 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
-  import { storeToRefs } from 'pinia'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import { computed, nextTick, onDeactivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -224,7 +177,6 @@
     type ButtonMoreItem
   } from '@/components/core/forms/art-button-more/index.vue'
   import { hasPerm } from '@/utils/permission'
-  import { useTableStore } from '@/store/modules/table'
   import {
     fetchClientPage,
     fetchSaveClient,
@@ -240,14 +192,7 @@
   const { t } = useI18n()
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
-  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
-  const headerCellStyle = computed(() => ({
-    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
-  }))
-
   const searchForm = ref({ clientId: '', clientName: '' })
-  const filtering = ref(false)
-  const selectedRows = ref<any[]>([])
   const searchItems = computed(() => [
     {
       key: 'clientId',
@@ -269,12 +214,6 @@
     row.clientId === 'web' || row.clientId === 'app'
   const canSelect = (row: { clientId?: string }): boolean => !isBuiltin(row)
 
-  const tableData = ref<any[]>([])
-  const loading = ref(false)
-  const total = ref(0)
-  const pageNum = ref(1)
-  const pageSize = ref(10)
-
   const dialogVisible = ref(false)
   const dialogType = ref<'add' | 'edit'>('add')
   const submitLoading = ref(false)
@@ -293,50 +232,129 @@
     clientName: [{ required: true, message: t('pages.system.client.ruleName'), trigger: 'blur' }]
   }))
 
-  const loadData = async (): Promise<void> => {
-    loading.value = true
-    filtering.value = Boolean(searchForm.value.clientId || searchForm.value.clientName)
-    try {
-      selectedRows.value = []
-      const res: any = await fetchClientPage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        clientId: searchForm.value.clientId || undefined,
-        clientName: searchForm.value.clientName || undefined
-      })
-      tableData.value = res?.records ?? []
-      total.value = res?.totalRow ?? 0
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
-    }
+  const {
+    data: tableData,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate,
+    selectedRows,
+    handleSelectionChange
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      clientId,
+      clientName
+    }: {
+      pageNum: number
+      pageSize: number
+      clientId?: string
+      clientName?: string
+    }) => {
+      const page = await fetchClientPage({ pageNum, pageSize, clientId, clientName })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:client',
+    shortcuts: true,
+    columnsFactory: () => [
+      { type: 'selection', width: 44, fixed: narrow.value ? false : 'left', selectable: canSelect },
+      {
+        prop: 'clientId',
+        label: t('pages.system.client.colClientId'),
+        minWidth: 120,
+        fixed: narrow.value ? false : 'left',
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'clientName',
+        label: t('pages.system.client.colName'),
+        minWidth: 130,
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'captchaEnabled',
+        label: t('pages.system.client.colCaptcha'),
+        width: 92,
+        align: 'center',
+        useSlot: true
+      },
+      {
+        prop: 'maxOnline',
+        label: t('pages.system.client.colMaxOnline'),
+        width: 128,
+        align: 'right',
+        className: 'tabular-nums'
+      },
+      {
+        prop: 'tokenTimeout',
+        label: t('pages.system.client.colTokenTimeout'),
+        width: 108,
+        align: 'right',
+        className: 'tabular-nums',
+        useSlot: true
+      },
+      {
+        prop: 'status',
+        label: t('pages.system.client.colStatus'),
+        width: 84,
+        align: 'center',
+        useSlot: true
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.client.colOperation'),
+        width: 124,
+        fixed: narrow.value ? false : 'right',
+        useSlot: true
+      }
+    ]
+  })
+
+  const filtering = computed(() => !!searchParams.clientId || !!searchParams.clientName)
+  watch(
+    () => [searchParams.clientId, searchParams.clientName] as const,
+    ([queryClientId, queryClientName]) => {
+      searchForm.value.clientId = queryClientId ?? ''
+      searchForm.value.clientName = queryClientName ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({
+      clientId: searchForm.value.clientId || undefined,
+      clientName: searchForm.value.clientName || undefined
+    })
+    return fetchData()
+  }
+  function resetSearch() {
+    searchForm.value.clientId = ''
+    searchForm.value.clientName = ''
+    return resetSearchParams()
   }
 
-  const onSelectionChange = (rows: any[]): void => {
-    selectedRows.value = rows
-  }
-
-  const handleSearch = async (): Promise<void> => {
-    pageNum.value = 1
-    await loadData()
-  }
-
-  const handleResetSearch = async (): Promise<void> => {
-    searchForm.value = { clientId: '', clientName: '' }
-    pageNum.value = 1
-    await loadData()
-  }
-
-  const onPage = (p: number): void => {
-    pageNum.value = p
-    loadData()
-  }
-
-  const onSizeChange = (): void => {
-    pageNum.value = 1
-    loadData()
-  }
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: dialogVisible,
+    watchRouteLeave: true
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
 
   const closeDialog = (): void => {
     dialogVisible.value = false
@@ -352,6 +370,7 @@
       maxOnline: 0,
       tokenTimeout: 2592000
     })
+    markClean()
     dialogVisible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
@@ -359,6 +378,7 @@
   const openEdit = (row: any): void => {
     dialogType.value = 'edit'
     Object.assign(form, row)
+    markClean()
     dialogVisible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
@@ -382,7 +402,7 @@
         await fetchSaveClient(payload)
         ElMessage.success(t('pages.system.client.saveSuccess'))
         dialogVisible.value = false
-        loadData()
+        void (dialogType.value === 'add' ? refreshCreate() : refreshUpdate())
       } catch {
         /* http 拦截器已弹错 */
       } finally {
@@ -397,7 +417,7 @@
       try {
         await fetchEnableClient(row.id)
         ElMessage.success(t('pages.system.client.operateSuccess'))
-        loadData()
+        refreshData()
       } catch {
         /* http 拦截器已弹错 */
       }
@@ -413,7 +433,7 @@
       .then(async () => {
         await fetchDisableClient(row.id)
         ElMessage.success(t('pages.system.client.operateSuccess'))
-        loadData()
+        refreshData()
       })
       .catch(() => {})
   }
@@ -423,7 +443,7 @@
       .then(async () => {
         await fetchRemoveClient(ids)
         ElMessage.success(t('pages.system.client.deleteSuccess'))
-        loadData()
+        void refreshRemove().catch(() => {})
       })
       .catch(() => {})
   }
@@ -439,7 +459,7 @@
     }
     confirmRemove(
       t('pages.system.client.deleteSelectedConfirm', { count: selectedRows.value.length }),
-      selectedRows.value.map((row) => row.id)
+      selectedRows.value.map((row) => row.id as string | number)
     )
   }
 
@@ -475,8 +495,6 @@
     ElMessageBox.close()
     closeDialog()
   })
-
-  onMounted(loadData)
 </script>
 
 <style scoped>
@@ -496,13 +514,6 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-  }
-
-  .client-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .client-row-ops {

@@ -18,7 +18,7 @@ export const INHERIT_SENTINEL = '__INHERIT__'
 const matches = (target: Instance, data: Instance) =>
   data?.serviceId === target.serviceId && data.instanceId === target.instanceId
 
-export function useInstanceLoggers() {
+export function useInstanceLoggers(isStale: () => boolean = () => false) {
   const { t } = useI18n()
   const drawerVisible = ref(false)
   const activeInstance = ref<Instance | null>(null)
@@ -199,7 +199,8 @@ export function useInstanceLoggers() {
 
   async function applyLoggerLevel(row: CloudLoggerItem) {
     const target = activeInstance.value
-    if (!target || !drawerVisible.value || !changed(row) || applyingLogger.value) return
+    if (isStale() || !target || !drawerVisible.value || !changed(row) || applyingLogger.value)
+      return
     const seq = generation
     const selected = draftLevels.value[row.name]
     const configuredLevel = selected === INHERIT_SENTINEL ? null : selected
@@ -220,7 +221,7 @@ export function useInstanceLoggers() {
         () => true,
         () => false
       )
-      if (!ok || seq !== generation || draftLevels.value[row.name] !== selected) return
+      if (!ok || isStale() || seq !== generation || draftLevels.value[row.name] !== selected) return
       if (!(await writeLevel(target, { ...row }, configuredLevel, minutes))) {
         if (seq === generation) loggerError.value = t('pages.cloud.overview.loggerApplyFailed')
         return

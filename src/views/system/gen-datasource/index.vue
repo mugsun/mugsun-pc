@@ -2,185 +2,149 @@
 <template>
   <div class="gen-ds-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="art-page-toolbar">
-        <div class="art-page-toolbar__left">
-          <ElInput
-            v-model="name"
-            clearable
-            class="name-input"
-            :placeholder="$t('pages.system.genDatasource.namePlaceholder')"
-            @keyup.enter="handleSearch"
-            @clear="handleSearch"
-          />
-          <ElButton data-gate-action="query" type="primary" plain @click="handleSearch"
-            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-              $t('pages.system.genDatasource.search')
-            }}</ElButton
-          >
-          <ElButton data-gate-action="query" @click="reset">{{
-            $t('pages.system.genDatasource.reset')
-          }}</ElButton>
-        </div>
-        <div class="art-page-toolbar__right">
-          <ElButton
-            data-gate-action="create"
-            v-perm="'sys:gen-ds:save'"
-            type="primary"
-            @click="openCreate"
-            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-              $t('pages.system.genDatasource.create')
-            }}</ElButton
-          >
-          <ElButton
-            data-gate-action="delete"
-            v-perm="'sys:gen-ds:remove'"
-            type="danger"
-            :disabled="!selected.length"
-            plain
-            @click="removeSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.genDatasource.removeBatch')
-            }}</ElButton
-          >
-        </div>
-      </div>
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        :loading="loading"
+        layout="refresh,size,fullscreen,columns,settings"
+        @refresh="refreshData"
+      >
+        <template #left>
+          <div class="art-page-toolbar">
+            <div class="art-page-toolbar__left">
+              <ElInput
+                type="search"
+                v-model="name"
+                clearable
+                class="name-input"
+                :placeholder="$t('pages.system.genDatasource.namePlaceholder')"
+                @keyup.enter="search"
+                @clear="search"
+              />
+              <ElButton data-gate-action="query" type="primary" plain @click="search"
+                ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                  $t('pages.system.genDatasource.search')
+                }}</ElButton
+              >
+              <ElButton data-gate-action="query" @click="resetSearch">{{
+                $t('pages.system.genDatasource.reset')
+              }}</ElButton>
+            </div>
+            <div class="art-page-toolbar__right">
+              <ElButton
+                data-gate-action="create"
+                v-perm="'sys:gen-ds:save'"
+                type="primary"
+                @click="openCreate"
+                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                  $t('pages.system.genDatasource.create')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:gen-ds:remove'"
+                type="danger"
+                :disabled="!selected.length"
+                plain
+                @click="removeSelected"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.genDatasource.removeBatch')
+                }}</ElButton
+              >
+            </div>
+          </div>
+        </template>
+      </ArtTableHeader>
       <div class="gen-ds-table-wrap">
-        <ElTable
-          v-loading="loading"
-          :data="rows"
+        <ArtTable
+          :data="rows as CrudRow[]"
+          :loading="loading"
+          :columns="columns"
           class="gen-ds-table"
-          height="100%"
-          @selection-change="onSelect"
+          :show-table-header="false"
+          :pagination="paginationMobile"
+          :pagination-options="
+            paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+          "
+          :empty-text="$t('pages.system.genDatasource.empty')"
+          :has-active-filters="filtering"
+          @reset-filters="resetSearch"
+          :error-message="error?.message"
+          @retry="refreshData"
+          @pagination:size-change="handleSizeChange"
+          @pagination:current-change="handleCurrentChange"
+          @selection-change="handleSelectionChange"
         >
-          <template #empty>
-            <ArtEmptyState
-              v-if="!loading"
-              :scene="name.trim() ? 'empty-search' : 'empty-data'"
-              size="compact"
-              :description="$t('pages.system.genDatasource.empty')"
+          <template v-if="!error && !filtering" #empty-actions>
+            <ElButton
+              data-gate-action="create"
+              v-perm="'sys:gen-ds:save'"
+              type="primary"
+              size="small"
+              @click="openCreate"
+              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                $t('pages.system.genDatasource.create')
+              }}</ElButton
             >
-              <template v-if="!name.trim()" #actions>
-                <ElButton
-                  data-gate-action="create"
-                  v-perm="'sys:gen-ds:save'"
-                  type="primary"
-                  size="small"
-                  @click="openCreate"
-                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                    $t('pages.system.genDatasource.create')
-                  }}</ElButton
-                >
-              </template>
-            </ArtEmptyState>
           </template>
-          <ElTableColumn type="selection" width="44" :fixed="fixedLeft" />
-          <ElTableColumn
-            type="index"
-            :label="$t('table.column.index')"
-            width="52"
-            :fixed="fixedLeft"
-          />
-          <ElTableColumn
-            prop="dsName"
-            :label="$t('pages.system.genDatasource.name')"
-            min-width="108"
-            show-overflow-tooltip
-            :fixed="fixedLeft"
-          />
-          <ElTableColumn
-            prop="jdbcUrl"
-            :label="$t('pages.system.genDatasource.url')"
-            min-width="196"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">
-              <div class="ds-url-cell">
-                <ElTag
-                  v-if="detectDbDialect(row.jdbcUrl)"
-                  :type="detectDbDialect(row.jdbcUrl)!.type"
-                  size="small"
-                  class="ds-dialect-tag"
-                >
-                  {{ detectDbDialect(row.jdbcUrl)!.label }}
-                </ElTag>
-                <span class="font-mono-code ds-url-text">{{ row.jdbcUrl }}</span>
-              </div>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="username"
-            :label="$t('pages.system.genDatasource.username')"
-            min-width="88"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.genDatasource.status')" width="84">
-            <template #default="{ row }">
-              <ElTag :type="row.connectStatus === 1 ? 'success' : 'warning'">{{
-                statusLabel(row.connectStatus)
-              }}</ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="connectMsg"
-            :label="$t('pages.system.genDatasource.message')"
-            min-width="116"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('table.column.operation')" width="200" :fixed="fixedRight">
-            <template #default="{ row }">
-              <div class="gen-ds-op-actions">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:gen-ds:save'"
-                  link
-                  type="primary"
-                  @click="openEdit(row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('common.edit')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="query"
-                  v-perm="'sys:gen-ds:test'"
-                  link
-                  type="primary"
-                  @click="testOne(row)"
-                  ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
-                    $t('pages.system.genDatasource.test')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="delete"
-                  v-perm="'sys:gen-ds:remove'"
-                  link
-                  type="danger"
-                  @click="removeOne(row)"
-                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('pages.system.genDatasource.remove')
-                  }}</ElButton
-                >
-              </div>
-            </template>
-          </ElTableColumn>
-        </ElTable>
-      </div>
-      <div v-if="pagination.total > 0" class="gen-ds-pager">
-        <ElPagination
-          v-model:current-page="pagination.current"
-          v-model:page-size="pagination.size"
-          background
-          :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
-          :total="pagination.total"
-          @current-change="load"
-          @size-change="handleSizeChange"
-        />
+          <template #jdbcUrl="{ row }">
+            <div class="ds-url-cell">
+              <ElTag
+                v-if="detectDbDialect(row.jdbcUrl)"
+                :type="detectDbDialect(row.jdbcUrl)!.type"
+                size="small"
+                class="ds-dialect-tag"
+              >
+                {{ detectDbDialect(row.jdbcUrl)!.label }}
+              </ElTag>
+              <span class="font-mono-code ds-url-text">{{ row.jdbcUrl }}</span>
+            </div>
+          </template>
+          <template #status="{ row }">
+            <ElTag :type="row.connectStatus === 1 ? 'success' : 'warning'">{{
+              statusLabel(row.connectStatus)
+            }}</ElTag>
+          </template>
+          <template #operation="{ row }">
+            <div class="gen-ds-op-actions">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:gen-ds:save'"
+                link
+                type="primary"
+                @click="openEdit(row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('common.edit')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="query"
+                v-perm="'sys:gen-ds:test'"
+                link
+                type="primary"
+                @click="testOne(row)"
+                ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
+                  $t('pages.system.genDatasource.test')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-perm="'sys:gen-ds:remove'"
+                link
+                type="danger"
+                @click="removeOne(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.genDatasource.remove')
+                }}</ElButton
+              >
+            </div>
+          </template>
+        </ArtTable>
       </div>
     </ElCard>
 
     <ElDialog
       v-model="visible"
+      :before-close="beforeClose"
       :title="
         form.id ? $t('pages.system.genDatasource.edit') : $t('pages.system.genDatasource.create')
       "
@@ -226,7 +190,7 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="visible = false">{{
+        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="submit">{{
@@ -238,8 +202,12 @@
 </template>
 
 <script setup lang="ts">
-  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { computed, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import type { ColumnOption } from '@/types/component'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { computed, onDeactivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
@@ -258,10 +226,6 @@
   const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
   const name = ref('')
-  const loading = ref(true)
-  const rows = ref<any[]>([])
-  const selected = ref<any[]>([])
-  const pagination = reactive({ current: 1, size: 20, total: 0 })
   const visible = ref(false)
   const saving = ref(false)
   const formRef = ref<FormInstance>()
@@ -326,45 +290,114 @@
     return t('pages.system.genDatasource.pending')
   }
 
-  async function load() {
-    loading.value = true
-    try {
-      const page = await fetchGenDatasourcePage({
-        pageNum: pagination.current,
-        pageSize: pagination.size,
-        name: name.value.trim() || undefined
-      })
-      rows.value = page?.records || []
-      pagination.total = Number(page?.totalRow || 0)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'selection', width: 44, fixed: fixedLeft.value },
+    { type: 'index', label: t('table.column.index'), width: 52, fixed: fixedLeft.value },
+    {
+      prop: 'dsName',
+      label: t('pages.system.genDatasource.name'),
+      minWidth: 108,
+      fixed: fixedLeft.value,
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'jdbcUrl',
+      label: t('pages.system.genDatasource.url'),
+      minWidth: 196,
+      showOverflowTooltip: true,
+      useSlot: true
+    },
+    {
+      prop: 'username',
+      label: t('pages.system.genDatasource.username'),
+      minWidth: 88,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    { prop: 'status', label: t('pages.system.genDatasource.status'), width: 84, useSlot: true },
+    {
+      prop: 'connectMsg',
+      label: t('pages.system.genDatasource.message'),
+      minWidth: 116,
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'operation',
+      label: t('table.column.operation'),
+      width: 200,
+      fixed: fixedRight.value,
+      useSlot: true
     }
-  }
+  ]
 
-  function handleSearch() {
-    pagination.current = 1
-    load()
-  }
+  const {
+    data: rows,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate,
+    selectedRows: selected,
+    handleSelectionChange
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+    }) => {
+      const page = await fetchGenDatasourcePage({ pageNum, pageSize, name })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 20 },
+    urlSync: true,
+    persistKey: 'sys:gen-datasource',
+    shortcuts: true,
+    columnsFactory
+  })
 
-  function handleSizeChange() {
-    pagination.current = 1
-    load()
+  const filtering = computed(() => !!searchParams.name)
+  watch(
+    () => [searchParams.name] as const,
+    ([queryName]) => {
+      name.value = queryName ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({ name: name.value.trim() || undefined })
+    return fetchData()
   }
-
-  function reset() {
+  function resetSearch() {
     name.value = ''
-    pagination.current = 1
-    load()
+    return resetSearchParams()
   }
 
-  function onSelect(list: any[]) {
-    selected.value = list
-  }
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: visible,
+    watchRouteLeave: true
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      visible.value = false
+    })
 
   function openCreate() {
     Object.assign(form, { id: '', dsName: '', jdbcUrl: '', username: '', password: '', remark: '' })
+    markClean()
     visible.value = true
   }
 
@@ -377,6 +410,7 @@
       password: '',
       remark: row.remark || ''
     })
+    markClean()
     visible.value = true
   }
 
@@ -390,7 +424,7 @@
         visible.value = false
         if (result?.connected) ElMessage.success(t('pages.system.genDatasource.savedConnected'))
         else ElMessage.warning(result?.message || t('pages.system.genDatasource.disconnected'))
-        await load()
+        await (!form.id ? refreshCreate() : refreshUpdate())
       } catch {
         /* http 拦截器已弹错 */
       } finally {
@@ -405,7 +439,7 @@
       if (result?.connected)
         ElMessage.success(result.message || t('pages.system.genDatasource.connected'))
       else ElMessage.warning(result?.message || t('pages.system.genDatasource.disconnected'))
-      await load()
+      await refreshData()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -423,7 +457,7 @@
     } catch {
       return
     }
-    await load()
+    await refreshRemove()
   }
 
   function removeOne(row: any) {
@@ -445,7 +479,6 @@
     )
   }
 
-  onMounted(load)
   onDeactivated(() => {
     visible.value = false
     ElMessageBox.close()
@@ -503,12 +536,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .gen-ds-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 </style>

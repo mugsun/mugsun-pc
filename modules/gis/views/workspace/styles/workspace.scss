@@ -1,0 +1,229 @@
+@use 'hud';
+
+.gis-workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.gis-map-shell {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--el-fill-color-darker);
+  border-radius: 8px;
+}
+
+.gis-map {
+  position: absolute;
+  inset: 0;
+}
+
+.gis-map :deep(.ol-zoom) {
+  top: auto;
+  bottom: 52px;
+  left: 12px;
+}
+
+/* 顶部三组工具条排进同一行，中间的搜索条夹在左右两组之间自己伸缩。
+   原先搜索条按「居中 + 固定 360px」摆，1366 宽时会和左右两组叠在一起，「跳转坐标」被盖住点不到。
+   容器本身不接鼠标，空隙处的拖动和点击照常落到地图上 */
+.gis-hud-top {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  left: 12px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.gis-hud-panel {
+  top: var(--gis-hud-top-h, 72px);
+  bottom: 52px;
+  left: 64px;
+  flex-direction: column;
+  align-items: stretch;
+  width: 280px;
+  padding: 8px 10px;
+  overflow: hidden;
+}
+
+.gis-hud-status {
+  right: 12px;
+  bottom: 28px;
+  left: auto;
+  max-width: min(520px, calc(100% - 160px));
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+/* 窄屏：长操作提示收起，状态条让开左下缩放/比例尺和右下 AI 浮钮 */
+@media screen and (width <= 640px) {
+  .gis-hud-status {
+    right: 60px;
+    left: 52px;
+    max-width: none;
+  }
+
+  .gis-hud-status:not(:has(span + span)) {
+    display: none;
+  }
+
+  .gis-hud-hint {
+    display: none;
+  }
+}
+
+.gis-coach {
+  position: absolute;
+  top: var(--gis-hud-top-h, 72px);
+  left: 50%;
+  z-index: 4;
+  max-width: 420px;
+  padding: 8px 12px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  pointer-events: none;
+  background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
+  border-radius: 8px;
+  box-shadow: var(--el-box-shadow-light);
+  transform: translateX(-50%);
+}
+
+.gis-side-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.gis-side-tabs :deep(.el-tabs__header) {
+  margin: 0 0 8px;
+}
+
+/* 四个页签要在固定宽度的 HUD 面板里排下，默认 padding 会把最后一个挤出面板点不到 */
+.gis-side-tabs :deep(.el-tabs__item) {
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.gis-side-tabs :deep(.el-tabs__content),
+.gis-side-tabs :deep(.el-tab-pane) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.gis-file {
+  display: none;
+}
+
+.gis-query {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.gis-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-regular);
+  background: color-mix(in srgb, var(--el-bg-color) 70%, transparent);
+}
+
+.gis-map :deep(.cesium-viewer),
+.gis-map :deep(.cesium-widget),
+.gis-map :deep(.cesium-widget canvas) {
+  width: 100%;
+  height: 100%;
+}
+
+.gis-map :deep(.gis-measure-tip) {
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--el-bg-color-overlay);
+  border-radius: 4px;
+  box-shadow: var(--el-box-shadow-light);
+}
+
+.gis-hud-status > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 窄屏：顶部三组工具条采用流式纵向 flex 堆叠，彻底消除特异性定位冲突；左侧工具条与抽屉默认折叠 */
+@media (width <= 768px) {
+  .gis-hud-top {
+    top: 10px;
+    right: 10px;
+    left: 10px;
+    flex-flow: column nowrap;
+    gap: 6px;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .gis-map-shell .el-button.gis-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .gis-hud-panel.is-mobile-collapsed {
+    display: none;
+  }
+
+  .gis-map-shell .gis-hud-panel {
+    inset: calc(var(--gis-hud-top-h, 166px) + 36px) 10px 52px 62px;
+    z-index: 12;
+    width: auto;
+  }
+
+  .gis-coach {
+    top: var(--gis-hud-top-h, 166px);
+    right: 10px;
+    left: 106px;
+    max-width: none;
+    transform: none;
+  }
+
+  .gis-hud-status {
+    right: 10px;
+    bottom: 34px;
+    left: 10px;
+    max-width: none;
+  }
+
+  .gis-map :deep(.ol-zoom) {
+    inset: auto auto 64px 10px;
+  }
+
+  .gis-map :deep(.ol-attribution) {
+    max-width: calc(100% - 132px);
+    font-size: 10px;
+  }
+}

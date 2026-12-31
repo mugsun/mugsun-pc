@@ -10,14 +10,15 @@
     />
     <ElCard class="art-table-card">
       <ArtTableHeader
+        v-model:columns="columnChecks"
         :loading="loading"
-        layout="refresh,size,fullscreen,settings"
+        layout="refresh,size,fullscreen,columns,settings"
         class="as-header"
-        @refresh="load"
+        @refresh="refreshData"
       >
         <template #left>
           <ElButton
-            data-gate-action="edit"
+            data-gate-action="create"
             v-perm="'sys:api-scope:save'"
             type="primary"
             @click="openEdit()"
@@ -27,128 +28,70 @@
           >
         </template>
       </ArtTableHeader>
-      <div class="as-table-scroll">
-        <ElTable
-          v-loading="loading"
-          :data="rows"
-          height="100%"
-          :border="isBorder"
-          :stripe="isZebra"
-          :size="tableSize"
-          :header-cell-style="headerCellStyle"
-        >
-          <ElTableColumn
-            type="index"
-            width="56"
-            :fixed="narrow ? false : 'left'"
-            :label="$t('table.column.index')"
-          />
-          <ElTableColumn
-            prop="scopeName"
-            :label="$t('pages.system.apiScope.name')"
-            min-width="132"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="resourceCode"
-            :label="$t('pages.system.apiScope.code')"
-            min-width="128"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="scopePath"
-            :label="$t('pages.system.apiScope.path')"
-            min-width="160"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.apiScope.scopeType')" width="92">
-            <template #default="{ row }">{{
-              row.scopeType === 2
-                ? $t('pages.system.apiScope.typeBiz')
-                : $t('pages.system.apiScope.typeSystem')
-            }}</template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.apiScope.status')" width="76" align="center">
-            <template #default="{ row }">
-              <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small">
-                {{
-                  row.status === 1
-                    ? $t('pages.system.apiScope.enabled')
-                    : $t('pages.system.apiScope.disabled')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.apiScope.granted')"
-            width="76"
-            align="right"
-            class-name="tabular-nums"
+      <ArtTable
+        :data="rows as CrudRow[]"
+        :loading="loading"
+        :columns="columns"
+        :pagination="paginationMobile"
+        :empty-text="$t('pages.system.apiScope.empty')"
+        :error-message="error?.message"
+        :has-active-filters="!!searchParams.name"
+        @retry="refreshData"
+        @reset-filters="resetSearch"
+        @pagination:size-change="handleSizeChange"
+        @pagination:current-change="handleCurrentChange"
+      >
+        <template #scopeType="{ row }">{{
+          row.scopeType === 2
+            ? $t('pages.system.apiScope.typeBiz')
+            : $t('pages.system.apiScope.typeSystem')
+        }}</template>
+        <template #status="{ row }">
+          <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small">
+            {{
+              row.status === 1
+                ? $t('pages.system.apiScope.enabled')
+                : $t('pages.system.apiScope.disabled')
+            }}
+          </ElTag>
+        </template>
+        <template #grantCount="{ row }">{{ row.grantCount || 0 }}</template>
+        <template #operation="{ row }">
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:api-scope:grant'"
+            link
+            type="primary"
+            @click="openGrant(row)"
+            ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
+              $t('pages.system.apiScope.grant')
+            }}</ElButton
           >
-            <template #default="{ row }">{{ row.grantCount || 0 }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('table.column.operation')"
-            width="220"
-            :fixed="narrow ? false : 'right'"
+          <ElButton
+            data-gate-action="edit"
+            v-perm="'sys:api-scope:save'"
+            link
+            type="primary"
+            @click="openEdit(row)"
+            ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{ $t('common.edit') }}</ElButton
           >
-            <template #default="{ row }">
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:api-scope:grant'"
-                link
-                type="primary"
-                @click="openGrant(row)"
-                ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
-                  $t('pages.system.apiScope.grant')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="'sys:api-scope:save'"
-                link
-                type="primary"
-                @click="openEdit(row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('common.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:api-scope:remove'"
-                link
-                type="danger"
-                @click="removeRow(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.apiScope.delete')
-                }}</ElButton
-              >
-            </template>
-          </ElTableColumn>
-          <template #empty>
-            <span v-if="!loading">{{ $t('pages.system.apiScope.empty') }}</span>
-          </template>
-        </ElTable>
-      </div>
-      <div class="as-pager">
-        <ElPagination
-          v-model:current-page="pageNum"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-          background
-          @size-change="onSizeChange"
-          @current-change="load"
-        />
-      </div>
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:api-scope:remove'"
+            link
+            type="danger"
+            @click="removeRow(row)"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.apiScope.delete')
+            }}</ElButton
+          >
+        </template>
+      </ArtTable>
     </ElCard>
 
     <ElDialog
       v-model="editVisible"
+      :before-close="beforeClose"
       :title="form.id ? $t('pages.system.apiScope.edit') : $t('pages.system.apiScope.add')"
       width="min(520px, 94vw)"
       align-center
@@ -240,6 +183,7 @@
 
     <ElDialog
       v-model="grantVisible"
+      :before-close="beforeGrantClose"
       :title="$t('pages.system.apiScope.grantTitle', { name: grantName })"
       width="min(480px, 94vw)"
       align-center
@@ -273,9 +217,7 @@
         <p v-else-if="!grantLoading" class="hint">{{ $t('pages.system.apiScope.grantEmpty') }}</p>
       </div>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="grantVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
+        <ElButton data-gate-ignore="shell" @click="cancelGrant">{{ $t('common.cancel') }}</ElButton>
         <ElButton
           data-gate-action="edit"
           type="primary"
@@ -290,15 +232,18 @@
 </template>
 
 <script setup lang="ts">
-  import { useGrantEditor } from '@/views/system/role/modules/role-permission-dialog.vue'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import type { ColumnOption } from '@/types/component'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import {
+    useGrantEditor,
+    useGrantDirtyGuard
+  } from '@/views/system/role/modules/role-permission-dialog.vue'
   import type { FormInstance } from 'element-plus'
-  import { computed, watch, onDeactivated, onMounted, reactive, ref, nextTick } from 'vue'
-  import { storeToRefs } from 'pinia'
-  import { useWindowSize } from '@vueuse/core'
+  import { computed, watch, onDeactivated, reactive, ref, nextTick } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessageBox } from 'element-plus'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import { useTableStore } from '@/store/modules/table'
   import {
     fetchApiScopePage,
     fetchApiScopeRoles,
@@ -310,19 +255,8 @@
   defineOptions({ name: 'ApiScope' })
 
   const { t } = useI18n()
-  const { width: viewportWidth } = useWindowSize()
-  const narrow = computed(() => viewportWidth.value <= 768)
-  const { isBorder, isZebra, tableSize, isHeaderBackground } = storeToRefs(useTableStore())
-  const headerCellStyle = computed(() => ({
-    background: isHeaderBackground.value ? 'var(--art-table-header-bg)' : 'var(--default-box-color)'
-  }))
-  const loading = ref(true)
   const saving = ref(false)
-  const rows = ref<any[]>([])
-  const pageNum = ref(1)
-  const pageSize = ref(10)
-  const total = ref(0)
-  const editVisible = ref(false)
+  const editOpen = ref(false)
   const grantVisible = ref(false)
   const grantName = ref('')
   type RoleOption = Awaited<ReturnType<typeof fetchApiScopeRoles>>['roles'][number]
@@ -334,6 +268,7 @@
     saving: granting,
     canSave: canGrant,
     changes,
+    generation,
     open,
     retry,
     close,
@@ -342,6 +277,7 @@
     const { roles, checked } = await fetchApiScopeRoles(id)
     return { options: roles, checked }
   })
+  const { beforeGrantClose, cancelGrant } = useGrantDirtyGuard(grantVisible, changes, generation)
   watch(
     grantVisible,
     (visible) => {
@@ -361,6 +297,21 @@
     remark: ''
   })
 
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: editOpen
+  })
+  // 表单提交由业务逻辑关闭，取消与弹窗关闭按钮共用放弃确认。
+  const editVisible = computed({
+    get: () => editOpen.value,
+    set: (visible) => {
+      if (visible) editOpen.value = true
+      else
+        void beforeClose(() => {
+          editOpen.value = false
+        })
+    }
+  })
+
   const searchItems = computed(() => [
     {
       key: 'name',
@@ -370,38 +321,99 @@
     }
   ])
 
-  async function load() {
-    loading.value = true
-    try {
-      const page = await fetchApiScopePage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: searchForm.value.name || undefined
-      })
-      rows.value = page?.records || []
-      total.value = Number(page?.totalRow ?? 0)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'index', label: t('table.column.index'), width: 64, fixed: 'left' },
+    {
+      prop: 'scopeName',
+      label: t('pages.system.apiScope.name'),
+      minWidth: 132,
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'resourceCode',
+      label: t('pages.system.apiScope.code'),
+      minWidth: 128,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'scopePath',
+      label: t('pages.system.apiScope.path'),
+      minWidth: 160,
+      className: 'font-mono-code',
+      showOverflowTooltip: true
+    },
+    { prop: 'scopeType', label: t('pages.system.apiScope.scopeType'), width: 92, useSlot: true },
+    {
+      prop: 'status',
+      label: t('pages.system.apiScope.status'),
+      width: 76,
+      align: 'center',
+      useSlot: true
+    },
+    {
+      prop: 'grantCount',
+      label: t('pages.system.apiScope.granted'),
+      width: 76,
+      align: 'right',
+      className: 'tabular-nums',
+      useSlot: true
+    },
+    {
+      prop: 'operation',
+      label: t('table.column.operation'),
+      width: 220,
+      fixed: 'right',
+      useSlot: true
     }
-  }
+  ]
+
+  const {
+    data: rows,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshData,
+    refreshCreate,
+    refreshUpdate,
+    refreshRemove
+  } = useCrud({
+    listApi: fetchApiScopePage,
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:api-scope',
+    shortcuts: true,
+    columnsFactory
+  })
+
+  watch(
+    () => searchParams.name,
+    (name) => {
+      searchForm.value.name = typeof name === 'string' ? name : ''
+    },
+    { immediate: true }
+  )
 
   function handleSearch() {
-    pageNum.value = 1
-    load()
+    replaceSearchParams({ name: searchForm.value.name || undefined })
+    return fetchData()
   }
 
   function resetSearch() {
     searchForm.value.name = ''
-    pageNum.value = 1
-    load()
+    return resetSearchParams()
   }
 
-  function onSizeChange() {
-    pageNum.value = 1
-    load()
-  }
+  const load = refreshData
 
   function openEdit(row?: any) {
     form.id = row?.id ?? ''
@@ -411,7 +423,8 @@
     form.scopeType = row?.scopeType ?? 1
     form.status = row?.status ?? 1
     form.remark = row?.remark ?? ''
-    editVisible.value = true
+    markClean()
+    editOpen.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
 
@@ -429,8 +442,8 @@
         status: form.status,
         remark: form.remark.trim()
       })
-      editVisible.value = false
-      await load()
+      editOpen.value = false
+      await (form.id ? refreshUpdate() : refreshCreate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -469,15 +482,14 @@
     }
     try {
       await fetchRemoveApiScope([row.id])
-      await load()
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
   }
 
-  onMounted(load)
   onDeactivated(() => {
-    editVisible.value = false
+    editOpen.value = false
     grantVisible.value = false
   })
 </script>
@@ -491,19 +503,6 @@
   .as-header {
     flex-shrink: 0;
     margin-bottom: 12px;
-  }
-
-  .as-table-scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .as-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .hint {

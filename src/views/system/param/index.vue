@@ -41,10 +41,14 @@
       <ArtTable
         ref="tableRef"
         :loading="loading"
-        :data="data as any[]"
+        :data="data as CrudRow[]"
         :columns="columns"
         :pagination="paginationMobile"
         :empty-text="emptyText"
+        :error-message="error?.message"
+        :has-active-filters="searched"
+        @retry="refreshData"
+        @reset-filters="handleResetSearch"
         @selection-change="onSelectionChange"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
@@ -63,11 +67,11 @@
 
 <script setup lang="ts">
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { h, ref } from 'vue'
+  import { h, ref, watch } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
-  import { useCrud } from '@/hooks/core/useCrud'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import { fetchParamPage, fetchSaveParam, fetchRemoveParam } from '@/api/system-manage'
   import ParamDialog from './modules/param-dialog.vue'
   import { ElButton } from 'element-plus'
@@ -194,8 +198,10 @@
   const {
     columns,
     columnChecks,
+    searchParams,
     data,
     loading,
+    error,
     pagination,
     paginationMobile,
     handleSizeChange,
@@ -212,6 +218,9 @@
     replaceSearchParams,
     resetSearchParams
   } = useCrud({
+    urlSync: true,
+    persistKey: 'sys:param',
+    shortcuts: true,
     listApi: fetchParamPage,
     saveApi: fetchSaveParam,
     removeApi: fetchRemoveParam,
@@ -219,6 +228,18 @@
     label: t('pages.system.param.label'),
     rowName: (row) => row.paramName
   })
+
+  watch(
+    () => [searchParams.paramName, searchParams.paramKey, searchParams.paramValue],
+    () => {
+      searchForm.value = {
+        paramName: searchParams.paramName ?? '',
+        paramKey: searchParams.paramKey ?? '',
+        paramValue: searchParams.paramValue ?? ''
+      }
+    },
+    { immediate: true }
+  )
 
   // ===== 查询栏联动 =====
   const handleSearch = async (params: Record<string, any>): Promise<void> => {

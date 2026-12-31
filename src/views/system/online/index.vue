@@ -2,112 +2,75 @@
 <template>
   <div class="online-page art-full-height">
     <ElCard class="art-table-card">
-      <div class="online-toolbar">
-        <span class="online-title">{{ $t('pages.system.online.pageTitle') }}</span>
-        <div class="online-actions">
-          <ElTag type="info" size="small" class="online-hint">{{
-            $t('pages.system.online.redisHint')
-          }}</ElTag>
-          <ElButton
-            data-gate-action="edit"
-            v-if="staleCount > 0"
-            v-perm="'sys:session:kickout'"
-            type="warning"
-            plain
-            :loading="cleaning"
-            @click="cleanupStale"
-          >
-            {{ $t('pages.system.online.cleanupStaleBtn', { count: staleCount }) }}
-          </ElButton>
-          <ElButton data-gate-action="query" :loading="loading" @click="loadData"
-            ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-              $t('pages.system.online.refreshBtn')
-            }}</ElButton
-          >
-        </div>
-      </div>
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        :loading="loading"
+        layout="refresh,size,fullscreen,columns,settings"
+        @refresh="refreshData"
+      >
+        <template #left>
+          <div class="online-toolbar">
+            <span class="online-title">{{ $t('pages.system.online.pageTitle') }}</span>
+            <div class="online-actions">
+              <ElTag type="info" size="small" class="online-hint">{{
+                $t('pages.system.online.redisHint')
+              }}</ElTag>
+              <ElButton
+                data-gate-action="edit"
+                v-if="staleCount > 0"
+                v-perm="'sys:session:kickout'"
+                type="warning"
+                plain
+                :loading="cleaning"
+                @click="cleanupStale"
+              >
+                {{ $t('pages.system.online.cleanupStaleBtn', { count: staleCount }) }}
+              </ElButton>
+              <ElButton
+                class="sm:!hidden"
+                data-gate-action="query"
+                :loading="loading"
+                @click="refreshData"
+              >
+                <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                  $t('pages.system.online.refreshBtn')
+                }}
+              </ElButton>
+            </div>
+          </div>
+        </template>
+      </ArtTableHeader>
 
       <div class="online-table-scroll">
-        <ElTable :data="tableData" height="100%" v-loading="loading">
-          <ElTableColumn
-            type="index"
-            :label="$t('pages.system.online.colIndex')"
-            width="56"
-            :fixed="narrow ? false : 'left'"
-          />
-          <ElTableColumn
-            prop="username"
-            :label="$t('pages.system.online.colUsername')"
-            min-width="96"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">
-              <span>{{ row.username }}</span>
-              <ElTag v-if="row.stale" type="danger" size="small" class="stale-tag">{{
-                $t('pages.system.online.staleTag')
-              }}</ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="nickname"
-            :label="$t('pages.system.online.colNickname')"
-            min-width="84"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="deviceType"
-            :label="$t('pages.system.online.colDevice')"
-            width="72"
-          />
-          <ElTableColumn
-            prop="ip"
-            :label="$t('pages.system.online.colIp')"
-            min-width="108"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="userAgent"
-            :label="$t('pages.system.online.colUa')"
-            min-width="120"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="tokenMask"
-            :label="$t('pages.system.online.colToken')"
-            min-width="112"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="loginTime"
-            :label="$t('pages.system.online.colLoginTime')"
-            width="168"
-            class-name="tabular-nums"
-          >
-            <template #default="{ row }">{{ formatTableTime(row.loginTime) }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.online.colOperation')"
-            width="108"
-            :fixed="narrow ? false : 'right'"
-          >
-            <template #default="{ row }">
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:session:kickout'"
-                link
-                type="danger"
-                size="small"
-                @click="kickout(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.online.kickoutBtn')
-                }}</ElButton
-              >
-            </template>
-          </ElTableColumn>
-        </ElTable>
+        <ArtTable
+          :data="tableData as CrudRow[]"
+          :loading="loading"
+          :columns="columns"
+          :show-table-header="false"
+          :error-message="error?.message"
+          @retry="refreshData"
+        >
+          <template #username="{ row }">
+            <span>{{ row.username }}</span>
+            <ElTag v-if="row.stale" type="danger" size="small" class="stale-tag">{{
+              $t('pages.system.online.staleTag')
+            }}</ElTag>
+          </template>
+          <template #loginTime="{ row }">{{ formatTableTime(row.loginTime) }}</template>
+          <template #operation="{ row }">
+            <ElButton
+              data-gate-action="delete"
+              v-perm="'sys:session:kickout'"
+              link
+              type="danger"
+              size="small"
+              @click="kickout(row)"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.online.kickoutBtn')
+              }}</ElButton
+            >
+          </template>
+        </ArtTable>
       </div>
 
       <div class="online-count">
@@ -121,7 +84,10 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onActivated, onDeactivated, onMounted, ref } from 'vue'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { computed, onActivated, onDeactivated, ref } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { fetchOnlineList, fetchKickoutOnline, fetchCleanupStaleOnline } from '@/api/system-manage'
@@ -134,8 +100,6 @@
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
 
-  const tableData = ref<any[]>([])
-  const loading = ref(false)
   const cleaning = ref(false)
 
   const staleCount = computed(() =>
@@ -144,18 +108,76 @@
       : 0
   )
 
-  const loadData = async (): Promise<void> => {
-    loading.value = true
-    try {
-      const list = await fetchOnlineList()
-      tableData.value = Array.isArray(list) ? list : []
-    } catch {
-      tableData.value = []
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
-    }
-  }
+  const {
+    data: tableData,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData
+  } = useCrud({
+    listApi: fetchOnlineList,
+    urlSync: true,
+    persistKey: 'sys:online',
+    shortcuts: true,
+    columnsFactory: () => [
+      {
+        type: 'index',
+        label: t('pages.system.online.colIndex'),
+        width: 56,
+        fixed: narrow.value ? false : 'left'
+      },
+      {
+        prop: 'username',
+        label: t('pages.system.online.colUsername'),
+        minWidth: 96,
+        fixed: narrow.value ? false : 'left',
+        showOverflowTooltip: true,
+        useSlot: true
+      },
+      {
+        prop: 'nickname',
+        label: t('pages.system.online.colNickname'),
+        minWidth: 84,
+        showOverflowTooltip: true
+      },
+      { prop: 'deviceType', label: t('pages.system.online.colDevice'), width: 72 },
+      {
+        prop: 'ip',
+        label: t('pages.system.online.colIp'),
+        minWidth: 108,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'userAgent',
+        label: t('pages.system.online.colUa'),
+        minWidth: 120,
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'tokenMask',
+        label: t('pages.system.online.colToken'),
+        minWidth: 112,
+        className: 'font-mono-code',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'loginTime',
+        label: t('pages.system.online.colLoginTime'),
+        width: 168,
+        className: 'tabular-nums',
+        useSlot: true
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.online.colOperation'),
+        width: 108,
+        fixed: narrow.value ? false : 'right',
+        useSlot: true
+      }
+    ]
+  })
 
   const displayName = (row: any): string =>
     row.stale ? String(row.loginId || row.username || '') : row.nickname || row.username || ''
@@ -173,7 +195,7 @@
           tokenMask: row.tokenMask
         })
         ElMessage.success(t('pages.system.online.kickoutSuccess'))
-        loadData()
+        refreshData()
       })
       .catch(() => {})
   }
@@ -189,7 +211,7 @@
         try {
           const n = (await fetchCleanupStaleOnline()) ?? 0
           ElMessage.success(t('pages.system.online.cleanupStaleSuccess', { count: n }))
-          await loadData()
+          await refreshData()
         } finally {
           cleaning.value = false
         }
@@ -203,14 +225,12 @@
       seenOnline = true
       return
     }
-    loadData()
+    refreshData()
   })
 
   onDeactivated(() => {
     ElMessageBox.close()
   })
-
-  onMounted(loadData)
 </script>
 
 <style scoped>

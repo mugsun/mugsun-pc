@@ -3,147 +3,123 @@
   <div class="notify-channel-page art-full-height">
     <ElCard class="art-table-card">
       <div class="nc-body">
-        <div class="art-page-toolbar">
-          <div class="art-page-toolbar__left">
-            <ElInput
-              v-model="keyword"
-              clearable
-              class="nc-search"
-              :placeholder="$t('pages.system.notifyChannel.searchPlaceholder')"
-              @keyup.enter="search"
-              @clear="resetSearch"
-            />
-            <ElButton data-gate-action="query" type="primary" plain @click="search"
-              ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-                $t('pages.system.notifyChannel.search')
-              }}</ElButton
-            >
-            <ElButton data-gate-action="query" @click="resetSearch">{{
-              $t('pages.system.notifyChannel.reset')
-            }}</ElButton>
-          </div>
-          <div v-if="showAddBtn || hasDeletableRows" class="art-page-toolbar__right">
-            <ElButton
-              v-if="showAddBtn"
-              data-gate-action="create"
-              v-perm="'sys:notify-channel:save'"
-              type="primary"
-              @click="showDialog('add')"
-              ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                $t('pages.system.notifyChannel.addBtn')
-              }}</ElButton
-            >
-            <ElButton
-              v-if="hasDeletableRows"
-              data-gate-action="delete"
-              v-perm="'sys:notify-channel:remove'"
-              type="danger"
-              :disabled="!selectedRows.length"
-              plain
-              @click="deleteSelected"
-              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                $t('pages.system.notifyChannel.deleteSelected')
-              }}</ElButton
-            >
-          </div>
-        </div>
-        <div class="nc-table-wrap">
-          <ElTable
-            v-loading="loading"
-            :data="tableData"
-            height="100%"
-            @selection-change="onSelectionChange"
-          >
-            <template #empty>
-              <ArtEmptyState
-                :scene="filtering ? 'empty-search' : 'empty-data'"
-                size="compact"
-                :description="emptyText"
-              />
-            </template>
-            <ElTableColumn
-              v-if="hasDeletableRows"
-              type="selection"
-              width="48"
-              :fixed="narrow ? false : 'left'"
-              :selectable="canSelect"
-            />
-            <ElTableColumn
-              prop="channel"
-              :label="$t('pages.system.notifyChannel.colChannel')"
-              width="124"
-              :fixed="narrow ? false : 'left'"
-            >
-              <template #default="{ row }">
-                <ElTag :type="channelTagType(row.channel)" size="small">
-                  {{ channelLabel(row.channel) }}
-                </ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn
-              prop="name"
-              :label="$t('pages.system.notifyChannel.colName')"
-              min-width="160"
-              show-overflow-tooltip
-            />
-            <ElTableColumn :label="$t('pages.system.notifyChannel.colStatus')" width="100">
-              <template #default="{ row }">
-                <ElTag :type="row.status === 1 ? 'success' : 'info'">
-                  {{
-                    row.status === 1
-                      ? $t('pages.system.notifyChannel.statusOn')
-                      : $t('pages.system.notifyChannel.statusOff')
-                  }}
-                </ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn
-              :label="$t('pages.system.notifyChannel.colOperation')"
-              width="164"
-              :fixed="narrow ? false : 'right'"
-            >
-              <template #default="{ row }">
+        <ArtTableHeader
+          v-model:columns="columnChecks"
+          :loading="loading"
+          layout="refresh,size,fullscreen,columns,settings"
+          @refresh="refreshData"
+        >
+          <template #left>
+            <div class="art-page-toolbar">
+              <div class="art-page-toolbar__left">
+                <ElInput
+                  type="search"
+                  v-model="keyword"
+                  clearable
+                  class="nc-search"
+                  :placeholder="$t('pages.system.notifyChannel.searchPlaceholder')"
+                  @keyup.enter="search"
+                  @clear="resetSearch"
+                />
+                <ElButton data-gate-action="query" type="primary" plain @click="search"
+                  ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                    $t('pages.system.notifyChannel.search')
+                  }}</ElButton
+                >
+                <ElButton data-gate-action="query" @click="resetSearch">{{
+                  $t('pages.system.notifyChannel.reset')
+                }}</ElButton>
+              </div>
+              <div v-if="showAddBtn || hasDeletableRows" class="art-page-toolbar__right">
                 <ElButton
-                  data-gate-action="edit"
+                  v-if="showAddBtn"
+                  data-gate-action="create"
                   v-perm="'sys:notify-channel:save'"
-                  link
                   type="primary"
-                  @click="showDialog('edit', row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('common.edit')
+                  @click="showDialog('add')"
+                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                    $t('pages.system.notifyChannel.addBtn')
                   }}</ElButton
                 >
                 <ElButton
+                  v-if="hasDeletableRows"
                   data-gate-action="delete"
-                  v-if="canSelect(row)"
                   v-perm="'sys:notify-channel:remove'"
-                  link
                   type="danger"
-                  @click="deleteRow(row)"
+                  :disabled="!selectedRows.length"
+                  plain
+                  @click="deleteSelected"
                   ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('common.delete')
+                    $t('pages.system.notifyChannel.deleteSelected')
                   }}</ElButton
                 >
-              </template>
-            </ElTableColumn>
-          </ElTable>
-        </div>
-        <div v-if="total > 0" class="nc-pager">
-          <ElPagination
-            v-model:current-page="pageNum"
-            v-model:page-size="pageSize"
-            :page-sizes="[10, 20, 50, 100]"
-            :total="total"
-            :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-            background
-            @size-change="onSizeChange"
-            @current-change="loadData"
-          />
+              </div>
+            </div>
+          </template>
+        </ArtTableHeader>
+        <div class="nc-table-wrap">
+          <ArtTable
+            :data="tableData as CrudRow[]"
+            :loading="loading"
+            :columns="columns"
+            :show-table-header="false"
+            :pagination="paginationMobile"
+            :pagination-options="
+              paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+            "
+            :empty-text="emptyText"
+            :has-active-filters="filtering"
+            @reset-filters="resetSearch"
+            :error-message="error?.message"
+            @retry="refreshData"
+            @pagination:size-change="handleSizeChange"
+            @pagination:current-change="handleCurrentChange"
+            @selection-change="handleSelectionChange"
+          >
+            <template #channel="{ row }">
+              <ElTag :type="channelTagType(row.channel)" size="small">
+                {{ channelLabel(row.channel) }}
+              </ElTag>
+            </template>
+            <template #status="{ row }">
+              <ElTag :type="row.status === 1 ? 'success' : 'info'">
+                {{
+                  row.status === 1
+                    ? $t('pages.system.notifyChannel.statusOn')
+                    : $t('pages.system.notifyChannel.statusOff')
+                }}
+              </ElTag>
+            </template>
+            <template #operation="{ row }">
+              <ElButton
+                data-gate-action="edit"
+                v-perm="'sys:notify-channel:save'"
+                link
+                type="primary"
+                @click="showDialog('edit', row)"
+                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                  $t('common.edit')
+                }}</ElButton
+              >
+              <ElButton
+                data-gate-action="delete"
+                v-if="canSelect(row)"
+                v-perm="'sys:notify-channel:remove'"
+                link
+                type="danger"
+                @click="deleteRow(row)"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('common.delete')
+                }}</ElButton
+              >
+            </template>
+          </ArtTable>
         </div>
       </div>
     </ElCard>
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
       :title="
         form.id
           ? $t('pages.system.notifyChannel.editTitle')
@@ -216,7 +192,7 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="dialogSaving" @click="submit">{{
@@ -228,8 +204,11 @@
 </template>
 
 <script setup lang="ts">
-  import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { computed, nextTick, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -272,16 +251,9 @@
         return channel || '-'
     }
   }
-  const tableData = ref<any[]>([])
-  const loading = ref(true)
   const loadedOnce = ref(false)
   const existingChannels = ref<Set<string>>(new Set())
   const keyword = ref('')
-  const filtering = ref(false)
-  const selectedRows = ref<any[]>([])
-  const pageNum = ref(1)
-  const pageSize = ref(10)
-  const total = ref(0)
   const dialogVisible = ref(false)
   const dialogSaving = ref(false)
   const formRef = ref<FormInstance>()
@@ -304,7 +276,6 @@
     BUILTIN_CHANNELS.every((ch) => existingChannels.value.has(ch))
   )
   const showAddBtn = computed(() => loadedOnce.value && !allBuiltinExist.value)
-  const hasDeletableRows = computed(() => tableData.value.some((row) => canSelect(row)))
   const rules = computed<FormRules>(() => ({
     channel: [
       { required: true, message: t('pages.system.notifyChannel.ruleChannel'), trigger: 'change' }
@@ -315,44 +286,130 @@
     ]
   }))
 
-  const loadData = async () => {
-    loading.value = true
-    try {
-      const res = await fetchNotifyChannelPage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: filtering.value ? keyword.value.trim() : undefined
-      })
-      tableData.value = res?.records || []
-      total.value = res?.totalRow ?? 0
-      if (!filtering.value && pageNum.value === 1 && total.value <= pageSize.value) {
-        existingChannels.value = new Set(
-          tableData.value.map((row) => String(row.channel || '')).filter(Boolean)
-        )
-        loadedOnce.value = true
+  const {
+    data: tableData,
+    loading: tableLoading,
+    error,
+    columns: allColumns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate,
+    selectedRows,
+    handleSelectionChange,
+    pagination
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+    }) => {
+      const page = await fetchNotifyChannelPage({ pageNum, pageSize, name })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:notify-channel',
+    shortcuts: true,
+    columnsFactory: () => [
+      { type: 'selection', width: 48, fixed: narrow.value ? false : 'left', selectable: canSelect },
+      {
+        prop: 'channel',
+        label: t('pages.system.notifyChannel.colChannel'),
+        width: 124,
+        fixed: narrow.value ? false : 'left',
+        useSlot: true
+      },
+      {
+        prop: 'name',
+        label: t('pages.system.notifyChannel.colName'),
+        minWidth: 160,
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'status',
+        label: t('pages.system.notifyChannel.colStatus'),
+        width: 100,
+        useSlot: true
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.notifyChannel.colOperation'),
+        width: 164,
+        fixed: narrow.value ? false : 'right',
+        useSlot: true
       }
-    } finally {
-      loading.value = false
-    }
+    ]
+  })
+
+  // 首次挂载前也显示骨架，避免闪现空状态。
+  const loading = ref(true)
+  watch(
+    tableLoading,
+    (pending) => {
+      loading.value = pending
+    },
+    { flush: 'sync' }
+  )
+
+  const filtering = computed(() => !!searchParams.name)
+  watch(
+    () => [searchParams.name] as const,
+    ([queryName]) => {
+      keyword.value = queryName ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({ name: keyword.value.trim() || undefined })
+    return fetchData()
   }
-  const search = () => {
-    filtering.value = !!keyword.value.trim()
-    pageNum.value = 1
-    loadData()
-  }
-  const resetSearch = () => {
+  function resetSearch() {
     keyword.value = ''
-    filtering.value = false
-    pageNum.value = 1
-    loadData()
+    return resetSearchParams()
   }
-  const onSizeChange = () => {
-    pageNum.value = 1
-    loadData()
-  }
-  const onSelectionChange = (rows: any[]) => {
-    selectedRows.value = rows
-  }
+
+  const hasDeletableRows = computed(() => tableData.value.some((row) => canSelect(row as CrudRow)))
+  const columns = computed(() =>
+    allColumns?.value.filter(
+      (col: { type?: string }) => col.type !== 'selection' || hasDeletableRows.value
+    )
+  )
+  watch(tableData, (rows) => {
+    if (
+      !error.value &&
+      !filtering.value &&
+      pagination.current === 1 &&
+      pagination.total <= pagination.size
+    ) {
+      existingChannels.value = new Set(
+        (rows as CrudRow[]).map((row) => String(row.channel || '')).filter(Boolean)
+      )
+      loadedOnce.value = true
+    }
+  })
+
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: dialogVisible,
+    watchRouteLeave: true
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
+
   const showDialog = (type: 'add' | 'edit', row?: any) => {
     const missingChannel = BUILTIN_CHANNELS.find((ch) => !existingChannels.value.has(ch)) ?? ''
     Object.assign(form, {
@@ -364,6 +421,7 @@
       secret: '',
       remark: type === 'edit' ? row.remark || '' : ''
     })
+    markClean()
     dialogVisible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
@@ -374,7 +432,7 @@
     try {
       await fetchSaveNotifyChannel({ ...form, secret: form.secret || undefined })
       dialogVisible.value = false
-      await loadData()
+      await (!form.id ? refreshCreate() : refreshUpdate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -393,7 +451,7 @@
     }
     try {
       await fetchRemoveNotifyChannel([row.id])
-      await loadData()
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -413,13 +471,12 @@
       return
     }
     try {
-      await fetchRemoveNotifyChannel(selectedRows.value.map((row) => row.id))
-      await loadData()
+      await fetchRemoveNotifyChannel(selectedRows.value.map((row) => row.id as string | number))
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
   }
-  onMounted(loadData)
 </script>
 
 <style lang="scss" scoped>
@@ -436,13 +493,6 @@
 
   .nc-search {
     width: min(220px, 100%);
-  }
-
-  .nc-pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .nc-full {

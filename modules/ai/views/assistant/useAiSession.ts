@@ -22,6 +22,35 @@ export function useAiSession<T extends Message>(
   const cache = new Map<AiId | null, { rows: T[]; draft?: string; top?: number; error: boolean }>()
   let epoch = 0
   let active = true
+  const scrollLocked = ref(false)
+  let lastTop = 0
+  function onMessageScroll() {
+    const box = scrollBox()
+    if (!box) return
+    const gap = box.scrollHeight - box.clientHeight - box.scrollTop
+    if (gap <= 80) scrollLocked.value = false
+    else if (box.scrollTop < lastTop) scrollLocked.value = true
+    lastTop = box.scrollTop
+  }
+
+  // 流式回调与 DOM 更新之间仍可能发生滚动、切换会话或失活。
+  function followStream() {
+    if (scrollLocked.value) return
+    const owns = current()
+    void nextTick(() => {
+      if (!owns() || scrollLocked.value) return
+      const box = scrollBox()
+      if (!box) return
+      box.scrollTop = box.scrollHeight
+      lastTop = box.scrollTop
+    })
+  }
+
+  function resumeFollow() {
+    scrollLocked.value = false
+    followStream()
+  }
+
   type Task = { msg: T; controller?: AbortController; remote: boolean }
   let task: Task | undefined
 
@@ -41,6 +70,8 @@ export function useAiSession<T extends Message>(
 
   function reset() {
     epoch++
+    lastTop = 0
+    scrollLocked.value = false
     interrupt()
     historyLoading.value = false
     historyError.value = false
@@ -89,7 +120,11 @@ export function useAiSession<T extends Message>(
       await nextTick()
       if (!owns()) return
       const box = scrollBox()
-      if (box) box.scrollTop = cache.get(id)?.top ?? box.scrollHeight
+      if (box) {
+        box.scrollTop = cache.get(id)?.top ?? box.scrollHeight
+        lastTop = box.scrollTop
+        scrollLocked.value = box.scrollHeight - box.clientHeight - lastTop > 80
+      }
     } catch {
       if (owns()) historyError.value = true
     } finally {
@@ -112,7 +147,9 @@ export function useAiSession<T extends Message>(
     const guard =
       <Args extends unknown[]>(fn?: (...args: Args) => void) =>
       (...args: Args) => {
-        if (task === owner) fn?.(...args)
+        if (task !== owner) return
+        fn?.(...args)
+        followStream()
       }
     const fail = guard((message: string) => {
       finish(owner, 'failed')
@@ -149,5 +186,17 @@ export function useAiSession<T extends Message>(
     active = true
   })
   onScopeDispose(suspend)
-  return { history, historyLoading, historyError, clear, current, generate, streaming, stopStream }
+  return {
+    scrollLocked,
+    onMessageScroll,
+    resumeFollow,
+    history,
+    historyLoading,
+    historyError,
+    clear,
+    current,
+    generate,
+    streaming,
+    stopStream
+  }
 }

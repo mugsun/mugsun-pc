@@ -215,6 +215,7 @@
 
     <ElDialog
       v-model="dialogVisible"
+      :before-close="beforeClose"
       :title="form.id ? $t('pages.system.holiday.editTitle') : $t('pages.system.holiday.addBtn')"
       width="min(480px, 94vw)"
       align-center
@@ -255,7 +256,7 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" :disabled="saving" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="saveRow">{{
@@ -267,6 +268,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessageBox } from 'element-plus'
   import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
@@ -338,6 +340,14 @@
     dayType: 'HOLIDAY',
     remark: ''
   })
+
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: dialogVisible
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
 
   const formRules = computed<FormRules>(() => ({
     holidayDate: [
@@ -458,6 +468,7 @@
     form.holidayName = row?.holidayName ?? ''
     form.dayType = row?.dayType ?? 'HOLIDAY'
     form.remark = row?.remark ?? ''
+    markClean()
     dialogVisible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }

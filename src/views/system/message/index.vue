@@ -2,141 +2,123 @@
 <template>
   <div class="my-message-page art-full-height">
     <ElCard class="art-table-card" shadow="never">
-      <div class="toolbar">
-        <div class="toolbar-filters">
-          <ElInput
-            v-model="keyword"
-            clearable
-            :placeholder="$t('pages.system.message.searchPlaceholder')"
-            style="width: 240px"
-            @keyup.enter="search"
-            @clear="search"
-          />
-          <ElSelect
-            v-model="readFilter"
-            clearable
-            :placeholder="$t('pages.system.message.statusPlaceholder')"
-            style="width: 140px"
-            @change="search"
-          >
-            <ElOption :label="$t('pages.system.message.statusUnread')" :value="0" />
-            <ElOption :label="$t('pages.system.message.statusRead')" :value="1" />
-          </ElSelect>
-          <ElButton data-gate-action="query" type="primary" plain @click="search"
-            ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-              $t('pages.system.message.search')
-            }}</ElButton
-          >
-          <ElButton data-gate-action="query" @click="reset">{{
-            $t('pages.system.message.reset')
-          }}</ElButton>
-        </div>
-        <div class="toolbar-actions">
-          <ElTooltip
-            :content="$t('pages.system.message.noUnreadTip')"
-            :disabled="!noUnread"
-            placement="top"
-          >
-            <span class="toolbar-btn-wrap">
-              <ElButton
-                data-gate-action="edit"
-                :loading="readingAll"
-                :disabled="readingAll || noUnread"
-                @click="readAll"
-                ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
-                  $t('pages.system.message.readAllBtn')
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        :loading="loading"
+        layout="refresh,size,fullscreen,columns,settings"
+        @refresh="refreshData"
+      >
+        <template #left>
+          <div class="toolbar">
+            <div class="toolbar-filters">
+              <ElInput
+                type="search"
+                v-model="keyword"
+                clearable
+                :placeholder="$t('pages.system.message.searchPlaceholder')"
+                style="width: 240px"
+                @keyup.enter="search"
+                @clear="search"
+              />
+              <ElSelect
+                v-model="readFilter"
+                clearable
+                :placeholder="$t('pages.system.message.statusPlaceholder')"
+                style="width: 140px"
+                @change="search"
+              >
+                <ElOption :label="$t('pages.system.message.statusUnread')" :value="0" />
+                <ElOption :label="$t('pages.system.message.statusRead')" :value="1" />
+              </ElSelect>
+              <ElButton data-gate-action="query" type="primary" plain @click="search"
+                ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                  $t('pages.system.message.search')
                 }}</ElButton
               >
-            </span>
-          </ElTooltip>
-          <ElButton
-            data-gate-action="delete"
-            type="danger"
-            :disabled="!selected.length"
-            plain
-            @click="removeSelected"
-            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-              $t('pages.system.message.deleteSelected')
-            }}</ElButton
-          >
-        </div>
-      </div>
+              <ElButton data-gate-action="query" @click="resetSearch">{{
+                $t('pages.system.message.reset')
+              }}</ElButton>
+            </div>
+            <div class="toolbar-actions">
+              <ElTooltip
+                :content="$t('pages.system.message.noUnreadTip')"
+                :disabled="!noUnread"
+                placement="top"
+              >
+                <span class="toolbar-btn-wrap">
+                  <ElButton
+                    data-gate-action="edit"
+                    :loading="readingAll"
+                    :disabled="readingAll || noUnread"
+                    @click="readAll"
+                    ><ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{
+                      $t('pages.system.message.readAllBtn')
+                    }}</ElButton
+                  >
+                </span>
+              </ElTooltip>
+              <ElButton
+                data-gate-action="delete"
+                type="danger"
+                :disabled="!selected.length"
+                plain
+                @click="removeSelected"
+                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                  $t('pages.system.message.deleteSelected')
+                }}</ElButton
+              >
+            </div>
+          </div>
+        </template>
+      </ArtTableHeader>
 
       <div class="msg-table-wrap">
-        <ElTable
-          v-loading="loading"
-          :data="rows"
-          height="100%"
-          @selection-change="(list: any[]) => (selected = list)"
+        <ArtTable
+          :data="rows as CrudRow[]"
+          :loading="loading"
+          :columns="columns"
+          :show-table-header="false"
+          :pagination="paginationMobile"
+          :pagination-options="
+            paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+          "
+          :empty-text="
+            filtering
+              ? $t('pages.system.message.emptySearch')
+              : $t('pages.system.message.emptyList')
+          "
+          :has-active-filters="filtering"
+          @reset-filters="resetSearch"
+          :error-message="error?.message"
+          @retry="refreshData"
+          @pagination:size-change="handleSizeChange"
+          @pagination:current-change="handleCurrentChange"
+          @selection-change="handleSelectionChange"
         >
-          <ElTableColumn type="selection" width="48" :fixed="narrow ? false : 'left'" />
-          <ElTableColumn
-            prop="title"
-            :label="$t('pages.system.message.colTitle')"
-            min-width="220"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.message.colType')" width="96">
-            <template #default="{ row }">{{ typeLabel(row.msgType) }}</template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.message.colStatus')" width="92">
-            <template #default="{ row }">
-              <ElTag :type="row.isRead === 1 ? 'info' : 'danger'">
-                {{
-                  row.isRead === 1
-                    ? $t('pages.system.message.statusRead')
-                    : $t('pages.system.message.statusUnread')
-                }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.message.colSendTime')"
-            width="176"
-            class-name="tabular-nums"
-          >
-            <template #default="{ row }">{{ formatTimeOrDash(row.sendTime) }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.message.colOperation')"
-            width="164"
-            :fixed="narrow ? false : 'right'"
-          >
-            <template #default="{ row }">
-              <ElButton data-gate-action="query" link type="primary" @click="view(row)"
-                ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
-                  $t('pages.system.message.viewBtn')
-                }}</ElButton
-              >
-              <ElButton data-gate-action="delete" link type="danger" @click="removeOne(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.message.deleteBtn')
-                }}</ElButton
-              >
-            </template>
-          </ElTableColumn>
-          <template #empty>
-            <span>{{
-              keyword || readFilter === 0 || readFilter === 1
-                ? $t('pages.system.message.emptySearch')
-                : $t('pages.system.message.emptyList')
-            }}</span>
+          <template #msgType="{ row }">{{ typeLabel(row.msgType) }}</template>
+          <template #isRead="{ row }">
+            <ElTag :type="row.isRead === 1 ? 'info' : 'danger'">
+              {{
+                row.isRead === 1
+                  ? $t('pages.system.message.statusRead')
+                  : $t('pages.system.message.statusUnread')
+              }}
+            </ElTag>
           </template>
-        </ElTable>
-      </div>
-
-      <div v-if="total > 0" class="pager">
-        <ElPagination
-          v-model:current-page="pageNum"
-          v-model:page-size="pageSize"
-          background
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-          @current-change="load"
-          @size-change="search"
-        />
+          <template #sendTime="{ row }">{{ formatTimeOrDash(row.sendTime) }}</template>
+          <template #operation="{ row }">
+            <ElButton data-gate-action="query" link type="primary" @click="view(row)"
+              ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
+                $t('pages.system.message.viewBtn')
+              }}</ElButton
+            >
+            <ElButton data-gate-action="delete" link type="danger" @click="removeOne(row)"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.message.deleteBtn')
+              }}</ElButton
+            >
+          </template>
+        </ArtTable>
       </div>
     </ElCard>
 
@@ -154,7 +136,10 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onActivated, onMounted, reactive, ref } from 'vue'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
+  import { computed, onActivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useMessageStore } from '@/store/modules/message'
@@ -177,16 +162,10 @@
   const current = reactive<any>({ title: '', content: '', sendTime: '' })
   const keyword = ref('')
   const readFilter = ref<number | undefined>(undefined)
-  const rows = ref<any[]>([])
-  const selected = ref<any[]>([])
-  const loading = ref(true)
   const readingAll = ref(false)
-  const pageNum = ref(1)
-  const pageSize = ref(10)
-  const total = ref(0)
 
   const noUnread = computed(
-    () => messageStore.unreadCount <= 0 && !rows.value.some((r) => r.isRead === 0)
+    () => messageStore.unreadCount <= 0 && !rows.value.some((r) => (r as CrudRow).isRead === 0)
   )
 
   const formatTimeOrDash = (v?: string | number | null): string => {
@@ -201,31 +180,110 @@
     return type
   }
 
-  const load = async () => {
-    loading.value = true
-    try {
-      const resp: any = await fetchMyMessagePage({
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        name: keyword.value.trim() || undefined,
-        isRead: readFilter.value
+  const binaryFilter = (value: unknown) => {
+    if (value === '0' || value === 0) return 0
+    if (value === '1' || value === 1) return 1
+    return undefined
+  }
+
+  const {
+    data: rows,
+    loading: tableLoading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    resetSearchParams,
+    fetchData,
+    refreshRemove,
+    selectedRows: selected,
+    handleSelectionChange
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      name,
+      isRead
+    }: {
+      pageNum: number
+      pageSize: number
+      name?: string
+      isRead?: number | string
+    }) => {
+      const page = await fetchMyMessagePage({
+        pageNum,
+        pageSize,
+        name,
+        isRead: binaryFilter(isRead)
       })
-      rows.value = resp?.records ?? []
-      total.value = resp?.totalRow ?? 0
-    } finally {
-      loading.value = false
-    }
-  }
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:message',
+    shortcuts: true,
+    columnsFactory: () => [
+      { type: 'selection', width: 48, fixed: narrow.value ? false : 'left' },
+      {
+        prop: 'title',
+        label: t('pages.system.message.colTitle'),
+        minWidth: 220,
+        fixed: narrow.value ? false : 'left',
+        showOverflowTooltip: true
+      },
+      { prop: 'msgType', label: t('pages.system.message.colType'), width: 96, useSlot: true },
+      { prop: 'isRead', label: t('pages.system.message.colStatus'), width: 92, useSlot: true },
+      {
+        prop: 'sendTime',
+        label: t('pages.system.message.colSendTime'),
+        width: 176,
+        className: 'tabular-nums',
+        useSlot: true
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.message.colOperation'),
+        width: 164,
+        fixed: narrow.value ? false : 'right',
+        useSlot: true
+      }
+    ]
+  })
 
-  const search = () => {
-    pageNum.value = 1
-    load()
-  }
+  // 首次挂载前也显示骨架，避免闪现空状态。
+  const loading = ref(true)
+  watch(
+    tableLoading,
+    (pending) => {
+      loading.value = pending
+    },
+    { flush: 'sync' }
+  )
 
-  const reset = () => {
+  const filtering = computed(
+    () => !!searchParams.name || binaryFilter(searchParams.isRead) !== undefined
+  )
+  watch(
+    () => [searchParams.name, searchParams.isRead] as const,
+    ([queryName, queryIsRead]) => {
+      keyword.value = queryName ?? ''
+      readFilter.value = binaryFilter(queryIsRead)
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({ name: keyword.value.trim() || undefined, isRead: readFilter.value })
+    return fetchData()
+  }
+  function resetSearch() {
     keyword.value = ''
     readFilter.value = undefined
-    search()
+    return resetSearchParams()
   }
 
   const view = async (row: any) => {
@@ -248,7 +306,7 @@
     try {
       await fetchReadAllMessage()
       messageStore.refreshUnread()
-      await load()
+      await refreshData()
     } catch {
       /* 失败提示由请求层展示 */
     } finally {
@@ -260,7 +318,7 @@
     try {
       await fetchRemoveMyMessage(list.map((row) => row.id))
       messageStore.refreshUnread()
-      load()
+      await refreshRemove()
     } catch {
       /* 失败提示由请求层展示 */
     }
@@ -296,10 +354,8 @@
       seenMessage = true
       return
     }
-    load()
+    refreshData()
   })
-
-  onMounted(load)
 </script>
 
 <style lang="scss" scoped>
@@ -337,13 +393,6 @@
 
   .toolbar :deep(.el-button + .el-button) {
     margin-left: 0;
-  }
-
-  .pager {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    margin-top: 12px;
   }
 
   .msg-meta {

@@ -141,6 +141,7 @@
     <ElDialog
       v-if="dialogVisible"
       v-model="dialogVisible"
+      :before-close="beforeClose"
       :title="editing ? $t('pages.system.region.editRegion') : $t('pages.system.region.addRegion')"
       width="min(460px, 94vw)"
       align-center
@@ -163,12 +164,9 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton
-          data-gate-ignore="shell"
-          :disabled="dialogSaving"
-          @click="dialogVisible = false"
-          >{{ $t('common.cancel') }}</ElButton
-        >
+        <ElButton data-gate-ignore="shell" :disabled="dialogSaving" @click="handleCancel">{{
+          $t('common.cancel')
+        }}</ElButton>
         <ElButton
           data-gate-action="edit"
           type="primary"
@@ -183,6 +181,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { ref, reactive, computed, onMounted, onDeactivated } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
@@ -254,6 +253,14 @@
     ]
   }))
 
+  const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
+    enabled: dialogVisible
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
+
   const levelText = (l?: number | null): string =>
     (l == null
       ? undefined
@@ -310,6 +317,7 @@
       regionLevel: row ? row.regionLevel + 1 : 1,
       sort: 0
     })
+    markClean()
     dialogVisible.value = true
   }
 
@@ -325,6 +333,7 @@
       regionLevel: row.regionLevel,
       sort: row.sort || 0
     })
+    markClean()
     dialogVisible.value = true
   }
 

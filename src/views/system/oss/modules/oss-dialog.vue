@@ -2,6 +2,7 @@
 <template>
   <ElDialog
     v-model="dialogVisible"
+    :before-close="beforeClose"
     :title="type === 'add' ? $t('pages.system.oss.addBtn') : $t('pages.system.oss.editTitle')"
     width="min(680px, 94vw)"
     align-center
@@ -116,7 +117,7 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" :disabled="saving" @click="dialogVisible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="handleSubmit">{{
@@ -128,6 +129,8 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, nextTick, reactive, ref, watch } from 'vue'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
@@ -172,6 +175,15 @@
 
   const formData = reactive<Record<string, any>>(defaults())
 
+  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+    enabled: dialogVisible,
+    watchRouteLeave: true
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
+
   const rules = computed<FormRules>(() => ({
     name: [{ required: true, message: t('pages.system.oss.namePlaceholder'), trigger: 'blur' }],
     ossCode: [{ required: true, message: t('pages.system.oss.ruleCode'), trigger: 'blur' }],
@@ -183,6 +195,7 @@
     ([visible]) => {
       if (visible) {
         Object.assign(formData, defaults(), props.ossData || {})
+        markClean()
         nextTick(() => formRef.value?.clearValidate())
       }
     },

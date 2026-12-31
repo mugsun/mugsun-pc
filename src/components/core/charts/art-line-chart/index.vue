@@ -10,6 +10,7 @@
 </template>
 
 <script setup lang="ts">
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { graphic, type EChartsOption } from '@/plugins/echarts'
   import { getCssVar, hexToRgba } from '@/utils/ui'
   import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
@@ -287,6 +288,12 @@
     return true
   }
 
+  const watchSources = [
+    () => props.data,
+    () => props.xAxisData,
+    () => props.colors,
+    () => props.isEmpty
+  ]
   const {
     chartRef,
     initChart,
@@ -301,29 +308,25 @@
   } = useChartComponent({
     props,
     checkEmpty: checkIsEmpty,
-    watchSources: [() => props.data, () => props.xAxisData, () => props.colors],
-    onVisible: () => {
-      if (!isEmpty.value) {
-        initChartWithAnimation()
-      }
-    },
+    watchSources,
+    onVisible: () => renderChart(),
     generateOptions: () => generateChartOptions(false)
   })
 
-  const renderChart = () => {
-    if (!isEmpty.value) {
-      initChartWithAnimation()
-    }
-  }
-
-  watch([() => props.data, () => props.xAxisData, () => props.colors], renderChart, { deep: true })
-
-  onMounted(() => {
-    renderChart()
-  })
-
-  onBeforeUnmount(() => {
+  const stopAnimation = () => {
+    // 同时作废已入队的 nextTick 和分组动画，空态不能再写回旧序列。
     animationGeneration.invalidate()
     clearAnimationTimers()
-  })
+    animatedData.value = []
+    isAnimating.value = false
+  }
+
+  const renderChart = () => {
+    if (isEmpty.value) stopAnimation()
+    else initChartWithAnimation()
+  }
+
+  watch(watchSources, renderChart, { deep: true })
+  onMounted(renderChart)
+  onBeforeUnmount(stopAnimation)
 </script>

@@ -159,6 +159,19 @@
           </div>
         </ElScrollbar>
 
+        <div
+          v-for="source in failedSources"
+          :key="source"
+          role="alert"
+          :data-testid="'search-error-' + source"
+          class="search-failure"
+        >
+          <span>{{ t(source === 'menus' ? 'search.menusFailed' : 'search.dataFailed') }}</span>
+          <ElButton data-gate-action="query" size="small" @click="retrySource(source)">
+            {{ t('common.session.retry') }}
+          </ElButton>
+        </div>
+
         <!-- 轻量业务数据搜索加载态 -->
         <div
           v-if="showLoadingState"
@@ -218,6 +231,7 @@
   import { storeToRefs } from 'pinia'
   import { useI18n } from 'vue-i18n'
   import {
+    ElButton,
     ElDialog,
     ElInput,
     ElScrollbar,
@@ -322,6 +336,10 @@
   const searchResult = ref<AppRouteRecord[]>([])
   const dataResult = ref<SearchSuggestItem[]>([])
   const isSearching = ref(false)
+  const sources = ['menus', 'data'] as const
+  type SearchSource = (typeof sources)[number]
+  const failed = ref({ menus: false, data: false })
+  const failedSources = computed(() => sources.filter((key) => failed.value[key]))
   const activeIndex = ref(0)
   const isKeyboardNavigating = ref(false)
 
@@ -490,7 +508,8 @@
     const currentPath = router.currentRoute.value?.path
     const opened = Array.isArray(openedTabs.value) ? openedTabs.value : []
     return [...opened]
-      .reverse()
+      .reverse() // 旧缓存无时间戳时仍按原顺序倒排
+      .sort((a, b) => (b?.lastVisitedAt || 0) - (a?.lastVisitedAt || 0))
       .filter((tab) => tab?.path && tab.path !== currentPath)
       .slice(0, RECENT_MAX_LENGTH)
   })
@@ -599,10 +618,18 @@
 
   const showLoadingState = computed(() => Boolean(searchVal.value.trim()) && isSearching.value)
   const showEmptyState = computed(
-    () => Boolean(searchVal.value.trim()) && !isSearching.value && flatItems.value.length === 0
+    () =>
+      Boolean(searchVal.value.trim()) &&
+      !isSearching.value &&
+      !failedSources.value.length &&
+      flatItems.value.length === 0
   )
   const showPanelBody = computed(
-    () => flatItems.value.length > 0 || showLoadingState.value || showEmptyState.value
+    () =>
+      flatItems.value.length > 0 ||
+      showLoadingState.value ||
+      showEmptyState.value ||
+      failedSources.value.length > 0
   )
   const isListboxExpanded = computed(() => showSearchDialog.value && flatItems.value.length > 0)
   const activeOptionId = computed(() => {
@@ -627,6 +654,7 @@
   })
 
   onUnmounted(() => {
+    suggestSeq++
     mittBus.off('openSearchDialog', openSearchDialog)
     document.removeEventListener('keydown', handleKeydown)
     clearTimeout(focusTimer)
@@ -649,6 +677,8 @@
     }
 
     if (!showSearchDialog.value) return
+    if (event.key === 'Enter' && event.target instanceof Element && event.target.closest('button'))
+      return
 
     if (event.key === 'ArrowUp') {
       event.preventDefault()
@@ -680,48 +710,59 @@
     }, 100)
   }
 
-  // 搜索逻辑
-  const search = (val: string) => {
-    const trimmed = val.trim()
-    activeIndex.value = 0
-
-    if (trimmed) {
-      searchResult.value = flattenAndFilterMenuItems(menuList.value, trimmed)
-      isSearching.value = true
-    } else {
+  function searchMenus(keyword: string) {
+    failed.value.menus = false
+    try {
+      searchResult.value = keyword ? flattenAndFilterMenuItems(menuList.value, keyword) : []
+    } catch {
       searchResult.value = []
-      isSearching.value = false
+      failed.value.menus = true
     }
-
-    // 输入变化立即清掉上一次的业务联想，避免显示与当前关键词无关的旧结果
-    dataResult.value = []
-    suggestSeq++
-    fetchBackendSuggest(trimmed, suggestSeq)
   }
 
-  // 后端业务数据联想（防抖 + 序号防竞态，避免逐字符打接口与旧响应回写）
-  const fetchBackendSuggest = useDebounceFn(async (val: string, seq: number) => {
-    if (!val) {
-      if (seq === suggestSeq) {
-        dataResult.value = []
-        isSearching.value = false
-      }
-      return
-    }
+  // 联想接口只返回一个聚合结果。菜单走本地索引，两路可各自重试。
+  async function fetchBackendSuggest(keyword: string, seq: number) {
+    const owns = () => seq === suggestSeq && searchVal.value.trim() === keyword
+    if (!owns()) return
     try {
-      const rows = (await fetchSearchSuggest(val)) || []
-      if (seq !== suggestSeq || searchVal.value.trim() !== val) return
+      const rows = await fetchSearchSuggest(keyword)
+      if (!owns()) return
+      if (
+        !Array.isArray(rows) ||
+        rows.some((row) => !row || typeof row.path !== 'string' || typeof row.title !== 'string')
+      ) {
+        failed.value.data = true
+        return
+      }
       dataResult.value = rows
     } catch {
-      if (seq === suggestSeq && searchVal.value.trim() === val) {
-        dataResult.value = []
-      }
+      if (owns()) failed.value.data = true
     } finally {
-      if (seq === suggestSeq && searchVal.value.trim() === val) {
-        isSearching.value = false
-      }
+      if (owns()) isSearching.value = false
     }
-  }, 300)
+  }
+
+  const scheduleSuggest = useDebounceFn(fetchBackendSuggest, 300)
+  const search = (val: string) => {
+    const keyword = val.trim()
+    activeIndex.value = 0
+    searchMenus(keyword)
+    dataResult.value = []
+    failed.value.data = false
+    isSearching.value = !!keyword
+    suggestSeq++
+    if (keyword) void scheduleSuggest(keyword, suggestSeq)
+  }
+
+  function retrySource(source: SearchSource) {
+    const keyword = searchVal.value.trim()
+    if (!keyword || !failed.value[source]) return
+    searchInput.value?.focus()
+    if (source === 'menus') return searchMenus(keyword)
+    failed.value.data = false
+    isSearching.value = true
+    void fetchBackendSuggest(keyword, ++suggestSeq)
+  }
 
   const flattenAndFilterMenuItems = (items: AppRouteRecord[], val: string): AppRouteRecord[] => {
     const lowerVal = val.toLowerCase()
@@ -823,6 +864,7 @@
 
   const resetSearchState = () => {
     suggestSeq++
+    failed.value = { menus: false, data: false }
     searchVal.value = ''
     searchResult.value = []
     dataResult.value = []
@@ -920,6 +962,19 @@
   }
 </script>
 <style lang="scss" scoped>
+  .search-failure {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    margin-top: 8px;
+    color: var(--el-text-color-primary);
+    background: var(--el-color-warning-light-9);
+    border-radius: 8px;
+  }
+
   .layout-search {
     :deep(.search-modal) {
       background-color: rgb(15 23 42 / 36%);

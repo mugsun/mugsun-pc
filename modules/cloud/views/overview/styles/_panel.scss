@@ -1,0 +1,26 @@
+.cloud-panel-card {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--art-card-border);
+  border-radius: var(--art-radius-lg, 10px);
+}
+
+.cloud-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cloud-card-header__title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--art-gray-900);
+  overflow-wrap: anywhere;
+}

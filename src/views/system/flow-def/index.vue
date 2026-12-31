@@ -95,6 +95,7 @@
     <!-- 图形流程设计器 -->
     <ElDialog
       v-model="designerVisible"
+      :before-close="beforeDesignerClose"
       :title="$t('pages.system.flowDef.designerTitle')"
       width="min(880px, 94vw)"
       align-center
@@ -247,7 +248,7 @@
       </div>
 
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="designerVisible = false">{{
+        <ElButton data-gate-ignore="shell" @click="cancelDesigner">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton
@@ -264,6 +265,7 @@
     <!-- 节点字段权限配置 -->
     <ElDialog
       v-model="permsVisible"
+      :before-close="beforePermsClose"
       :title="$t('pages.system.flowDef.fieldPermsTitle')"
       width="min(480px, 94vw)"
       align-center
@@ -308,9 +310,7 @@
         </template>
       </ElTable>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="permsVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
+        <ElButton data-gate-ignore="shell" @click="cancelPerms">{{ $t('common.cancel') }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" @click="savePerms">{{
           $t('pages.system.flowDef.save')
         }}</ElButton>
@@ -320,6 +320,7 @@
     <!-- 发起：带业务表单填写 -->
     <ElDialog
       v-model="startVisible"
+      :before-close="beforeStartClose"
       :title="
         $t('pages.system.flowDef.startTitle', { name: startCtx.flowName || startCtx.flowCode })
       "
@@ -373,9 +374,7 @@
         :option-json="startForm.option"
       />
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="startVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
+        <ElButton data-gate-ignore="shell" @click="cancelStart">{{ $t('common.cancel') }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="starting" @click="submitStart">{{
           $t('pages.system.flowDef.start')
         }}</ElButton>
@@ -385,6 +384,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import type { FormInstance } from 'element-plus'
   import { computed, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
@@ -451,6 +451,18 @@
 
   // 各节点的 user 候选人（单选字符串）共享一个选项缓存：把全部 user 候选人 id 作为已选集合同步，
   // 防某节点远程搜索刷新选项后，其他节点已选标签退化为裸 id
+  const { markClean: markDesignerClean, beforeClose: beforeDesignerClose } = useFormDirtyGuard(
+    () => design,
+    {
+      enabled: designerVisible,
+      watchRouteLeave: true
+    }
+  )
+  const cancelDesigner = () =>
+    beforeDesignerClose(() => {
+      designerVisible.value = false
+    })
+
   const userCandidateIds = computed(() =>
     design.nodes.flatMap((n) =>
       n.candidates.filter((c) => c.type === 'user' && c.value !== '').map((c) => c.value)
@@ -462,6 +474,18 @@
   const permsVisible = ref(false)
   const fields = ref<Array<{ field: string; title: string }>>([])
   const permDraft = reactive<Record<string, string>>({})
+  const { markClean: markPermsClean, beforeClose: beforePermsClose } = useFormDirtyGuard(
+    () => permDraft,
+    {
+      enabled: permsVisible,
+      watchRouteLeave: true
+    }
+  )
+  const cancelPerms = () =>
+    beforePermsClose(() => {
+      permsVisible.value = false
+    })
+
   const permNode = ref<DesignNode | null>(null)
 
   // 发起表单
@@ -471,8 +495,32 @@
   const leaveForm = reactive({ startTime: '', endTime: '', reason: '' })
   const startCtx = reactive<{ flowCode: string; flowName: string }>({ flowCode: '', flowName: '' })
   const startForm = reactive<{ schema: string; option: string }>({ schema: '', option: '' })
-  const startFormRef = ref<any>(null)
+  const startFormRef = ref<InstanceType<typeof ApprovalForm> | null>(null)
 
+  const startDraft = () => ({
+    businessId: startBusinessId.value,
+    leave: leaveForm,
+    fields: startFormRef.value?.ready ? startFormRef.value.getFormData() : undefined
+  })
+  const { markClean: markStartClean, beforeClose: beforeStartClose } = useFormDirtyGuard(
+    startDraft,
+    {
+      enabled: startVisible,
+      watchRouteLeave: true
+    }
+  )
+  const cancelStart = () =>
+    beforeStartClose(() => {
+      startVisible.value = false
+    })
+
+  // 动态表单异步挂载，字段默认值就绪后再记录基线。
+  watch(
+    () => startFormRef.value?.ready,
+    (ready) => {
+      if (ready && startVisible.value) markStartClean()
+    }
+  )
   const loadData = async (): Promise<void> => {
     loading.value = true
     try {
@@ -529,6 +577,7 @@
         return
       }
     }
+    markStartClean()
     startVisible.value = true
   }
 
@@ -605,6 +654,7 @@
     })
     // 编辑回显兜底：打开时按 id 精确补拉 user 候选人选项（新建时为空集合，直接跳过）
     void ensureUsers(userCandidateIds.value)
+    markDesignerClean()
     designerVisible.value = true
   }
 
@@ -647,6 +697,7 @@
       fields.value = parseFields(detail?.formSchema || '')
       Object.keys(permDraft).forEach((k) => delete permDraft[k])
       fields.value.forEach((f) => (permDraft[f.field] = node.fieldPerms[f.field] || 'WRITE'))
+      markPermsClean()
       permsVisible.value = true
     } catch {
       /* http 拦截器已弹错 */

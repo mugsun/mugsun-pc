@@ -11,13 +11,7 @@
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <ArtTableHeader
-        v-model:columns="columnChecks"
-        table-key="system-user"
-        :loading="loading"
-        @refresh="refreshData"
-        @reset-columns="handleResetColumns"
-      >
+      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
         <template #left>
           <ElButton
             v-perm="'sys:user:add'"
@@ -90,14 +84,13 @@
         :loading="loading"
         :error-message="error?.message || ''"
         :has-active-filters="filtering"
-        :data="data as any[]"
+        :data="data as CrudRow[]"
         :columns="columns"
         :pagination="pagination"
         :empty-text="emptyText"
         @retry="refreshData"
         @reset-filters="handleResetSearch"
         @selection-change="onSelectionChange"
-        @header-dragend="onHeaderDragend"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       >
@@ -121,6 +114,7 @@
 
       <ElDialog
         v-model="lockVisible"
+        :before-close="beforeClose"
         :title="$t('pages.system.user.lockTitle')"
         width="min(440px, 94vw)"
         :close-on-click-modal="false"
@@ -157,7 +151,7 @@
           </ElFormItem>
         </ElForm>
         <template #footer>
-          <ElButton data-gate-ignore="shell" @click="lockVisible = false">{{
+          <ElButton data-gate-ignore="shell" @click="handleCancel">{{
             $t('common.cancel')
           }}</ElButton>
           <ElButton
@@ -215,8 +209,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { h, ref, nextTick } from 'vue'
+  import { h, ref, nextTick, watch } from 'vue'
   import { useRouter } from 'vue-router'
   import { useI18n } from 'vue-i18n'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
@@ -224,8 +219,7 @@
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtBulkActionBar from '@/components/core/tables/art-bulk-action-bar/index.vue'
   import { confirmDangerAction } from '@/utils/ui/confirmDanger'
-  import { useTable } from '@/hooks/core/useTable'
-  import { useTableColumnPersist } from '@/hooks/core/useTableColumnPersist'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import {
     fetchUserPage,
     saveUser,
@@ -646,47 +640,28 @@
     handleCurrentChange,
     refreshData,
     refreshRemove,
-    setColumns,
-    resetColumns,
     fetchData,
     replaceSearchParams,
     resetSearchParams
-  } = useTable({
-    core: {
-      apiFn: fetchUserPage,
-      apiParams: { pageNum: 1, pageSize: 20 },
-      // 后端分页参数为 pageNum/pageSize
-      paginationKey: { current: 'pageNum', size: 'pageSize' },
-      columnsFactory
-    },
-    syncUrl: true,
-    hooks: {
-      onUrlSync: syncSearchFormFromUrl
-    },
-    transform: {
-      // 适配后端 mybatis-flex Page：records + totalRow
-      responseAdapter: (resp: any) => ({
-        records: resp?.records ?? [],
-        total: resp?.totalRow ?? 0,
-        current: resp?.pageNumber ?? 1,
-        size: resp?.pageSize ?? 20
-      })
-    }
+  } = useCrud({
+    urlSync: true,
+    persistKey: 'system-user',
+    shortcuts: true,
+    listApi: fetchUserPage,
+    columnsFactory
   })
 
-  // 列配置持久化：每用户 + 本表（system-user）
-  const { resetToDefault, onHeaderDragend } = useTableColumnPersist({
-    tableKey: 'system-user',
-    columnChecks,
-    columnsFactory,
-    setColumns: setColumns!,
-    resetColumns: resetColumns!
-  })
-
-  // 恢复默认列
-  const handleResetColumns = async (): Promise<void> => {
-    await resetToDefault()
-  }
+  watch(
+    () => [
+      searchParams.username,
+      searchParams.nickname,
+      searchParams.phone,
+      searchParams.status,
+      searchParams.deptId
+    ],
+    () => syncSearchFormFromUrl(searchParams),
+    { immediate: true }
+  )
 
   // ===== 查询栏联动 =====
   const handleSearch = async (params: Record<string, any>): Promise<void> => {
@@ -736,6 +711,14 @@
     username: '',
     reason: ''
   })
+  const { markClean, beforeClose } = useFormDirtyGuard(lockForm, {
+    enabled: lockVisible
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      lockVisible.value = false
+    })
+
   const lockRules = computed<FormRules>(() => ({
     reason: [
       {
@@ -754,6 +737,7 @@
 
   const openLock = (row: any): void => {
     lockForm.value = { id: String(row.id), username: row.username, reason: '', minutes: undefined }
+    markClean()
     lockVisible.value = true
     nextTick(() => lockFormRef.value?.clearValidate())
   }

@@ -2,6 +2,7 @@
 <template>
   <ElDialog
     v-model="dialogVisible"
+    :before-close="beforeGrantClose"
     :title="dialogTitle"
     width="min(460px, 94vw)"
     align-center
@@ -59,9 +60,7 @@
     </div>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton data-gate-ignore="shell" @click="dialogVisible = false">{{
-          $t('common.cancel')
-        }}</ElButton>
+        <ElButton data-gate-ignore="shell" @click="cancelGrant">{{ $t('common.cancel') }}</ElButton>
         <ElButton
           data-gate-action="edit"
           type="primary"
@@ -76,7 +75,10 @@
 </template>
 
 <script setup lang="ts">
-  import { useGrantEditor } from '@/views/system/role/modules/role-permission-dialog.vue'
+  import {
+    useGrantEditor,
+    useGrantDirtyGuard
+  } from '@/views/system/role/modules/role-permission-dialog.vue'
   import { computed, watch, onDeactivated } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage } from 'element-plus'
@@ -114,6 +116,7 @@
     saving: submitting,
     canSave,
     changes,
+    generation,
     open,
     retry,
     close,
@@ -123,6 +126,7 @@
     return { options, checked }
   })
 
+  const { beforeGrantClose, cancelGrant } = useGrantDirtyGuard(dialogVisible, changes, generation)
   const dialogTitle = computed(() => {
     const u = props.userData?.username
     return u ? `${t('pages.system.user.grantTitle')} — ${u}` : t('pages.system.user.grantTitle')

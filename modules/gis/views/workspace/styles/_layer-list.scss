@@ -1,0 +1,85 @@
+.gis-feats-head {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gis-feats-empty {
+  margin: 12px 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.gis-ov-list {
+  flex: 0 1 auto;
+  max-height: 42%;
+  padding: 0;
+  margin: 0 0 8px;
+  overflow: auto;
+  list-style: none;
+}
+
+.gis-ov-card {
+  padding: 6px 2px 4px;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+}
+
+.gis-ov-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.gis-ov-name {
+  flex: 1 1 64px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.gis-ov-count {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.gis-ov-tiled {
+  flex-shrink: 0;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--art-primary-text, var(--el-color-primary));
+  background: var(--el-color-primary-light-9);
+  border-radius: 3px;
+}
+
+.gis-feat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 4px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+  border-radius: 4px;
+}
+
+.gis-feat-kind {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.gis-ov-row :deep(.el-button + .el-button),
+.gis-feat-row :deep(.el-button + .el-button) {
+  margin-left: 0;
+}

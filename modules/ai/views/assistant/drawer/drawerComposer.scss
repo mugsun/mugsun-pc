@@ -1,0 +1,124 @@
+/* —— 输入卡片 —— */
+.ai-dchat__composer {
+  flex-shrink: 0;
+  padding: 12px 12px 8px;
+}
+
+/* class 落在 XSender 根节点上（与 .elx-x-sender 同一元素），不能用后代选择器 */
+.ai-dchat__sender {
+  padding: 0;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color);
+  border-radius: 12px;
+  box-shadow: none;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+/*
+   * XSender 自带 :focus-within（footer 里的 chip/发送也会触发）以及 2px ::after 外框。
+   * 关掉库默认重描边与光晕，改为细腻的 1px 聚焦边框，初始打开自动聚焦不再刺眼。
+   */
+.ai-dchat__sender::after,
+.ai-dchat__sender:focus-within::after,
+.ai-dchat__sender:has(.elx-x-sender__content:focus-within)::after {
+  border-color: transparent;
+  border-width: 0;
+}
+
+.ai-dchat__sender:focus-within {
+  border-color: var(--el-border-color);
+  box-shadow: none;
+}
+
+.ai-dchat__sender:has(.elx-x-sender__content:focus-within) {
+  border-color: color-mix(in srgb, var(--el-color-primary) 55%, var(--el-border-color));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+
+html.dark .ai-dchat__sender {
+  background: var(--el-bg-color);
+  border-color: color-mix(in srgb, var(--el-color-white) 12%, transparent);
+}
+
+html.dark .ai-dchat__sender:has(.elx-x-sender__content:focus-within) {
+  border-color: color-mix(
+    in srgb,
+    var(--art-primary-text) 55%,
+    color-mix(in srgb, var(--el-color-white) 16%, transparent)
+  );
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--art-primary-text) 14%, transparent);
+}
+
+.ai-dchat__sender :deep(.elx-x-sender__content) {
+  padding: 12px 12px 0;
+}
+
+.ai-dchat__sender :deep(.chat-rich-text),
+.ai-dchat__sender :deep(.chat-placeholder-wrap) {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+}
+
+.ai-dchat__sender :deep(.elx-x-sender__action-list) {
+  display: none;
+}
+
+.ai-dchat__sender :deep(.elx-x-sender__footer) {
+  padding: 0;
+  border: none;
+}
+
+.ai-dchat__toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+
+  /* 底部/左侧留够 4px 以上：chip 的 focus-visible 描边（2px + 偏移 2px）不能贴住卡片边框 */
+  height: 40px;
+  padding: 0 10px 8px;
+}
+
+.ai-dchat__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  align-items: center;
+}
+
+.ai-dchat__send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--el-color-white);
+  cursor: pointer;
+  background: var(--el-color-primary);
+  border: none;
+  border-radius: 50%;
+}
+
+.ai-dchat__send:disabled {
+  cursor: not-allowed;
+  background: var(--el-color-primary-light-5);
+}
+
+.ai-dchat__stop-square {
+  width: 12px;
+  height: 12px;
+  background: currentcolor;
+  border-radius: 2px;
+}
+
+.ai-dchat__disclaimer {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--el-text-color-secondary);
+  text-align: center;
+}

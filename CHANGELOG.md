@@ -6,8 +6,16 @@
 
 ### 新增
 
+- 工作台底座：升级 `useCrud` 支持 URL 同步、列持久化、批量冻结删除、快捷键与脏保护
+- 日志与壳层：七套日志接入共享调查底座与原文查看器，异常页升级诊断恢复，Cmd+K 支持 LRU
 - 会话原语：新增 `useAsyncSession`、`useEntityEditSession`、`useDangerousActionPlan`
 - 领域会话：新增 AI/Track/GIS/Cloud 异步与草稿组合函数，扩充 171 项回归单测
+
+### 优化
+
+- 组件拆解：拆解 GIS/Console/Cloud/AI 六处千行主壳至 245-794 行并清零 101 处硬编码色值
+- 列表收口：40 个系统与日志页接入旗舰工作台，50+ 弹窗补齐脏表单拦截与窄屏/英文视觉打磨
+- 变异测试：Stryker 扩面纳入 `sessionEpoch.ts` 与 `workbenchUtils.ts` 核心逻辑
 
 ### 修复
 
@@ -20,10 +28,6 @@
 - 可选模块：解除 `gis`/`track` 互相直连并校验四组合裁剪构建，补齐地图禁用态守卫
 - 埋点回放：支持 `segmentId` 多段隔离拉取与分段切换播放，防刷新/多标签 DOM 碰撞
 - 构建门禁：新增 `prepare:dts` 预生成声明，确保干净检出可直跑 `typecheck`/`lint` 且失败不留脏产物
-
-### 优化
-
-- 变异测试：Stryker 扩面纳入 `sessionEpoch.ts` 与 `workbenchUtils.ts` 核心逻辑
 
 ## [1.1.0] - 2026-12-30
 

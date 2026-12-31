@@ -12,10 +12,11 @@
     />
     <ElCard class="art-table-card">
       <ArtTableHeader
+        v-model:columns="columnChecks"
         :loading="loading"
-        layout="refresh,size,fullscreen,settings"
+        layout="refresh,size,fullscreen,columns,settings"
         class="dict-header"
-        @refresh="loadData"
+        @refresh="refreshData"
       >
         <template #left>
           <ElButton
@@ -56,111 +57,147 @@
           :stripe="isZebra"
           :size="tableSize"
           :header-cell-style="headerCellStyle"
-          @selection-change="(rows: any[]) => (selectedCount = rows.length)"
+          @selection-change="handleSelectionChange"
+          @header-dragend="onHeaderDragend"
         >
           <template #empty>
             <span>{{ emptyText }}</span>
           </template>
-          <ElTableColumn type="selection" width="42" :fixed="narrow ? false : 'left'" />
-          <ElTableColumn
-            prop="dictValue"
-            :label="$t('pages.system.dict.fields.dictValue')"
-            min-width="148"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="code"
-            :label="$t('pages.system.dict.fields.code')"
-            min-width="118"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="dictKey"
-            :label="$t('pages.system.dict.fields.dictKey')"
-            min-width="98"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="sort"
-            :label="$t('pages.system.dict.fields.sort')"
-            width="56"
-            align="right"
-          />
-          <ElTableColumn :label="$t('pages.system.dict.fields.sealed')" width="76" align="center">
-            <template #default="{ row }">
-              <ElTag v-if="row.isSealed === 1" type="info" size="small">{{
-                $t('pages.system.dict.sealedYes')
-              }}</ElTag>
-              <span v-else>{{ $t('pages.system.dict.sealedNo') }}</span>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn :label="$t('pages.system.dict.fields.tag')" width="96">
-            <template #default="{ row }">
-              <span
-                v-if="row.color"
-                class="dict-soft-pill"
-                :style="{ '--pill-color': row.color } as Record<string, string>"
-              >
-                <span class="dict-soft-pill__dot" />
-                {{ row.dictValue }}
-              </span>
-              <span v-else>—</span>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="remark"
-            :label="$t('pages.system.dict.fields.remark')"
-            min-width="104"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.remark || '—' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.dict.fields.operation')"
-            width="216"
-            :fixed="narrow ? false : 'right'"
-          >
-            <template #default="{ row }">
-              <ElButton
-                data-gate-action="create"
-                v-perm="permPrefix + ':save'"
-                link
-                type="primary"
-                @click="showDialog('add', row)"
-                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                  $t('pages.system.dict.addChild')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="edit"
-                v-perm="permPrefix + ':save'"
-                link
-                type="primary"
-                @click="showDialog('edit', row)"
-                ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                  $t('pages.system.dict.edit')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="permPrefix + ':remove'"
-                link
-                type="danger"
-                @click="deleteRow(row)"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                  $t('pages.system.dict.delete')
-                }}</ElButton
-              >
-            </template>
-          </ElTableColumn>
+          <template v-for="col in columns" :key="col.prop || col.type">
+            <ElTableColumn
+              v-if="col.type === 'selection'"
+              type="selection"
+              width="42"
+              v-bind="col.width ? { width: col.width } : {}"
+              :fixed="narrow ? false : 'left'"
+            />
+            <ElTableColumn
+              v-else-if="col.prop === 'dictValue'"
+              prop="dictValue"
+              :label="col.label"
+              min-width="148"
+              v-bind="col.width ? { width: col.width } : {}"
+              :fixed="narrow ? false : 'left'"
+              show-overflow-tooltip
+            />
+            <ElTableColumn
+              v-else-if="col.prop === 'code'"
+              prop="code"
+              :label="col.label"
+              min-width="118"
+              v-bind="col.width ? { width: col.width } : {}"
+              class-name="font-mono-code"
+              show-overflow-tooltip
+            />
+            <ElTableColumn
+              v-else-if="col.prop === 'dictKey'"
+              prop="dictKey"
+              :label="col.label"
+              min-width="98"
+              v-bind="col.width ? { width: col.width } : {}"
+              class-name="font-mono-code"
+              show-overflow-tooltip
+            />
+            <ElTableColumn
+              v-else-if="col.prop === 'sort'"
+              prop="sort"
+              :label="col.label"
+              width="56"
+              v-bind="col.width ? { width: col.width } : {}"
+              align="right"
+            />
+            <ElTableColumn
+              v-else-if="col.prop === 'isSealed'"
+              prop="isSealed"
+              :label="col.label"
+              width="76"
+              v-bind="col.width ? { width: col.width } : {}"
+              align="center"
+            >
+              <template #default="{ row }">
+                <ElTag v-if="row.isSealed === 1" type="info" size="small">{{
+                  $t('pages.system.dict.sealedYes')
+                }}</ElTag>
+                <span v-else>{{ $t('pages.system.dict.sealedNo') }}</span>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn
+              v-else-if="col.prop === 'color'"
+              prop="color"
+              :label="$t('pages.system.dict.fields.tag')"
+              width="96"
+              v-bind="col.width ? { width: col.width } : {}"
+            >
+              <template #default="{ row }">
+                <span
+                  v-if="row.color"
+                  class="dict-soft-pill"
+                  :style="{ '--pill-color': row.color } as Record<string, string>"
+                >
+                  <span class="dict-soft-pill__dot" />
+                  {{ row.dictValue }}
+                </span>
+                <span v-else>—</span>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn
+              v-else-if="col.prop === 'remark'"
+              prop="remark"
+              :label="col.label"
+              min-width="104"
+              v-bind="col.width ? { width: col.width } : {}"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">{{ row.remark || '—' }}</template>
+            </ElTableColumn>
+            <ElTableColumn
+              v-else-if="col.prop === 'operation'"
+              prop="operation"
+              :label="col.label"
+              width="216"
+              v-bind="col.width ? { width: col.width } : {}"
+              :fixed="narrow ? false : 'right'"
+            >
+              <template #default="{ row }">
+                <ElButton
+                  data-gate-action="create"
+                  v-perm="permPrefix + ':save'"
+                  link
+                  type="primary"
+                  @click="showDialog('add', row)"
+                  ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                    $t('pages.system.dict.addChild')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="permPrefix + ':save'"
+                  link
+                  type="primary"
+                  @click="showDialog('edit', row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.dict.edit')
+                  }}</ElButton
+                >
+                <ElButton
+                  data-gate-action="delete"
+                  v-perm="permPrefix + ':remove'"
+                  link
+                  type="danger"
+                  @click="deleteRow(row)"
+                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                    $t('pages.system.dict.delete')
+                  }}</ElButton
+                >
+              </template>
+            </ElTableColumn>
+          </template>
         </ElTable>
       </div>
 
       <ElDialog
         v-model="dialogVisible"
+        :before-close="beforeClose"
         :title="
           dialogType === 'add' ? $t('pages.system.dict.addDict') : $t('pages.system.dict.editDict')
         "
@@ -259,12 +296,9 @@
         </ElForm>
         <template #footer>
           <div class="dialog-footer">
-            <ElButton
-              data-gate-ignore="shell"
-              :disabled="dialogSaving"
-              @click="dialogVisible = false"
-              >{{ $t('common.cancel') }}</ElButton
-            >
+            <ElButton data-gate-ignore="shell" :disabled="dialogSaving" @click="handleCancel">{{
+              $t('common.cancel')
+            }}</ElButton>
             <ElButton
               data-gate-action="edit"
               type="primary"
@@ -280,7 +314,10 @@
 </template>
 
 <script setup lang="ts">
-  import { computed } from 'vue'
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { computed, reactive, ref, nextTick, watch } from 'vue'
+  import { useCrud } from '@/hooks/core/useCrud'
+  import type { ColumnOption } from '@/types/component'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -312,7 +349,6 @@
   }))
 
   const dictStore = useDictStore()
-  const selectedCount = ref(0)
 
   // ===== 查询栏 =====
   const searchForm = ref({
@@ -333,16 +369,13 @@
       props: { placeholder: t('pages.system.dict.placeholder.code'), clearable: true }
     }
   ])
-  // 当前生效的查询条件（保存/删除后重载保持过滤态，与用户页 refreshData 口径一致）
-  const searchParams = ref<Record<string, any>>({})
-
-  const treeData = ref<any[]>([])
-  const loading = ref(true)
   const tableRef = ref<TableInstance>()
-  const emptyText = computed(() => {
-    const filtering = !!(searchParams.value.code || searchParams.value.dictValue)
-    return filtering ? t('pages.system.dict.emptySearch') : t('pages.system.dict.emptyList')
-  })
+  const loading = ref(true)
+  const emptyText = computed(() =>
+    searchParams.code || searchParams.dictValue
+      ? t('pages.system.dict.emptySearch')
+      : t('pages.system.dict.emptyList')
+  )
   const topOptions = ref<Array<{ label: string; value: any }>>([])
   const dialogVisible = ref(false)
   const dialogType = ref<'add' | 'edit'>('add')
@@ -362,6 +395,14 @@
   })
 
   const formData = reactive<Record<string, any>>(defaultForm())
+
+  const { markClean, beforeClose } = useFormDirtyGuard(() => formData, {
+    enabled: dialogVisible
+  })
+  const handleCancel = () =>
+    beforeClose(() => {
+      dialogVisible.value = false
+    })
 
   const rules = computed<FormRules>(() => ({
     dictValue: [
@@ -390,44 +431,86 @@
       value: node.id
     }))
 
-  const isUnfiltered = () => !(searchParams.value.code || searchParams.value.dictValue)
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'selection', fixed: 'left' },
+    { prop: 'dictValue', label: t('pages.system.dict.fields.dictValue'), fixed: 'left' },
+    { prop: 'code', label: t('pages.system.dict.fields.code') },
+    { prop: 'dictKey', label: t('pages.system.dict.fields.dictKey') },
+    { prop: 'sort', label: t('pages.system.dict.fields.sort') },
+    { prop: 'isSealed', label: t('pages.system.dict.fields.sealed') },
+    { prop: 'color', label: t('pages.system.dict.fields.tag') },
+    { prop: 'remark', label: t('pages.system.dict.fields.remark') },
+    { prop: 'operation', label: t('pages.system.dict.fields.operation'), fixed: 'right' }
+  ]
 
-  const loadData = async (refreshTopWhenFiltered = false): Promise<void> => {
-    loading.value = true
-    try {
-      const list = (await props.treeApi(searchParams.value)) || []
-      treeData.value = list
-      // 未过滤时直接复用当次树响应生成顶级候选，避免首屏及保存/删除后双发 GET .../tree
-      if (isUnfiltered()) {
-        topOptions.value = mapTopOptions(list)
-      } else if (refreshTopWhenFiltered || !topOptions.value.length) {
-        const full = (await props.treeApi()) || []
-        topOptions.value = mapTopOptions(full)
-      }
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
-    }
+  // 树接口没有分页。仅在筛选且候选失效时补查全树，编辑父级始终可选。
+  const loadData = async ({ code, dictValue }: Record<string, unknown>) => {
+    const filters = { ...(code ? { code } : {}), ...(dictValue ? { dictValue } : {}) }
+    const records = (await props.treeApi(filters)) || []
+    const full =
+      !code && !dictValue ? records : !topOptions.value.length ? await props.treeApi() : undefined
+    return { records, full }
   }
 
-  onMounted(() => {
-    void loadData()
+  const {
+    data: treeData,
+    loading: listLoading,
+    columns,
+    columnChecks,
+    onHeaderDragend,
+    selectedCount,
+    handleSelectionChange,
+    searchParams,
+    refreshData,
+    replaceSearchParams,
+    fetchData,
+    resetSearchParams
+  } = useCrud({
+    listApi: loadData,
+    columnsFactory,
+    urlSync: { keys: ['dictValue', 'code'] },
+    persistKey: props.permPrefix,
+    shortcuts: true,
+    responseAdapter: ({ records, full }) => {
+      if (full) topOptions.value = mapTopOptions(full)
+      return { records, total: records.length, current: 1, size: 20 }
+    }
   })
+  watch(
+    listLoading,
+    (pending) => {
+      loading.value = pending
+    },
+    { flush: 'sync' }
+  )
+  // 原生树表没有 ArtTable 的选择桥接，Esc 清选也要同步表内状态。
+  watch(selectedCount, (count) => {
+    if (!count) tableRef.value?.clearSelection()
+  })
+  watch(
+    () => [searchParams.dictValue, searchParams.code],
+    ([dictValue, code]) => {
+      searchForm.value = {
+        dictValue: typeof dictValue === 'string' ? dictValue : '',
+        code: typeof code === 'string' ? code : ''
+      }
+    },
+    { immediate: true }
+  )
 
-  // ===== 查询栏联动 =====
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
-    searchParams.value = { ...params }
-    await loadData()
+  const reloadTree = () => {
+    topOptions.value = []
+    return refreshData()
   }
 
-  const handleResetSearch = async (): Promise<void> => {
-    searchForm.value = {
-      dictValue: '',
-      code: ''
-    }
-    searchParams.value = {}
-    await loadData()
+  const handleSearch = () => {
+    replaceSearchParams({ ...searchForm.value })
+    return fetchData()
+  }
+
+  const handleResetSearch = () => {
+    searchForm.value = { dictValue: '', code: '' }
+    return resetSearchParams()
   }
 
   const showDialog = (type: 'add' | 'edit', row?: Record<string, any>): void => {
@@ -448,6 +531,7 @@
           }
     if (next.parentId === '0' || next.parentId === 0) next.parentId = 0
     Object.assign(formData, defaultForm(), next)
+    markClean()
     dialogVisible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
@@ -463,7 +547,7 @@
       ElMessage.success(t('pages.system.dict.saveSuccess'))
       // 字典维护变更后重载运行时缓存，业务页即时生效
       if (formData.code) dictStore.reload(formData.code)
-      await loadData(true)
+      await reloadTree()
     } catch {
       /* 失败提示由请求层展示，弹窗保持打开方便修正 */
     } finally {
@@ -476,7 +560,7 @@
     codes.forEach((code) => {
       if (code) dictStore.reload(code)
     })
-    void loadData(true)
+    void reloadTree()
   }
 
   const deleteRow = (row: any): void => {

@@ -11,7 +11,7 @@
     <ElCard class="art-table-card">
       <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData" />
       <ElAlert
-        v-if="!loading && (data as any[]).length === 0"
+        v-if="!loading && !error && data.length === 0"
         class="data-audit-empty"
         type="info"
         :closable="false"
@@ -21,8 +21,10 @@
       />
 
       <ArtTable
-        :loading="loading || detailLoading"
-        :data="data as any[]"
+        :loading="loading"
+        :data="data as CrudRow[]"
+        :error-message="error?.message || ''"
+        @retry="refreshData"
         :columns="columns"
         :pagination="pagination"
         @pagination:size-change="handleSizeChange"
@@ -32,80 +34,113 @@
 
       <ElDialog
         v-model="detailVisible"
+        @close="closeDetail"
         :title="$t('pages.system.dataAudit.detailTitle')"
         width="min(820px, 94vw)"
         align-center
         destroy-on-close
         :close-on-click-modal="false"
       >
-        <ElDescriptions
-          :column="narrow ? 1 : 2"
-          border
-          size="small"
-          label-width="88px"
-          class="da-desc"
+        <ElSkeleton v-if="detailLoading" :rows="4" animated />
+        <ElAlert
+          v-else-if="detailFailed"
+          type="error"
+          :closable="false"
+          :title="t('common.session.loadFailed')"
         >
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.bizObject')">
-            <ElTag type="info" size="small">{{ bizLabel(current.bizTable) }}</ElTag>
-          </ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.bizId')">
-            <code class="da-code">{{ current.bizId || '—' }}</code>
-          </ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.operator')">{{
-            current.operatorName || current.operator || '—'
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.time')">
-            <span class="tabular-nums">{{ formatTableTime(current.createTime) }}</span>
-          </ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.action')">
-            <ElTag :type="actionTagType(current.action)" size="small">
-              {{ actionLabel(current.action) }}
-            </ElTag>
-          </ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.httpMethod')">
-            <ArtHttpMethodTag v-if="current.httpMethod" :method="current.httpMethod" />
-            <span v-else>—</span>
-          </ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.requestPath')">
-            <code class="da-code">{{ current.requestPath || '—' }}</code>
-          </ElDescriptionsItem>
-          <ElDescriptionsItem :label="$t('pages.system.dataAudit.clientIp')">
-            <code class="da-code">{{ current.clientIp || '—' }}</code>
-          </ElDescriptionsItem>
-        </ElDescriptions>
-
-        <ElDivider content-position="left">{{
-          $t('pages.system.dataAudit.fieldChanges')
-        }}</ElDivider>
-        <ElTimeline v-if="changes.length" class="da-timeline">
-          <ElTimelineItem
-            v-for="(c, i) in changes"
-            :key="i"
-            type="primary"
-            :hollow="true"
-            :timestamp="c.label"
-            placement="top"
+          <ElButton data-gate-action="query" @click="retryDetail">{{
+            t('common.session.retry')
+          }}</ElButton>
+        </ElAlert>
+        <template v-else-if="current">
+          <ElDescriptions
+            :column="narrow ? 1 : 2"
+            border
+            size="small"
+            label-width="88px"
+            class="da-desc"
           >
-            <div class="change-line">
-              <span class="old">{{ c.old || $t('pages.system.dataAudit.emptyText') }}</span>
-              <ArtSvgIcon class="arrow" icon="ri:arrow-right-line" />
-              <span class="new">{{ c.new || $t('pages.system.dataAudit.emptyText') }}</span>
-            </div>
-          </ElTimelineItem>
-        </ElTimeline>
-        <ArtEmptyState
-          scene="empty-data"
-          size="compact"
-          v-else
-          :description="$t('pages.system.dataAudit.noFieldChanges')"
-        />
+            <ElDescriptionsItem :label="$t('pages.system.dataAudit.bizObject')">
+              <ElTag type="info" size="small">{{ bizLabel(current.bizTable) }}</ElTag>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('pages.system.dataAudit.bizId')">
+              <code class="da-code">{{ current.bizId || '—' }}</code>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('pages.system.dataAudit.operator')">{{
+              current.operatorName || current.operator || '—'
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('pages.system.dataAudit.time')">
+              <span class="tabular-nums">{{ formatTableTime(current.createTime) }}</span>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('pages.system.dataAudit.action')">
+              <ElTag :type="actionTagType(current.action)" size="small">
+                {{ actionLabel(current.action) }}
+              </ElTag>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('pages.system.dataAudit.httpMethod')">
+              <ArtHttpMethodTag v-if="current.httpMethod" :method="current.httpMethod" />
+              <span v-else>—</span>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('pages.system.dataAudit.requestPath')">
+              <code class="da-code">{{ current.requestPath || '—' }}</code>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem :label="$t('pages.system.dataAudit.clientIp')">
+              <code class="da-code">{{ current.clientIp || '—' }}</code>
+            </ElDescriptionsItem>
+          </ElDescriptions>
 
-        <ElDivider content-position="left">{{
-          $t('pages.system.dataAudit.snapshotDiff')
-        }}</ElDivider>
-        <!-- 已通过 DOMPurify.sanitize(..., { USE_PROFILES: { html: true } }) 净化 -->
-        <!-- eslint-disable-next-line vue/no-v-html -->
-        <div class="diff-view" v-html="diffHtmlStr"></div>
+          <ElDivider content-position="left">{{
+            $t('pages.system.dataAudit.fieldChanges')
+          }}</ElDivider>
+          <ElTimeline v-if="changes.length" class="da-timeline">
+            <ElTimelineItem
+              v-for="(c, i) in changes"
+              :key="i"
+              type="primary"
+              :hollow="true"
+              :timestamp="c.label"
+              placement="top"
+            >
+              <div class="change-line">
+                <span class="old">{{ c.old || $t('pages.system.dataAudit.emptyText') }}</span>
+                <ArtSvgIcon class="arrow" icon="ri:arrow-right-line" />
+                <span class="new">{{ c.new || $t('pages.system.dataAudit.emptyText') }}</span>
+              </div>
+            </ElTimelineItem>
+          </ElTimeline>
+          <ArtEmptyState
+            scene="empty-data"
+            size="compact"
+            v-else
+            :description="$t('pages.system.dataAudit.noFieldChanges')"
+          />
+
+          <ElDivider content-position="left">{{
+            $t('pages.system.dataAudit.snapshotDiff')
+          }}</ElDivider>
+          <ElButton
+            data-gate-action="query"
+            :aria-expanded="diffOpen"
+            @click="diffOpen = !diffOpen"
+          >
+            {{ t(diffOpen ? 'pages.system.logShared.collapse' : 'pages.system.logShared.compare') }}
+          </ElButton>
+          <template v-if="diffOpen">
+            <!-- 已通过 DOMPurify.sanitize(..., { USE_PROFILES: { html: true } }) 净化 -->
+            <!-- eslint-disable-next-line vue/no-v-html -->
+            <div v-if="diffHtmlStr" class="diff-view" v-html="diffHtmlStr"></div>
+            <ElAlert
+              v-else
+              type="info"
+              :closable="false"
+              :title="t('pages.system.logShared.noDiff')"
+            />
+          </template>
+          <h4>{{ t('pages.system.logShared.before') }}</h4>
+          <LogPayloadViewer :value="current.beforeData" />
+          <h4>{{ t('pages.system.logShared.after') }}</h4>
+          <LogPayloadViewer :value="current.afterData" />
+        </template>
       </ElDialog>
     </ElCard>
   </div>
@@ -114,13 +149,22 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
-  import { h, computed, onDeactivated, ref } from 'vue'
+  import { h, computed, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
-  import { useTable } from '@/hooks/core/useTable'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import {
+    useLogPage,
+    logListOptions,
+    bindLogFilters,
+    rangeQuery,
+    readLogRange
+  } from '../log/shared/useLogPage'
+  import LogPayloadViewer from '../log/shared/LogPayloadViewer.vue'
   import { fetchDataAuditPage, fetchDataAuditDetail } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
   import { ElTag } from 'element-plus'
+  import { snapshotText, parseChanges } from './snapshots'
   import { createTwoFilesPatch } from 'diff'
   import { html as renderDiff } from 'diff2html'
   import DOMPurify from 'dompurify'
@@ -130,14 +174,34 @@
   defineOptions({ name: 'DataAudit' })
 
   const { t } = useI18n()
+  interface LogDetail {
+    id: string | number
+    bizTable: string
+    bizId?: string
+    operator?: string
+    operatorName?: string
+    createTime?: string
+    action?: string
+    httpMethod?: string
+    requestPath?: string
+    clientIp?: string
+    beforeData?: unknown
+    afterData?: unknown
+    changeContent?: unknown
+  }
+  const filterFields = ['bizTable', 'action', 'requestPath']
+  const {
+    timeItem,
+    detailVisible,
+    detail: current,
+    openDetail,
+    detailLoading,
+    detailFailed,
+    closeDetail,
+    retryDetail
+  } = useLogPage<LogDetail>((id) => fetchDataAuditDetail({ id }))
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
-
-  interface FieldChange {
-    label: string
-    old: string
-    new: string
-  }
 
   const BIZ_LABEL_KEYS: Record<string, string> = {
     sys_user: 'pages.system.dataAudit.bizSysUser',
@@ -175,11 +239,31 @@
     return 'info'
   }
 
-  const searchForm = ref({ bizTable: '', action: '', requestPath: '' })
+  const searchForm = ref({
+    timeRange: undefined as string[] | undefined,
+    bizTable: '',
+    action: '',
+    requestPath: ''
+  })
   const hasFilter = computed(
-    () => !!(searchForm.value.bizTable || searchForm.value.action || searchForm.value.requestPath)
+    () =>
+      !!(
+        searchForm.value.timeRange?.length ||
+        searchForm.value.bizTable ||
+        searchForm.value.action ||
+        searchForm.value.requestPath
+      )
   )
+  const syncSearchFormFromUrl = (params: Record<string, unknown>) => {
+    searchForm.value = {
+      timeRange: readLogRange(params),
+      bizTable: typeof params.bizTable === 'string' ? params.bizTable : '',
+      action: typeof params.action === 'string' ? params.action : '',
+      requestPath: typeof params.requestPath === 'string' ? params.requestPath : ''
+    }
+  }
   const searchItems = computed(() => [
+    timeItem.value,
     {
       key: 'bizTable',
       label: t('pages.system.dataAudit.bizObject'),
@@ -208,37 +292,17 @@
     }
   ])
 
-  const detailVisible = ref(false)
-  const detailLoading = ref(false)
-  const current = ref<Record<string, any>>({})
-  const changes = ref<FieldChange[]>([])
-
-  const parseChanges = (raw: string): FieldChange[] => {
-    if (!raw) return []
-    try {
-      return JSON.parse(raw)
-    } catch {
-      return []
-    }
-  }
-
+  const changes = computed(() => parseChanges(current.value?.changeContent))
+  const diffOpen = ref(false)
+  watch(
+    current,
+    () => {
+      diffOpen.value = false
+    },
+    { flush: 'sync' }
+  )
   const buildDiff = (before: string, after: string, lineByLine: boolean): string => {
-    const pretty = (s: string): string => {
-      if (!s) return ''
-      try {
-        return JSON.stringify(JSON.parse(s), null, 2)
-      } catch {
-        return s
-      }
-    }
-    const patch = createTwoFilesPatch(
-      'snapshot.json',
-      'snapshot.json',
-      pretty(before),
-      pretty(after),
-      '',
-      ''
-    )
+    const patch = createTwoFilesPatch('snapshot.json', 'snapshot.json', before, after, '', '')
     const html = renderDiff(patch, {
       drawFileList: false,
       matching: 'lines',
@@ -251,36 +315,19 @@
     Boolean(String(before || '').trim() && String(after || '').trim())
 
   const diffHtmlStr = computed(() => {
-    if (!detailVisible.value) return ''
-    const before = current.value.beforeData || ''
-    const after = current.value.afterData || ''
+    if (!diffOpen.value || !detailVisible.value || !current.value) return ''
+    const before = snapshotText(current.value.beforeData)
+    const after = snapshotText(current.value.afterData)
+    if (before === null || after === null || (!before && !after)) return ''
     const lineByLine = narrow.value || !hasBothSnapshots(before, after)
-    return buildDiff(before, after, lineByLine)
+    try {
+      return buildDiff(before, after, lineByLine)
+    } catch {
+      return ''
+    }
   })
 
-  const closeDetail = (): void => {
-    detailVisible.value = false
-    current.value = {}
-    changes.value = []
-  }
-
-  const showDetail = async (row: Record<string, any>): Promise<void> => {
-    // 详情需二次请求快照，加载期间给表格遮罩反馈（失败提示由 http 拦截器统一弹出）
-    detailLoading.value = true
-    try {
-      const res: any = await fetchDataAuditDetail({ id: row.id })
-      const detail = res ?? row
-      current.value = detail
-      changes.value = parseChanges(detail.changeContent)
-      detailVisible.value = true
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      detailLoading.value = false
-    }
-  }
-
-  const summary = (row: Record<string, any>): string => {
+  const summary = (row: LogDetail): string => {
     const cs = parseChanges(row.changeContent)
     return cs.length ? cs.map((c) => c.label).join(t('pages.system.dataAudit.summarySep')) : '—'
   }
@@ -290,103 +337,95 @@
     columnChecks,
     data,
     loading,
+    error,
     pagination,
     handleSizeChange,
     handleCurrentChange,
     refreshData,
     fetchData,
+    searchParams,
     replaceSearchParams,
     resetSearchParams
-  } = useTable({
-    core: {
-      apiFn: fetchDataAuditPage,
-      apiParams: { pageNum: 1, pageSize: 20 },
-      paginationKey: { current: 'pageNum', size: 'pageSize' },
-      columnsFactory: () => [
-        { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
-        {
-          prop: 'bizTable',
-          label: t('pages.system.dataAudit.bizObject'),
-          width: 118,
-          fixed: 'left',
-          showOverflowTooltip: false,
-          formatter: (row: any) =>
-            h(ElTag, { type: 'info', size: 'small' }, () => bizLabel(row.bizTable))
-        },
-        {
-          prop: 'bizId',
-          label: t('pages.system.dataAudit.bizId'),
-          minWidth: 100,
-          className: 'font-mono-code tabular-nums',
-          showOverflowTooltip: true
-        },
-        {
-          prop: 'summary',
-          label: t('pages.system.dataAudit.changedFields'),
-          minWidth: 108,
-          showOverflowTooltip: true,
-          formatter: (row: any) => summary(row)
-        },
-        {
-          prop: 'operator',
-          label: t('pages.system.dataAudit.operator'),
-          width: 84,
-          showOverflowTooltip: true,
-          formatter: (row: any) => row.operatorName || row.operator || '—'
-        },
-        {
-          prop: 'action',
-          label: t('pages.system.dataAudit.action'),
-          width: 84,
-          showOverflowTooltip: false,
-          formatter: (row: any) =>
-            h(ElTag, { type: actionTagType(row.action), size: 'small' }, () =>
-              actionLabel(row.action)
-            )
-        },
-        {
-          prop: 'requestPath',
-          label: t('pages.system.dataAudit.requestPath'),
-          minWidth: 128,
-          className: 'font-mono-code',
-          showOverflowTooltip: true,
-          formatter: (row: any) =>
-            row.httpMethod ? `${row.httpMethod} ${row.requestPath || ''}` : row.requestPath || '—'
-        },
-        {
-          prop: 'createTime',
-          label: t('pages.system.dataAudit.time'),
-          width: 168,
-          className: 'tabular-nums',
-          formatter: (row: any) => formatTableTime(row.createTime)
-        },
-        {
-          prop: 'operation',
-          label: t('pages.system.dataAudit.colOperation'),
-          width: 84,
-          fixed: 'right',
-          formatter: (row: any) =>
-            h(ArtButtonTable, { type: 'view', onClick: () => showDetail(row) })
-        }
-      ]
-    },
-    transform: {
-      responseAdapter: (resp: any) => ({
-        records: resp?.records ?? [],
-        total: resp?.totalRow ?? 0,
-        current: resp?.pageNumber ?? 1,
-        size: resp?.pageSize ?? 20
-      })
-    }
+  } = useCrud({
+    listApi: fetchDataAuditPage,
+    ...logListOptions('sys:data-audit', filterFields),
+    columnsFactory: () => [
+      { type: 'index', width: 56, fixed: 'left', label: t('table.column.index') },
+      {
+        prop: 'bizTable',
+        label: t('pages.system.dataAudit.bizObject'),
+        width: 118,
+        fixed: 'left',
+        showOverflowTooltip: false,
+        formatter: (row: LogDetail) =>
+          h(ElTag, { type: 'info', size: 'small' }, () => bizLabel(row.bizTable))
+      },
+      {
+        prop: 'bizId',
+        label: t('pages.system.dataAudit.bizId'),
+        minWidth: 100,
+        className: 'font-mono-code tabular-nums',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'summary',
+        label: t('pages.system.dataAudit.changedFields'),
+        minWidth: 108,
+        showOverflowTooltip: true,
+        formatter: (row: LogDetail) => summary(row)
+      },
+      {
+        prop: 'operator',
+        label: t('pages.system.dataAudit.operator'),
+        width: 84,
+        showOverflowTooltip: true,
+        formatter: (row: LogDetail) => row.operatorName || row.operator || '—'
+      },
+      {
+        prop: 'action',
+        label: t('pages.system.dataAudit.action'),
+        width: 84,
+        showOverflowTooltip: false,
+        formatter: (row: LogDetail) =>
+          h(ElTag, { type: actionTagType(row.action), size: 'small' }, () =>
+            actionLabel(row.action)
+          )
+      },
+      {
+        prop: 'requestPath',
+        label: t('pages.system.dataAudit.requestPath'),
+        minWidth: 128,
+        className: 'font-mono-code',
+        showOverflowTooltip: true,
+        formatter: (row: LogDetail) =>
+          row.httpMethod ? `${row.httpMethod} ${row.requestPath || ''}` : row.requestPath || '—'
+      },
+      {
+        prop: 'createTime',
+        label: t('pages.system.dataAudit.time'),
+        width: 168,
+        className: 'tabular-nums',
+        formatter: (row: LogDetail) => formatTableTime(row.createTime)
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.dataAudit.colOperation'),
+        width: 84,
+        fixed: 'right',
+        formatter: (row: LogDetail) =>
+          h(ArtButtonTable, { type: 'view', onClick: () => openDetail(row) })
+      }
+    ]
   })
+  bindLogFilters(searchParams, filterFields, syncSearchFormFromUrl)
 
-  const handleSearch = async (params: Record<string, any>): Promise<void> => {
-    replaceSearchParams({ ...params, pageNum: 1, pageSize: pagination.size || 20 })
+  const handleSearch = async (params: Record<string, unknown>): Promise<void> => {
+    replaceSearchParams({ ...rangeQuery(params), pageNum: 1, pageSize: pagination.size || 20 })
     await fetchData()
   }
 
   const handleResetSearch = async (): Promise<void> => {
-    searchForm.value = { bizTable: '', action: '', requestPath: '' }
+    searchForm.value = { timeRange: undefined, bizTable: '', action: '', requestPath: '' }
     await resetSearchParams()
   }
 
@@ -398,8 +437,6 @@
     }
     refreshData()
   })
-
-  onDeactivated(closeDetail)
 </script>
 
 <style scoped>

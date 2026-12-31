@@ -195,6 +195,8 @@
     "undo": "Undo"
   },
   "search": {
+    "menusFailed": "Could not search pages",
+    "dataFailed": "Could not search business data",
     "placeholder": "Search page",
     "historyTitle": "Search history",
     "dataTitle": "Data suggestions",
@@ -577,6 +579,7 @@
     "queryDoneRows": "Query finished: {n} rows"
   },
   "aiChat": {
+    "backToBottom": "Back to bottom",
     "emptySessions": "No conversations yet. Click New chat to ask a question.",
     "selectModel": "Select a model",
     "knowledgeOptional": "Knowledge base (optional)",
@@ -893,6 +896,13 @@
     "evening": "Good evening!"
   },
   "exceptionPage": {
+    "workbench": "Go to dashboard",
+    "permissionHelp": "Ask an administrator for access, switch accounts, or return to the dashboard to see the pages available to you.",
+    "copy": "Copy diagnostics",
+    "back": "Go back",
+    "retry": "Try again",
+    "switchAccount": "Switch account",
+    "switchConfirm": "Sign out and go to the sign-in page?",
     "403": "Sorry, you do not have permission to access this page",
     "404": "Sorry, the page you are trying to access does not exist",
     "500": "Sorry, there was an error on the server",
@@ -1187,13 +1197,27 @@
     "border": "Border",
     "headerBackground": "Header BG",
     "resetColumns": "Reset default",
+    "showSearch": "Show filters",
+    "hideSearch": "Hide filters",
+    "exitFullscreen": "Exit fullscreen",
+    "keyHint": "{action} ({key})",
     "bulkAction": {
+      "label": "Bulk actions",
+      "failed": "{count} failed",
+      "retry": "Retry failed items",
       "selected": "{count} selected",
       "clear": "Clear selection"
     }
   },
   "hooks": {
     "crud": {
+      "bulkConfirm": "Delete the selected {label} records ({count})? Targets: {names}",
+      "bulkSummary": "{succeeded} succeeded, {failed} failed, {skipped} skipped",
+      "shortcutGroup": "List actions",
+      "focusSearch": "Focus search",
+      "refresh": "Refresh list",
+      "create": "Create a record",
+      "clearSelection": "Clear selection",
       "defaultLabel": "data",
       "deleteConfirmMessage": "Are you sure you want to delete {label} \"{name}\"?",
       "deleteConfirmTitle": "Delete {label}"
@@ -1308,6 +1332,7 @@
       "feedback": "Feedback"
     },
     "artTable": {
+      "noMatches": "No results match your filters.",
       "emptyText": "No Data",
       "retry": "Reload",
       "resetFilters": "Clear filters",
@@ -1643,7 +1668,9 @@
         "edit": "Edit",
         "shortcutsEmpty": "No shortcuts yet. Click Edit at the top right and pick the pages you use",
         "shortcutsDialogTitle": "Configure Shortcuts",
-        "shortcutsDialogTip": "Select the feature pages to show on the console (multiple selection allowed)",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "shortcutsDialogTip": "Select pages to display. Drag the selected pages or use Move up and Move down to reorder them.",
         "save": "Save",
         "saveSuccess": "Saved successfully",
         "statUserCount": "Users",
@@ -4069,6 +4096,8 @@
         "emptyList": "No customers yet. Add one so it can be found by tenant",
         "emptySearch": "No customers match. Try another name",
         "namePlaceholder": "Enter customer name",
+        "nameTooLong": "Customer name cannot exceed 64 characters",
+        "phoneTooLong": "Phone number cannot exceed 32 characters",
         "phonePlaceholder": "Enter phone",
         "remarkPlaceholder": "Remark",
         "save": "Save",
@@ -4164,6 +4193,24 @@
         "msgTokenFailed": "Failed to get token",
         "msgTokenNetworkError": "Token request failed (network error)",
         "msgApiNetworkError": "API call failed (network error)"
+      },
+      "logShared": {
+        "last15m": "Last 15 minutes",
+        "lastHour": "Last hour",
+        "lastDay": "Last 24 hours",
+        "lastWeek": "Last 7 days",
+        "copyRaw": "Copy original",
+        "copyFormatted": "Copy formatted",
+        "showRaw": "Show original",
+        "showFormatted": "Show formatted",
+        "expand": "Expand",
+        "collapse": "Collapse",
+        "truncated": "Showing the first {count} characters. Copy to get the full text.",
+        "compare": "Compare snapshots",
+        "noDiff": "Cannot compare snapshots. Review the originals below.",
+        "before": "Before",
+        "after": "After",
+        "clientId": "Client ID"
       },
       "oauthLog": {
         "allStatus": "All Statuses",

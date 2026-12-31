@@ -8,7 +8,8 @@
       ref="elTableRef"
       v-loading="!!loading && !isFirstLoading"
       v-bind="mergedTableProps"
-      @header-dragend="(nw, ow, col, e) => emit('header-dragend', nw, ow, col, e)"
+      @header-dragend="handleHeaderDragend"
+      @selection-change="syncSelection"
     >
       <template v-for="col in columns" :key="col.prop || col.type">
         <!-- 渲染全局序号列 -->
@@ -121,7 +122,8 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
-  import { ref, computed, nextTick, watchEffect, getCurrentInstance, useAttrs } from 'vue'
+  import { ref, computed, inject, nextTick, watchEffect, getCurrentInstance, useAttrs } from 'vue'
+  import { tableWorkbenchKey } from './workbench'
   import type { TableInstance, TableProps } from 'element-plus'
   import { ElButton } from 'element-plus'
   import { storeToRefs } from 'pinia'
@@ -207,10 +209,44 @@
     showTableHeader: true
   })
   const resolvedEmptyText = computed(
-    () => props.emptyText || label('components.artTable.emptyText', '暂无数据')
+    () =>
+      props.emptyText ||
+      (props.hasActiveFilters
+        ? t('components.artTable.noMatches')
+        : label('components.artTable.emptyText', '暂无数据'))
   )
   const instance = getCurrentInstance()
   const attrs = useAttrs()
+  const workbench = inject(tableWorkbenchKey, null)
+  const linked = computed(() => workbench?.ownsData(props.data))
+
+  watchEffect((onCleanup) => {
+    const table = elTableRef.value
+    if (!workbench || !linked.value || !table) return
+    workbench.selectionTable.value = table
+    onCleanup(() => {
+      if (workbench.selectionTable.value === table) workbench.selectionTable.value = undefined
+    })
+  })
+
+  const syncSelection = (rows: Record<string, unknown>[]) => {
+    if (linked.value && attrs.onSelectionChange !== workbench?.handleSelectionChange) {
+      workbench?.handleSelectionChange(rows)
+    }
+  }
+
+  const handleHeaderDragend = (
+    newWidth: number,
+    oldWidth: number,
+    column: { property?: string },
+    event: MouseEvent
+  ) => {
+    const persist = workbench?.onHeaderDragend
+    if (linked.value && persist && instance?.vnode.props?.onHeaderDragend !== persist) {
+      persist(newWidth, oldWidth, column)
+    }
+    emit('header-dragend', newWidth, oldWidth, column, event)
+  }
 
   const LAYOUT = {
     MOBILE: 'prev, pager, next, sizes, jumper, total',

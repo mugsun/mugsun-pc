@@ -73,128 +73,109 @@
       <!-- 右：文档 -->
       <ElCol :xs="24" :md="14">
         <ElCard class="art-table-card" shadow="never">
-          <div class="panel-toolbar">
-            <span class="panel-title">
-              {{
-                selectedCatalog
-                  ? $t('pages.system.helpDoc.docListTitle', { name: selectedCatalog.name })
-                  : $t('pages.system.helpDoc.docListEmpty')
-              }}
-            </span>
-            <div class="doc-actions">
-              <ElInput
-                v-model="keyword"
-                clearable
-                class="doc-search"
-                :disabled="!selectedCatalog"
-                :placeholder="$t('pages.system.helpDoc.searchPlaceholder')"
-                @keyup.enter="searchDocs"
-                @clear="resetDocSearch"
-              />
-              <ElButton
-                data-gate-action="query"
-                type="primary"
-                plain
-                :disabled="!selectedCatalog"
-                @click="searchDocs"
-                ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
-                  $t('pages.system.helpDoc.search')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="query"
-                :disabled="!selectedCatalog"
-                @click="resetDocSearch"
-                >{{ $t('common.reset') }}</ElButton
-              >
-              <ElButton
-                data-gate-action="create"
-                v-perm="'sys:help:manage'"
-                type="primary"
-                :disabled="!selectedCatalog"
-                @click="showDocDialog('add')"
-                ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-                  $t('pages.system.helpDoc.addDoc')
-                }}</ElButton
-              >
-              <ElButton
-                data-gate-action="delete"
-                v-perm="'sys:help:manage'"
-                type="danger"
-                plain
-                :disabled="!selectedCatalog || !selectedDocs.length"
-                @click="deleteSelected"
-                ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />
-                {{ $t('pages.system.helpDoc.deleteSelected') }}
-              </ElButton>
-            </div>
-          </div>
-          <ElTable
-            v-loading="docLoading"
-            :data="docList"
-            :empty-text="docEmptyText"
-            @selection-change="onSelectionChange"
+          <ArtTableHeader
+            v-model:columns="columnChecks"
+            :loading="loading"
+            layout="refresh,size,fullscreen,columns,settings"
+            @refresh="refreshData"
           >
-            <ElTableColumn type="selection" width="44" :fixed="narrow ? false : 'left'" />
-            <ElTableColumn
-              prop="title"
-              :label="$t('pages.system.helpDoc.title')"
-              min-width="160"
-              :fixed="narrow ? false : 'left'"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="viewCount"
-              :label="$t('pages.system.helpDoc.viewCount')"
-              width="78"
-              align="right"
-              class-name="tabular-nums"
-            />
-            <ElTableColumn
-              prop="sort"
-              :label="$t('pages.system.helpDoc.sort')"
-              width="62"
-              align="right"
-              class-name="tabular-nums"
-            />
-            <ElTableColumn
-              :label="$t('pages.system.helpDoc.colOperation')"
-              width="116"
-              :fixed="narrow ? false : 'right'"
-            >
-              <template #default="{ row }">
-                <div class="help-row-ops">
+            <template #left>
+              <div class="panel-toolbar">
+                <span class="panel-title">
+                  {{
+                    selectedCatalog
+                      ? $t('pages.system.helpDoc.docListTitle', { name: selectedCatalog.name })
+                      : $t('pages.system.helpDoc.docListEmpty')
+                  }}
+                </span>
+                <div class="doc-actions">
+                  <ElInput
+                    type="search"
+                    v-model="keyword"
+                    clearable
+                    class="doc-search"
+                    :disabled="!selectedCatalog"
+                    :placeholder="$t('pages.system.helpDoc.searchPlaceholder')"
+                    @keyup.enter="search"
+                    @clear="resetSearch"
+                  />
                   <ElButton
-                    data-gate-action="edit"
-                    v-perm="'sys:help:manage'"
-                    link
+                    data-gate-action="query"
                     type="primary"
-                    size="small"
-                    @click="showDocDialog('edit', row)"
-                    ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                      $t('pages.system.helpDoc.edit')
+                    plain
+                    :disabled="!selectedCatalog"
+                    @click="search"
+                    ><ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                      $t('pages.system.helpDoc.search')
                     }}</ElButton
                   >
-                  <ArtButtonMore
-                    :list="getDocMoreItems()"
-                    @click="(item) => handleDocMore(item, row)"
-                  />
+                  <ElButton
+                    data-gate-action="query"
+                    :disabled="!selectedCatalog"
+                    @click="resetSearch"
+                    >{{ $t('common.reset') }}</ElButton
+                  >
+                  <ElButton
+                    data-gate-action="create"
+                    v-perm="'sys:help:manage'"
+                    type="primary"
+                    :disabled="!selectedCatalog"
+                    @click="showDocDialog('add')"
+                    ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+                      $t('pages.system.helpDoc.addDoc')
+                    }}</ElButton
+                  >
+                  <ElButton
+                    data-gate-action="delete"
+                    v-perm="'sys:help:manage'"
+                    type="danger"
+                    plain
+                    :disabled="!selectedCatalog || !selectedDocs.length"
+                    @click="deleteSelected"
+                    ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />
+                    {{ $t('pages.system.helpDoc.deleteSelected') }}
+                  </ElButton>
                 </div>
-              </template>
-            </ElTableColumn>
-          </ElTable>
-          <div class="doc-pager">
-            <ElPagination
-              v-model:current-page="docPageNum"
-              v-model:page-size="docPageSize"
-              :page-sizes="[10, 20, 50, 100]"
-              :total="docTotal"
-              :layout="narrow ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
-              background
-              @size-change="onDocSizeChange"
-              @current-change="loadDocs"
-            />
-          </div>
+              </div>
+            </template>
+          </ArtTableHeader>
+          <ArtTable
+            :data="docList as CrudRow[]"
+            :loading="loading"
+            :columns="columns"
+            :pagination="paginationMobile"
+            :pagination-options="
+              paginationMobile.small ? { layout: 'prev, pager, next', pagerCount: 5 } : {}
+            "
+            :empty-text="docEmptyText"
+            :has-active-filters="filtering"
+            @reset-filters="resetSearch"
+            :error-message="error?.message"
+            @retry="refreshData"
+            @pagination:size-change="handleSizeChange"
+            @pagination:current-change="handleCurrentChange"
+            @selection-change="handleSelectionChange"
+          >
+            <template #operation="{ row }">
+              <div class="help-row-ops">
+                <ElButton
+                  data-gate-action="edit"
+                  v-perm="'sys:help:manage'"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="showDocDialog('edit', row)"
+                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                    $t('pages.system.helpDoc.edit')
+                  }}</ElButton
+                >
+                <ArtButtonMore
+                  :list="getDocMoreItems()"
+                  @click="(item) => handleDocMore(item, row)"
+                />
+              </div>
+            </template>
+          </ArtTable>
         </ElCard>
       </ElCol>
     </ElRow>
@@ -202,6 +183,7 @@
     <!-- 目录弹窗 -->
     <ElDialog
       v-model="catalogDialog"
+      :before-close="beforeCatalogClose"
       :title="
         catalogForm.id
           ? $t('pages.system.helpDoc.editCatalog')
@@ -236,7 +218,7 @@
       </ElForm>
       <template #footer>
         <div class="dialog-footer">
-          <ElButton data-gate-ignore="shell" @click="catalogDialog = false">{{
+          <ElButton data-gate-ignore="shell" @click="cancelCatalog">{{
             $t('common.cancel')
           }}</ElButton>
           <ElButton
@@ -253,6 +235,7 @@
     <!-- 文档弹窗 -->
     <ElDialog
       v-model="docDialog"
+      :before-close="beforeDocClose"
       :title="docForm.id ? $t('pages.system.helpDoc.editDoc') : $t('pages.system.helpDoc.addDoc')"
       width="min(780px, 94vw)"
       align-center
@@ -292,9 +275,7 @@
       </ElForm>
       <template #footer>
         <div class="dialog-footer">
-          <ElButton data-gate-ignore="shell" @click="docDialog = false">{{
-            $t('common.cancel')
-          }}</ElButton>
+          <ElButton data-gate-ignore="shell" @click="cancelDoc">{{ $t('common.cancel') }}</ElButton>
           <ElButton
             data-gate-action="edit"
             type="primary"
@@ -309,6 +290,7 @@
     <!-- 绑定弹窗 -->
     <ElDialog
       v-model="bindingDialog"
+      :before-close="beforeBindingClose"
       :title="$t('pages.system.helpDoc.bindPage')"
       width="min(560px, 94vw)"
       align-center
@@ -365,8 +347,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
+  import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
+  import ArtTable from '@/components/core/tables/art-table/index.vue'
+  import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
   import type { FormInstance } from 'element-plus'
-  import { computed, nextTick, onDeactivated, onMounted, reactive, ref } from 'vue'
+  import { computed, nextTick, onDeactivated, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtWangEditor from '@/components/core/forms/art-wang-editor/index.vue'
@@ -397,42 +383,60 @@
 
   // ---------------- 目录 ----------------
   const catalogTableRef = ref<any>()
-  const catalogTree = ref<any[]>([])
+  const catalogTree = ref<Catalog[]>([])
   const catalogLoading = ref(false)
-  const selectedCatalog = ref<any>(null)
+  const selectedCatalog = ref<Catalog | null>(null)
   /** 三弹窗互斥，共用一个提交态防重复提交 */
   const submitting = ref(false)
+
+  type Catalog = { id: string | number; name: string; children?: Catalog[] }
+
+  function findCatalog(rows: Catalog[], id?: string | number): Catalog | undefined {
+    if (id == null) return
+    for (const row of rows) {
+      if (String(row.id) === String(id)) return row
+      const child = row.children && findCatalog(row.children, id)
+      if (child) return child
+    }
+  }
 
   const loadCatalogTree = async () => {
     catalogLoading.value = true
     try {
       catalogTree.value = (await fetchHelpCatalogTree()) || []
-      if (!selectedCatalog.value && catalogTree.value.length > 0) {
-        const first = catalogTree.value[0]
-        nextTick(() => catalogTableRef.value?.setCurrentRow?.(first))
-        onCatalogSelect(first)
+      const current = findCatalog(catalogTree.value, selectedCatalog.value?.id)
+      if (current) {
+        selectedCatalog.value = current
+        nextTick(() => catalogTableRef.value?.setCurrentRow?.(current))
       }
-    } catch {
-      /* http 拦截器已弹错 */
     } finally {
       catalogLoading.value = false
     }
   }
 
-  const onCatalogSelect = (row: any) => {
-    if (!row) return
+  const onCatalogSelect = (row: Catalog | null) => {
+    if (!row || row.id === selectedCatalog.value?.id) return
     selectedCatalog.value = row
-    keyword.value = ''
-    filtering.value = false
-    docPageNum.value = 1
-    selectedDocs.value = []
-    loadDocs()
+    clearSelection()
+    resetSearch()
   }
 
   const catalogDialog = ref(false)
   const catalogFormRef = ref<FormInstance>()
   const docFormRef = ref<FormInstance>()
   const catalogForm = reactive<any>({ id: undefined, parentId: 0, name: '', sort: 0 })
+
+  const { markClean: markCatalogClean, beforeClose: beforeCatalogClose } = useFormDirtyGuard(
+    () => catalogForm,
+    {
+      enabled: catalogDialog,
+      watchRouteLeave: true
+    }
+  )
+  const cancelCatalog = () =>
+    beforeCatalogClose(() => {
+      catalogDialog.value = false
+    })
 
   const closeDialogs = (): void => {
     catalogDialog.value = false
@@ -453,6 +457,7 @@
         sort: row.sort
       })
     }
+    markCatalogClean()
     catalogDialog.value = true
     nextTick(() => catalogFormRef.value?.clearValidate())
   }
@@ -463,7 +468,8 @@
     try {
       await fetchSaveHelpCatalog({ ...catalogForm })
       catalogDialog.value = false
-      loadCatalogTree()
+      await loadCatalogTree()
+      if (!selectedCatalog.value) await resetSearch()
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -481,22 +487,16 @@
         await fetchRemoveHelpCatalog(row.id)
         if (selectedCatalog.value?.id === row.id) {
           selectedCatalog.value = null
-          docList.value = []
+          clearSelection()
         }
-        loadCatalogTree()
+        await loadCatalogTree()
+        if (!selectedCatalog.value) await resetSearch()
       })
       .catch(() => {})
   }
 
   // ---------------- 文档 ----------------
-  const docList = ref<any[]>([])
-  const docLoading = ref(false)
-  const docPageNum = ref(1)
-  const docPageSize = ref(10)
-  const docTotal = ref(0)
   const keyword = ref('')
-  const filtering = ref(false)
-  const selectedDocs = ref<any[]>([])
 
   const docEmptyText = computed(() => {
     if (!selectedCatalog.value) return t('pages.system.helpDoc.docListEmpty')
@@ -505,45 +505,102 @@
       : t('pages.system.helpDoc.emptyDoc')
   })
 
-  const loadDocs = async () => {
-    if (!selectedCatalog.value) return
-    docLoading.value = true
-    try {
-      const page = await fetchHelpDocPage({
-        catalogId: selectedCatalog.value.id,
-        title: filtering.value ? keyword.value.trim() : undefined,
-        pageNum: docPageNum.value,
-        pageSize: docPageSize.value
-      })
-      docList.value = page?.records || []
-      docTotal.value = Number(page?.totalRow ?? 0)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      docLoading.value = false
-    }
-  }
+  const {
+    data: docList,
+    loading,
+    error,
+    columns,
+    columnChecks,
+    refreshData,
+    paginationMobile,
+    handleSizeChange,
+    handleCurrentChange,
+    searchParams,
+    replaceSearchParams,
+    fetchData,
+    refreshRemove,
+    refreshCreate,
+    refreshUpdate,
+    selectedRows: selectedDocs,
+    handleSelectionChange,
+    clearSelection
+  } = useCrud({
+    listApi: async ({
+      pageNum,
+      pageSize,
+      title,
+      catalogId
+    }: {
+      pageNum: number
+      pageSize: number
+      title?: string
+      catalogId?: number | string
+    }) => {
+      if (!catalogTree.value.length) await loadCatalogTree()
+      const catalog = findCatalog(catalogTree.value, catalogId) ?? catalogTree.value[0]
+      if (!catalog) return { records: [], totalRow: 0, pageNumber: 1 }
+      if (selectedCatalog.value?.id !== catalog.id) {
+        selectedCatalog.value = catalog
+        nextTick(() => catalogTableRef.value?.setCurrentRow?.(catalog))
+      }
+      const page = await fetchHelpDocPage({ pageNum, pageSize, title, catalogId: catalog.id })
+      return { pageNumber: pageNum, ...page }
+    },
+    apiParams: { pageNum: 1, pageSize: 10 },
+    urlSync: true,
+    persistKey: 'sys:help-doc',
+    shortcuts: true,
+    columnsFactory: () => [
+      { type: 'selection', width: 44, fixed: narrow.value ? false : 'left' },
+      {
+        prop: 'title',
+        label: t('pages.system.helpDoc.title'),
+        minWidth: 160,
+        fixed: narrow.value ? false : 'left',
+        showOverflowTooltip: true
+      },
+      {
+        prop: 'viewCount',
+        label: t('pages.system.helpDoc.viewCount'),
+        width: 78,
+        align: 'right',
+        className: 'tabular-nums'
+      },
+      {
+        prop: 'sort',
+        label: t('pages.system.helpDoc.sort'),
+        width: 62,
+        align: 'right',
+        className: 'tabular-nums'
+      },
+      {
+        prop: 'operation',
+        label: t('pages.system.helpDoc.colOperation'),
+        width: 116,
+        fixed: narrow.value ? false : 'right',
+        useSlot: true
+      }
+    ]
+  })
 
-  const searchDocs = () => {
-    filtering.value = !!keyword.value.trim()
-    docPageNum.value = 1
-    loadDocs()
+  const filtering = computed(() => !!searchParams.title)
+  watch(
+    () => [searchParams.title] as const,
+    ([queryTitle]) => {
+      keyword.value = queryTitle ?? ''
+    },
+    { immediate: true }
+  )
+  function search() {
+    replaceSearchParams({
+      title: keyword.value.trim() || undefined,
+      catalogId: selectedCatalog.value?.id
+    })
+    return fetchData()
   }
-
-  const resetDocSearch = () => {
+  function resetSearch() {
     keyword.value = ''
-    filtering.value = false
-    docPageNum.value = 1
-    loadDocs()
-  }
-
-  const onDocSizeChange = () => {
-    docPageNum.value = 1
-    loadDocs()
-  }
-
-  const onSelectionChange = (rows: any[]) => {
-    selectedDocs.value = rows
+    return search()
   }
 
   const docDialog = ref(false)
@@ -555,13 +612,25 @@
     sort: 0
   })
 
+  const { markClean: markDocClean, beforeClose: beforeDocClose } = useFormDirtyGuard(
+    () => docForm,
+    {
+      enabled: docDialog,
+      watchRouteLeave: true
+    }
+  )
+  const cancelDoc = () =>
+    beforeDocClose(() => {
+      docDialog.value = false
+    })
+
   const showDocDialog = async (type: 'add' | 'edit', row?: any) => {
     catalogDialog.value = false
     bindingDialog.value = false
     if (type === 'add') {
       Object.assign(docForm, {
         id: undefined,
-        catalogId: selectedCatalog.value.id,
+        catalogId: selectedCatalog.value?.id,
         title: '',
         content: '',
         sort: 0
@@ -581,6 +650,7 @@
         return
       }
     }
+    markDocClean()
     docDialog.value = true
     nextTick(() => docFormRef.value?.clearValidate())
   }
@@ -591,7 +661,7 @@
     try {
       await fetchSaveHelpDoc({ ...docForm })
       docDialog.value = false
-      loadDocs()
+      void (!docForm.id ? refreshCreate() : refreshUpdate())
     } catch {
       /* http 拦截器已弹错 */
     } finally {
@@ -614,8 +684,8 @@
       return
     }
     try {
-      await fetchRemoveHelpDoc(selectedDocs.value.map((row) => row.id))
-      loadDocs()
+      await fetchRemoveHelpDoc(selectedDocs.value.map((row) => row.id as string | number))
+      await refreshRemove()
     } catch {
       /* http 拦截器已弹错 */
     }
@@ -629,7 +699,7 @@
     )
       .then(async () => {
         await fetchRemoveHelpDoc([row.id])
-        loadDocs()
+        await refreshRemove()
       })
       .catch(() => {})
   }
@@ -639,6 +709,14 @@
   const bindingDocId = ref<any>(null)
   const bindingList = ref<any[]>([])
   const newRoutePath = ref('')
+
+  const { markClean: markBindingClean, beforeClose: beforeBindingClose } = useFormDirtyGuard(
+    newRoutePath,
+    {
+      enabled: bindingDialog,
+      watchRouteLeave: true
+    }
+  )
 
   const loadBindings = async () => {
     try {
@@ -654,6 +732,7 @@
     bindingDocId.value = row.id
     newRoutePath.value = ''
     await loadBindings()
+    markBindingClean()
     bindingDialog.value = true
   }
 
@@ -665,6 +744,7 @@
     try {
       await fetchSaveHelpBinding({ docId: bindingDocId.value, routePath: path, sort: 0 })
       newRoutePath.value = ''
+      markBindingClean()
       loadBindings()
     } catch {
       /* http 拦截器已弹错 */
@@ -736,8 +816,6 @@
     ElMessageBox.close()
     closeDialogs()
   })
-
-  onMounted(loadCatalogTree)
 </script>
 
 <style lang="scss" scoped>
@@ -785,12 +863,6 @@
 
     .doc-search {
       width: 180px;
-    }
-
-    .doc-pager {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: 12px;
     }
 
     .help-row-ops {

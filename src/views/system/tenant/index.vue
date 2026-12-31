@@ -11,29 +11,31 @@
       @reset="handleResetSearch"
     />
     <ElCard class="art-table-card">
-      <div class="tenant-toolbar">
-        <ElButton
-          data-gate-action="create"
-          v-perm="'sys:tenant:save'"
-          type="primary"
-          @click="openCreate"
-          v-ripple
-          ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
-            $t('pages.system.tenant.create')
-          }}</ElButton
-        >
-        <ElButton
-          data-gate-action="delete"
-          v-perm="'sys:tenant:remove'"
-          type="danger"
-          :disabled="!selectedRows.length"
-          plain
-          @click="deleteSelected"
-          ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-            $t('pages.system.tenant.deleteSelected')
-          }}</ElButton
-        >
-      </div>
+      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
+        <template #left>
+          <ElButton
+            data-gate-action="create"
+            v-perm="'sys:tenant:save'"
+            type="primary"
+            @click="openCreate"
+            v-ripple
+            ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
+              $t('pages.system.tenant.create')
+            }}</ElButton
+          >
+          <ElButton
+            data-gate-action="delete"
+            v-perm="'sys:tenant:remove'"
+            type="danger"
+            :disabled="!selectedRows.length"
+            plain
+            @click="deleteSelected"
+            ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+              $t('pages.system.tenant.deleteSelected')
+            }}</ElButton
+          >
+        </template>
+      </ArtTableHeader>
 
       <ArtBulkActionBar :selected-count="selectedRows.length" @clear="clearSelection">
         <ElButton
@@ -48,156 +50,80 @@
         >
       </ArtBulkActionBar>
 
-      <!-- 表格为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
-           内部须自备滚动，否则矮视口下底部行被切断且不可达（同 track/user 修法） -->
-      <div class="tenant-table-wrap">
-        <ArtTable
-          ref="tableRef"
-          :loading="loading"
-          :error-message="error?.message || ''"
-          :has-active-filters="filtering"
-          :data="tableData as any[]"
-          :empty-text="emptyText"
-          :show-table-header="false"
-          height="100%"
-          class="tenant-table"
-          @retry="refreshData"
-          @reset-filters="handleResetSearch"
-          @selection-change="onSelectionChange"
-        >
-          <ElTableColumn
-            type="selection"
-            width="36"
-            :fixed="narrow ? false : 'left'"
-            :selectable="canSelect"
-          />
-          <ElTableColumn
-            type="index"
-            :label="$t('table.column.index')"
-            width="46"
-            :fixed="narrow ? false : 'left'"
-          />
-          <ElTableColumn
-            prop="tenantCode"
-            :label="$t('pages.system.tenant.tenantCode')"
-            min-width="76"
-            :fixed="narrow ? false : 'left'"
-            class-name="font-mono-code"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="tenantName"
-            :label="$t('pages.system.tenant.tenantName')"
-            min-width="88"
-            :fixed="narrow ? false : 'left'"
-            show-overflow-tooltip
-          />
-          <ElTableColumn :label="$t('pages.system.tenant.package')" min-width="78">
-            <template #default="{ row }">
-              <ElTag v-if="row.packageId" type="success">{{ packageName(row.packageId) }}</ElTag>
-              <ElTag v-else type="info">{{ $t('pages.system.tenant.noLimitFeature') }}</ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.tenant.contactUser')"
-            min-width="62"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.contactUser || '—' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.tenant.contactPhone')"
-            min-width="92"
-            class-name="font-mono-code tabular-nums"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.contactPhone || '—' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.tenant.accountLimit')"
-            width="72"
-            align="center"
-            header-align="center"
-            class-name="tabular-nums"
-          >
-            <template #default="{ row }">
-              {{
-                row.accountCount == null || row.accountCount < 0
-                  ? $t('pages.system.tenant.unlimited')
-                  : row.accountCount
-              }}
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.tenant.status')"
-            width="62"
-            align="center"
-            header-align="center"
-          >
-            <template #default="{ row }">
-              <ElTag v-if="row.status === 0" type="danger">{{
-                $t('pages.system.tenant.disabled')
-              }}</ElTag>
-              <ElTag v-else type="success">{{ $t('pages.system.tenant.normal') }}</ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.tenant.expireTime')"
-            min-width="90"
-            class-name="tenant-expire-col tabular-nums"
-          >
-            <template #default="{ row }">
-              {{
-                row.expireTime
-                  ? formatTableDate(row.expireTime)
-                  : $t('pages.system.tenant.neverExpire')
-              }}
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            :label="$t('pages.system.tenant.actions')"
-            width="216"
-            :fixed="narrow ? false : 'right'"
-          >
-            <template #default="{ row }">
-              <div class="tenant-op-actions">
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:tenant:save'"
-                  link
-                  type="primary"
-                  @click="openEdit(row)"
-                  ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
-                    $t('pages.system.tenant.edit')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="edit"
-                  v-perm="'sys:tenant:save'"
-                  link
-                  type="primary"
-                  data-testid="tenant-captcha"
-                  @click="openCaptcha(row)"
-                  ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
-                    $t('pages.system.tenant.captcha')
-                  }}</ElButton
-                >
-                <ElButton
-                  data-gate-action="delete"
-                  v-if="row.tenantCode !== '000000'"
-                  v-perm="'sys:tenant:remove'"
-                  link
-                  type="danger"
-                  @click="deleteRow(row)"
-                  ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
-                    $t('pages.system.tenant.delete')
-                  }}</ElButton
-                >
-              </div>
-            </template>
-          </ElTableColumn>
-        </ArtTable>
-      </div>
+      <ArtTable
+        ref="tableRef"
+        :loading="loading"
+        :error-message="error?.message"
+        :has-active-filters="filtering"
+        :data="tableData"
+        :columns="columns"
+        :empty-text="emptyText"
+        class="tenant-table"
+        @retry="refreshData"
+        @reset-filters="handleResetSearch"
+        @selection-change="onSelectionChange"
+      >
+        <template #packageId="{ row }">
+          <ElTag v-if="row.packageId" type="success">{{ packageName(row.packageId) }}</ElTag>
+          <ElTag v-else type="info">{{ $t('pages.system.tenant.noLimitFeature') }}</ElTag>
+        </template>
+        <template #contactUser="{ row }">{{ row.contactUser || '—' }}</template>
+        <template #contactPhone="{ row }">{{ row.contactPhone || '—' }}</template>
+        <template #accountCount="{ row }">
+          {{
+            row.accountCount == null || row.accountCount < 0
+              ? $t('pages.system.tenant.unlimited')
+              : row.accountCount
+          }}
+        </template>
+        <template #status="{ row }">
+          <ElTag v-if="row.status === 0" type="danger">{{
+            $t('pages.system.tenant.disabled')
+          }}</ElTag>
+          <ElTag v-else type="success">{{ $t('pages.system.tenant.normal') }}</ElTag>
+        </template>
+        <template #expireTime="{ row }">
+          {{
+            row.expireTime ? formatTableDate(row.expireTime) : $t('pages.system.tenant.neverExpire')
+          }}
+        </template>
+        <template #operation="{ row }">
+          <div class="tenant-op-actions">
+            <ElButton
+              data-gate-action="edit"
+              v-perm="'sys:tenant:save'"
+              link
+              type="primary"
+              @click="openEdit(row)"
+              ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
+                $t('pages.system.tenant.edit')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="edit"
+              v-perm="'sys:tenant:save'"
+              link
+              type="primary"
+              data-testid="tenant-captcha"
+              @click="openCaptcha(row)"
+              ><ArtSvgIcon icon="ri:shield-keyhole-line" class="btn-icon" />{{
+                $t('pages.system.tenant.captcha')
+              }}</ElButton
+            >
+            <ElButton
+              data-gate-action="delete"
+              v-if="row.tenantCode !== '000000'"
+              v-perm="'sys:tenant:remove'"
+              link
+              type="danger"
+              @click="deleteRow(row)"
+              ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
+                $t('pages.system.tenant.delete')
+              }}</ElButton
+            >
+          </div>
+        </template>
+      </ArtTable>
 
       <TenantDialog
         v-model:visible="dialogVisible"
@@ -216,14 +142,14 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useCrud } from '@/hooks/core/useCrud'
+  import type { ColumnOption } from '@/types/component'
+  import { computed, ref, onMounted, onDeactivated, onBeforeUnmount, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { onBeforeRouteLeave } from 'vue-router'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtBulkActionBar from '@/components/core/tables/art-bulk-action-bar/index.vue'
-  import { useTable } from '@/hooks/core/useTable'
   import {
     fetchTenantList,
     fetchCreateTenant,
@@ -242,8 +168,6 @@
 
   const { t } = useI18n()
   // 窄屏（≤768px，同验证码弹窗）操作列不固定，避免盖住前面的列
-  const { width: winWidth } = useWindowSize()
-  const narrow = computed(() => winWidth.value <= 768)
 
   // ===== 查询栏 =====
   const searchForm = ref({
@@ -303,35 +227,114 @@
     filtering.value = Boolean(next.tenantName || next.tenantCode || next.status !== undefined)
   }
 
+  const canSelect = (row: { tenantCode?: string }): boolean => row.tenantCode !== '000000'
+
+  const columnsFactory = (): ColumnOption[] => [
+    { type: 'selection', selectable: canSelect, width: 36, fixed: 'left' },
+    { type: 'index', label: t('table.column.index'), width: 64, fixed: 'left' },
+    {
+      prop: 'tenantCode',
+      label: t('pages.system.tenant.tenantCode'),
+      minWidth: 76,
+      className: 'font-mono-code',
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'tenantName',
+      label: t('pages.system.tenant.tenantName'),
+      minWidth: 88,
+      fixed: 'left',
+      showOverflowTooltip: true
+    },
+    { prop: 'packageId', label: t('pages.system.tenant.package'), minWidth: 78, useSlot: true },
+    {
+      prop: 'contactUser',
+      label: t('pages.system.tenant.contactUser'),
+      minWidth: 62,
+      showOverflowTooltip: true,
+      useSlot: true
+    },
+    {
+      prop: 'contactPhone',
+      label: t('pages.system.tenant.contactPhone'),
+      minWidth: 92,
+      className: 'font-mono-code tabular-nums',
+      showOverflowTooltip: true,
+      useSlot: true
+    },
+    {
+      prop: 'accountCount',
+      label: t('pages.system.tenant.accountLimit'),
+      width: 72,
+      align: 'center',
+      className: 'tabular-nums',
+      headerAlign: 'center',
+      useSlot: true
+    },
+    {
+      prop: 'status',
+      label: t('pages.system.tenant.status'),
+      width: 62,
+      align: 'center',
+      headerAlign: 'center',
+      useSlot: true
+    },
+    {
+      prop: 'expireTime',
+      label: t('pages.system.tenant.expireTime'),
+      minWidth: 84,
+      className: 'tenant-expire-col tabular-nums',
+      useSlot: true
+    },
+    {
+      prop: 'operation',
+      label: t('pages.system.tenant.actions'),
+      width: 216,
+      fixed: 'right',
+      useSlot: true
+    }
+  ]
+
   const {
     data: tableData,
     loading,
     error,
+    columns,
+    columnChecks,
+    searchParams,
     refreshData,
     fetchData,
     replaceSearchParams,
     resetSearchParams
-  } = useTable({
-    core: {
-      apiFn: fetchTenantList,
-      apiParams: { pageNum: 1, pageSize: 10 },
-      excludeParams: ['pageNum', 'pageSize'],
-      paginationKey: { current: 'pageNum', size: 'pageSize' }
-    },
-    syncUrl: true,
-    hooks: {
-      onUrlSync: syncSearchFormFromUrl,
-      onSuccess: () => {
-        selectedRows.value = []
-      }
-    }
+  } = useCrud({
+    // 租户是全量列表，仅向 list 端点传递筛选项。
+    listApi: ({ tenantCode, tenantName, status }: Record<string, unknown>) =>
+      fetchTenantList({ tenantCode, tenantName, status: toOptionalNumber(status) }),
+    urlSync: { keys: ['tenantCode', 'tenantName', 'status'] },
+    persistKey: 'sys:tenant',
+    shortcuts: true,
+    columnsFactory,
+    responseAdapter: (records) => ({
+      records,
+      total: records.length,
+      current: 1,
+      size: 20
+    })
+  })
+
+  watch(
+    () => [searchParams.tenantCode, searchParams.tenantName, searchParams.status],
+    () => syncSearchFormFromUrl(searchParams),
+    { immediate: true }
+  )
+  watch(tableData, () => {
+    selectedRows.value = []
   })
 
   const emptyText = computed(() =>
     filtering.value ? t('pages.system.tenant.emptySearch') : t('pages.system.tenant.empty')
   )
-
-  const canSelect = (row: { tenantCode?: string }): boolean => row.tenantCode !== '000000'
 
   const onSelectionChange = (rows: any[]): void => {
     selectedRows.value = rows
@@ -520,7 +523,6 @@
     white-space: nowrap;
   }
 
-  /* 卡片体改为纵向 flex，表格滚动区占满剩余高度（滚动区见模板注释） */
   .tenant-page {
     min-width: 0;
     max-width: 100%;
@@ -536,24 +538,5 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-  }
-
-  .tenant-toolbar {
-    display: flex;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .tenant-toolbar :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  .tenant-table-wrap {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    overflow: auto;
   }
 </style>

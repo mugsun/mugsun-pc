@@ -75,6 +75,11 @@ vi.mock('@/api/user', () => api)
 vi.mock('@/api/role', () => api)
 vi.mock('@/api/form', () => api)
 vi.mock('@/api/message', () => ({ fetchUserSelect: vi.fn() }))
+vi.mock('@/api/table-column', () => ({
+  fetchGetTableColumn: vi.fn(async () => null),
+  fetchSaveTableColumn: vi.fn(async () => undefined),
+  fetchResetTableColumn: vi.fn(async () => undefined)
+}))
 vi.mock('@/store/modules/table', () => ({
   useTableStore: () => ({
     isHeaderBackground: ref(false),
@@ -91,7 +96,11 @@ vi.mock('@/utils/permission', () => ({ hasPerm: vi.fn() }))
 vi.mock('@/utils/date', () => ({ formatTableTime: String }))
 vi.mock('@/utils/http/error', () => ({ isNoAnswerYet: () => false }))
 vi.mock('@/hooks/core/useFormDirtyGuard', () => ({
-  useFormDirtyGuard: () => ({ markClean: vi.fn(), beforeClose: (done: () => void) => done() })
+  useFormDirtyGuard: () => ({
+    markClean: vi.fn(),
+    resetGuard: vi.fn(),
+    beforeClose: (done: () => void) => done()
+  })
 }))
 vi.mock('@/components/core/base/art-svg-icon/index.vue', () => ({ default: () => null }))
 vi.mock('@/components/core/others/art-empty-state/index.vue', () => ({ default: () => null }))
