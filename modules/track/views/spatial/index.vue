@@ -98,6 +98,13 @@
           $t('pages.track.shared.search')
         }}</ElButton
       >
+      <ElButton
+        data-gate-action="query"
+        :disabled="!canList || !mapAvailable || !appKey"
+        @click="copyShareLink"
+      >
+        <ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ t('c5TrackDeep.share.action') }}
+      </ElButton>
     </div>
 
     <ElAlert
@@ -191,7 +198,7 @@
           </div>
           <div class="track-spatial-kv">
             <span class="k">{{ $t('pages.track.spatial.time') }}</span>
-            <span>{{ fmtTrackTime(selected.ts as any) }}</span>
+            <span>{{ fmtTrackTime(selected.ts ?? undefined) }}</span>
           </div>
           <div class="track-spatial-actions">
             <ElButton
@@ -216,12 +223,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackUrlState } from '../shared/useTrackUrlState'
   import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { computed, ref, onDeactivated, onScopeDispose, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
-  import { useRouter } from 'vue-router'
+  import { useRoute, useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import { fetchTrackEventDefPage, fetchTrackSpatial } from '@/api/track'
   import { GisSpatialMap } from '../shared/optionalMaps'
@@ -251,6 +259,7 @@
 
   const { t } = useI18n()
   const router = useRouter()
+  const initialLink = typeof useRoute().query.appKey === 'string'
   const userStore = useUserStore()
   const mapAvailable = computed(() => !!GisSpatialMap && isGisRuntimeOn(userStore.info))
   const { appOptions, selectedApp, appKey, days, appsLoading } = useTrackApp()
@@ -275,6 +284,34 @@
   /** 漏斗步骤号：正整数逗号分隔，对齐 boot parseFunnelSteps（非事件名） */
   const funnelStepsText = ref('')
   const windowHours = ref(24)
+  const events = computed({
+    get: () => eventNames.value.join(','),
+    set: (value: string) => {
+      eventNames.value = value
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    }
+  })
+  const { copyShareLink, revision } = useTrackUrlState(
+    {
+      appKey,
+      days,
+      mode,
+      events,
+      funnelId,
+      funnelSteps: funnelStepsText,
+      windowHours
+    },
+    {
+      defaults: { mode: 'agg', events: '', funnelId: '', funnelSteps: '', windowHours: 24 },
+      allowed: { mode: ['agg', 'points'], windowHours: [1, 24, 168] },
+      validate: {
+        funnelId: (value) => /^\d+$/.test(value),
+        funnelSteps: (value) => /^\d+(?:\s*,\s*\d+)*$/.test(value)
+      }
+    }
+  )
   const funnelFilterOpen = ref(false)
   const funnelFilterCount = computed(
     () => (funnelId.value.trim() ? 1 : 0) + (funnelStepsText.value.trim() ? 1 : 0)
@@ -327,10 +364,10 @@
       eventNameOptions.value = [...DEFAULT_EVENT_NAMES]
       if (!key || !mapAvailable.value) return
       try {
-        const resp: any = await fetchTrackEventDefPage({ appKey: key, pageNum: 1, pageSize: 100 })
+        const resp = await fetchTrackEventDefPage({ appKey: key, pageNum: 1, pageSize: 100 })
         if (seq !== optionSeq || key !== appKey.value) return
         const names = (resp?.records ?? [])
-          .map((r: any) => String(r.eventName || '').trim())
+          .map((r) => String(r.eventName || '').trim())
           .filter(Boolean)
         eventNameOptions.value = Array.from(new Set([...DEFAULT_EVENT_NAMES, ...names]))
       } catch {
@@ -432,6 +469,10 @@
   }
 
   const search = (): Promise<void> => loadSpatial()
+  if (initialLink && appKey.value) void search()
+  watch(revision, () => {
+    if (appKey.value) void search()
+  })
 
   const onViewport = (payload: TrackSpatialViewport): void => {
     const bounds = payload.bbox.split(',').map(Number)
@@ -499,7 +540,7 @@
     .track-toolbar {
       display: flex;
       flex-shrink: 0;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       gap: 8px;
       align-items: center;
 
@@ -532,15 +573,9 @@
         font-size: 11px;
         font-variant-numeric: tabular-nums;
         line-height: 1;
-        color: #fff;
+        color: var(--el-color-white);
         background: var(--el-color-primary);
         border-radius: 999px;
-      }
-    }
-
-    @media (width <= 1180px) {
-      .track-toolbar {
-        flex-wrap: wrap;
       }
     }
 

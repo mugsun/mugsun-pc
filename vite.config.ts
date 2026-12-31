@@ -193,8 +193,10 @@ export default ({ mode }: { mode: string }) => {
             }
             const layer = cesiumChunks?.get(id)
             if (layer) return layer
-            // 限定 Vue 自身的包路径，避免把埋点 SDK 的 dist/vue/ 入口并入首屏。
+            // 富文本指令始终使用 DOMPurify，关闭 GIS 后也保持独立缓存，避免并入入口。
+            if (id.includes('/node_modules/dompurify/')) return 'vendor-dompurify'
             if (id.includes('/@iconify/')) return 'vendor-iconify'
+            // 限定 Vue 自身的包路径，避免把埋点 SDK 的 dist/vue/ 入口并入首屏。
             if (
               id.includes('/node_modules/vue/') ||
               (id.includes('/@vue/') && !id.includes('/@vue/devtools-')) ||

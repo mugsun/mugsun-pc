@@ -101,6 +101,21 @@
           />
         </div>
       </aside>
+      <section v-if="previewReady" class="gis-hud gis-hud-tr layer-controls">
+        <ElSwitch
+          v-model="previewVisible"
+          :active-text="$t('c5GisDeep.layer.visible')"
+          size="small"
+        />
+        <span>{{ $t('c5GisDeep.layer.opacity') }} {{ opacity }}%</span>
+        <ElSlider
+          v-model="opacity"
+          :min="0"
+          :max="100"
+          :aria-label="$t('c5GisDeep.layer.opacity')"
+          size="small"
+        />
+      </section>
       <GisCoach>{{ $t('pages.gis.layerCoach') }}</GisCoach>
     </div>
 
@@ -117,7 +132,11 @@
       <ElForm class="gis-layer-form" label-position="top" :label-width="formLabelWidth">
         <ElRow :gutter="16">
           <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.gis.layerName')" required>
+            <ElFormItem
+              :label="$t('pages.gis.layerName')"
+              required
+              :error="submitted && !form.name.trim() ? $t('pages.gis.layerNameRequired') : ''"
+            >
               <ElInput v-model="form.name" />
             </ElFormItem>
           </ElCol>
@@ -138,18 +157,30 @@
             </ElFormItem>
           </ElCol>
           <ElCol v-if="isRaster" :xs="24" :sm="form.kind === 'wms' ? 14 : 24">
-            <ElFormItem :label="$t('pages.gis.rasterUrl')" required>
+            <ElFormItem
+              :label="$t('pages.gis.rasterUrl')"
+              required
+              :error="submitted && !form.url.trim() ? $t('pages.gis.rasterUrlRequired') : ''"
+            >
               <ElInput v-model="form.url" :placeholder="$t('pages.gis.rasterUrlHint')" />
             </ElFormItem>
           </ElCol>
           <ElCol v-if="form.kind === 'wms'" :xs="24" :sm="10">
-            <ElFormItem :label="$t('pages.gis.rasterLayers')" required>
+            <ElFormItem
+              :label="$t('pages.gis.rasterLayers')"
+              required
+              :error="submitted && !form.layers.trim() ? $t('pages.gis.rasterLayersRequired') : ''"
+            >
               <ElInput v-model="form.layers" />
             </ElFormItem>
           </ElCol>
           <template v-if="isTileset">
             <ElCol :span="24">
-              <ElFormItem :label="$t('pages.gis.tilesetUrl')" required>
+              <ElFormItem
+                :label="$t('pages.gis.tilesetUrl')"
+                required
+                :error="submitted && !form.url.trim() ? $t('pages.gis.rasterUrlRequired') : ''"
+              >
                 <ElInput v-model="form.url" :placeholder="$t('pages.gis.tilesetUrlHint')" />
                 <p v-if="hostedTilesets.length" class="gis-layer-hint">
                   {{ $t('pages.gis.tilesetHosted') }}
@@ -192,9 +223,21 @@
             </ElCol>
           </template>
           <ElCol v-if="isPayload" :span="24">
-            <ElFormItem :label="$t('pages.gis.layerPayload')" class="gis-payload-item">
+            <ElFormItem
+              :label="$t('pages.gis.layerPayload')"
+              class="gis-payload-item"
+              required
+              :error="
+                (submitted || inspected) && !form.payload.trim()
+                  ? $t('pages.gis.layerBadPayload')
+                  : ''
+              "
+            >
               <ElInput
                 v-model="form.payload"
+                :aria-invalid="report?.valid === false"
+                spellcheck="false"
+                @input="clearFile"
                 type="textarea"
                 :rows="4"
                 :placeholder="$t('pages.gis.layerPayloadHint')"
@@ -210,7 +253,7 @@
           @change="onFile"
         />
         <div v-if="isPayload" class="gis-import-row">
-          <ElButton data-gate-action="import" @click="fileRef?.click()"
+          <ElButton data-gate-action="import" :loading="reading" @click="fileRef?.click()"
             ><ArtSvgIcon icon="ri:upload-line" class="btn-icon" />{{
               $t('pages.gis.importJson')
             }}</ElButton
@@ -219,6 +262,29 @@
             $t('pages.gis.layerPreview', { n: previewCount })
           }}</span>
         </div>
+        <section v-if="report" class="inspect-card" role="status">
+          <div class="inspect-head">
+            <strong>{{ $t('c5GisDeep.layer.title') }}</strong>
+            <ElTag :type="report.valid ? 'success' : 'danger'" size="small">
+              {{ $t(report.valid ? 'c5GisDeep.layer.valid' : 'c5GisDeep.layer.invalid') }}
+            </ElTag>
+            <span>{{ $t('c5GisDeep.layer.features', { n: report.featureCount }) }}</span>
+            <ElTag v-for="(count, kind) in report.geometryTypes" :key="kind" size="small"
+              >{{ kind }} × {{ count }}</ElTag
+            >
+          </div>
+          <p v-if="report.bbox"
+            >{{ $t('c5GisDeep.layer.bbox') }} [{{
+              report.bbox.map((v) => v.toFixed(6)).join(', ')
+            }}]</p
+          >
+          <p v-for="code in report.errors" :key="code" class="inspect-error">{{
+            $t('c5GisDeep.layer.' + code)
+          }}</p>
+          <p v-for="code in report.warnings" :key="code" class="inspect-warning">{{
+            $t('c5GisDeep.layer.' + code)
+          }}</p>
+        </section>
       </ElForm>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="dialog = false">{{
@@ -228,6 +294,7 @@
           data-gate-action="query"
           v-if="isPayload"
           :loading="ingesting"
+          :disabled="blocked"
           @click="previewIngest"
           ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
             $t('pages.gis.layerIngest')
@@ -238,6 +305,7 @@
           v-perm="'gis:layer:save'"
           type="primary"
           :loading="saving"
+          :disabled="blocked"
           @click="save"
           ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{ $t('pages.gis.save') }}</ElButton
         >
@@ -247,6 +315,7 @@
 </template>
 
 <script setup lang="ts">
+  import { inspectGeoJson, MAX_GEOJSON_BYTES, needsGeoJsonInspection } from './geojsonInspect'
   import GisBasemapEmpty from '../../components/GisBasemapEmpty.vue'
   import GisTileErrorHint from '../../components/GisTileErrorHint.vue'
   import GisCoach from '../../components/GisCoach.vue'
@@ -259,6 +328,7 @@
     onDeactivated,
     onMounted,
     reactive,
+    watch,
     ref
   } from 'vue'
   import { useI18n } from 'vue-i18n'
@@ -266,6 +336,7 @@
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { HttpError } from '@/utils/http/error'
   import {
+    fetchGisLayerDetail,
     fetchGisLayerIngestText,
     fetchGisLayerPage,
     fetchGisStatus,
@@ -273,7 +344,7 @@
     fetchSaveGisLayer,
     ingestAny,
     type GisLayerRow
-  } from '@/api/gis'
+  } from '../../api'
   import { useMapLifetime } from '@/gis/mapLifetime'
   import { bootLabMap, type LabMapBag } from '@/gis/labBoot'
   import { rememberedOrFirst } from '@/gis/preferProvider'
@@ -313,6 +384,26 @@
   const isTileset = computed(() => form.kind === '3dtiles')
   /** 只有矢量/热力需要贴要素数据，栅格与三维切片填地址 */
   const isPayload = computed(() => !isRaster.value && !isTileset.value)
+  const submitted = ref(false)
+  const inspected = ref(false)
+  const reading = ref(false)
+  const uploaded = ref<{ size: number; json: boolean }>()
+  let fileSeq = 0
+  const clearFile = () => {
+    fileSeq++
+    uploaded.value = undefined
+    reading.value = false
+    previewCount.value = null
+  }
+  const report = computed(() => {
+    if (!isPayload.value || (!uploaded.value?.json && !needsGeoJsonInspection(form.payload)))
+      return null
+    return inspectGeoJson(form.payload, uploaded.value?.size)
+  })
+  const blocked = computed(
+    () => isPayload.value && (reading.value || report.value?.valid === false)
+  )
+  watch(dialog, clearFile, { flush: 'sync' })
   const hostedTilesets = ref<string[]>([])
   const lifetime = useMapLifetime()
   let bag: LabMapBag | undefined
@@ -333,15 +424,44 @@
     return t('pages.gis.kindVector')
   }
 
+  const opacity = ref(100)
+  const previewVisible = ref(true)
+  const previewReady = ref(false)
+  const applyStyle = () => {
+    if (!bag || !previewReady.value) return
+    const id = `ov-${selectedId.value}`
+    bag.overlays.setVisible(id, previewVisible.value)
+    bag.overlays.setOpacity(id, opacity.value / 100)
+  }
+  watch([opacity, previewVisible], applyStyle)
+
+  let previewSeq = 0
   const preview = async (row: GisLayerRow): Promise<void> => {
-    if (!bag || row.id == null) {
-      return
+    if (!bag || row.id == null) return
+    const seq = ++previewSeq
+    const id = String(row.id)
+    if (selectedId.value !== id) {
+      opacity.value = 100
+      previewVisible.value = true
     }
-    selectedId.value = String(row.id)
-    await paintLayerOnMap(bag.overlays, bag.provider, row, `ov-${row.id}`)
+    selectedId.value = id
+    previewReady.value = false
+    bag.overlays.clear()
+    try {
+      const detail = row.dataJson ? row : await fetchGisLayerDetail(row.id)
+      if (!lifetime.alive() || previewSeq !== seq || !detail.dataJson) return
+      await paintLayerOnMap(bag.overlays, bag.provider, detail, `ov-${id}`)
+      if (seq !== previewSeq || !lifetime.alive()) return
+      previewReady.value = detail.kind !== '3dtiles'
+      applyStyle()
+    } catch {
+      // 请求层已提示，失败时不将样式控制应用到旧图层。
+    }
   }
 
+  let listSeq = 0
   const load = async (): Promise<void> => {
+    const seq = ++listSeq
     loading.value = true
     try {
       const name = keyword.value.trim()
@@ -351,6 +471,7 @@
         pageSize,
         name: name || undefined
       })
+      if (seq !== listSeq || !lifetime.alive()) return
       rows.value = page?.records ?? []
       total.value = Number(page?.totalRow ?? 0)
       const keep = rows.value.find((row) => String(row.id) === selectedId.value)
@@ -359,13 +480,15 @@
       } else if (rows.value[0]) {
         await preview(rows.value[0])
       } else {
+        previewSeq++
+        previewReady.value = false
         selectedId.value = ''
         bag?.overlays.clear()
       }
     } catch {
       /* HTTP 拦截器已提示 */
     } finally {
-      loading.value = false
+      if (seq === listSeq) loading.value = false
     }
   }
 
@@ -389,6 +512,8 @@
     form.sse = 16
     form.heightOffset = 0
     previewCount.value = null
+    submitted.value = false
+    inspected.value = false
     dialog.value = true
   }
 
@@ -407,16 +532,19 @@
     if (!raw) {
       throw new Error('empty')
     }
-    if (raw.startsWith('{') || raw.startsWith('[')) {
-      return JSON.parse(raw)
-    }
+    if (blocked.value) throw new Error('empty')
+    if (report.value) return report.value.data
     return raw
   }
 
   const previewIngest = async (): Promise<void> => {
+    if (blocked.value || !isPayload.value || ingesting.value) return
+    inspected.value = true
+    const seq = fileSeq
     ingesting.value = true
     try {
       const data = await ingestAny(parsedPayload())
+      if (seq !== fileSeq) return
       previewCount.value = data.count
       if (!data.count) {
         ElMessage.warning(t('pages.gis.layerBadPayload'))
@@ -424,6 +552,7 @@
       }
       ElMessage.success(t('pages.gis.layerPreview', { n: data.count }))
     } catch (error) {
+      if (seq !== fileSeq) return
       previewCount.value = null
       ElMessage.warning(payloadError(error))
     } finally {
@@ -432,6 +561,8 @@
   }
 
   const save = async (): Promise<void> => {
+    if (blocked.value || saving.value) return
+    submitted.value = true
     if (!form.name.trim()) {
       ElMessage.warning(t('pages.gis.layerNameRequired'))
       return
@@ -449,18 +580,12 @@
       // 原文（WKT / CSV / KML / GPX）先经原文通道解析成 GeoJSON 再提交：
       // 直接塞进 JSON body 的话，标签会被全局 XSS 净化剥掉，KML / GPX 存进去就是空图层
       const raw = parsedPayload()
-      if (emptyFeatures(raw)) {
-        ElMessage.warning(t('pages.gis.layerBadPayload'))
-        return
-      }
+      const seq = fileSeq
+      const draft = { name: form.name.trim(), kind: form.kind, remark: form.remark }
       const payload = typeof raw === 'string' ? await fetchGisLayerIngestText(raw) : raw
-      await fetchSaveGisLayer({
-        name: form.name.trim(),
-        kind: form.kind,
-        remark: form.remark,
-        payload
-      })
-      // 后端修过几何（未闭合环、自相交）就逐条说明，不能让用户以为原样存进去了
+      if (seq !== fileSeq || !lifetime.alive() || draft.kind !== form.kind) return
+      await fetchSaveGisLayer({ ...draft, payload })
+      if (seq !== fileSeq || !lifetime.alive()) return
       dialog.value = false
       await load()
     } catch (error) {
@@ -470,17 +595,6 @@
     } finally {
       saving.value = false
     }
-  }
-
-  const emptyFeatures = (raw: unknown): boolean => {
-    if (!raw || typeof raw !== 'object') {
-      return false
-    }
-    const bag = raw as { type?: string; features?: unknown; geometry?: unknown }
-    if (Array.isArray(bag.features)) {
-      return bag.features.length === 0
-    }
-    return bag.type === 'Feature' && !bag.geometry
   }
 
   const payloadError = (error: unknown): string => {
@@ -497,9 +611,21 @@
     if (!file) {
       return
     }
-    form.payload = await file.text()
-    if (!form.name.trim()) {
-      form.name = file.name.replace(/\.(geojson|json|wkt|csv|kml|gpx)$/i, '')
+    clearFile()
+    form.payload = ''
+    const seq = fileSeq
+    reading.value = true
+    try {
+      const json = /\.(geojson|json)$/i.test(file.name) || /json/i.test(file.type)
+      const text = json && file.size > MAX_GEOJSON_BYTES ? '' : await file.text()
+      if (fileSeq !== seq || !lifetime.alive()) return
+      uploaded.value = { size: file.size, json }
+      form.payload = text
+      if (!form.name.trim()) form.name = file.name.replace(/\.(geojson|json|wkt|csv|kml|gpx)$/i, '')
+    } catch {
+      if (seq === fileSeq) ElMessage.warning(t('c5GisDeep.layer.readFailed'))
+    } finally {
+      if (seq === fileSeq) reading.value = false
     }
   }
 
@@ -570,11 +696,63 @@
 
 <style src="../gis-shell.css"></style>
 <style scoped>
+  .layer-controls {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    width: min(240px, calc(100% - 344px));
+    padding: 10px 16px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (width <= 768px) {
+    .layer-controls {
+      width: min(240px, calc(100% - 128px));
+    }
+  }
+
+  .inspect-card {
+    padding: 12px;
+    margin-top: 12px;
+    font-size: 12px;
+    line-height: 1.55;
+    background: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--el-border-radius-base);
+  }
+
+  .inspect-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+  }
+
+  .inspect-card p {
+    margin: 6px 0 0;
+    overflow-wrap: anywhere;
+  }
+
+  .inspect-error {
+    color: var(--el-color-danger);
+  }
+
+  .inspect-warning {
+    padding-left: 8px;
+    border-left: 3px solid var(--el-color-warning);
+  }
+
   .gis-layer-hint {
     margin: 0 0 10px;
     font-size: 12px;
     line-height: 1.45;
     color: var(--el-text-color-secondary);
+  }
+
+  .gis-layer-form :deep(.el-form-item__error) {
+    position: static;
+    flex-basis: 100%;
+    line-height: 1.4;
   }
 
   .gis-layer-form :deep(.el-form-item) {

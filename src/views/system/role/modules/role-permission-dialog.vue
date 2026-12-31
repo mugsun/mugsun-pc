@@ -16,20 +16,64 @@
     <p v-if="changes.added || changes.removed" role="status">{{
       $t('common.session.changes', changes)
     }}</p>
-    <div v-if="!failed" class="art-tree-panel" :inert="!canSave">
+    <section
+      v-if="!failed && !loading"
+      data-testid="role-perm-diff-panel"
+      class="grant-review"
+      aria-live="polite"
+    >
+      <ElAlert
+        v-if="diff.highRisk"
+        data-testid="role-perm-risk"
+        :title="t('c5RbacTenant.role.risk', { count: diff.removed.total })"
+        type="warning"
+        show-icon
+        :closable="false"
+      />
+      <details v-for="side in sides" :key="side">
+        <summary>
+          <strong :class="side">{{ t('c5RbacTenant.' + side) }} {{ diff[side].total }}</strong>
+          <span v-for="(count, kind) in diff[side].counts" :key="kind">
+            {{ t('c5RbacTenant.role.' + kind) }} {{ count }}
+          </span>
+        </summary>
+        <div v-if="diff[side].total" class="grant-items">
+          <ElTag
+            v-for="item in diff[side].nodes"
+            :key="item.id"
+            :type="side === 'added' ? 'success' : 'danger'"
+            :title="item.id"
+            size="small"
+          >
+            {{ t('c5RbacTenant.role.' + item.category) }} · {{ item.menuName }}
+            <code v-if="item.code">{{ item.code }}</code>
+          </ElTag>
+        </div>
+      </details>
+    </section>
+    <div v-if="!failed" class="art-tree-panel" :inert="!canSave || reviewing">
       <div class="art-tree-panel__header perm-tree-header">
         <ElInput
           v-model="filterText"
           size="small"
           clearable
           class="perm-tree-filter"
-          :placeholder="$t('pages.system.menu.placeholder.menuName')"
+          :placeholder="t('c5RbacTenant.role.search')"
         >
           <template #prefix>
             <ArtSvgIcon icon="ri:search-line" class="perm-tree-search-icon" />
           </template>
         </ElInput>
         <div class="perm-tree-actions">
+          <ElButton
+            data-gate-action="toggle"
+            data-testid="role-selected-only"
+            size="small"
+            :aria-pressed="selectedOnly"
+            :type="selectedOnly ? 'primary' : 'default'"
+            @click="toggleSelectedOnly"
+            >{{ t('c5RbacTenant.role.selected') }}</ElButton
+          >
           <ElButton
             data-gate-ignore="shell"
             size="small"
@@ -61,7 +105,15 @@
           :filter-node-method="filterNode"
           :props="{ label: 'menuName', children: 'children' }"
           @check="handleCheck"
-        />
+        >
+          <template #default="{ data }">
+            <span class="el-tree-node__label">{{ data.menuName }}</span>
+            <ElTag size="small" type="info" class="grant-kind">
+              {{ t('c5RbacTenant.role.' + grantCategory(data)) }}
+            </ElTag>
+            <code v-if="permissionCode(data)" class="grant-code">{{ permissionCode(data) }}</code>
+          </template>
+        </ElTree>
       </div>
     </div>
     <template #footer>
@@ -256,6 +308,14 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { fetchMenuTree } from '@/api/system-manage'
   import { fetchRoleMenuIds, grantRole } from '@/api/role'
+  import {
+    checkedGrantTree,
+    diffGrants,
+    grantCategory,
+    permissionCode,
+    visibleGrantIds,
+    type MenuNode
+  } from './roleGrantDiff'
 
   interface Props {
     visible: boolean
@@ -287,6 +347,7 @@
       : t('pages.system.role.grantTitle')
   })
 
+  const baseline = shallowRef<GrantId[]>([])
   const treeRef = ref<any>()
   const {
     options: menuTree,
@@ -301,13 +362,14 @@
     close,
     submit,
     generation
-  } = useGrantEditor<Record<string, unknown>>(
+  } = useGrantEditor<MenuNode>(
     async (id) => {
       const [options, checked] = await Promise.all([fetchMenuTree(), fetchRoleMenuIds(id)])
-      return { options, checked }
+      return { options: checkedGrantTree(options), checked }
     },
     (ids) => {
       if (!treeRef.value) throw new Error('Missing menu tree')
+      baseline.value = [...ids]
       treeRef.value.setCheckedKeys(ids, false)
       return treeRef.value.getCheckedKeys(false)
     }
@@ -323,17 +385,35 @@
     if (canSave.value && treeRef.value) checked.value = treeRef.value.getCheckedKeys(false)
   }
 
-  const filterNode = (value: string, data: Record<string, any>): boolean => {
-    const keyword = value.trim().toLowerCase()
-    if (!keyword) return true
-    return String(data.menuName || '')
-      .toLowerCase()
-      .includes(keyword)
+  const sides = ['added', 'removed'] as const
+  const reviewing = ref(false)
+  const diff = computed(() => diffGrants(menuTree.value, baseline.value, checked.value))
+  const selectedOnly = ref(false)
+  const toggleSelectedOnly = () => {
+    selectedOnly.value = !selectedOnly.value
   }
+  const visibleIds = computed(() =>
+    filterText.value.trim() || selectedOnly.value
+      ? visibleGrantIds(
+          menuTree.value,
+          filterText.value,
+          selectedOnly.value ? checked.value : undefined
+        )
+      : null
+  )
+  const filterNode = (_value: unknown, data: Record<string, unknown>) =>
+    !visibleIds.value || visibleIds.value.has(String(data.id))
 
-  watch(filterText, (val) => {
-    treeRef.value?.filter(val)
-  })
+  watch(visibleIds, (ids) => treeRef.value?.filter(ids ? 'active' : ''), { flush: 'post' })
+  watch(
+    generation,
+    () => {
+      if (reviewing.value) ElMessageBox.close()
+      selectedOnly.value = false
+      baseline.value = []
+    },
+    { flush: 'sync' }
+  )
 
   watch(
     () => (props.visible ? props.roleData?.id : null),
@@ -379,7 +459,7 @@
 
   // 树不联动：联动模式下回显角色已有的目录 id 会把整棵子树勾上，原样保存就悄悄扩权。
   // 联动只在用户点击时手动做：勾上带上全部下级和上级；取消带走下级，上级下面没有勾选时一并取消。
-  const handleCheck = (data: { id: number | string }) => {
+  const handleCheck = (data: Record<string, unknown>) => {
     const tree = treeRef.value
     const node = tree?.getNode(data.id)
     if (!node) return
@@ -400,8 +480,29 @@
   }
 
   const handleSubmit = async () => {
-    if (!props.visible || !canSave.value || !treeRef.value) return
+    if (!props.visible || !canSave.value || !treeRef.value || reviewing.value) return
     syncCheckedCount()
+    if (diff.value.highRisk && checked.value.length) {
+      const seq = generation.value
+      const name = props.roleData?.roleName || String(props.roleData?.id)
+      reviewing.value = true
+      try {
+        await ElMessageBox.confirm(
+          t('c5RbacTenant.role.confirm', { name, count: diff.value.removed.total }),
+          t('c5RbacTenant.review'),
+          {
+            type: 'warning',
+            confirmButtonText: t('common.confirm'),
+            cancelButtonText: t('common.cancel')
+          }
+        )
+      } catch {
+        return
+      } finally {
+        reviewing.value = false
+      }
+      if (seq !== generation.value || !props.visible || !canSave.value) return
+    }
     if (await submit(props.roleData?.roleName || String(props.roleData?.id), grantRole)) {
       ElMessage.success(t('pages.system.role.grantSuccess'))
       dialogVisible.value = false
@@ -441,5 +542,69 @@
   .perm-tree-body {
     height: min(440px, 52vh);
     padding-bottom: 14px;
+  }
+
+  .grant-review {
+    padding: 8px 12px;
+    margin-block: 8px;
+    font-size: 13px;
+    line-height: 1.8;
+    background: var(--el-fill-color-lighter);
+    border-radius: var(--el-border-radius-base);
+  }
+
+  .grant-review summary {
+    cursor: pointer;
+  }
+
+  .grant-review span,
+  .grant-code,
+  .grant-kind {
+    margin-inline-start: 8px;
+  }
+
+  .grant-review .added {
+    color: var(--el-color-success);
+  }
+
+  .grant-review .removed {
+    color: var(--el-color-danger);
+  }
+
+  .grant-code {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .grant-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 128px;
+    overflow: auto;
+  }
+
+  .perm-tree-header,
+  .perm-tree-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .grant-items :deep(.el-tag) {
+    max-width: 100%;
+    height: auto;
+    min-height: 20px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .perm-tree-body {
+    overflow: auto;
+  }
+
+  .perm-tree :deep(.el-tree-node__content) {
+    width: max-content;
+    min-width: 100%;
   }
 </style>

@@ -88,9 +88,13 @@
         <ElButton data-gate-ignore="shell" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="handleSubmit">{{
-          $t('pages.system.tenant.submit')
-        }}</ElButton>
+        <ElButton
+          data-gate-action="edit"
+          type="primary"
+          :loading="saving || reviewing"
+          @click="handleSubmit"
+          >{{ $t('pages.system.tenant.submit') }}</ElButton
+        >
       </div>
     </template>
   </ElDialog>
@@ -98,6 +102,8 @@
 
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
+  import { ElMessageBox } from 'element-plus'
+  import { targetSummary } from './tenantHealthUtils'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
 
@@ -192,13 +198,75 @@
     }
   )
 
+  const reviewing = ref(false)
+  const submitting = ref(false)
+  const statusName = (value: number) =>
+    t(value === 0 ? 'pages.system.tenant.disabled' : 'pages.system.tenant.normal')
+  const quotaName = (limit: number) =>
+    limit < 0 ? t('pages.system.tenant.unlimited') : String(limit)
+  const packageName = (id: number | string | null) =>
+    props.packages.find((entry) => String(entry.id) === String(id))?.name || String(id ?? '—')
+
   const handleSubmit = async () => {
-    if (!formRef.value) return
-    await formRef.value.validate((valid) => {
-      if (valid) {
-        emit('submit', { ...formData })
+    if (!formRef.value || props.saving || submitting.value || reviewing.value) return
+    submitting.value = true
+    try {
+      if (!(await formRef.value.validate().catch(() => false))) return
+      const draft = { ...formData }
+      const row = props.row
+      if (isEdit.value && row) {
+        const changes: string[] = []
+        if ((row.status ?? 1) !== draft.status) {
+          changes.push(
+            t('pages.system.tenant.status') +
+              ' ' +
+              statusName(row.status ?? 1) +
+              ' → ' +
+              statusName(draft.status)
+          )
+        }
+        if ((row.accountCount ?? -1) !== draft.accountCount) {
+          changes.push(
+            t('pages.system.tenant.accountLimit') +
+              ' ' +
+              quotaName(row.accountCount ?? -1) +
+              ' → ' +
+              quotaName(draft.accountCount)
+          )
+        }
+        if (String(row.packageId ?? '') !== String(draft.packageId ?? '')) {
+          changes.push(
+            t('pages.system.tenant.package') +
+              ' ' +
+              packageName(row.packageId) +
+              ' → ' +
+              packageName(draft.packageId)
+          )
+        }
+        if (changes.length) {
+          reviewing.value = true
+          try {
+            await ElMessageBox.confirm(
+              targetSummary(row, changes.join(' · ')),
+              t('c5RbacTenant.review'),
+              {
+                type: 'warning',
+                confirmButtonText: t('common.confirm'),
+                cancelButtonText: t('common.cancel')
+              }
+            )
+          } catch {
+            return
+          } finally {
+            reviewing.value = false
+          }
+          if (!props.visible || props.row?.id !== draft.id) return
+        }
       }
-    })
+      emit('submit', draft)
+    } finally {
+      submitting.value = false
+    }
   }
 
   defineExpose({ markClean })

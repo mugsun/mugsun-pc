@@ -36,34 +36,7 @@
           >
         </div>
       </div>
-      <div v-if="code === 'playback'" class="gis-hud gis-playbar">
-        <ElButton data-gate-action="query" size="small" type="primary" @click="togglePlay">
-          <ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
-            playing ? $t('pages.gis.labPause') : $t('pages.gis.labPlay')
-          }}
-        </ElButton>
-        <ElButton data-gate-action="query" size="small" @click="stopPlay"
-          ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-            $t('pages.gis.labStop')
-          }}</ElButton
-        >
-        <ElSlider
-          v-model="ratioPct"
-          :min="0"
-          :max="100"
-          tooltip-class="gis-slider-tooltip"
-          class="gis-play-slider"
-          @update:model-value="onSeek"
-        />
-        <span class="gis-clock">{{ clockText }}</span>
-        <ElSelect v-model="speed" class="gis-speed" size="small" @change="onSpeed">
-          <ElOption :value="0.5" label="0.5x" />
-          <ElOption :value="1" label="1x" />
-          <ElOption :value="2" label="2x" />
-          <ElOption :value="4" label="4x" />
-          <ElOption :value="8" label="8x" />
-        </ElSelect>
-      </div>
+      <TrajectoryHud v-if="code === 'playback'" :player="player" />
       <div v-else-if="code === 'measure'" class="gis-hud gis-playbar gis-playbar--compact">
         <ElRadioGroup v-model="measureMode" size="small" @change="resetMeasure">
           <ElRadioButton value="length">{{ $t('pages.gis.opLength') }}</ElRadioButton>
@@ -223,7 +196,9 @@
   } from '@/api/gis'
   import { rememberedOrFirst } from '@/gis/preferProvider'
   import { collectionToSketch, isWebglAvailable } from '@/gis/olOverlay'
-  import { attachOlPlayback, samplesFromTrack, type OlPlaybackHandle } from '@/gis/olPlayback'
+  import { attachOlPlayback, samplesFromTrack } from '@/gis/olPlayback'
+  import { useTrajectoryPlayer } from './composables/useTrajectoryPlayer'
+  import TrajectoryHud from './TrajectoryHud.vue'
   import {
     bootLabMap,
     compactLabJson,
@@ -237,26 +212,29 @@
   import { createMapLifetime } from '@/gis/mapLifetime'
   import type { CesiumMod, CesiumViewer, TilesetPick } from '@/gis/cesiumMap'
   import type { GisProviderCode, GisSketchFeature } from '@/gis/types'
-  import { useSettingStore } from '@/store/modules/setting'
+  import { useRuntimePalette } from '@/utils/ui/runtimePalette'
+  import { asArray } from 'ol/color'
 
   const props = defineProps<{ code: string; catalog: GisDemoMeta[] }>()
   const { t } = useI18n()
-  const settingStore = useSettingStore()
+  const palette = useRuntimePalette()
+  const measurementStyle = computed(() => {
+    const color = palette.value.primary
+    return new Style({
+      stroke: new Stroke({ color, width: 2 }),
+      fill: new Fill({ color: [...asArray(color).slice(0, 3), 0.12] })
+    })
+  })
   const mapHost = ref<HTMLElement>()
   const payload = ref<unknown>(null)
   const jsonOpen = ref(false)
   const srcOpen = ref(false)
   const tab = ref('code')
-  const ratioPct = ref(0)
-  const speed = ref(1)
-  const playing = ref(false)
-  const clock = ref(0)
-  const duration = ref(48)
+  const player = useTrajectoryPlayer()
   const measureMode = ref<'length' | 'area'>('length')
   const lines = ref<string[]>([])
   const hits = ref<string[]>([])
   let bag: LabMapBag | undefined
-  let playback: OlPlaybackHandle | undefined
   let draw: Draw | undefined
   let measureSource: VectorSource | undefined
   let extraLayer: VectorLayer | undefined
@@ -312,8 +290,8 @@
     if (!cesiumMod || !cesiumViewer) {
       return
     }
-    const dark = settingStore.isDark
-    const bg = cesiumMod.Color.fromCssColorString(dark ? '#0f131d' : '#f2efe8')
+    const dark = palette.value.dark
+    const bg = cesiumMod.Color.fromCssColorString(palette.value.backdrop)
     cesiumViewer.scene.backgroundColor = bg
     if (cesiumViewer.scene.globe) {
       cesiumViewer.scene.globe.baseColor = bg
@@ -328,7 +306,10 @@
     cesiumViewer.scene.requestRender()
   }
 
-  watch(() => settingStore.isDark, applyCesiumTheme)
+  watch(palette, () => {
+    applyCesiumTheme()
+    extraLayer?.changed()
+  })
 
   const walkCoords = (coords: unknown, visit: (lon: number, lat: number) => void): void => {
     if (!Array.isArray(coords) || !coords.length) {
@@ -391,11 +372,6 @@
   const snippet = computed(() => labSnippet(props.code))
   const jsonView = computed(() => compactLabJson(payload.value, jsonOpen.value))
   const canExpand = computed(() => jsonView.value.includes('"omitted":'))
-  const clockText = computed(() => {
-    const fmt = (s: number) =>
-      `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-    return `${fmt(clock.value)} / ${fmt(duration.value)}`
-  })
   const hint = computed(() => {
     if (props.code === 'geocode') {
       return t('pages.gis.labHintGeocode')
@@ -488,7 +464,7 @@
       bag.overlays.set('lab-ops', result, bag.provider, {
         name: opLabel(opsOp.value),
         kind: 'vector',
-        color: '#b45309'
+        color: palette.value.buffer
       })
       bag.overlays.fit('lab-ops')
     } else {
@@ -546,7 +522,7 @@
       bag.overlays.set('lab-ingest', feats, bag.provider, {
         name: meta.value?.title || props.code,
         kind: 'vector',
-        color: '#0ea5e9'
+        color: palette.value.primary
       })
       bag.overlays.fit('lab-ingest')
       bag.map.updateSize()
@@ -576,29 +552,6 @@
     } catch {
       ElMessage.error(t('common.copyFailed'))
     }
-  }
-
-  const togglePlay = (): void => {
-    if (playing.value) {
-      playback?.pause()
-      playing.value = false
-      return
-    }
-    playback?.play()
-    playing.value = true
-  }
-
-  const stopPlay = (): void => {
-    playback?.stop()
-    playing.value = false
-  }
-
-  const onSeek = (val: number | number[]): void => {
-    playback?.seek(Number(val) / 100)
-  }
-
-  const onSpeed = (val: string | number): void => {
-    playback?.setSpeed(Number(val))
   }
 
   const resetMeasure = (): void => {
@@ -656,18 +609,14 @@
   }
 
   const mountScene = async (): Promise<void> => {
+    if (inactive || unmounted) return
     const seq = ++sceneSeq
     const activeCode = props.code
     const ui = uiOf(activeCode)
     const isStale = (): boolean => unmounted || seq !== sceneSeq || !bag
 
     srcOpen.value = false
-    playback?.destroy()
-    playback = undefined
-    playing.value = false
-    ratioPct.value = 0
-    clock.value = 0
-    speed.value = 1
+    player.dispose()
     hits.value = []
     lines.value = []
     opsText.value = ''
@@ -711,22 +660,18 @@
     }
     if (ui === 'playback') {
       const pack = samplesFromTrack(data)
-      duration.value = pack.durationSec
-      playback = attachOlPlayback(bag.map, pack.samples, bag.provider, {
-        durationSec: pack.durationSec,
-        onTick: (s) => {
-          if (seq !== sceneSeq) {
-            return
-          }
-          ratioPct.value = Math.round(s.ratio * 100)
-          clock.value = s.clock
-          if (s.ratio >= 1) {
-            playing.value = false
-          }
-        }
+      const { map, provider } = bag
+      const view = map.getView()
+      player.load(pack.samples, pack.durationSec, {
+        attach: (samples, durationSec, onTick) =>
+          attachOlPlayback(map, samples, provider, { durationSec, onTick }),
+        center: (point) => {
+          if (view.getAnimating()) view.cancelAnimations()
+          view.setCenter(fromLonLat(toDisplayLonLat(point, provider)))
+        },
+        cancelCamera: () => view.cancelAnimations()
       })
-      playback.play()
-      playing.value = true
+      player.play()
       bag.map.updateSize()
       return
     }
@@ -760,7 +705,7 @@
       bag.overlays.set('lab', collectionToSketch(data), bag.provider, {
         name: meta.value?.title || activeCode,
         kind: 'vector',
-        color: '#2563eb'
+        color: palette.value.sketch
       })
       bag.overlays.fit('lab')
       await runOps(seq)
@@ -792,7 +737,7 @@
     bag.overlays.set('lab', sketchFeats, bag.provider, {
       name: meta.value?.title || activeCode,
       kind,
-      color: ui === 'buffer' ? '#b45309' : '#2563eb'
+      color: ui === 'buffer' ? palette.value.buffer : palette.value.sketch
     })
     if (ui === 'cluster') {
       bag.overlays.setCluster(true)
@@ -919,6 +864,7 @@
   )
 
   let unmounted = false
+  let inactive = false
 
   onMounted(async () => {
     if (!mapHost.value) {
@@ -935,13 +881,11 @@
       return
     }
     bag = createdBag
+    if (inactive) bag.map.setTarget(undefined)
     extraLayer = new VectorLayer({
       zIndex: 22,
       source: new VectorSource(),
-      style: new Style({
-        stroke: new Stroke({ color: '#0ea5e9', width: 2 }),
-        fill: new Fill({ color: 'rgba(14,165,233,0.12)' })
-      })
+      style: () => measurementStyle.value
     })
     measureSource = extraLayer.getSource() as VectorSource
     bag.map.addLayer(extraLayer)
@@ -956,14 +900,26 @@
   })
 
   onActivated(() => {
+    if (inactive && mapHost.value) bag?.map.setTarget(mapHost.value)
     bag?.map.updateSize()
+    if (!inactive) return
+    inactive = false
+    if (bag) void mountScene()
   })
 
   const closeOverlays = (): void => {
     srcOpen.value = false
+    jsonOpen.value = false
   }
 
-  onDeactivated(closeOverlays)
+  onDeactivated(() => {
+    inactive = true
+    sceneSeq++
+    opsSeq++
+    bag?.map.setTarget(undefined)
+    closeOverlays()
+    disposeCesium()
+  })
 
   onBeforeRouteLeave(() => {
     closeOverlays()
@@ -973,7 +929,6 @@
     unmounted = true
     sceneSeq++
     closeOverlays()
-    playback?.destroy()
     if (draw && bag) {
       bag.map.removeInteraction(draw)
     }
@@ -1095,12 +1050,8 @@
   }
 
   html.dark .gis-lab-play :deep(.el-slider__button) {
-    background-color: #cbd5e1;
+    background-color: var(--el-bg-color-overlay);
     border-color: var(--el-color-primary);
-  }
-
-  .gis-speed {
-    width: 88px;
   }
 
   .gis-clock {

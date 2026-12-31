@@ -24,6 +24,67 @@
       </div>
     </div>
 
+    <ElCard shadow="never">
+      <template #header>{{ t('c5CloudOpen.health.title') }}</template>
+      <div class="trace-tools">
+        <ElInput
+          v-model="query"
+          clearable
+          placeholder="TraceId"
+          aria-label="TraceId"
+          @keyup.enter="inspect(query)"
+        />
+        <ElButton
+          data-gate-action="query"
+          type="primary"
+          :disabled="!normalized"
+          @click="inspect(query)"
+        >
+          {{ t('c5CloudOpen.health.inspect') }}
+        </ElButton>
+        <ElButton
+          v-for="tool in traceTools"
+          :key="tool.id"
+          data-gate-action="special"
+          @click="openExternal(tool.href)"
+          >{{ tool.name }} ↗</ElButton
+        >
+      </div>
+      <ElAlert
+        v-if="health.loadError.value"
+        type="warning"
+        :closable="false"
+        show-icon
+        :title="t('c5CloudOpen.health.unavailable')"
+      />
+      <ElTable v-else v-loading="health.loading.value" :data="graded" size="small" max-height="360">
+        <ElTableColumn prop="serviceId" :label="t('c5CloudOpen.health.service')" min-width="128" />
+        <ElTableColumn
+          prop="instanceId"
+          :label="t('c5CloudOpen.health.instance')"
+          min-width="140"
+        />
+        <ElTableColumn :label="t('c5CloudOpen.health.grade')" min-width="228">
+          <template #default="{ row }"><ServiceGradeBadge :grade="row.grade" details /></template>
+        </ElTableColumn>
+        <ElTableColumn label="TraceId" min-width="150">
+          <template #default="{ row }">
+            <ElButton
+              v-if="row.trace"
+              data-gate-action="query"
+              link
+              type="primary"
+              class="trace-link"
+              @click="inspect(row.trace)"
+              >{{ row.trace }}</ElButton
+            >
+            <span v-else>—</span>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+      <CloudTraceTimeline v-model:trace-id="traceId" />
+    </ElCard>
+
     <ElAlert
       v-if="stale && lastSuccess != null"
       type="warning"
@@ -219,7 +280,16 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtCopyButton from '@/components/core/others/art-copy-button/index.vue'
-  import { fetchCloudObservabilityLinks, type CloudObservabilityLink } from '@/api/cloud'
+  import CloudTraceTimeline from '../overview/components/CloudTraceTimeline.vue'
+  import ServiceGradeBadge from '../overview/components/ServiceGradeBadge.vue'
+  import { gradeServiceHealth, severity } from '../overview/composables/serviceHealthGrading'
+  import { extractTraceId, traceToolUrl } from '../overview/composables/traceLookup'
+  import {
+    fetchCloudOverview,
+    fetchCloudObservabilityLinks,
+    type CloudOverview,
+    type CloudObservabilityLink
+  } from '@/api/cloud'
   import { isSafeToolUrl, OBSERVABILITY_ENV_HINTS } from '../../utils'
 
   defineOptions({ name: 'CloudObservability' })
@@ -308,7 +378,7 @@
     stale,
     lastUpdated,
     lastSuccess,
-    refresh: loadLinks
+    refresh: refreshLinks
   } = useCloudRefresh(fetchCloudObservabilityLinks, (data) => {
     links.value = data
     if (previewLink.value) {
@@ -317,6 +387,44 @@
       else previewLink.value = refreshed
     }
   })
+  const overview = ref<CloudOverview>()
+  const health = useCloudRefresh(fetchCloudOverview, (data) => {
+    overview.value = data
+  })
+  function loadLinks() {
+    void health.refresh()
+    void refreshLinks()
+  }
+  const graded = computed(() =>
+    (overview.value?.services ?? [])
+      .flatMap((service) =>
+        (service.instances ?? []).map((instance) => ({
+          serviceId: service.serviceId,
+          instanceId: instance.instanceId,
+          grade: gradeServiceHealth(instance),
+          trace: extractTraceId(instance)
+        }))
+      )
+      .sort((a, b) => severity[b.grade.level] - severity[a.grade.level])
+  )
+  const query = ref('')
+  const traceId = ref('')
+  const normalized = computed(() => extractTraceId(query.value))
+  const traceTools = computed(() =>
+    links.value
+      .map((tool) => ({
+        id: tool.id,
+        name: tool.name,
+        href: traceToolUrl(tool, normalized.value)
+      }))
+      .filter((tool) => tool.href)
+  )
+  function inspect(input: string) {
+    const id = extractTraceId(input)
+    if (!id) return
+    query.value = id
+    traceId.value = id
+  }
 </script>
 
 <style scoped lang="scss">
@@ -441,5 +549,25 @@
 
   .cloud-muted {
     color: var(--art-gray-500);
+  }
+
+  .trace-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+
+    .el-input {
+      flex: 1 1 220px;
+    }
+
+    .el-button {
+      margin-left: 0;
+    }
+  }
+
+  .trace-link {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 </style>

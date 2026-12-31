@@ -72,6 +72,7 @@ export function useSceneDocument(
   const requestedSceneId = ref<GisId>()
   const sceneError = ref(false)
   const failedSceneId = ref<GisId>()
+  const failedAtRevision = ref<number>()
   const nameRequired = ref(false)
   const loadedSceneId = computed(() => sceneDocument.value.id)
   const sceneDirty = computed(
@@ -199,6 +200,7 @@ export function useSceneDocument(
         requestedSceneId.value = loadedSceneId.value
         sceneError.value = true
         failedSceneId.value = id
+        failedAtRevision.value = sceneDocument.value.revision
       }
       return false
     } finally {
@@ -254,7 +256,7 @@ export function useSceneDocument(
       await ElMessageBox.confirm(
         t('pages.gis.deleteSceneConfirm', { name: sceneName.value || '' }),
         t('pages.gis.deleteScene'),
-        { type: 'warning' }
+        { type: 'warning', closeOnClickModal: false }
       )
       if (generation !== runtime.loadGeneration || !canSaveScene.value) return
       saving.value = true
@@ -288,8 +290,9 @@ export function useSceneDocument(
     const previous = queryId(route.query.sceneId)
     if (previous) consumedSceneId = previous
     const next = id == null ? '' : String(id)
-    if (previous === next) return
+    if (previous === next && !route.query.newScene) return
     const query = { ...route.query }
+    delete query.newScene
     if (next) query.sceneId = next
     else delete query.sceneId
     void router.replace({ query, hash: route.hash }).catch(() => {
@@ -324,6 +327,10 @@ export function useSceneDocument(
     const sceneIdQ = queryId(route.query.sceneId)
     const layerIdQ = queryId(route.query.layerId)
     const demoQ = typeof route.query.demo === 'string' ? route.query.demo.trim() : ''
+    if (route.query.newScene === '1') {
+      if (!sceneLoading.value) await newScene()
+      return
+    }
     if (sceneIdQ) {
       if (sceneLoading.value && sceneIdQ === String(requestedSceneId.value)) return
       if (sceneIdQ === String(loadedSceneId.value)) {
@@ -386,6 +393,7 @@ export function useSceneDocument(
     requestedSceneId,
     loadedSceneId,
     failedSceneId,
+    failedAtRevision,
     sceneError,
     sceneDirty,
     canSaveScene,

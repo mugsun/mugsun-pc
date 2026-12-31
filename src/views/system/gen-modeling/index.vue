@@ -5,7 +5,7 @@
       <ElTabs v-model="activeTab">
         <ElTabPane :label="$t('pages.system.genModeling.tabModeling')" name="ai">
           <div class="modeling-pane">
-            <div class="modeling-composer">
+            <div class="modeling-composer" :inert="drafting || confirming">
               <ElInput
                 v-model="nl"
                 type="textarea"
@@ -31,7 +31,17 @@
               </div>
             </div>
 
-            <div v-if="candidate" class="candidate-box">
+            <div v-if="stages.draft.status === 'failed'" class="stage-error" role="alert">
+              <span>{{ t('c5LowcodeGen.stage.draft') }} · {{ stages.draft.error }}</span>
+              <ElButton data-gate-action="special" size="small" @click="retryStage('draft')">{{
+                t('c5LowcodeGen.ddl.retry')
+              }}</ElButton>
+            </div>
+            <div
+              v-if="candidate"
+              class="candidate-box"
+              :inert="drafting || confirming || ddlVisible"
+            >
               <div class="candidate-head">
                 <span class="candidate-badge">
                   <ArtSvgIcon icon="ri:table-line" />
@@ -111,10 +121,36 @@
                 </ElTableColumn>
                 <ElTableColumn
                   :label="$t('pages.system.genModeling.colOperation')"
-                  width="96"
+                  width="172"
                   :fixed="fixedRight"
                 >
                   <template #default="{ $index }">
+                    <ElButton
+                      data-gate-ignore="shell"
+                      link
+                      size="small"
+                      :aria-label="t('c5LowcodeGen.ddl.up')"
+                      :title="t('c5LowcodeGen.ddl.up')"
+                      :disabled="$index === 0"
+                      @click="shiftColumn(candidate, $index, -1)"
+                      ><ArtSvgIcon
+                        icon="ri:arrow-up-wide-fill"
+                        class="text-[14px]"
+                        aria-hidden="true"
+                    /></ElButton>
+                    <ElButton
+                      data-gate-ignore="shell"
+                      link
+                      size="small"
+                      :aria-label="t('c5LowcodeGen.ddl.down')"
+                      :title="t('c5LowcodeGen.ddl.down')"
+                      :disabled="$index === candidate.columns.length - 1"
+                      @click="shiftColumn(candidate, $index, 1)"
+                      ><ArtSvgIcon
+                        icon="ri:arrow-down-wide-fill"
+                        class="text-[14px]"
+                        aria-hidden="true"
+                    /></ElButton>
                     <ElButton
                       data-gate-action="delete"
                       link
@@ -128,7 +164,19 @@
                   </template>
                 </ElTableColumn>
               </ElTable>
+              <div v-if="stages.build.status === 'failed'" class="stage-error" role="alert">
+                <span>{{ t('c5LowcodeGen.stage.build') }} · {{ stages.build.error }}</span>
+                <ElButton data-gate-action="special" size="small" @click="retryStage('build')">{{
+                  t('c5LowcodeGen.ddl.retry')
+                }}</ElButton>
+              </div>
               <div class="candidate-footer">
+                <ElButton
+                  data-gate-ignore="shell"
+                  :disabled="confirming || colSaving"
+                  @click="applyAuditTemplate(candidate)"
+                  >{{ t('c5LowcodeGen.ddl.audit') }}</ElButton
+                >
                 <ElButton data-gate-action="edit" @click="addCol"
                   ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
                     $t('pages.system.genModeling.addColumn')
@@ -187,8 +235,24 @@
                 >
               </div>
             </div>
+            <template v-for="stage in managementStages" :key="stage">
+              <div v-if="stages[stage].status === 'failed'" class="stage-error" role="alert">
+                <span>{{ t('c5LowcodeGen.stage.' + stage) }} · {{ stages[stage].error }}</span>
+                <ElButton data-gate-action="query" size="small" @click="retryStage(stage)">{{
+                  t('c5LowcodeGen.ddl.retry')
+                }}</ElButton>
+              </div>
+            </template>
             <div class="manage-table-wrap">
-              <ElTable :data="tables" height="100%" v-loading="loading">
+              <ElTable
+                :data="tables"
+                height="100%"
+                v-loading="
+                  loading ||
+                  stages.preview.status === 'loading' ||
+                  stages.columns.status === 'loading'
+                "
+              >
                 <template #empty>
                   <ArtEmptyState
                     scene="empty-data"
@@ -228,7 +292,7 @@
                         link
                         type="primary"
                         size="small"
-                        @click="openColumns(row)"
+                        @click="openColumns(row as Target)"
                         ><ArtSvgIcon icon="ri:settings-3-line" class="btn-icon" />{{
                           $t('pages.system.genModeling.columnsConfig')
                         }}</ElButton
@@ -239,7 +303,7 @@
                         link
                         type="primary"
                         size="small"
-                        @click="preview(row)"
+                        @click="preview(row as Target)"
                         ><ArtSvgIcon icon="ri:eye-line" class="btn-icon" />{{
                           $t('pages.system.genModeling.previewDdl')
                         }}</ElButton
@@ -247,7 +311,7 @@
                       <ArtButtonMore
                         :list="manageMoreActions"
                         :text="$t('common.more')"
-                        @click="(item) => handleManageMore(item, row)"
+                        @click="(item) => handleManageMore(item, row as Target)"
                       />
                     </div>
                   </template>
@@ -262,31 +326,74 @@
         v-if="ddlVisible"
         v-model="ddlVisible"
         :title="$t('pages.system.genModeling.ddlPreviewTitle')"
-        width="min(680px, 94vw)"
+        width="min(820px, 94vw)"
         align-center
         destroy-on-close
-        @closed="ddlVisible = false"
+        :show-close="!applying"
+        :close-on-press-escape="!applying"
         :close-on-click-modal="false"
       >
-        <div class="ddl-code-block">
-          <pre class="art-code-pre ddl-pre" :class="{ 'has-copy': !!ddlText }">{{ ddlText }}</pre>
-          <ElButton
-            v-if="ddlText"
-            data-gate-action="query"
-            link
-            type="primary"
-            size="small"
-            class="ddl-copy-btn"
-            @click="copyDdl"
-            ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
-              $t('common.copy')
-            }}</ElButton
-          >
+        <div class="plan-panel">
+          <strong>{{ planTitle }}</strong>
+          <div v-if="plan.length" class="risk-summary" role="status">
+            <ElTag v-for="(count, risk) in summary.counts" :key="risk" :type="riskTypes[risk]"
+              >{{ riskLabel(risk) }} · {{ count }}</ElTag
+            >
+            <strong>{{
+              t('c5LowcodeGen.ddl.highest', { risk: riskLabel(summary.highest) })
+            }}</strong>
+          </div>
+          <p v-else>{{ t('pages.system.genModeling.noChanges') }}</p>
+          <ol v-if="plan.length" class="plan-items">
+            <li v-for="(entry, i) in plan" :key="i">
+              <ElTag size="small" :type="riskTypes[entry.risk]">{{ riskLabel(entry.risk) }}</ElTag>
+              <span
+                >{{ describe(entry) }}<code>{{ entry.subject }}</code></span
+              >
+            </li>
+          </ol>
+          <div v-if="ddlText" class="ddl-code-block">
+            <pre class="art-code-pre ddl-pre" :class="{ 'has-copy': !!ddlText }">{{ ddlText }}</pre>
+            <ElButton
+              v-if="ddlText"
+              data-gate-action="query"
+              link
+              type="primary"
+              size="small"
+              class="ddl-copy-btn"
+              @click="copyDdl"
+              ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                $t('common.copy')
+              }}</ElButton
+            >
+          </div>
         </div>
+        <template v-if="pendingAction" #footer>
+          <div v-if="stages.apply.status === 'failed'" role="alert" class="stage-error"
+            >{{ t('c5LowcodeGen.stage.apply') }} · {{ stages.apply.error }}</div
+          >
+          <ElButton data-gate-ignore="shell" :disabled="applying" @click="ddlVisible = false">{{
+            t('common.cancel')
+          }}</ElButton>
+          <ElButton
+            data-gate-action="submit"
+            :type="summary.highest === 'high' ? 'danger' : 'primary'"
+            :loading="applying"
+            @click="applyDdlPlan"
+          >
+            {{
+              t(
+                stages.apply.status === 'failed'
+                  ? 'c5LowcodeGen.ddl.retry'
+                  : 'c5LowcodeGen.ddl.apply'
+              )
+            }}
+          </ElButton>
+        </template>
       </ElDialog>
 
       <ElDialog
-        v-if="colVisible"
+        v-if="colVisible && editing"
         v-model="colVisible"
         :before-close="beforeClose"
         :title="
@@ -294,14 +401,20 @@
             name: editing?.table?.tableName || ''
           })
         "
-        width="min(760px, 94vw)"
+        width="min(1024px, 94vw)"
         align-center
         destroy-on-close
         :close-on-click-modal="false"
       >
-        <div class="modeling-tip">{{ $t('pages.system.genModeling.columnsTip') }}</div>
+        <div v-if="stages.save.status === 'failed'" class="stage-error" role="alert">
+          <span>{{ t('c5LowcodeGen.stage.save') }} · {{ stages.save.error }}</span>
+          <ElButton data-gate-action="special" size="small" @click="retryStage('save')">{{
+            t('c5LowcodeGen.ddl.retry')
+          }}</ElButton> </div
+        ><div class="modeling-tip">{{ $t('pages.system.genModeling.columnsTip') }}</div>
         <ElTable
-          :data="editing?.columns || []"
+          :data="editing.columns"
+          :inert="colSaving || ddlVisible"
           size="small"
           max-height="420"
           style="margin-top: 10px"
@@ -354,10 +467,30 @@
           </ElTableColumn>
           <ElTableColumn
             :label="$t('pages.system.genModeling.colOperation')"
-            width="96"
+            width="172"
             :fixed="fixedRight"
           >
             <template #default="{ $index }">
+              <ElButton
+                data-gate-ignore="shell"
+                link
+                size="small"
+                :aria-label="t('c5LowcodeGen.ddl.up')"
+                :title="t('c5LowcodeGen.ddl.up')"
+                :disabled="$index === 0"
+                @click="shiftColumn(editing, $index, -1)"
+                ><ArtSvgIcon icon="ri:arrow-up-wide-fill" class="text-[14px]" aria-hidden="true"
+              /></ElButton>
+              <ElButton
+                data-gate-ignore="shell"
+                link
+                size="small"
+                :aria-label="t('c5LowcodeGen.ddl.down')"
+                :title="t('c5LowcodeGen.ddl.down')"
+                :disabled="$index === editing.columns.length - 1"
+                @click="shiftColumn(editing, $index, 1)"
+                ><ArtSvgIcon icon="ri:arrow-down-wide-fill" class="text-[14px]" aria-hidden="true"
+              /></ElButton>
               <ElButton
                 data-gate-action="delete"
                 link
@@ -375,7 +508,13 @@
           <ElButton data-gate-ignore="shell" @click="handleCancel">{{
             $t('common.cancel')
           }}</ElButton>
-          <ElButton data-gate-action="edit" @click="addEditCol"
+          <ElButton
+            data-gate-ignore="shell"
+            :disabled="confirming || colSaving"
+            @click="applyAuditTemplate(editing)"
+            >{{ t('c5LowcodeGen.ddl.audit') }}</ElButton
+          >
+          <ElButton data-gate-action="edit" :disabled="colSaving || ddlVisible" @click="addEditCol"
             ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
               $t('pages.system.genModeling.addColumn')
             }}</ElButton
@@ -409,7 +548,28 @@
 <script setup lang="ts">
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { computed, onDeactivated, onMounted, ref } from 'vue'
+  import {
+    computed,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    reactive,
+    ref,
+    shallowRef
+  } from 'vue'
+  import { cloneFormValue } from '@/utils/form/deepClone'
+  import {
+    columnDefaultValue,
+    compareModels,
+    gradeDdl,
+    moveColumn,
+    summarizePlan,
+    withAuditFields,
+    type Change,
+    type Model,
+    type ModelColumn,
+    type Risk
+  } from './ddlRiskGrader'
   import { useClipboard, useWindowSize } from '@vueuse/core'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
   import {
@@ -459,7 +619,7 @@
     ]
   })
 
-  const handleManageMore = (item: ButtonMoreItem, row: any): void => {
+  const handleManageMore = (item: ButtonMoreItem, row: ModelRow): void => {
     if (item.key === 'createTable') {
       void doCreate(row)
     } else if (item.key === 'syncIncremental') {
@@ -482,20 +642,127 @@
   const nl = ref('')
   const drafting = ref(false)
   const confirming = ref(false)
-  const candidate = ref<any>(null)
-  const tables = ref<any[]>([])
+  const candidate = ref<Model | null>(null)
+  const tables = ref<ModelRow[]>([])
   const loading = ref(false)
   const ddlVisible = ref(false)
   const ddlText = ref('')
   const colVisible = ref(false)
   const colSaving = ref(false)
-  const editing = ref<any>(null)
-  const { markClean, beforeClose } = useFormDirtyGuard(editing, {
+  const editing = ref<Model | null>(null)
+  const baseline = shallowRef<Model | null>(null)
+  const stageNames = ['draft', 'build', 'tables', 'columns', 'preview', 'save', 'apply'] as const
+  type Stage = (typeof stageNames)[number]
+  type Work = () => Promise<void>
+  type StageState = { status: 'idle' | 'loading' | 'failed' | 'done'; error: string; retry?: Work }
+  const stages = reactive(
+    Object.fromEntries(stageNames.map((name) => [name, { status: 'idle', error: '' }])) as Record<
+      Stage,
+      StageState
+    >
+  )
+  const managementStages = ['tables', 'columns', 'preview'] as const
+  let session = 0
+  const resetStage = (key: Stage) => {
+    stages[key] = { status: 'idle', error: '' }
+  }
+  const runStage = async (key: Stage, work: Work, retry: Work) => {
+    if (stages[key].status === 'loading') return
+    stages[key] = { status: 'loading', error: '' }
+    const state = stages[key]
+    try {
+      await work()
+      state.status = 'done'
+    } catch (error) {
+      state.error =
+        error instanceof Error && error.message ? error.message : t('common.session.loadFailed')
+      state.retry = retry
+      state.status = 'failed'
+    }
+  }
+  const retryStage = async (key: Stage) => {
+    if (stages[key].status === 'failed') await stages[key].retry?.()
+  }
+  const applyAuditTemplate = (model: Model | null) => {
+    if (!model) return
+    const { columns, added, skipped } = withAuditFields(model.columns)
+    model.columns = columns
+    ElMessage.success(t('c5LowcodeGen.ddl.inserted', { added, skipped }))
+  }
+  const shiftColumn = (model: Model | null, index: number, step: -1 | 1) => {
+    if (model) model.columns = moveColumn(model.columns, index, step)
+  }
+  const orderedColumns = (model: Model) =>
+    model.columns.map((column, index) => {
+      const { _origName, ...rest } = column
+      if (rest.id != null && _origName && _origName !== rest.columnName)
+        rest.columnNameOld = _origName
+      return { ...rest, sort: index + 1 }
+    })
+
+  const riskTypes = { safe: 'success', caution: 'warning', high: 'danger' } as const
+  const plan = ref<Change[]>([])
+  const summary = computed(() => summarizePlan(plan.value))
+  const pendingAction = shallowRef<Work>()
+  const planTitle = ref('')
+  const applying = ref(false)
+  const openDdlPlan = (items: Change[], title: string, text: string, action?: Work) => {
+    resetStage('apply')
+    plan.value = items
+    pendingAction.value = action
+    planTitle.value = title
+    ddlText.value = text
+    ddlVisible.value = true
+  }
+  const riskLabel = (risk: Risk) => t('c5LowcodeGen.ddl.' + risk)
+  const describe = (item: Change) => t('c5LowcodeGen.reason.' + item.reason)
+  const applyDdlPlan = async (): Promise<void> => {
+    const action = pendingAction.value
+    if (!action || applying.value || !ddlVisible.value) return
+    const current = session
+    applying.value = true
+    try {
+      const highlights = plan.value.filter((item) => item.risk === summary.value.highest)
+      const message = [
+        planTitle.value,
+        t('c5LowcodeGen.ddl.highest', { risk: riskLabel(summary.value.highest) }),
+        ...highlights
+          .slice(0, 6)
+          .map((item) => describe(item) + ' · ' + item.subject.slice(0, 120)),
+        ...(highlights.length > 6 ? [t('c5LowcodeGen.ddl.more', { n: highlights.length - 6 })] : [])
+      ].join('\n')
+      try {
+        await ElMessageBox.confirm(message, t('c5LowcodeGen.ddl.confirm'), {
+          type: summary.value.highest === 'high' ? 'error' : 'warning',
+          closeOnClickModal: false,
+          confirmButtonText: t('c5LowcodeGen.ddl.apply')
+        })
+      } catch {
+        return
+      }
+      if (current !== session || !ddlVisible.value || pendingAction.value !== action) return
+      await runStage(
+        'apply',
+        async () => {
+          await action()
+          if (current === session) ddlVisible.value = false
+        },
+        applyDdlPlan
+      )
+    } finally {
+      applying.value = false
+    }
+  }
+  const { markClean, beforeClose: guardColumnClose } = useFormDirtyGuard(editing, {
     enabled: colVisible,
     watchRouteLeave: true
   })
 
+  const beforeClose = (done: () => void) => {
+    if (!colSaving.value && !ddlVisible.value) return guardColumnClose(done)
+  }
   const handleCancel = () =>
+    !colSaving.value &&
     beforeClose(() => {
       colVisible.value = false
     })
@@ -525,19 +792,32 @@
   const genDraft = async (): Promise<void> => {
     if (drafting.value || confirming.value) return
     if (candidate.value && !(await draftGuard.confirmDiscard())) return
+    const current = session
     drafting.value = true
-    try {
-      candidate.value = await fetchAiDraft(nl.value)
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      drafting.value = false
-    }
+    await runStage(
+      'draft',
+      async () => {
+        const draft = await fetchAiDraft(nl.value)
+        if (
+          !draft?.table ||
+          !Array.isArray(draft.columns) ||
+          !draft.columns.every((c) => typeof c?.columnName === 'string')
+        )
+          throw new Error(t('c5LowcodeGen.ddl.invalid'))
+        if (current === session) {
+          candidate.value = draft
+          resetStage('build')
+        }
+      },
+      genDraft
+    )
+    drafting.value = false
   }
-
   const startBlank = async (): Promise<void> => {
     if (drafting.value || confirming.value) return
     if (candidate.value && !(await draftGuard.confirmDiscard())) return
+    resetStage('draft')
+    resetStage('build')
     candidate.value = {
       table: { tableName: '', tableComment: '' },
       columns: [
@@ -559,7 +839,7 @@
   }
 
   const addCol = (): void => {
-    candidate.value.columns.push({
+    candidate.value?.columns.push({
       columnName: '',
       columnComment: '',
       javaType: 'String',
@@ -574,7 +854,9 @@
   }
 
   const confirmBuild = async (build: boolean): Promise<void> => {
-    if (drafting.value || confirming.value) return
+    if (!candidate.value || drafting.value || confirming.value || ddlVisible.value) return
+    const formSession = session
+    const original = candidate.value
     if (candidateFormRef.value) {
       const ok = await candidateFormRef.value.validate().catch(() => false)
       if (!ok) {
@@ -582,56 +864,96 @@
         return
       }
     }
+    if (
+      session !== formSession ||
+      candidate.value !== original ||
+      confirming.value ||
+      drafting.value ||
+      ddlVisible.value
+    )
+      return
     const tableName = candidate.value?.table?.tableName?.trim() || ''
     if (!tableName) {
       ElMessage.warning(t('pages.system.genModeling.tableRequired'))
       return
     }
     const named = (candidate.value.columns || []).filter(
-      (col: any) => col.columnName && String(col.columnName).trim() && col.columnName !== 'id'
+      (col: ModelColumn) =>
+        col.columnName && String(col.columnName).trim() && col.columnName !== 'id'
     )
     if (!named.length) {
       ElMessage.warning(t('pages.system.genModeling.columnRequired'))
       return
     }
-    confirming.value = true
-    try {
-      await fetchAiConfirm({
-        table: candidate.value.table,
-        columns: candidate.value.columns,
-        build
-      })
-      ElMessage.success(
-        build
-          ? t('pages.system.genModeling.confirmBuilt')
-          : t('pages.system.genModeling.saveOnlySuccess')
+    const current = session
+    const model = candidate.value
+    const payload = cloneFormValue({ table: model.table, columns: orderedColumns(model), build })
+    const execute = async () => {
+      confirming.value = true
+      try {
+        await fetchAiConfirm(payload)
+        if (current !== session) return
+        ElMessage.success(
+          build
+            ? t('pages.system.genModeling.confirmBuilt')
+            : t('pages.system.genModeling.saveOnlySuccess')
+        )
+        candidate.value = null
+        nl.value = ''
+        draftGuard.markClean()
+        activeTab.value = 'manage'
+        void loadTables()
+      } finally {
+        confirming.value = false
+      }
+    }
+    if (build) {
+      openDdlPlan(
+        compareModels(null, model),
+        t('pages.system.genModeling.createConfirm', { name: tableName }),
+        columnSummary(model),
+        execute
       )
-      candidate.value = null
-      nl.value = ''
-      draftGuard.markClean()
-      activeTab.value = 'manage'
-      loadTables()
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      confirming.value = false
+    } else {
+      await runStage('build', execute, () => confirmBuild(false))
     }
   }
-
+  const columnSummary = (model: Model) =>
+    model.columns
+      .map((col, i) =>
+        [
+          i + 1,
+          col.columnName,
+          col.columnType || col.javaType,
+          col.isRequired ? 'NOT NULL' : 'NULL',
+          columnDefaultValue(col) !== undefined ? 'DEFAULT ' + col.columnDefault : '',
+          col.columnComment
+        ]
+          .filter(Boolean)
+          .join(' ')
+      )
+      .join('\n')
   const loadTables = async (): Promise<void> => {
+    if (loading.value) return
+    const current = session
     loading.value = true
-    try {
-      tables.value = (await fetchGenList()) || []
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      loading.value = false
-    }
+    await runStage(
+      'tables',
+      async () => {
+        const rows = await fetchGenList()
+        if (!Array.isArray(rows)) throw new TypeError(t('c5LowcodeGen.ddl.invalid'))
+        if (current === session) tables.value = rows
+      },
+      loadTables
+    )
+    loading.value = false
   }
 
   const closeDialogs = (): void => {
+    session++
     ddlVisible.value = false
     colVisible.value = false
+    pendingAction.value = undefined
     ElMessageBox.close()
   }
 
@@ -645,74 +967,90 @@
     }
   }
 
-  const preview = async (row: any): Promise<void> => {
-    colVisible.value = false
-    try {
-      const stmts = (await fetchDdlPreview(row.id, false)) || []
-      ddlText.value = stmts.length
-        ? stmts.join(';\n\n') + ';'
-        : t('pages.system.genModeling.noChanges')
-      ddlVisible.value = true
-    } catch {
-      /* http 拦截器已弹错 */
-    }
+  type ModelRow = Awaited<ReturnType<typeof fetchGenList>>[number]
+  type Target = { id: string | number; tableName?: string }
+  const requestPlan = async (
+    row: Target,
+    mode: 'preview' | 'create' | 'sync' | 'force'
+  ): Promise<void> => {
+    if (colVisible.value || ddlVisible.value || stages.columns.status === 'loading') return
+    const current = session
+    const { id, tableName: name = '' } = row
+    const force = mode === 'force'
+    await runStage(
+      'preview',
+      async () => {
+        const statements = await fetchDdlPreview(id, force)
+        if (current !== session) return
+        if (
+          !Array.isArray(statements) ||
+          !statements.every((sql) => typeof sql === 'string' && sql.trim())
+        )
+          throw new TypeError(t('c5LowcodeGen.ddl.invalid'))
+        const items = gradeDdl(statements)
+        if (mode === 'create' && !items.length)
+          items.push({ risk: 'safe', subject: name, reason: 'create' })
+        const title =
+          mode === 'preview'
+            ? name
+            : t(
+                'pages.system.genModeling.' +
+                  (mode === 'create'
+                    ? 'createConfirm'
+                    : force
+                      ? 'forceConfirm'
+                      : 'incrementalConfirm'),
+                { name }
+              )
+        const execute = async () => {
+          if (mode === 'create') {
+            await fetchDdlCreate(id)
+            ElMessage.success(t('pages.system.genModeling.createSuccess'))
+          } else await fetchDdlSync(id, force, true)
+        }
+        openDdlPlan(
+          items,
+          title,
+          statements.join(';\n\n'),
+          mode === 'preview' || !items.length ? undefined : execute
+        )
+      },
+      () => requestPlan({ id, tableName: name }, mode)
+    )
   }
+  const preview = (row: Target) => requestPlan(row, 'preview')
+  const doCreate = (row: Target) => requestPlan(row, 'create')
+  const doSync = (row: Target, force: boolean) => requestPlan(row, force ? 'force' : 'sync')
 
-  const doCreate = async (row: any): Promise<void> => {
-    try {
-      await ElMessageBox.confirm(
-        t('pages.system.genModeling.createConfirm', { name: row.tableName }),
-        t('pages.system.genModeling.createTable'),
-        { type: 'warning' }
-      )
-    } catch {
-      return
-    }
-    try {
-      await fetchDdlCreate(row.id)
-      ElMessage.success(t('pages.system.genModeling.createSuccess'))
-    } catch {
-      /* http 拦截器已弹错 */
-    }
-  }
-
-  const doSync = async (row: any, force: boolean): Promise<void> => {
-    try {
-      await ElMessageBox.confirm(
-        force
-          ? t('pages.system.genModeling.forceConfirm', { name: row.tableName })
-          : t('pages.system.genModeling.incrementalConfirm', { name: row.tableName }),
-        force
-          ? t('pages.system.genModeling.syncForce')
-          : t('pages.system.genModeling.syncIncremental'),
-        { type: force ? 'error' : 'warning' }
-      )
-    } catch {
-      return
-    }
-    try {
-      await fetchDdlSync(row.id, force, true)
-    } catch {
-      /* http 拦截器已弹错 */
-    }
-  }
-
-  // 打开字段配置：拉元数据并快照原列名，用于改名追踪
-  const openColumns = async (row: any): Promise<void> => {
-    ddlVisible.value = false
-    try {
-      const meta: any = await fetchGenMeta(row.id)
-      ;(meta.columns || []).forEach((c: any) => (c._origName = c.columnName))
-      editing.value = meta
-      markClean()
-      colVisible.value = true
-    } catch {
-      /* http 拦截器已弹错 */
-    }
+  const openColumns = async ({ id }: Target): Promise<void> => {
+    if (colVisible.value || ddlVisible.value || stages.preview.status === 'loading') return
+    const current = session
+    await runStage(
+      'columns',
+      async () => {
+        const meta = await fetchGenMeta(id)
+        if (current !== session) return
+        if (
+          !meta?.table ||
+          !Array.isArray(meta.columns) ||
+          !meta.columns.every((c) => typeof c?.columnName === 'string')
+        )
+          throw new TypeError(t('c5LowcodeGen.ddl.invalid'))
+        baseline.value = cloneFormValue(meta)
+        editing.value = {
+          table: meta.table,
+          columns: meta.columns.map((c) => ({ ...c, _origName: c.columnName }))
+        }
+        resetStage('save')
+        markClean()
+        colVisible.value = true
+      },
+      () => openColumns({ id })
+    )
   }
 
   const addEditCol = (): void => {
-    editing.value.columns.push({
+    editing.value?.columns.push({
       columnName: '',
       columnComment: '',
       javaType: 'String',
@@ -727,39 +1065,99 @@
   }
 
   const saveColumns = async (sync: boolean): Promise<void> => {
-    if (colSaving.value) return
-    colSaving.value = true
-    try {
-      const table = editing.value.table
-      const columns = editing.value.columns.map((c: any) => {
-        const { _origName, ...rest } = c
-        // 已有列改了名 → 记录旧名，同步时走 RENAME
-        if (rest.id && _origName && _origName !== rest.columnName) {
-          rest.columnNameOld = _origName
+    const model = editing.value
+    const id = model?.table.id
+    if (!model || id == null || colSaving.value || ddlVisible.value) return
+    const current = session
+    const payload = cloneFormValue({ table: model.table, columns: orderedColumns(model) })
+    let saved = false
+    const execute = async () => {
+      colSaving.value = true
+      try {
+        // A failed physical sync must never repeat the successful metadata write.
+        if (!saved) {
+          await fetchSaveGenMeta(payload)
+          if (current !== session) return
+          saved = true
+          markClean()
         }
-        return rest
-      })
-      await fetchSaveGenMeta({ table, columns })
-      markClean()
-      if (sync) {
-        await fetchDdlSync(table.id, false)
-        ElMessage.success(t('pages.system.genModeling.saveAndSyncSuccess'))
-      } else {
-        ElMessage.success(t('pages.system.genModeling.configSaved'))
+        if (sync) await fetchDdlSync(id, false)
+        if (current !== session) return
+        ElMessage.success(
+          sync
+            ? t('pages.system.genModeling.saveAndSyncSuccess')
+            : t('pages.system.genModeling.configSaved')
+        )
+        colVisible.value = false
+      } finally {
+        colSaving.value = false
       }
-      colVisible.value = false
-    } catch {
-      /* http 拦截器已弹错 */
-    } finally {
-      colSaving.value = false
+    }
+    if (sync) {
+      openDdlPlan(
+        compareModels(baseline.value, model),
+        t('pages.system.genModeling.incrementalConfirm', { name: model.table.tableName }),
+        columnSummary(model),
+        execute
+      )
+    } else {
+      await runStage('save', execute, () => saveColumns(false))
     }
   }
 
+  onBeforeUnmount(() => {
+    session++
+  })
   onMounted(loadTables)
   onDeactivated(closeDialogs)
 </script>
 
 <style scoped>
+  .plan-panel {
+    max-height: 60vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .risk-summary,
+  .stage-error,
+  .plan-items li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 0;
+  }
+
+  .risk-summary,
+  .stage-error {
+    flex-wrap: wrap;
+  }
+
+  .stage-error {
+    justify-content: space-between;
+    padding: 8px 12px;
+    margin: 8px 0;
+    color: var(--el-text-color-primary);
+    overflow-wrap: anywhere;
+    background: var(--el-color-danger-light-9);
+    border-inline-start: 3px solid var(--el-color-danger);
+  }
+
+  .plan-items {
+    padding: 0;
+    margin: 8px 0;
+  }
+
+  .plan-items li {
+    align-items: flex-start;
+    border-top: 1px solid var(--el-border-color-lighter);
+  }
+
+  .plan-items code {
+    display: block;
+    color: var(--el-text-color-secondary);
+  }
+
   .modeling-pane {
     display: flex;
     flex: 1;

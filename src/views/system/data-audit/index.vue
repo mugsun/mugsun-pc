@@ -89,6 +89,16 @@
             </ElDescriptionsItem>
           </ElDescriptions>
 
+          <div class="audit-diff-filter">
+            <ElSwitch
+              v-model="changedOnly"
+              :active-text="t('c5OpsNotify.audit.changedOnly')"
+              :aria-label="t('c5OpsNotify.audit.changedOnly')"
+            />
+            <ElTag size="small" type="info">
+              {{ t('c5OpsNotify.audit.count', counts) }}
+            </ElTag>
+          </div>
           <ElDivider content-position="left">{{
             $t('pages.system.dataAudit.fieldChanges')
           }}</ElDivider>
@@ -126,9 +136,7 @@
             {{ t(diffOpen ? 'pages.system.logShared.collapse' : 'pages.system.logShared.compare') }}
           </ElButton>
           <template v-if="diffOpen">
-            <!-- 已通过 DOMPurify.sanitize(..., { USE_PROFILES: { html: true } }) 净化 -->
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <div v-if="diffHtmlStr" class="diff-view" v-html="diffHtmlStr"></div>
+            <div v-if="diffFragment" v-safe-diff="diffFragment" class="diff-view"></div>
             <ElAlert
               v-else
               type="info"
@@ -136,10 +144,18 @@
               :title="t('pages.system.logShared.noDiff')"
             />
           </template>
-          <h4>{{ t('pages.system.logShared.before') }}</h4>
-          <LogPayloadViewer :value="current.beforeData" />
-          <h4>{{ t('pages.system.logShared.after') }}</h4>
-          <LogPayloadViewer :value="current.afterData" />
+          <ArtEmptyState
+            v-if="noChanges"
+            scene="empty-data"
+            size="compact"
+            :description="t('c5OpsNotify.audit.noChanges')"
+          />
+          <template v-else>
+            <h4>{{ t('pages.system.logShared.before') }}</h4>
+            <LogPayloadViewer :value="visibleSnapshots.before" />
+            <h4>{{ t('pages.system.logShared.after') }}</h4>
+            <LogPayloadViewer :value="visibleSnapshots.after" />
+          </template>
         </template>
       </ElDialog>
     </ElCard>
@@ -149,7 +165,7 @@
 <script setup lang="ts">
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtHttpMethodTag from '@/components/core/tables/art-http-method-tag/index.vue'
-  import { h, computed, ref, watch } from 'vue'
+  import { h, computed, ref, watch, type DirectiveBinding } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
@@ -164,7 +180,14 @@
   import { fetchDataAuditPage, fetchDataAuditDetail } from '@/api/system-manage'
   import { formatTableTime } from '@/utils/date'
   import { ElTag } from 'element-plus'
-  import { snapshotText, parseChanges } from './snapshots'
+  import {
+    buildDiffEntries,
+    filteredSnapshot,
+    formatBigIntSafeJson,
+    hasUnchangedSnapshots,
+    parseChanges,
+    snapshotText
+  } from './snapshots'
   import { createTwoFilesPatch } from 'diff'
   import { html as renderDiff } from 'diff2html'
   import DOMPurify from 'dompurify'
@@ -292,32 +315,84 @@
     }
   ])
 
-  const changes = computed(() => parseChanges(current.value?.changeContent))
+  const changedOnly = ref(false)
+  const entries = computed(() =>
+    buildDiffEntries(current.value?.beforeData, current.value?.afterData)
+  )
+  const fieldChanges = computed(() => {
+    const reported = parseChanges(current.value?.changeContent)
+    if (reported.length) {
+      const byKey = new Map(entries.value.map((entry) => [entry.key, entry.changed]))
+      return reported.map((row) => ({
+        ...row,
+        changed: byKey.get(row.label) ?? row.old !== row.new
+      }))
+    }
+    return entries.value.map((entry) => ({
+      label: entry.key,
+      old: entry.before,
+      new: entry.after,
+      changed: entry.changed
+    }))
+  })
+  const changes = computed(() =>
+    changedOnly.value ? fieldChanges.value.filter((field) => field.changed) : fieldChanges.value
+  )
+  const counts = computed(() => {
+    const fields = entries.value.length ? entries.value : fieldChanges.value
+    return { changed: fields.filter((field) => field.changed).length, total: fields.length }
+  })
+  const noChanges = computed(
+    () =>
+      changedOnly.value &&
+      hasUnchangedSnapshots(
+        current.value?.beforeData,
+        current.value?.afterData,
+        counts.value.changed
+      )
+  )
+  const visibleSnapshots = computed(() => {
+    const detail = current.value
+    if (changedOnly.value && entries.value.length) {
+      return {
+        before: filteredSnapshot(entries.value, 'before'),
+        after: filteredSnapshot(entries.value, 'after')
+      }
+    }
+    return {
+      before: formatBigIntSafeJson(detail?.beforeData),
+      after: formatBigIntSafeJson(detail?.afterData)
+    }
+  })
   const diffOpen = ref(false)
   watch(
     current,
     () => {
       diffOpen.value = false
+      changedOnly.value = false
     },
     { flush: 'sync' }
   )
-  const buildDiff = (before: string, after: string, lineByLine: boolean): string => {
+  function vSafeDiff(el: HTMLElement, binding: DirectiveBinding<DocumentFragment>) {
+    if (binding.value !== binding.oldValue) el.replaceChildren(binding.value.cloneNode(true))
+  }
+  const buildDiff = (before: string, after: string, lineByLine: boolean) => {
     const patch = createTwoFilesPatch('snapshot.json', 'snapshot.json', before, after, '', '')
     const html = renderDiff(patch, {
       drawFileList: false,
       matching: 'lines',
       outputFormat: lineByLine ? 'line-by-line' : 'side-by-side'
     })
-    return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
+    return DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, RETURN_DOM_FRAGMENT: true })
   }
 
   const hasBothSnapshots = (before?: string, after?: string): boolean =>
     Boolean(String(before || '').trim() && String(after || '').trim())
 
-  const diffHtmlStr = computed(() => {
+  const diffFragment = computed(() => {
     if (!diffOpen.value || !detailVisible.value || !current.value) return ''
-    const before = snapshotText(current.value.beforeData)
-    const after = snapshotText(current.value.afterData)
+    const before = snapshotText(visibleSnapshots.value.before)
+    const after = snapshotText(visibleSnapshots.value.after)
     if (before === null || after === null || (!before && !after)) return ''
     const lineByLine = narrow.value || !hasBothSnapshots(before, after)
     try {
@@ -454,6 +529,15 @@
     padding-left: 4px;
   }
 
+  .audit-diff-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 16px;
+  }
+
   .change-line {
     display: flex;
     flex-wrap: wrap;
@@ -532,43 +616,43 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* 暗黑模式 diff2html 完整深色覆盖：杜绝亮色 #fff / #dfd / 绿底绿字渗漏 */
+  /* 跟随当前主题的差异文本及行号配色。 */
   html.dark .diff-view {
-    --d2h-bg-color: #141720;
+    --d2h-bg-color: var(--el-bg-color);
     --d2h-border-color: rgb(255 255 255 / 8%);
-    --d2h-dim-color: #64748b;
+    --d2h-dim-color: var(--el-text-color-secondary);
     --d2h-line-border-color: rgb(255 255 255 / 8%);
-    --d2h-file-header-bg-color: #1b1f2b;
+    --d2h-file-header-bg-color: var(--el-fill-color-light);
     --d2h-file-header-border-color: rgb(255 255 255 / 8%);
-    --d2h-empty-placeholder-bg-color: #11141c;
+    --d2h-empty-placeholder-bg-color: var(--el-fill-color-darker);
     --d2h-empty-placeholder-border-color: rgb(255 255 255 / 6%);
-    --d2h-ins-bg-color: #0d2b22;
+    --d2h-ins-bg-color: var(--el-color-success-light-9);
     --d2h-ins-border-color: rgb(255 255 255 / 8%);
     --d2h-ins-highlight-bg-color: rgb(16 185 129 / 28%);
-    --d2h-ins-label-color: #a7f3d0;
-    --d2h-del-bg-color: #2f141a;
+    --d2h-ins-label-color: var(--el-color-success-light-3);
+    --d2h-del-bg-color: var(--el-color-danger-light-9);
     --d2h-del-border-color: rgb(255 255 255 / 8%);
     --d2h-del-highlight-bg-color: rgb(244 63 94 / 28%);
-    --d2h-del-label-color: #fecaca;
-    --d2h-change-del-color: #2f141a;
-    --d2h-change-ins-color: #0d2b22;
-    --d2h-info-bg-color: #1b1f2b;
+    --d2h-del-label-color: var(--el-color-danger-light-3);
+    --d2h-change-del-color: var(--el-color-danger-light-9);
+    --d2h-change-ins-color: var(--el-color-success-light-9);
+    --d2h-info-bg-color: var(--el-fill-color-light);
     --d2h-info-border-color: rgb(255 255 255 / 8%);
 
-    background: #141720;
+    background: var(--el-bg-color);
     border-color: rgb(255 255 255 / 8%);
   }
 
   html.dark .diff-view :deep(.d2h-wrapper),
   html.dark .diff-view :deep(.d2h-file-wrapper),
   html.dark .diff-view :deep(.d2h-diff-table) {
-    color: #cbd5e1;
-    background-color: #141720;
+    color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color);
     border-color: rgb(255 255 255 / 8%);
   }
 
   html.dark .diff-view :deep(.d2h-file-header) {
-    background-color: #1b1f2b;
+    background-color: var(--el-fill-color-light);
     border-bottom-color: rgb(255 255 255 / 8%);
   }
 
@@ -578,77 +662,77 @@
 
   html.dark .diff-view :deep(.d2h-cntx),
   html.dark .diff-view :deep(.d2h-diff-tbody tr) {
-    color: #cbd5e1;
-    background-color: #141720;
+    color: var(--el-text-color-primary);
+    background-color: var(--el-bg-color);
     border-color: rgb(255 255 255 / 8%);
   }
 
   html.dark .diff-view :deep(.d2h-code-linenumber),
   html.dark .diff-view :deep(.d2h-code-side-linenumber) {
-    color: #64748b;
-    background-color: #141720;
+    color: var(--el-text-color-secondary);
+    background-color: var(--el-bg-color);
     border-color: rgb(255 255 255 / 8%);
   }
 
   html.dark .diff-view :deep(.d2h-code-side-emptyplaceholder),
   html.dark .diff-view :deep(.d2h-emptyplaceholder) {
-    background-color: #11141c;
+    background-color: var(--el-fill-color-darker);
     border-color: rgb(255 255 255 / 6%);
   }
 
   html.dark .diff-view :deep(.d2h-info) {
-    color: #94a3b8;
-    background-color: #1b1f2b;
+    color: var(--el-text-color-regular);
+    background-color: var(--el-fill-color-light);
     border-color: rgb(255 255 255 / 8%);
   }
 
   html.dark .diff-view :deep(.d2h-ins),
   html.dark .diff-view :deep(.d2h-file-diff .d2h-ins.d2h-change) {
-    color: #a7f3d0;
-    background-color: #0d2b22;
+    color: var(--el-color-success-light-3);
+    background-color: var(--el-color-success-light-9);
     border-color: rgb(255 255 255 / 8%);
   }
 
   html.dark .diff-view :deep(.d2h-ins .d2h-code-line-ctn),
   html.dark .diff-view :deep(.d2h-ins .d2h-code-line-prefix) {
-    color: #a7f3d0;
+    color: var(--el-color-success-light-3);
   }
 
   html.dark .diff-view :deep(.d2h-code-linenumber.d2h-ins),
   html.dark .diff-view :deep(.d2h-code-side-linenumber.d2h-ins) {
-    color: #a7f3d0;
-    background-color: #166534;
+    color: var(--el-color-success-light-3);
+    background-color: var(--el-color-success-light-8);
     border-color: rgb(255 255 255 / 8%);
   }
 
   html.dark .diff-view :deep(.d2h-del),
   html.dark .diff-view :deep(.d2h-file-diff .d2h-del.d2h-change) {
-    color: #fecaca;
-    background-color: #2f141a;
+    color: var(--el-color-danger-light-3);
+    background-color: var(--el-color-danger-light-9);
     border-color: rgb(255 255 255 / 8%);
   }
 
   html.dark .diff-view :deep(.d2h-del .d2h-code-line-ctn),
   html.dark .diff-view :deep(.d2h-del .d2h-code-line-prefix) {
-    color: #fecaca;
+    color: var(--el-color-danger-light-3);
   }
 
   html.dark .diff-view :deep(.d2h-code-linenumber.d2h-del),
   html.dark .diff-view :deep(.d2h-code-side-linenumber.d2h-del) {
-    color: #fecaca;
-    background-color: #4c1d24;
+    color: var(--el-color-danger-light-3);
+    background-color: var(--el-color-danger-light-8);
     border-color: rgb(255 255 255 / 8%);
   }
 
   html.dark .diff-view :deep(.d2h-code-line ins),
   html.dark .diff-view :deep(.d2h-code-side-line ins) {
-    color: #d1fae5;
+    color: var(--el-text-color-primary);
     background-color: rgb(16 185 129 / 28%);
   }
 
   html.dark .diff-view :deep(.d2h-code-line del),
   html.dark .diff-view :deep(.d2h-code-side-line del) {
-    color: #ffe4e6;
+    color: var(--el-text-color-primary);
     background-color: rgb(244 63 94 / 28%);
   }
 

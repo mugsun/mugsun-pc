@@ -71,6 +71,18 @@ describe('可选模块与构建顺序', () => {
     expect(availableModules({ gisEnabled: false })).toMatchObject({ gis: false, track: false })
   })
 
+  it('关闭 GIS 时富文本指令的 DOMPurify 仍单独分包', async () => {
+    const { default: makeConfig } = await import('../../vite.config')
+    build.env.mockReturnValue({ VITE_ENABLE_GIS: 'false', VITE_BASE_URL: '/pc/' })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const output = makeConfig({ mode: 'test' }).build?.rollupOptions?.output
+    const chunk = Array.isArray(output) ? output[0]?.manualChunks : output?.manualChunks
+    if (typeof chunk !== 'function') throw new Error('Missing manualChunks')
+    const id = '/node_modules/dompurify/v1.js'
+    const graph = { getModuleIds: () => [id].values(), getModuleInfo: () => null }
+    expect(chunk(id, graph)).toBe('vendor-dompurify')
+  })
+
   it.each([
     [false, true, true, false],
     [false, false, true, false],

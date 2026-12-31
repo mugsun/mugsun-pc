@@ -30,6 +30,17 @@
           >
         </div>
       </div>
+      <ElAlert
+        v-if="latest"
+        class="last-check"
+        :type="latest.outcome.success ? 'success' : 'error'"
+        :closable="false"
+        :title="
+          t('c5AiRagOps.connection.last', { name: latest.name, status: statusText(latest.outcome) })
+        "
+      >
+        {{ diagnostic(latest.outcome) }}
+      </ElAlert>
       <ArtTable
         :loading="loading"
         :data="records"
@@ -42,12 +53,16 @@
     </ElCard>
     <ElDialog
       v-model="visible"
+      :before-close="beforeClose"
+      :show-close="!saving"
+      :close-on-press-escape="!saving"
       class="ai-datasource-dialog"
       :title="form.id ? $t('aiForm.editDatasource') : $t('aiForm.newDatasource')"
       width="min(600px, 94vw)"
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" label-width="auto" autocomplete="off">
+      <ElTag v-if="dirty" type="warning" class="dirty-tag">{{ t('c5AiRagOps.unsaved') }}</ElTag>
+      <ElForm :disabled="saving" ref="formRef" :model="form" label-width="auto" autocomplete="off">
         <ElFormItem :label="$t('aiForm.name')" prop="name" :rules="requiredRule($t('aiForm.name'))">
           <ElInput v-model="form.name" maxlength="64" :placeholder="$t('aiForm.phListName')" />
         </ElFormItem>
@@ -84,7 +99,7 @@
         <ElFormItem :label="$t('aiForm.remark')"><ElInput v-model="form.remark" /></ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="visible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="cancel">{{
           $t('aiForm.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
@@ -95,13 +110,15 @@
   </div>
 </template>
 <script setup lang="ts">
+  import { useConnectionOps } from './useConnectionOps'
+  import type { DatasourceRow } from './datasourceOps'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { FormInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { requiredRule } from '../shared/formRules'
   import type { ColumnOption } from '@/types/component'
   import { computed, h, onMounted, reactive, ref, nextTick } from 'vue'
-  import { ElButton, ElMessageBox, ElTag } from 'element-plus'
+  import { ElButton, ElTag } from 'element-plus'
   import {
     fetchAiDatasourcePage,
     fetchRemoveAiDatasource,
@@ -127,13 +144,34 @@
   const keyword = ref('')
   const searched = ref(false)
   const loading = ref(false)
-  const records = ref<any[]>([])
+  const records = ref<DatasourceRow[]>([])
   const pageNum = ref(1)
   const pageSize = ref(20)
   const total = ref(0)
   const visible = ref(false)
-  const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
+  const form = reactive<Partial<DatasourceRow> & { password?: string }>({})
+  const {
+    testingIds,
+    removingIds,
+    outcomes,
+    latest,
+    saving,
+    dirty,
+    confirming,
+    busy,
+    resetForm,
+    beforeClose,
+    clearOutcome,
+    runTest,
+    runRemove,
+    statusText,
+    diagnostic
+  } = useConnectionOps(form, ['name', 'dbType', 'jdbcUrl', 'username', 'password', 'remark'])
+  function cancel() {
+    void beforeClose(() => {
+      visible.value = false
+    })
+  }
   const pager = computed(() => ({
     current: pageNum.value,
     size: pageSize.value,
@@ -150,7 +188,7 @@
       label: t('aiDatasourceList.colType'),
       width: 132,
       showOverflowTooltip: false,
-      formatter: (row: any) => {
+      formatter: (row: DatasourceRow) => {
         const label = DB_LABEL_KEYS[row.dbType]
           ? t(DB_LABEL_KEYS[row.dbType])
           : TYPE_LABEL[row.dbType] || row.dbType || ''
@@ -178,11 +216,27 @@
       showOverflowTooltip: true
     },
     {
+      prop: 'connection',
+      label: t('c5AiRagOps.connection.title'),
+      minWidth: 188,
+      showOverflowTooltip: false,
+      formatter: (row: DatasourceRow) => {
+        const outcome = outcomes.get(row.id)
+        if (!outcome) return t('c5AiRagOps.connection.untested')
+        return h('div', { class: 'diagnostic' }, [
+          h(ElTag, { size: 'small', type: outcome.success ? 'success' : 'danger' }, () =>
+            statusText(outcome)
+          ),
+          h('span', diagnostic(outcome))
+        ])
+      }
+    },
+    {
       prop: 'operation',
       label: t('aiDatasourceList.colOps'),
       width: 244,
       fixed: 'right',
-      formatter: (row: any) =>
+      formatter: (row: DatasourceRow) =>
         h('div', { class: 'ops' }, [
           h(
             ElButton,
@@ -191,6 +245,7 @@
               link: true,
               type: 'primary',
               size: 'small',
+              disabled: busy(row.id),
               onClick: () => openEdit(row)
             },
             () => [
@@ -200,7 +255,14 @@
           ),
           h(
             ElButton,
-            { 'data-gate-action': 'query', link: true, size: 'small', onClick: () => test(row) },
+            {
+              'data-gate-action': 'query',
+              link: true,
+              size: 'small',
+              loading: testingIds.has(row.id),
+              disabled: busy(row.id),
+              onClick: () => test(row)
+            },
             () => [
               h(ArtSvgIcon, { icon: 'ri:flashlight-line', class: 'btn-icon' }),
               t('aiDatasourceList.test')
@@ -213,6 +275,8 @@
               link: true,
               type: 'danger',
               size: 'small',
+              loading: removingIds.has(row.id),
+              disabled: busy(row.id),
               onClick: () => remove(row)
             },
             () => [
@@ -242,7 +306,11 @@
         pageSize: pageSize.value,
         name: name || undefined
       })
-      records.value = res?.records ?? []
+      records.value = (res?.records ?? []).map((row) => ({
+        ...row,
+        name: row.name || String(row.id),
+        dbType: row.dbType ?? ''
+      }))
       total.value = res?.totalRow ?? res?.total ?? 0
     } finally {
       loading.value = false
@@ -256,19 +324,21 @@
     pageNum.value = p
     reload()
   }
-  function openEdit(row?: any) {
-    Object.keys(form).forEach((k) => delete form[k])
-    Object.assign(form, row ? { ...row, password: '' } : { dbType: 'postgresql' })
+  function openEdit(row?: DatasourceRow) {
+    if (saving.value || (row && busy(row.id))) return
+    resetForm(row ? { ...row, password: '' } : { dbType: 'postgresql' })
     visible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
   async function save() {
-    if (!(await formRef.value?.validate().catch(() => false))) return
+    if (saving.value || confirming.value) return
     saving.value = true
     try {
+      if (!(await formRef.value?.validate().catch(() => false))) return
       const payload = { ...form }
       if (!payload.password) delete payload.password
       await fetchSaveAiDatasource(payload)
+      clearOutcome(form.id)
       visible.value = false
       await reload()
     } catch {
@@ -277,32 +347,40 @@
       saving.value = false
     }
   }
-  async function test(row: any) {
-    try {
-      await fetchTestAiDatasource(row.id)
-    } catch {
-      /* 没连上时请求层会用服务器说明，不能再显示成成功 */
-    }
+  function test(row: DatasourceRow) {
+    return runTest(row, () => fetchTestAiDatasource(row.id))
   }
-  async function remove(row: any) {
-    try {
-      await ElMessageBox.confirm(
-        t('aiDatasourceList.removeConfirm', { name: row.name || t('aiDatasourceList.thisOne') }),
-        t('aiDatasourceList.confirm')
-      )
-    } catch {
-      return
-    }
-    try {
-      await fetchRemoveAiDatasource(row.id)
-      await reload()
-    } catch {
-      /* 失败提示由请求层展示 */
-    }
+  function remove(row: DatasourceRow) {
+    return runRemove(
+      row.id,
+      t('aiDatasourceList.removeConfirm', { name: row.name || t('aiDatasourceList.thisOne') }),
+      t('aiDatasourceList.confirm'),
+      () => fetchRemoveAiDatasource(row.id),
+      reload
+    )
   }
   onMounted(reload)
 </script>
 <style scoped>
+  .dirty-tag {
+    margin-bottom: 12px;
+  }
+
+  .last-check {
+    flex: none;
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  :deep(.diagnostic) {
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    overflow-wrap: anywhere;
+  }
+
   :deep(.ops) {
     display: flex;
     flex-wrap: nowrap;
@@ -312,5 +390,23 @@
 
   :deep(.ops .el-button + .el-button) {
     margin-left: 0;
+  }
+
+  @media (width <= 640px) {
+    .art-page-toolbar,
+    .art-page-toolbar__left {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .art-page-toolbar__left :deep(.el-input) {
+      max-width: 100%;
+    }
+
+    .art-page-toolbar :deep(.el-button) {
+      margin-left: 0;
+    }
   }
 </style>

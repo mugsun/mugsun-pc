@@ -35,7 +35,8 @@
             v-perm="'gis:scene:save'"
             size="small"
             type="primary"
-            @click="goNew"
+            :disabled="busy"
+            @click="switchScene()"
             ><ArtSvgIcon icon="ri:add-line" class="btn-icon" />{{
               $t('pages.gis.newScene')
             }}</ElButton
@@ -52,16 +53,36 @@
         </div>
         <ul v-else v-loading="loading" class="gis-list">
           <li
-            v-for="row in rows"
+            v-for="row in cards"
             :key="String(row.id)"
             class="gis-list-row gis-scene-row"
             :class="{ 'is-on': String(row.id) === selectedId }"
             @click="preview(row)"
           >
             <span class="gis-list-name" :title="row.name">{{ row.name }}</span>
-            <span class="gis-list-meta">{{ overlayHint(row) }}</span>
+            <div class="scene-summary">
+              <ElTag size="small" effect="plain">{{ row.mode }}</ElTag>
+              <span>{{ row.provider }}</span>
+              <span>{{ row.summary }}</span>
+            </div>
+            <div v-if="row.center" class="scene-summary">
+              <span>{{ row.center }}</span>
+              <ElButton
+                data-gate-action="special"
+                link
+                size="small"
+                @click.stop="copyCenter(row.center)"
+              >
+                {{ $t('c5GisDeep.scene.copyCenter') }}
+              </ElButton>
+            </div>
             <span class="gis-scene-ops">
-              <ElButton data-gate-action="edit" link type="primary" @click.stop="open(row)"
+              <ElButton
+                data-gate-action="edit"
+                link
+                type="primary"
+                :disabled="busy"
+                @click.stop="switchScene(row)"
                 ><ArtSvgIcon icon="ri:external-link-line" class="btn-icon" />{{
                   $t('pages.gis.openScene')
                 }}</ElButton
@@ -71,6 +92,7 @@
                 v-perm="'gis:scene:remove'"
                 link
                 type="danger"
+                :disabled="busy"
                 @click.stop="remove(row)"
               >
                 <ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
@@ -102,10 +124,20 @@
   import GisTileErrorHint from '../../components/GisTileErrorHint.vue'
   import GisCoach from '../../components/GisCoach.vue'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
+  import {
+    computed,
+    nextTick,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    ref
+  } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useRouter, onBeforeRouteLeave } from 'vue-router'
-  import { ElMessageBox } from 'element-plus'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { copyText } from '@/utils/clipboard'
+  import { sceneCenterText } from '../workspace/composables/coordinateFormat'
   import { fetchGisScenePage, fetchGisStatus, fetchRemoveGisScene, type GisScene } from '@/api/gis'
   import { useMapLifetime } from '@/gis/mapLifetime'
   import { bootLabMap, type LabMapBag } from '@/gis/labBoot'
@@ -130,22 +162,56 @@
   const lifetime = useMapLifetime()
   let bag: LabMapBag | undefined
 
-  const overlayHint = (row: GisScene): string => {
-    const spec = parseSceneJson(row.sceneJson)
-    const sketch = spec.layers[0]?.features.length ?? 0
-    const overlays = spec.overlayLayers?.length ?? 0
-    return t('pages.gis.sceneStat', { sketch, overlays })
+  const cards = computed(() =>
+    rows.value.map((row) => {
+      const spec = parseSceneJson(row.sceneJson)
+      const sketch = spec.layers.reduce((count, layer) => count + layer.features.length, 0)
+      const overlays = spec.overlayLayers?.length ?? 0
+      const in3d = spec.viewMode === '3d'
+      return {
+        ...row,
+        mode: t(in3d ? 'pages.gis.mode3d' : 'pages.gis.mode2d'),
+        provider:
+          typeof spec.baseMap.provider === 'string' ? spec.baseMap.provider.toUpperCase() : '',
+        summary: t('pages.gis.sceneStat', { sketch, overlays }),
+        center: sceneCenterText(row.sceneJson)
+      }
+    })
+  )
+
+  const copyCenter = async (text: string) => {
+    if (await copyText(text)) ElMessage.success(t('c5GisDeep.scene.copied'))
+    else ElMessage.error(t('common.copyFailed'))
   }
 
+  // 地图绘制会异步加载叠加层。串行执行，仅保留最后一次预览请求。
+  let painting = false
+  let pending: GisScene | undefined
   const preview = async (row: GisScene): Promise<void> => {
-    if (!bag || row.id == null) {
-      return
-    }
+    if (!bag || row.id == null) return
     selectedId.value = String(row.id)
-    await paintSceneOnMap(bag.map, bag.overlays, row, bag.provider)
+    pending = row
+    if (painting) return
+    painting = true
+    try {
+      while (pending && lifetime.alive()) {
+        const next = pending
+        pending = undefined
+        try {
+          await paintSceneOnMap(bag.map, bag.overlays, next, bag.provider)
+        } catch {
+          if (lifetime.alive() && !pending) ElMessage.error(t('common.session.loadFailed'))
+        }
+      }
+      if (lifetime.alive() && !selectedId.value) bag.overlays.clear()
+    } finally {
+      painting = false
+    }
   }
 
+  let listSeq = 0
   const load = async (): Promise<void> => {
+    const seq = ++listSeq
     loading.value = true
     try {
       const name = keyword.value.trim()
@@ -155,6 +221,7 @@
         pageSize,
         name: name || undefined
       })
+      if (seq !== listSeq || !lifetime.alive()) return
       rows.value = page?.records ?? []
       total.value = Number(page?.totalRow ?? page?.total ?? 0)
       const keep = rows.value.find((row) => String(row.id) === selectedId.value)
@@ -163,13 +230,14 @@
       } else if (rows.value[0]) {
         await preview(rows.value[0])
       } else {
+        pending = undefined
         selectedId.value = ''
         bag?.overlays.clear()
       }
     } catch {
       /* HTTP 拦截器已提示 */
     } finally {
-      loading.value = false
+      if (seq === listSeq) loading.value = false
     }
   }
 
@@ -183,38 +251,46 @@
     void load()
   }
 
-  const open = (row: GisScene): void => {
-    if (!row.id) {
-      return
+  const busy = ref(false)
+  const switchScene = async (row?: GisScene): Promise<void> => {
+    if (busy.value || (row && row.id == null)) return
+    busy.value = true
+    try {
+      await ElMessageBox.confirm(
+        t('c5GisDeep.scene.switch', { name: row?.name || t('pages.gis.newScene') }),
+        t('pages.gis.openScene'),
+        { type: 'warning', closeOnClickModal: false }
+      )
+      if (!lifetime.alive()) return
+      const query = row ? { sceneId: String(row.id) } : { newScene: '1' }
+      await router.push({ path: '/gis/workspace', query })
+    } catch {
+      // 取消后保留当前预览。
+    } finally {
+      busy.value = false
     }
-    router.push({ path: '/gis/workspace', query: { sceneId: String(row.id) } })
-  }
-
-  const goNew = (): void => {
-    router.push('/gis/workspace')
   }
 
   const remove = async (row: GisScene): Promise<void> => {
-    if (!row.id) {
-      return
-    }
+    if (row.id == null || busy.value) return
+    busy.value = true
     try {
       await ElMessageBox.confirm(
-        t('pages.gis.deleteSceneConfirm', { name: row.name }),
+        t('c5GisDeep.scene.remove', { name: row.name }),
         t('pages.gis.deleteScene'),
-        { type: 'warning' }
+        { type: 'warning', closeOnClickModal: false, confirmButtonText: t('pages.gis.featDelete') }
       )
-    } catch {
-      return
-    }
-    try {
+      if (!lifetime.alive()) return
       await fetchRemoveGisScene([row.id])
+      if (!lifetime.alive()) return
       if (rows.value.length === 1 && pageNum.value > 1) {
         pageNum.value -= 1
       }
       await load()
     } catch {
-      /* HTTP 拦截器已提示 */
+      // 已取消或请求层已提示。
+    } finally {
+      busy.value = false
     }
   }
 
@@ -268,6 +344,17 @@
 
   .gis-list-row .gis-list-name {
     flex: 1 1 100%;
+  }
+
+  .scene-summary {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-regular);
   }
 
   .gis-scene-ops {

@@ -46,6 +46,31 @@
           >
         </template>
       </ArtTableHeader>
+      <div class="menu-audit" data-testid="menu-perm-audit-bar">
+        <ElInput
+          v-model="quickSearch"
+          class="menu-quick-search"
+          clearable
+          :placeholder="t('c5RbacTenant.menu.search')"
+          :aria-label="t('c5RbacTenant.menu.search')"
+        />
+        <span role="status">{{ t('c5RbacTenant.menu.matches', { count: filtered.count }) }}</span>
+        <ElTag :type="audit.duplicates.size ? 'warning' : 'success'">
+          {{ t('c5RbacTenant.menu.duplicates', { count: audit.duplicates.size }) }}
+        </ElTag>
+        <ElTag :type="audit.missing.size ? 'warning' : 'success'">
+          {{ t('c5RbacTenant.menu.missing', { count: audit.missing.size }) }}
+        </ElTag>
+        <ElButton
+          v-if="audit.issues.size || auditOnly"
+          size="small"
+          data-gate-action="toggle"
+          :aria-pressed="auditOnly"
+          :type="auditOnly ? 'warning' : 'default'"
+          @click="toggleAuditOnly"
+          >{{ t('c5RbacTenant.menu.only') }}</ElButton
+        >
+      </div>
 
       <!-- 树表为自由增长内容：art-table-card 卡片体是 height:100%+overflow:hidden 裁剪，
            内部须自备滚动，否则矮视口下深层节点被切断且不可达（同 track/user 修法） -->
@@ -53,7 +78,7 @@
         <ElTable
           ref="tableRef"
           :key="tableKey"
-          :data="treeData"
+          :data="visibleTree"
           height="100%"
           row-key="id"
           :default-expand-all="expandAll"
@@ -98,7 +123,17 @@
             min-width="200"
             class-name="font-mono-code"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              {{ permissionCode(row) }}
+              <ElTag v-if="audit.duplicateIds.has(String(row.id))" size="small" type="warning">
+                {{ t('c5RbacTenant.menu.duplicate') }}
+              </ElTag>
+              <ElTag v-else-if="audit.missing.has(String(row.id))" size="small" type="danger">
+                {{ t('c5RbacTenant.menu.empty') }}
+              </ElTag>
+            </template>
+          </ElTableColumn>
           <ElTableColumn
             prop="sort"
             :label="$t('pages.system.menu.fields.sort')"
@@ -196,7 +231,8 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, onMounted } from 'vue'
+  import { computed, ref, onMounted, watch } from 'vue'
+  import { auditPermissions, filterMenuTree, permissionCode } from './modules/menuWorkbenchUtils'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -262,8 +298,37 @@
   const loading = ref(true)
   const selectedRows = ref<any[]>([])
   const filtering = ref(false)
+  const quickSearch = ref('')
+  const auditOnly = ref(false)
+  const toggleAuditOnly = () => {
+    auditOnly.value = !auditOnly.value
+  }
+  const audit = computed(() => auditPermissions(fullTreeData.value))
+  const filtered = computed(() =>
+    filterMenuTree(
+      treeData.value,
+      quickSearch.value,
+      auditOnly.value ? audit.value.issues : undefined
+    )
+  )
+  const visibleTree = computed(() =>
+    quickSearch.value.trim() || auditOnly.value ? filtered.value.nodes : treeData.value
+  )
+  watch([quickSearch, auditOnly], () => {
+    selectedRows.value = []
+    if (quickSearch.value.trim() || auditOnly.value) expandAll.value = true
+    tableKey.value++
+  })
+  watch(
+    () => audit.value.issues.size,
+    (size) => {
+      if (!size) auditOnly.value = false
+    }
+  )
   const emptyText = computed(() =>
-    filtering.value ? t('pages.system.menu.emptySearch') : t('pages.system.menu.emptyList')
+    filtering.value || quickSearch.value.trim() || auditOnly.value
+      ? t('pages.system.menu.emptySearch')
+      : t('pages.system.menu.emptyList')
   )
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
@@ -306,6 +371,8 @@
   }
 
   const handleResetSearch = (): void => {
+    quickSearch.value = ''
+    auditOnly.value = false
     filtering.value = false
     searchForm.value = { menuName: '', isHide: undefined }
     loadData()
@@ -394,5 +461,21 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+  }
+
+  .menu-audit {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding-block: 6px 12px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .menu-quick-search {
+    flex: 1 1 240px;
+    min-width: 0;
+    max-width: 400px;
   }
 </style>

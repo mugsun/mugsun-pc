@@ -162,6 +162,26 @@
             </div>
           </div>
         </ElFormItem>
+        <section v-if="form.id" class="package-impact" data-testid="tpkg-impact-preview">
+          <ElAlert
+            v-if="impact.removed.length"
+            :title="t('c5RbacTenant.pkg.risk')"
+            type="warning"
+            show-icon
+            :closable="false"
+          />
+          <div v-for="side in impactSides" :key="side" class="impact-line">
+            <strong>{{ t('c5RbacTenant.pkg.' + side) }} {{ impact[side].length }}</strong>
+            <ElTag
+              v-for="item in impact[side]"
+              :key="item.key"
+              :title="item.key"
+              :type="side === 'added' ? 'success' : 'danger'"
+              size="small"
+              >{{ item.label }}</ElTag
+            >
+          </div>
+        </section>
         <ElFormItem :label="$t('pages.system.tenantPackage.remark')" prop="remark">
           <ElInput
             v-model="form.remark"
@@ -198,6 +218,7 @@
   import { onBeforeRouteLeave } from 'vue-router'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
+  import { packageImpact } from '../tenant/modules/tenantHealthUtils'
   import ArtSearchBar from '@/components/core/forms/art-search-bar/index.vue'
   import {
     fetchTenantPackagePage,
@@ -268,6 +289,11 @@
   const treeFilter = ref('')
   const allExpanded = ref(true)
   const checkedMenuKeys = ref<string[]>([])
+  const initialKeys = ref<string[]>([])
+  const impactSides = ['added', 'removed'] as const
+  const impact = computed(() =>
+    packageImpact(initialKeys.value, checkedMenuKeys.value, menuTree.value)
+  )
   const checkedMenuCount = computed(() => checkedMenuKeys.value.length)
 
   const selectedMenuCountText = computed(() =>
@@ -438,6 +464,7 @@
     Object.assign(form, { id: null, name: '', status: 1, remark: '' })
     treeFilter.value = ''
     allExpanded.value = true
+    initialKeys.value = []
     checkedMenuKeys.value = []
     dialogVisible.value = true
     nextTick(() => {
@@ -452,7 +479,12 @@
     treeFilter.value = ''
     allExpanded.value = true
     dialogVisible.value = true
-    const keys = (row.menuKeys || '').split(',').filter(Boolean)
+    const keys = String(row.menuKeys || '')
+      .split(',')
+      .map((key) => key.trim())
+      .filter(Boolean)
+    initialKeys.value = keys
+    checkedMenuKeys.value = [...keys]
     nextTick(() => {
       treeRef.value?.setCheckedKeys(keys)
       syncCheckedMenuCount()
@@ -461,14 +493,40 @@
   }
 
   const submit = async (): Promise<void> => {
-    if (!formRef.value) return
-    const valid = await formRef.value.validate().catch(() => false)
-    if (!valid) return
+    if (!formRef.value || !treeRef.value || dialogSaving.value) return
     dialogSaving.value = true
     try {
+      const valid = await formRef.value.validate().catch(() => false)
+      if (!valid) return
       // 仅收集叶子（勾选）节点名作为菜单标识
       const keys: string[] = treeRef.value?.getCheckedKeys(true) ?? []
-      await fetchSubmitTenantPackage({ ...form, menuKeys: keys.join(',') })
+      const payload = { ...form, id: form.id, menuKeys: keys.join(',') }
+      const delta = packageImpact(initialKeys.value, keys, menuTree.value)
+      if (form.id && delta.removed.length) {
+        const details = impactSides.map((side) => {
+          const names = delta[side].map(({ label, key }) =>
+            label === key ? key : label + ' (' + key + ')'
+          )
+          return (
+            t('c5RbacTenant.pkg.' + side) + ' ' + names.length + ' · ' + (names.join(', ') || '—')
+          )
+        })
+        try {
+          await ElMessageBox.confirm(
+            [form.name, ...details, t('c5RbacTenant.pkg.risk')].join(' — '),
+            t('c5RbacTenant.review'),
+            {
+              type: 'warning',
+              confirmButtonText: t('common.confirm'),
+              cancelButtonText: t('common.cancel')
+            }
+          )
+        } catch {
+          return
+        }
+        if (!dialogVisible.value || payload.id !== form.id) return
+      }
+      await fetchSubmitTenantPackage(payload)
       ElMessage.success(t('pages.system.tenantPackage.msgSaved'))
       dialogVisible.value = false
       await (form.id ? refreshUpdate() : refreshCreate())
@@ -561,6 +619,31 @@
   .tpkg-tree-body {
     max-height: 312px;
     padding-bottom: 14px;
+  }
+
+  .package-impact {
+    padding: 8px 12px;
+    margin-bottom: 16px;
+    background: var(--el-fill-color-lighter);
+    border-radius: var(--el-border-radius-base);
+  }
+
+  .impact-line :deep(.el-tag) {
+    max-width: 100%;
+    height: auto;
+    min-height: 20px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .impact-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 112px;
+    margin-block: 6px;
+    overflow: auto;
   }
 </style>
 

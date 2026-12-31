@@ -41,11 +41,13 @@ describe('内网 HTTP 部署下没有 crypto.randomUUID', () => {
   it('对话面板和抽屉里的请求编号用 newTraceId，不再调 randomUUID', () => {
     for (const file of [
       'modules/ai/views/assistant/ChatPanel.vue',
-      'modules/ai/views/assistant/drawer/AiDrawerChat.vue'
+      'modules/ai/views/assistant/drawer/AiDrawerChat.vue',
+      'modules/track/views/app/composables/sdkSnippets.ts'
     ]) {
       const source = read(file)
       expect(source).not.toContain('randomUUID')
-      expect(source.match(/requestId\.value = newTraceId\(\)/g)).toHaveLength(2)
+      if (file.includes('sdkSnippets')) expect(source).not.toContain('Math.random')
+      else expect(source.match(/requestId\.value = newTraceId\(\)/g)).toHaveLength(2)
     }
     expect(read('src/utils/open-api-sign.ts')).not.toContain('randomUUID')
   })

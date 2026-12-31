@@ -3,11 +3,19 @@
 <!-- 写法同 ElementPlus 官方文档组件，把属性写在 props 里面就可以了 -->
 <template>
   <section class="art-form">
+    <div
+      :id="announcementId"
+      class="sr-only"
+      role="alert"
+      aria-live="assertive"
+      aria-atomic="true"
+      >{{ announcement }}</div
+    >
     <ElForm
       ref="formRef"
       :model="modelValue"
       :label-position="labelPosition"
-      :scroll-to-error="scrollToError"
+      :scroll-to-error="false"
       v-bind="{ ...$attrs }"
     >
       <ElRow class="flex flex-wrap" :gutter="gutter">
@@ -22,6 +30,7 @@
         >
           <ElFormItem
             :prop="item.key"
+            :data-form-field="item.key"
             :label-width="item.label ? item.labelWidth || labelWidth : undefined"
           >
             <template #label v-if="item.label">
@@ -31,8 +40,8 @@
             <slot :name="item.key" :item="item" :modelValue="modelValue">
               <component
                 :is="getComponent(item)"
-                :model-value="getFieldValue(item.key)"
-                @update:model-value="setFieldValue(item.key, $event)"
+                :model-value="getFieldValue(modelValue, item.key)"
+                @update:model-value="setFieldValue(modelValue, item.key, $event)"
                 v-bind="getProps(item)"
               >
                 <!-- 下拉选择 -->
@@ -80,11 +89,18 @@
         >
           <div class="action-buttons-wrapper" :style="actionButtonsStyle">
             <div class="form-buttons">
-              <ElButton v-if="showReset" class="reset-button" @click="handleReset" v-ripple>
+              <ElButton
+                v-if="showReset"
+                data-gate-action="query"
+                class="reset-button"
+                @click="handleReset"
+                v-ripple
+              >
                 {{ t('table.form.reset') }}
               </ElButton>
               <ElButton
                 v-if="showSubmit"
+                data-gate-action="query"
                 type="primary"
                 class="submit-button"
                 @click="handleSubmit"
@@ -104,7 +120,7 @@
 <script setup lang="ts">
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { type Component } from 'vue'
+  import { type Component, type VNodeChild } from 'vue'
   import {
     ElCascader,
     ElCheckbox,
@@ -125,6 +141,13 @@
   } from 'element-plus'
   import { calculateResponsiveSpan, type ResponsiveBreakpoint } from '@/utils/form/responsive'
   import { cloneFormValue } from '@/utils/form/deepClone'
+  import {
+    getFieldValue,
+    setFieldValue,
+    sanitizeOutputValue,
+    type SanitizeOutputOptions
+  } from './formValueUtils'
+  import { useFormValidationFocus } from './useFormValidationFocus'
 
   defineOptions({ name: 'ArtForm' })
 
@@ -172,11 +195,11 @@
     /** 表单项占据的列宽，基于24格栅格系统 */
     span?: number
     /** 选项数据，用于 select、checkbox-group、radio-group 等 */
-    options?: Record<string, any>
+    options?: Record<string, unknown>
     /** 传递给表单项组件的属性 */
-    props?: Record<string, any>
+    props?: Record<string, unknown>
     /** 表单项的插槽配置 */
-    slots?: Record<string, (() => any) | undefined>
+    slots?: Record<string, (() => VNodeChild) | undefined>
     /** 表单项的占位符文本 */
     placeholder?: string
     /** 更多属性配置请参考 ElementPlus 官方文档 */
@@ -208,21 +231,6 @@
     sanitizeOutput?: Partial<SanitizeOutputOptions>
   }
 
-  interface SanitizeOutputOptions {
-    /** 移除空字符串 */
-    removeEmptyString: boolean
-    /** 移除空数组 */
-    removeEmptyArray: boolean
-    /** 移除清洗后为空的对象 */
-    removeEmptyObject: boolean
-    /** 移除空富文本占位内容，如 <p><br></p> */
-    removeEmptyRichText: boolean
-    /** 保留数字 0 这类有效值 */
-    keepZero: boolean
-    /** 保留 false 这类有效值 */
-    keepFalse: boolean
-  }
-
   const props = withDefaults(defineProps<FormProps>(), {
     items: () => [],
     span: 6,
@@ -239,20 +247,17 @@
 
   interface FormEmits {
     reset: []
-    submit: [Record<string, any>]
+    submit: [Record<string, unknown>]
   }
 
   const emit = defineEmits<FormEmits>()
 
-  const modelValue = defineModel<Record<string, any>>({ default: () => ({}) })
-  const initialModelValue = ref<Record<string, any>>({})
+  const modelValue = defineModel<Record<string, unknown>>({ default: () => ({}) })
+  let initialModelValue = cloneFormValue(modelValue.value)
 
-  // 保存组件初始化时的表单快照，用于 reset 时恢复默认值。
-  const cloneModelValue = (value: Record<string, any> | undefined) => {
-    return value ? cloneFormValue(value) : {}
+  function setInitialBaseline(nextValue: Record<string, unknown> = modelValue.value) {
+    initialModelValue = cloneFormValue(nextValue)
   }
-
-  initialModelValue.value = cloneModelValue(modelValue.value)
 
   const rootProps = ['label', 'labelWidth', 'key', 'type', 'hidden', 'span', 'slots']
   // 输出时的清洗策略默认偏“接口友好”，但允许按业务覆盖。
@@ -266,158 +271,27 @@
     ...props.sanitizeOutput
   }))
 
-  const PATH_NUMBER_RE = /^\d+$/
-
-  // 兼容 a.b、a.0.b 这类路径写法，数字段会被当作数组索引处理。
-  const parsePath = (path: string) => {
-    return path
-      .split('.')
-      .filter(Boolean)
-      .map((segment) => (PATH_NUMBER_RE.test(segment) ? Number(segment) : segment))
+  function getSanitizedOutput() {
+    return (sanitizeOutputValue(modelValue.value, sanitizeOutputOptions.value) ?? {}) as Record<
+      string,
+      unknown
+    >
   }
 
-  const getFieldValue = (path: string) => {
-    return parsePath(path).reduce<any>((currentValue, segment) => {
-      if (currentValue == null) return undefined
-      return currentValue[segment]
-    }, modelValue.value)
+  type FieldProps = Record<string, unknown> & {
+    options?: Array<{ value: string | number; label?: string; disabled?: boolean }>
   }
 
-  // 清空字段时只删除路径的最后一段，避免误删同级数据。
-  const deleteFieldValue = (path: string) => {
-    const segments = parsePath(path)
-    if (!segments.length) return
-
-    const lastSegment = segments.pop()
-    const parent = segments.reduce<any>((currentValue, segment) => {
-      if (currentValue == null) return undefined
-      return currentValue[segment]
-    }, modelValue.value)
-
-    if (parent != null && lastSegment !== undefined) {
-      delete parent[lastSegment]
-    }
-  }
-
-  // 表单清空输入时不保留空字符串，同时按路径自动补齐中间对象或数组。
-  const setFieldValue = (path: string, value: unknown) => {
-    const normalizedValue = value === '' ? undefined : value
-    const segments = parsePath(path)
-
-    if (!segments.length) return
-
-    if (normalizedValue === undefined) {
-      deleteFieldValue(path)
-      return
-    }
-
-    let currentValue: any = modelValue.value
-
-    segments.forEach((segment, index) => {
-      const isLast = index === segments.length - 1
-
-      if (isLast) {
-        currentValue[segment] = normalizedValue
-        return
-      }
-
-      const nextSegment = segments[index + 1]
-      const nextContainer = typeof nextSegment === 'number' ? [] : {}
-
-      if (
-        currentValue[segment] === null ||
-        currentValue[segment] === undefined ||
-        typeof currentValue[segment] !== 'object'
-      ) {
-        currentValue[segment] = nextContainer
-      }
-
-      currentValue = currentValue[segment]
-    })
-  }
-
-  const isRichTextEmpty = (value: string) => {
-    if (/<(img|video|audio|iframe|embed|object)\b/i.test(value)) {
-      return false
-    }
-
-    // 去掉编辑器常见占位标签后再判断是否还有实际内容。
-    return (
-      value
-        .replace(/&nbsp;/gi, '')
-        .replace(/<br\s*\/?>/gi, '')
-        .replace(/<[^>]*>/g, '')
-        .trim() === ''
-    )
-  }
-
-  // 提交时按配置清洗空值，但保留 0 和 false 这类有效值。
-  const sanitizeOutputValue = (value: unknown): unknown => {
-    const options = sanitizeOutputOptions.value
-
-    if (Array.isArray(value)) {
-      const sanitizedArray = value
-        .map((item) => sanitizeOutputValue(item))
-        .filter((item) => item !== undefined)
-      return sanitizedArray.length === 0 && options.removeEmptyArray ? undefined : sanitizedArray
-    }
-
-    if (value instanceof Date) {
-      return new Date(value.getTime())
-    }
-
-    if (value && typeof value === 'object') {
-      const rawValue = toRaw(value)
-      const sanitizedObject = Object.entries(rawValue).reduce<Record<string, unknown>>(
-        (accumulator, [key, item]) => {
-          const sanitizedItem = sanitizeOutputValue(item)
-          if (sanitizedItem !== undefined) {
-            accumulator[key] = sanitizedItem
-          }
-          return accumulator
-        },
-        {}
-      )
-      return Object.keys(sanitizedObject).length === 0 && options.removeEmptyObject
-        ? undefined
-        : sanitizedObject
-    }
-
-    if (typeof value === 'string') {
-      if (options.removeEmptyString && value.trim() === '') {
-        return undefined
-      }
-      if (options.removeEmptyRichText && isRichTextEmpty(value)) {
-        return undefined
-      }
-      return value
-    }
-
-    if (value === 0) {
-      return options.keepZero ? value : undefined
-    }
-
-    if (value === false) {
-      return options.keepFalse ? value : undefined
-    }
-
-    return value ?? undefined
-  }
-
-  const getSanitizedOutput = () => {
-    return (sanitizeOutputValue(cloneModelValue(modelValue.value)) || {}) as Record<string, any>
-  }
-
-  const getProps = (item: FormItem) => {
-    if (item.props) return item.props
-    const props = { ...item }
-    rootProps.forEach((key) => delete (props as Record<string, any>)[key])
-    return props
+  const getProps = (item: FormItem): FieldProps => {
+    if (item.props) return item.props as FieldProps
+    const fieldProps: Record<string, unknown> = { ...item }
+    rootProps.forEach((key) => delete fieldProps[key])
+    return fieldProps as FieldProps
   }
 
   const getSlots = (item: FormItem) => {
     if (!item.slots) return {}
-    const validSlots: Record<string, () => any> = {}
+    const validSlots: Record<string, () => VNodeChild> = {}
     Object.entries(item.slots).forEach(([key, slotFn]) => {
       if (slotFn) {
         validSlots[key] = slotFn
@@ -460,18 +334,17 @@
         : 'flex-end'
   }))
 
-  /**
-   * 处理重置事件
-   */
+  const { span, gutter, labelPosition, labelWidth, scrollToError } = toRefs(props)
+  const { announcementId, announcement, validate, scrollToFirstError, clearValidation } =
+    useFormValidationFocus(formInstance, scrollToError)
+
   const handleReset = () => {
-    formInstance.value?.resetFields()
-
-    // 恢复初始表单值，保留默认值而不是简单清空。
-    Object.keys(modelValue.value).forEach((key) => {
-      delete modelValue.value[key]
-    })
-    Object.assign(modelValue.value, cloneModelValue(initialModelValue.value))
-
+    const restored = cloneFormValue(initialModelValue)
+    for (const key of Object.keys(modelValue.value)) {
+      if (!Object.hasOwn(restored, key)) delete modelValue.value[key]
+    }
+    Object.assign(modelValue.value, restored)
+    clearValidation()
     emit('reset')
   }
 
@@ -485,14 +358,12 @@
 
   defineExpose({
     ref: formInstance,
-    validate: (...args: any[]) => formInstance.value?.validate(...args),
+    validate,
     reset: handleReset,
-    // 允许外部在不触发提交事件时主动获取清洗后的输出。
-    getOutput: getSanitizedOutput
+    getOutput: getSanitizedOutput,
+    scrollToFirstError,
+    setInitialBaseline
   })
-
-  // 解构 props 以便在模板中直接使用
-  const { span, gutter, labelPosition, labelWidth, scrollToError } = toRefs(props)
 </script>
 
 <style lang="scss" scoped>

@@ -7,6 +7,7 @@
     <div class="track-toolbar">
       <ElSelect
         v-model="appKey"
+        @change="steps = ''"
         :loading="appsLoading"
         :placeholder="$t('pages.track.shared.appPlaceholder')"
         class="track-app-select"
@@ -35,6 +36,9 @@
           $t('pages.track.shared.refresh')
         }}</ElButton
       >
+      <ElButton data-gate-action="query" :disabled="!appKey" @click="copyShareLink">
+        <ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ t('c5TrackDeep.share.action') }}
+      </ElButton>
     </div>
     <p class="track-journey-hint">{{ $t('pages.track.journey.hint') }}</p>
 
@@ -89,6 +93,17 @@
             <span class="track-journey-path-side">
               <span v-if="overallText" class="track-journey-overall">{{ overallText }}</span>
               <ElButton
+                data-gate-action="query"
+                type="primary"
+                link
+                :disabled="selected.length === 0"
+                @click="setStart(selected[selected.length - 1])"
+              >
+                <ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
+                  t('c5TrackDeep.journey.setStart')
+                }}
+              </ElButton>
+              <ElButton
                 data-gate-action="edit"
                 link
                 type="primary"
@@ -114,6 +129,19 @@
             <header class="track-journey-column-head">
               <div class="track-journey-column-title">{{ columnTitle(ci) }}</div>
               <div class="track-journey-column-sub">{{ columnSub(col, ci) }}</div>
+              <div
+                v-if="ci > 0 && losses[ci]"
+                class="journey-loss"
+                :style="{ borderColor: losses[ci]?.color }"
+                :title="t('c5TrackDeep.journey.lossHint')"
+              >
+                {{
+                  t('c5TrackDeep.journey.loss', {
+                    rate: formatJourneyShare(losses[ci]?.percent ?? 0)
+                  })
+                }}
+                · {{ t('c5TrackDeep.journey.' + losses[ci]?.severity) }}
+              </div>
             </header>
             <div v-loading="col.loading" class="track-journey-list">
               <div v-if="col.error && !col.loading" class="track-journey-state">
@@ -188,6 +216,7 @@
                 :key="row.kind"
                 class="track-journey-row"
                 :class="`is-${row.kind}`"
+                :style="row.kind === 'ended' ? { color: losses[ci]?.color } : undefined"
                 :title="totalTip(row)"
               >
                 <span class="track-journey-row-main">
@@ -196,7 +225,13 @@
                   <span class="track-journey-row-pct">{{ formatJourneyShare(row.pct) }}</span>
                 </span>
                 <span class="track-journey-row-bar">
-                  <span class="track-journey-row-fill" :style="{ width: `${row.pct}%` }" />
+                  <span
+                    class="track-journey-row-fill"
+                    :style="{
+                      width: row.pct + '%',
+                      backgroundColor: row.kind === 'ended' ? losses[ci]?.color : undefined
+                    }"
+                  />
                 </span>
               </div>
             </div>
@@ -208,11 +243,18 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackUrlState } from '../shared/useTrackUrlState'
+  import {
+    journeyDropOff,
+    parseJourneySteps,
+    rewindJourney,
+    setJourneyStart
+  } from './journeyHelpers'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { fetchTrackJourney } from '@/api/track'
   import { useI18n } from 'vue-i18n'
-  import { useTrackApp } from '@/views/track/shared/useTrackApp'
+  import { useActiveWatch, useTrackApp } from '@/views/track/shared/useTrackApp'
   import { isNetworkError } from '@/utils/http/error'
   import { ElButton, ElOption, ElRadioButton, ElRadioGroup, ElResult, ElSelect } from 'element-plus'
   import {
@@ -241,6 +283,15 @@
 
   /** 起点方式：any 会话里到过起点页面就算；entry 只看第一个页面就是起点页面的会话 */
   const startMode = ref<TrackJourneyStart>('any')
+  const steps = ref('')
+  const { copyShareLink, revision } = useTrackUrlState(
+    { appKey, days, start: startMode, steps },
+    {
+      defaults: { start: 'any', steps: '' },
+      allowed: { start: ['any', 'entry'], days: [1, 7, 14, 30] },
+      validate: { steps: (raw) => parseJourneySteps(raw).length > 0 }
+    }
+  )
 
   // ===== 列 =====
   interface JourneyColumn {
@@ -278,6 +329,11 @@
     return list.length > 0 ? list[list.length - 1].prefix : []
   })
   const reloading = computed(() => columns.value.some((c) => c.loading))
+  const losses = computed(() =>
+    columns.value.map(({ result }) =>
+      result ? journeyDropOff(result.ended, journeyBase(result)) : null
+    )
+  )
 
   const loadColumn = async (col: JourneyColumn): Promise<void> => {
     if (!appKey.value) return
@@ -309,10 +365,19 @@
     }
   }
 
-  /** 换了应用：已选的路径作废，从选起点重新开始 */
-  const resetAll = (): void => {
-    columns.value = appKey.value ? [newColumn([])] : []
-    if (columns.value.length > 0) void loadColumn(columns.value[0])
+  function restorePath() {
+    const pages = parseJourneySteps(steps.value)
+    columns.value = appKey.value
+      ? Array.from({ length: pages.length + 1 }, (_, i) => newColumn(pages.slice(0, i)))
+      : []
+    reloadAll()
+    if (pages.length) void scrollToEnd()
+  }
+
+  function setStart(page: string) {
+    steps.value = encodeJourneySteps(setJourneyStart(page)) ?? ''
+    if (startMode.value !== 'any') startMode.value = 'any'
+    else restorePath()
   }
 
   /** 换了天数或起点方式、点了刷新：路径留着，每一列按新条件重查 */
@@ -337,13 +402,19 @@
     const col = columns.value[ci]
     if (!col || ci >= JOURNEY_STEPS_MAX || selected.value[ci] === page) return
     columns.value = [...columns.value.slice(0, ci + 1), newColumn([...col.prefix, page])]
+    steps.value = encodeJourneySteps(selected.value) ?? ''
     void loadColumn(columns.value[ci + 1])
     void scrollToEnd()
   }
 
   /** 只保留前 n 步（n=0 就是清空） */
   const keepSteps = (n: number): void => {
-    columns.value = columns.value.slice(0, n + 1)
+    const prefix = rewindJourney(selected.value, n)
+    steps.value = encodeJourneySteps(prefix) ?? ''
+    columns.value = columns.value.slice(0, prefix.length + 1)
+    const tail = columns.value[prefix.length]
+    if (tail) void loadColumn(tail)
+    void scrollToEnd()
   }
 
   const showMore = (col: JourneyColumn): void => {
@@ -401,45 +472,8 @@
       : t('pages.track.journey.loadFailed')
   }
 
-  // keepAlive 失活保护：在其他埋点页切换共享 days/appKey 时不发后台无效请求，切回再同步
-  const pageActive = ref(true)
-  let pendingReset = false
-  let pendingReload = false
-
-  onActivated(() => {
-    pageActive.value = true
-    if (pendingReset) {
-      pendingReset = false
-      pendingReload = false
-      resetAll()
-    } else if (pendingReload) {
-      pendingReload = false
-      reloadAll()
-    }
-  })
-
-  onDeactivated(() => {
-    pageActive.value = false
-  })
-
-  watch(
-    appKey,
-    () => {
-      if (!pageActive.value) {
-        pendingReset = true
-        return
-      }
-      resetAll()
-    },
-    { immediate: true }
-  )
-  watch([days, startMode], () => {
-    if (!pageActive.value) {
-      pendingReload = true
-      return
-    }
-    reloadAll()
-  })
+  // Restore the complete prefix when opening a deep link or returning to a cached page.
+  useActiveWatch([appKey, days, startMode, revision], restorePath, { immediate: true })
 </script>
 
 <style lang="scss" scoped>
@@ -511,9 +545,10 @@
         --el-component-custom-height: 28px;
 
         display: inline-flex;
-        flex-shrink: 0;
+        flex-wrap: wrap;
         gap: 12px;
         align-items: center;
+        max-width: 100%;
         min-height: 28px;
       }
     }
@@ -620,6 +655,16 @@
 
       @media (width <= 640px) {
         flex: 0 0 100%;
+      }
+
+      .journey-loss {
+        padding-inline-start: 8px;
+        margin-top: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.6;
+        color: var(--el-text-color-primary);
+        border-inline-start: 4px solid;
       }
 
       .track-journey-column-head {

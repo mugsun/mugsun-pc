@@ -86,6 +86,23 @@
           style="width: 100%"
         />
       </ElFormItem>
+      <ElAlert
+        v-if="props.type === 'edit' && canEdit && scopeDiff.changed"
+        data-testid="role-scope-review"
+        :type="scopeDiff.highRisk ? 'warning' : 'info'"
+        :closable="false"
+        :title="scopeLabel(scopeDiff.from) + ' → ' + scopeLabel(scopeDiff.to)"
+        show-icon
+      >
+        {{
+          t('c5RbacTenant.role.departments', {
+            added: scopeDiff.added.length,
+            removed: scopeDiff.removed.length
+          })
+        }}
+        <div v-if="scopeDiff.expandedToAll">{{ t('c5RbacTenant.role.allRisk') }}</div>
+        <div v-if="scopeDiff.removed.length">{{ t('c5RbacTenant.role.deptRisk') }}</div>
+      </ElAlert>
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
@@ -109,6 +126,7 @@
   import { computed, watch, ref, reactive, nextTick, onDeactivated } from 'vue'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
   import { useGrantReview } from './role-permission-dialog.vue'
+  import { diffDataScope } from './roleGrantDiff'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
   import { fetchDeptOptions } from '@/api/system-manage'
@@ -201,6 +219,17 @@
   }))
 
   const needsDepartments = computed(() => originallyCustom.value || formData.dataScope === 5)
+  const scopeKeys = ['', 'all', 'dept', 'deptAndChildren', 'self', 'custom']
+  const scopeLabel = (value: number) => t('pages.system.role.scope.' + scopeKeys[value])
+  const scopeDiff = computed(() =>
+    diffDataScope(
+      {
+        dataScope: typeof props.roleData?.dataScope === 'number' ? props.roleData.dataScope : 1,
+        deptIds: departments.data.value?.ids
+      },
+      formData
+    )
+  )
   const deptLoading = computed(
     () => needsDepartments.value && departments.status.value === 'loading'
   )

@@ -10,6 +10,9 @@
           <span class="monitor-title">{{ $t('pages.system.monitor.title') }}</span>
         </div>
         <div class="art-page-toolbar__right">
+          <ElButton data-gate-action="toggle" :aria-pressed="paused" @click="togglePause">
+            {{ t(paused ? 'c5OpsNotify.monitor.resume' : 'c5OpsNotify.monitor.pause') }}
+          </ElButton>
           <ElButton
             data-gate-action="edit"
             v-perm="'sys:monitor:db-doc'"
@@ -28,13 +31,45 @@
         </div>
       </div>
 
+      <div class="monitor-polling">
+        <ElTag size="small" :type="pollState === 'running' ? 'success' : 'info'">
+          {{ t('c5OpsNotify.monitor.' + pollState) }}
+        </ElTag>
+        <span>{{ t('c5OpsNotify.monitor.last', { time: lastUpdateLabel }) }}</span>
+        <span>{{
+          t('c5OpsNotify.monitor.samples', { count: samples.length, max: SAMPLE_LIMIT })
+        }}</span>
+      </div>
       <ElAlert
         v-if="allFailed"
         type="error"
         :closable="false"
         :title="t('pages.system.monitor.loadFailed')"
       />
-      <div class="monitor-grid" v-loading="loading" aria-live="polite">
+      <div class="monitor-grid" v-loading="loading && !results.length" aria-live="polite">
+        <div class="monitor-trends">
+          <div
+            v-for="trend in trends"
+            :key="trend.key"
+            class="monitor-trend"
+            :style="{ '--trend-color': trend.color }"
+          >
+            <span>{{ trend.label }}</span>
+            <strong class="tabular-nums">{{ trend.value }}</strong>
+            <svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true">
+              <polygon v-if="trend.area" :points="trend.area" fill="currentColor" opacity="0.13" />
+              <polyline
+                v-if="trend.line"
+                :points="trend.line"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+          </div>
+        </div>
         <div
           v-for="card in cards"
           :key="card.title"
@@ -101,7 +136,23 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onDeactivated, onMounted, ref, shallowRef } from 'vue'
+  import {
+    computed,
+    onActivated,
+    onBeforeUnmount,
+    onDeactivated,
+    onMounted,
+    ref,
+    shallowRef
+  } from 'vue'
+  import {
+    formatLastUpdated,
+    pollingState,
+    pushMonitorSample,
+    SAMPLE_LIMIT,
+    sparklinePoints,
+    type MonitorSample
+  } from './trend'
   import { useClipboard } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
   import { fetchActuatorMetric, fetchDbDoc } from '@/api/system-manage'
@@ -146,7 +197,8 @@
   const docLoading = ref(false)
   const dbDoc = ref('')
 
-  const measure = (result: Result, statistic?: string): Reading => {
+  const measure = (result: Result | undefined, statistic?: string): Reading => {
+    if (!result) return 'missing'
     if (result.status === 'rejected') {
       const code = result.reason?.code
       if (code === 401 || code === 403) return 'forbidden'
@@ -235,11 +287,55 @@
     ]
   })
 
+  const samples = shallowRef<MonitorSample[]>([])
+  const lastUpdate = ref<number | null>(null)
+  const now = ref(Date.now())
+  const lastUpdateLabel = computed(() => formatLastUpdated(lastUpdate.value, now.value, t))
+  const paused = ref(false)
+  const hidden = ref(false)
+  const pollState = computed(() => pollingState(paused.value, hidden.value))
+  const trendColors = {
+    cpu: 'var(--el-color-warning)',
+    memory: 'var(--el-color-primary)',
+    heap: 'var(--el-color-success)'
+  }
+  const trends = computed(() =>
+    (['cpu', 'memory', 'heap'] as const).map((key) => {
+      const data = samples.value.map((sample) => sample[key])
+      const latest = data.at(-1)
+      return {
+        key,
+        label: t('c5OpsNotify.monitor.' + key),
+        color: trendColors[key],
+        value: latest == null ? '—' : percentLabel(latest),
+        ...sparklinePoints(data.filter((n): n is number => n !== null))
+      }
+    })
+  )
+
+  function recordSample(metrics: Result[]) {
+    const ratio = (used: Reading, max: Reading) =>
+      typeof used === 'number' && typeof max === 'number' && max > 0 ? (used * 100) / max : null
+    const [, usage, memory, limit, , , , heapUsed, heapLimit] = metrics
+    const cpu = measure(usage)
+    const sample = {
+      cpu: typeof cpu === 'number' ? cpu * 100 : null,
+      memory: ratio(measure(memory), measure(limit)),
+      heap: ratio(measure(heapUsed), measure(heapLimit))
+    }
+    if (allFailed.value) return
+    samples.value = pushMonitorSample(samples.value, sample)
+    now.value = Date.now()
+    lastUpdate.value = now.value
+  }
+
+  let generation = 0
   const loadAll = async (): Promise<void> => {
     if (loading.value) return
+    const ticket = generation
     loading.value = true
     try {
-      results.value = await Promise.allSettled(
+      const metrics = await Promise.allSettled(
         [
           'system.cpu.count',
           'process.cpu.usage',
@@ -247,11 +343,16 @@
           'jvm.memory.max',
           'jvm.threads.live',
           'process.uptime',
-          'http.server.requests'
+          'http.server.requests',
+          'jvm.memory.used?tag=area:heap',
+          'jvm.memory.max?tag=area:heap'
         ].map((name) => fetchActuatorMetric(name))
       )
+      if (ticket !== generation) return
+      results.value = metrics
+      recordSample(metrics)
     } finally {
-      loading.value = false
+      if (ticket === generation) loading.value = false
     }
   }
 
@@ -291,8 +392,53 @@
     URL.revokeObjectURL(a.href)
   }
 
-  onMounted(loadAll)
-  onDeactivated(closeDocDialog)
+  let active = false
+  let pollTimer: number | undefined
+  let clockTimer: number | undefined
+  function stopTimers() {
+    window.clearInterval(pollTimer)
+    window.clearInterval(clockTimer)
+    pollTimer = clockTimer = undefined
+  }
+
+  function syncPolling() {
+    stopTimers()
+    hidden.value = document.hidden
+    if (!active || hidden.value) return
+    now.value = Date.now()
+    clockTimer = window.setInterval(() => {
+      now.value = Date.now()
+    }, 1000)
+    if (pollState.value !== 'running') return
+    void loadAll()
+    pollTimer = window.setInterval(() => void loadAll(), 10000)
+  }
+
+  function togglePause() {
+    paused.value = !paused.value
+    syncPolling()
+  }
+
+  function activate() {
+    if (active) return
+    active = true
+    document.addEventListener('visibilitychange', syncPolling)
+    syncPolling()
+  }
+
+  function deactivate() {
+    active = false
+    generation++
+    loading.value = false
+    stopTimers()
+    document.removeEventListener('visibilitychange', syncPolling)
+    closeDocDialog()
+  }
+
+  onMounted(activate)
+  onActivated(activate)
+  onDeactivated(deactivate)
+  onBeforeUnmount(deactivate)
 </script>
 
 <style scoped>
@@ -304,7 +450,46 @@
   }
 
   .monitor-toolbar {
-    margin-bottom: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .monitor-toolbar .art-page-toolbar__right,
+  .monitor-polling {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .monitor-polling {
+    margin-bottom: 14px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .monitor-trends {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    grid-column: 1 / -1;
+    gap: 12px;
+  }
+
+  .monitor-trend {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    padding: 12px;
+    font-size: 13px;
+    background: var(--el-fill-color-light);
+    border-radius: var(--el-border-radius-base);
+  }
+
+  .monitor-trend svg {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 40px;
+    color: var(--trend-color);
   }
 
   .monitor-title-wrap {

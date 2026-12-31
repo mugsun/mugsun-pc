@@ -83,6 +83,39 @@
             }}</ElDescriptionsItem>
           </ElDescriptions>
         </ElCard>
+        <ElCard shadow="never" class="uc-security" data-testid="uc-security-summary">
+          <template #header>
+            <span class="uc-card-title">{{ t('c5RbacTenant.uc.security') }}</span>
+            <ElTag :type="security.level === 'complete' ? 'success' : 'warning'" size="small">
+              {{ t('c5RbacTenant.uc.' + security.level) }}
+            </ElTag>
+          </template>
+          <dl class="uc-summary">
+            <dt>{{ t('c5RbacTenant.uc.status') }}</dt>
+            <dd>{{ t('c5RbacTenant.uc.' + security.status) }}</dd>
+            <dt>{{ t('pages.system.userCenter.labelRoles') }}</dt>
+            <dd>{{ roleNames || '—' }}</dd>
+            <dt>{{ t('c5RbacTenant.uc.tenant') }}</dt>
+            <dd>{{ info.tenantName || info.tenantCode || info.tenantId || '—' }}</dd>
+            <dt>{{ t('c5RbacTenant.uc.contacts') }} {{ security.bound }}/2</dt>
+            <dd>
+              <ElTag
+                v-for="field in contactFields"
+                :key="field"
+                :type="security[field] ? 'success' : 'info'"
+                size="small"
+              >
+                {{ t('c5RbacTenant.uc.' + field) }} ·
+                {{ t(security[field] ? 'c5RbacTenant.uc.bound' : 'c5RbacTenant.uc.unbound') }}
+              </ElTag>
+            </dd>
+          </dl>
+          <ul class="uc-suggestions">
+            <li v-for="tip in security.suggestions" :key="tip">{{
+              t('c5RbacTenant.uc.' + tip)
+            }}</li>
+          </ul>
+        </ElCard>
       </div>
 
       <div class="uc-col-forms">
@@ -128,6 +161,27 @@
                 class="w-full"
               />
             </ElFormItem>
+            <section class="uc-strength" data-testid="uc-password-strength">
+              <div aria-live="polite">
+                {{ t('c5RbacTenant.uc.strength') }} · {{ t('c5RbacTenant.uc.' + policy.level) }} ({{
+                  policy.score
+                }}/100)
+              </div>
+              <ElProgress
+                :percentage="policy.score"
+                :show-text="false"
+                :color="strengthColors[policy.level]"
+              />
+              <ul class="uc-checks">
+                <li v-for="(met, check) in policy.checks" :key="check" :class="{ met }">
+                  <span aria-hidden="true">{{ met ? '✓' : '○' }}</span>
+                  <span class="sr-only">{{
+                    t(met ? 'c5RbacTenant.uc.met' : 'c5RbacTenant.uc.pending')
+                  }}</span>
+                  {{ t('c5RbacTenant.uc.checks.' + check) }}
+                </li>
+              </ul>
+            </section>
             <ElFormItem class="uc-form-actions">
               <ElButton
                 data-gate-action="edit"
@@ -143,6 +197,18 @@
         <ElCard shadow="never" class="uc-form-card uc-nickname-card">
           <template #header>
             <span class="uc-card-title">{{ $t('pages.system.userCenter.editNicknameTitle') }}</span>
+            <ElTag v-if="profileDirty" size="small" type="warning">{{
+              t('c5RbacTenant.uc.dirty')
+            }}</ElTag>
+            <ElButton
+              v-if="profileDirty"
+              data-gate-action="special"
+              size="small"
+              text
+              :disabled="infoSaving"
+              @click="resetDraftProfile"
+              >{{ t('c5RbacTenant.uc.reset') }}</ElButton
+            >
           </template>
           <ElForm
             ref="infoRef"
@@ -208,7 +274,7 @@
 <script setup lang="ts">
   import { resolveAvatarUrl } from '@/utils/avatar'
   import ArtSensitiveText from '@/components/core/others/art-sensitive-text/index.vue'
-  import { watch, nextTick, ref, reactive, computed, onMounted } from 'vue'
+  import { watch, nextTick, ref, reactive, computed, onMounted, onDeactivated } from 'vue'
   import type { FormInstance, FormRules, UploadFile } from 'element-plus'
   import { useUserStore } from '@/store/modules/user'
   import { useSettingStore } from '@/store/modules/setting'
@@ -217,7 +283,10 @@
   import { rememberSocialFlow } from '@/utils/security/socialFlow'
   import { fetchRoleCodeSelect } from '@/api/role'
   import { encryptPassword, isGmEncryptError } from '@/utils/gm'
-  import { ElMessage } from 'element-plus'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { onBeforeRouteLeave } from 'vue-router'
+  import { useEventListener } from '@vueuse/core'
+  import { passwordPolicy, securitySummary, isProfileDirty } from './passwordPolicy'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'UserCenter' })
@@ -290,6 +359,37 @@
   const infoRef = ref<FormInstance>()
   const infoForm = reactive({ nickname: info.value.nickName || '' })
   const infoSaving = ref(false)
+  const security = computed(() => securitySummary(info.value))
+  const contactFields = ['phone', 'email'] as const
+  const savedProfile = computed(() => ({ nickname: info.value.nickName || '' }))
+  const profileDirty = computed(() => isProfileDirty(savedProfile.value, infoForm))
+  const resetDraftProfile = () => {
+    infoForm.nickname = savedProfile.value.nickname
+    infoRef.value?.clearValidate()
+  }
+  watch(() => info.value.id ?? info.value.userName, resetDraftProfile)
+  watch(savedProfile, (saved, previous) => {
+    if (!isProfileDirty(previous, infoForm)) infoForm.nickname = saved.nickname
+  })
+  useEventListener('beforeunload', (event) => {
+    if (!profileDirty.value) return
+    event.preventDefault()
+    event.returnValue = true
+  })
+  onBeforeRouteLeave(async () => {
+    if (!profileDirty.value) return true
+    try {
+      await ElMessageBox.confirm(t('c5RbacTenant.uc.leave'), t('c5RbacTenant.uc.dirty'), {
+        type: 'warning',
+        confirmButtonText: t('c5RbacTenant.uc.discard'),
+        cancelButtonText: t('common.cancel')
+      })
+      return true
+    } catch {
+      return false
+    }
+  })
+  onDeactivated(resetDraftProfile)
   const infoRules = computed<FormRules>(() => ({
     nickname: [
       { required: true, message: t('pages.system.userCenter.nicknameRequired'), trigger: 'blur' }
@@ -303,8 +403,11 @@
       if (!valid) return
       infoSaving.value = true
       try {
-        await fetchUpdateInfo({ nickname: infoForm.nickname })
-        userStore.setUserInfo({ ...(userStore.getUserInfo as any), nickName: infoForm.nickname })
+        const nickname = infoForm.nickname
+        await fetchUpdateInfo({ nickname })
+        userStore.setUserInfo({ ...userStore.getUserInfo, nickName: nickname } as Parameters<
+          typeof userStore.setUserInfo
+        >[0])
         ElMessage.success(t('pages.system.userCenter.nicknameSaved'))
       } catch {
         /* http 拦截器已弹错 */
@@ -357,6 +460,13 @@
 
   const pwdRef = ref<FormInstance>()
   const pwdForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
+  const policy = computed(() => passwordPolicy(pwdForm.newPassword, pwdForm.confirmPassword))
+  const strengthColors = {
+    weak: 'var(--el-color-danger)',
+    fair: 'var(--el-color-warning)',
+    strong: 'var(--el-color-primary)',
+    'very-strong': 'var(--el-color-success)'
+  }
   const pwdSaving = ref(false)
   const pwdRules = computed<FormRules>(() => ({
     oldPassword: [
@@ -366,12 +476,8 @@
       { required: true, message: t('pages.system.userCenter.passwordRule'), trigger: 'blur' },
       {
         validator: (_r: unknown, v: string, cb: (e?: Error) => void) => {
-          const kinds =
-            Number(/[a-z]/.test(v)) +
-            Number(/[A-Z]/.test(v)) +
-            Number(/\d/.test(v)) +
-            Number(/[^a-zA-Z0-9]/.test(v))
-          if (!v || v.length < 8 || kinds < 3)
+          const result = passwordPolicy(v)
+          if (!result.checks.length || result.kindCount < 3)
             cb(new Error(t('pages.system.userCenter.passwordRule')))
           else cb()
         },
@@ -385,9 +491,8 @@
         trigger: 'blur'
       },
       {
-        validator: (_r: any, v: string, cb: any) => {
-          if (!v) return cb()
-          if (v === pwdForm.newPassword) return cb()
+        validator: (_r: unknown, v: string, cb: (e?: Error) => void) => {
+          if (!v || passwordPolicy(pwdForm.newPassword, v).checks.matches) return cb()
           cb(new Error(t('pages.system.userCenter.passwordMismatch')))
         },
         trigger: 'blur'
@@ -469,6 +574,106 @@
 </script>
 
 <style scoped>
+  .uc-security :deep(.el-card__header),
+  .uc-nickname-card :deep(.el-card__header) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .uc-summary {
+    display: grid;
+    grid-template-columns: minmax(72px, auto) 1fr;
+    gap: 10px;
+    margin: 0;
+  }
+
+  .uc-summary dt,
+  .uc-checks,
+  .uc-suggestions {
+    color: var(--el-text-color-regular);
+  }
+
+  .uc-summary dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .uc-summary .el-tag {
+    margin: 0 4px 4px 0;
+  }
+
+  .uc-strength,
+  .uc-suggestions {
+    padding: 12px 14px;
+    margin: 0 0 18px;
+    font-size: 13px;
+    line-height: 1.6;
+    background: var(--el-fill-color-lighter);
+    border-radius: var(--el-border-radius-base);
+  }
+
+  .uc-suggestions {
+    margin: 14px 0 0;
+    list-style-position: inside;
+  }
+
+  .uc-strength .el-progress {
+    margin-block: 8px;
+  }
+
+  .uc-checks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+    gap: 4px 12px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .uc-checks .met {
+    color: color-mix(in srgb, var(--el-color-success) 42%, var(--el-text-color-primary));
+  }
+
+  .uc-security,
+  .uc-strength {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @media (width <= 480px) {
+    .uc-summary {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+
+    .uc-summary dd {
+      margin-bottom: 6px;
+    }
+
+    .uc-form :deep(.el-form-item) {
+      display: block;
+    }
+
+    .uc-form :deep(.el-form-item__label) {
+      justify-content: flex-start;
+      width: auto !important;
+      height: auto;
+      margin-bottom: 6px;
+      line-height: 1.5;
+    }
+
+    .uc-form :deep(.el-form-item__content) {
+      margin-left: 0 !important;
+    }
+
+    .uc-form :deep(.el-form-item__error) {
+      position: static;
+      line-height: 1.5;
+    }
+  }
+
   /* 个人信息 + 三张表单卡为自由增长内容：art-full-height 定高下页面须自备纵向滚动，
      采用 CSS Grid 替代 ElRow 负外边距 gutter，彻底消除 8px 横向溢出 */
   .user-center-page {

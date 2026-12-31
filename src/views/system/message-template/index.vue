@@ -159,6 +159,12 @@
           />
         </ElFormItem>
       </ElForm>
+      <TemplateVarPreview
+        v-if="dialogVisible"
+        :key="form.id ?? 'new'"
+        :subject="form.title"
+        :content="form.content"
+      />
       <template #footer>
         <ElButton data-gate-ignore="shell" :disabled="dialogSaving" @click="handleCancel">{{
           $t('common.cancel')
@@ -172,6 +178,7 @@
 </template>
 
 <script setup lang="ts">
+  import TemplateVarPreview from '@/views/system/shared/TemplateVarPreview.vue'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
@@ -309,7 +316,8 @@
       dialogVisible.value = false
     })
 
-  const showDialog = (type: 'add' | 'edit', row?: any) => {
+  type TemplateRow = Omit<typeof form, 'id'> & { id: string | number }
+  const showDialog = (type: 'add' | 'edit', row: Partial<TemplateRow> = {}) => {
     Object.assign(form, {
       id: type === 'edit' ? row.id : undefined,
       code: type === 'edit' ? row.code : '',
@@ -340,7 +348,7 @@
     }
   }
 
-  const deleteRow = async (row: any) => {
+  const deleteRow = async (row: TemplateRow) => {
     try {
       await ElMessageBox.confirm(
         t('pages.system.messageTemplate.deleteConfirm', { name: row.title }),

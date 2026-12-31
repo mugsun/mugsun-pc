@@ -1,4 +1,6 @@
-import { ref, toRef, type Ref } from 'vue'
+import { onScopeDispose, ref, toRef, type Ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { canWriteBackToSession } from './chatMessageGuards'
 import { useI18n } from 'vue-i18n'
 import { useClipboard } from '@vueuse/core'
 import {
@@ -33,6 +35,21 @@ type AnswerRequest = {
 export function useChatAssistant(options: ChatOptions) {
   const { t } = useI18n()
   const { copy } = useClipboard({ legacy: true })
+  const copiedKey = ref<number | null>(null)
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined
+  onScopeDispose(() => clearTimeout(copiedTimer))
+  async function copyMessage(item: { key: number; content: string }) {
+    if (!item.content) return
+    try {
+      await copy(item.content)
+      copiedKey.value = item.key
+      clearTimeout(copiedTimer)
+      copiedTimer = setTimeout(() => (copiedKey.value = null), 1500)
+      ElMessage.success(t('c5AiStudio.assistant.copied'))
+    } catch {
+      ElMessage.error(t('common.copyFailed'))
+    }
+  }
   const onCodeClick = (event: MouseEvent) => {
     void handleCodeCopy(event, copy, t('aiDrawer.copy'), t('aiDrawer.copied'))
   }
@@ -123,19 +140,30 @@ export function useChatAssistant(options: ChatOptions) {
     if (streaming.value || historyLoading.value || preparing.value || !msg.question) return
     const target = messages.value.find((m) => m.uid === msg.uid)
     if (!target) return
+    const originSessionId = activeId.value
     const owns = current()
     preparing.value = true
     let list: SessionMessageRow[] | null = null
-    if (activeId.value && (target.id == null || target.persisted || target.requestId)) {
+    if (originSessionId != null && (target.id == null || target.persisted || target.requestId)) {
       try {
-        list = await fetchAiMessageList(activeId.value)
+        list = await fetchAiMessageList(originSessionId)
       } catch {
         list = null
       }
     }
     preparing.value = false
-    if (!owns() || !messages.value.includes(target) || streaming.value) return
+    if (
+      !canWriteBackToSession(
+        originSessionId,
+        activeId.value,
+        owns(),
+        messages.value.includes(target)
+      ) ||
+      streaming.value
+    )
+      return
 
+    target.state = undefined
     target.thinkContent = ''
     target.refs = undefined
     target.tokens = undefined
@@ -194,6 +222,8 @@ export function useChatAssistant(options: ChatOptions) {
     retryMessage,
     answerHandlers,
     runAnswer,
+    copyMessage,
+    copiedKey,
     copy,
     onCodeClick
   }

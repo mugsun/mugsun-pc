@@ -180,6 +180,51 @@
       :destroy-on-close="true"
       :close-on-click-modal="false"
     >
+      <section v-if="designReady" class="fd-checks" aria-live="polite">
+        <div class="fd-status">
+          <ElTag
+            :type="draftState === 'failed' ? 'danger' : draftState === 'saved' ? 'success' : 'info'"
+          >
+            {{ fdText(draftState) }}
+          </ElTag>
+          <span v-if="pendingDraft && recoveryDiff">
+            {{ fdText('found') }} {{ new Date(pendingDraft.savedAt).toLocaleString(locale) }} ·
+            {{ diffStats(recoveryDiff) }}
+          </span>
+          <template v-if="pendingDraft">
+            <ElButton
+              data-gate-action="edit"
+              size="small"
+              type="primary"
+              @click="applyLocalDraft"
+              >{{ fdText('restore') }}</ElButton
+            >
+            <ElButton data-gate-ignore="shell" size="small" @click="dismissLocalDraft">{{
+              fdText('discard')
+            }}</ElButton>
+          </template>
+          <span v-if="report">{{
+            report.valid ? fdText('passed') : fdText('blocked') + ' ' + report.errors
+          }}</span>
+        </div>
+        <div
+          v-if="pendingDraft"
+          class="fd-draft-gate"
+          role="alert"
+          :aria-label="fdText('pendingGateTitle')"
+        >
+          <strong>{{ fdText('pendingGateTitle') }}</strong>
+          <span>{{ fdText('pendingGateHint') }}</span>
+        </div>
+        <ul v-if="report?.issues.length" class="fd-issues">
+          <li v-for="issue in report.issues" :key="issue.id">
+            <ElButton data-gate-action="query" link type="danger" @click="jumpToIssue(issue)">
+              {{ t(issue.detailKey, issue.detailParams) }} · {{ issue.label || issue.field }}
+              {{ issue.path }}
+            </ElButton>
+          </li>
+        </ul>
+      </section>
       <ElAlert
         v-if="design.status.value === 'error'"
         type="error"
@@ -192,9 +237,11 @@
       </ElAlert>
       <div
         v-else
+        ref="designerHost"
         class="fc-designer-scroll"
         v-loading="design.status.value === 'loading' || designSaving"
         :inert="!designReady"
+        @keydown.capture="blockPendingDesignerEdit"
       >
         <ElAlert
           v-if="designConflict"
@@ -202,24 +249,39 @@
           :closable="false"
           :title="$t('common.session.changed')"
         />
-        <FcDesigner
-          v-if="designerVisible"
-          :key="design.seq.value"
-          ref="designerRef"
-          :config="designerConfig"
-          class="fc-designer-inner"
-          height="100%"
-        />
+        <div class="fc-designer-inner" :inert="pendingDraft ? true : undefined">
+          <FcDesigner
+            v-if="designerVisible"
+            :key="design.seq.value"
+            ref="designerRef"
+            :config="designerConfig"
+            height="100%"
+          />
+        </div>
       </div>
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="designerVisible = false">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton
+          data-gate-action="query"
+          :disabled="!designReady || !!pendingDraft"
+          @click="runSchemaCheck"
+        >
+          {{ fdText('check') }}
+        </ElButton>
+        <ElButton
+          data-gate-action="query"
+          :disabled="!designReady || !!pendingDraft"
+          @click="openSchemaDiff"
+        >
+          {{ fdText('preview') }}
+        </ElButton>
+        <ElButton
           data-gate-action="edit"
           type="primary"
           :loading="designSaving"
-          :disabled="!designReady"
+          :disabled="!designReady || !!pendingDraft"
           @click="saveDesign"
           >{{ $t('pages.system.formDesigner.saveDesign') }}</ElButton
         >
@@ -324,6 +386,52 @@
         />
       </div>
     </ElDialog>
+
+    <ElDrawer
+      v-model="diffVisible"
+      :title="fdText('preview')"
+      size="min(520px, 96vw)"
+      append-to-body
+      destroy-on-close
+    >
+      <template v-if="schemaDiff">
+        <div class="fd-status">
+          <ElTag v-for="group in diffGroups" :key="group.key" :type="group.type">
+            {{ group.mark }} {{ fdText(group.key) }} {{ schemaDiff.counts[group.key] }}
+          </ElTag>
+        </div>
+        <ElAlert
+          v-if="schemaDiff.optionChanged"
+          type="info"
+          :closable="false"
+          :title="fdText('optionChanged')"
+        />
+        <ElAlert
+          v-if="schemaDiff.structureChanged"
+          type="warning"
+          :closable="false"
+          :title="fdText('structureChanged')"
+        />
+        <p
+          v-if="
+            !schemaDiff.optionChanged &&
+            !schemaDiff.structureChanged &&
+            !diffGroups.some((group) => schemaDiff?.counts[group.key])
+          "
+          >{{ fdText('unchanged') }}</p
+        >
+        <template v-for="group in diffGroups" :key="group.key">
+          <article v-for="change in schemaDiff[group.key]" :key="change.field" class="fd-change">
+            <strong>{{ group.mark }} {{ change.field }}</strong>
+            <p v-if="change.changedProps.length"
+              >{{ fdText('changed') }} · {{ change.changedProps.join(', ') }}</p
+            >
+            <p v-if="change.before">{{ fdText('before') }} · {{ describeField(change.before) }}</p>
+            <p v-if="change.after">{{ fdText('after') }} · {{ describeField(change.after) }}</p>
+          </article>
+        </template>
+      </template>
+    </ElDrawer>
   </div>
 </template>
 
@@ -339,6 +447,22 @@
     shallowRef,
     watch
   } from 'vue'
+  import {
+    validateFormSchema,
+    type SchemaIssue,
+    type SchemaValidationReport
+  } from './composables/useFormSchemaValidation'
+  import {
+    diffFormSchema,
+    type FieldSummary,
+    type FormSnapshot,
+    type SchemaDiff
+  } from './composables/useFormSchemaDiff'
+  import {
+    clearFormDraft,
+    readFormDraft,
+    useFormDraftPersistence
+  } from './composables/useFormDraftPersistence'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
   import { cloneFormValue } from '@/utils/form/deepClone'
   import { useWindowSize } from '@vueuse/core'
@@ -494,6 +618,156 @@
       !designConflict.value
   )
 
+  const fdText = (key: string) => t(`c5LowcodeFlow.formDesigner.${key}`)
+  const designerHost = ref<HTMLElement>()
+  const report = shallowRef<SchemaValidationReport>()
+  const schemaDiff = shallowRef<SchemaDiff>()
+  const diffVisible = ref(false)
+  const diffGroups = [
+    { key: 'added', mark: '+', type: 'success' },
+    { key: 'modified', mark: '~', type: 'warning' },
+    { key: 'removed', mark: '−', type: 'danger' }
+  ] as const
+  const describeField = (field: FieldSummary) =>
+    [
+      field.title,
+      field.type,
+      fdText(field.required ? 'required' : 'optional'),
+      fdText('options') + ' ' + field.optionsCount
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  const diffStats = (diff: SchemaDiff) =>
+    [
+      ...diffGroups.map(({ key, mark }) => `${mark} ${fdText(key)} ${diff.counts[key]}`),
+      diff.optionChanged ? fdText('optionChanged') : '',
+      diff.structureChanged ? fdText('structureChanged') : ''
+    ]
+      .filter(Boolean)
+      .join(' · ')
+
+  function captureDesign(): FormSnapshot | null {
+    const editor = designerRef.value
+    if (!editor) return null
+    const schema = editor.getJson()
+    const option = editor.getOption()
+    if (
+      !Array.isArray(JSON.parse(schema)) ||
+      !option ||
+      typeof option !== 'object' ||
+      Array.isArray(option)
+    )
+      throw new Error('Invalid definition')
+    return { schema, option: JSON.stringify(option) }
+  }
+  const drafts = useFormDraftPersistence(designReady, captureDesign)
+  const { pending: pendingDraft, recoveryDiff, state: draftState } = drafts
+  function resetTools() {
+    drafts.reset()
+    report.value = undefined
+    schemaDiff.value = undefined
+    diffVisible.value = false
+  }
+  function applyLocalDraft() {
+    const draft = pendingDraft.value
+    const editor = designerRef.value
+    if (!draft || !editor || !designReady.value) return
+    try {
+      const rules: unknown = formCreate.parseJson(draft.schema)
+      if (!Array.isArray(rules)) throw new Error('Invalid draft')
+      editor.setRule(rules)
+      editor.setOption(JSON.parse(draft.option))
+      report.value = undefined
+      drafts.restored()
+    } catch {
+      ElMessage.error(t('common.session.invalidForm'))
+    }
+  }
+  function dismissLocalDraft() {
+    if (designReady.value) drafts.dismiss()
+  }
+  function blockPendingDesignerEdit(event: KeyboardEvent) {
+    if (!pendingDraft.value) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  function runSchemaCheck() {
+    if (!designReady.value || pendingDraft.value) return
+    try {
+      const snapshot = captureDesign()
+      if (!snapshot) return
+      report.value = validateFormSchema(JSON.parse(snapshot.schema))
+      if (report.value.valid) return snapshot
+    } catch {
+      report.value = undefined
+      ElMessage.error(t('common.session.invalidForm'))
+    }
+  }
+  function jumpToIssue(issue: SchemaIssue) {
+    const host = designerHost.value
+    if (host) {
+      const candidates = Array.from(host.querySelectorAll<HTMLElement>('[data-field], [name]'))
+      const byField =
+        issue.field &&
+        candidates.find(
+          (el) => el.dataset.field === issue.field || el.getAttribute('name') === issue.field
+        )
+      const match =
+        byField ||
+        Array.from(host.querySelectorAll<HTMLElement>('.el-form-item__label')).find(
+          (el) => issue.label && el.textContent?.trim() === issue.label
+        )
+      const target = match?.closest<HTMLElement>('.el-form-item') ?? match
+      host.querySelector('.fd-located')?.classList.remove('fd-located')
+      target?.classList.add('fd-located')
+      target?.scrollIntoView?.({ block: 'center', inline: 'nearest' })
+      const selector = 'input, textarea, select, [tabindex]'
+      const control = target?.matches(selector)
+        ? target
+        : target?.querySelector<HTMLElement>(selector)
+      control?.focus()
+    }
+    ElMessage.info(`${fdText('location')} · ${issue.path}`)
+  }
+  function openSchemaDiff() {
+    if (!designReady.value || pendingDraft.value || !drafts.baseline.value) return
+    try {
+      const snapshot = captureDesign()
+      if (!snapshot) return
+      schemaDiff.value = diffFormSchema(drafts.baseline.value, snapshot)
+      diffVisible.value = true
+    } catch {
+      ElMessage.error(t('common.session.invalidForm'))
+    }
+  }
+  function handleSaveKey(event: KeyboardEvent) {
+    if (
+      !designerVisible.value ||
+      !designReady.value ||
+      !(event.ctrlKey || event.metaKey) ||
+      event.altKey ||
+      event.isComposing ||
+      event.key.toLowerCase() !== 's'
+    )
+      return
+    if (pendingDraft.value) {
+      event.preventDefault()
+      return
+    }
+    if (designSaving.value || designConflict.value) return
+    event.preventDefault()
+    if (!event.repeat) void saveDesign()
+  }
+  watch(
+    designReady,
+    (ready, _, cleanup) => {
+      if (!ready) return
+      window.addEventListener('keydown', handleSaveKey)
+      cleanup(() => window.removeEventListener('keydown', handleSaveKey))
+    },
+    { flush: 'sync' }
+  )
+
   const fillVisible = ref(false)
   const fillTarget = shallowRef<FormTarget>()
   const fillSubmitting = ref(false)
@@ -513,6 +787,8 @@
     designerVisible,
     (visible) => {
       if (visible) return
+      drafts.sync(true)
+      resetTools()
       design.reset()
       designTarget.value = undefined
       designSaving.value = designConflict.value = false
@@ -634,6 +910,8 @@
   const openDesigner = (row: Partial<FormTarget>) => {
     createVisible.value = fillVisible.value = recordsVisible.value = false
     const target = snapshot(row)
+    drafts.sync()
+    resetTools()
     designTarget.value = target
     designSaving.value = designConflict.value = false
     designerVisible.value = true
@@ -645,6 +923,16 @@
       if (!editor) throw new Error('Missing designer')
       if (definition.schema) editor.setRule(definition.rule)
       if (definition.config) editor.setOption(definition.option)
+      await nextTick()
+      if (!signal.aborted && editor === designerRef.value) {
+        drafts.begin(
+          { formId: target.id, formKey: target.formKey },
+          {
+            schema: definition.schema || '[]',
+            option: definition.config || '{}'
+          }
+        )
+      }
       return definition
     })
   }
@@ -655,24 +943,15 @@
   const saveDesign = async (): Promise<void> => {
     const source = design.data.value
     const editor = designerRef.value
-    if (!designReady.value || !source || !editor) return
+    if (!designReady.value || pendingDraft.value || !source || !editor) return
+    const snapshot = runSchemaCheck()
+    drafts.sync()
+    if (!snapshot) return
     const seq = design.seq.value
     const { target } = source
+    const { schema: formSchema, option: formOption } = snapshot
     designSaving.value = true
     try {
-      const formSchema = editor.getJson()
-      const option = editor.getOption()
-      let validSchema = false
-      try {
-        validSchema = Array.isArray(JSON.parse(formSchema))
-      } catch {
-        // 设计器序列化失败时保留当前内容。
-      }
-      if (!validSchema || !option || typeof option !== 'object' || Array.isArray(option)) {
-        ElMessage.error(t('common.session.invalidForm'))
-        return
-      }
-      const formOption = JSON.stringify(option)
       // 接口没有版本号，写入前用原始字符串比对，避免覆盖别处已更新的定义。
       const latest = await readDefinition(target)
       if (seq !== design.seq.value || editor !== designerRef.value) return
@@ -680,8 +959,28 @@
         designConflict.value = true
         return
       }
+      const identity = { formId: target.id, formKey: target.formKey }
+      const submittedDraft = readFormDraft(identity)
       await fetchSubmitForm({ ...target, formSchema, formOption, status: target.status ?? 1 })
-      if (seq !== design.seq.value) return
+      if (seq !== design.seq.value) {
+        // A late success may clear only the exact draft submitted by this session.
+        const stored = readFormDraft(identity)
+        if (
+          stored &&
+          submittedDraft &&
+          stored.savedAt === submittedDraft.savedAt &&
+          stored.schema === formSchema &&
+          stored.option === formOption &&
+          submittedDraft.schema === formSchema &&
+          submittedDraft.option === formOption
+        ) {
+          clearFormDraft(identity)
+        }
+        return
+      }
+      // Detach before the visibility watcher can flush the editor again.
+      drafts.reset()
+      if (!clearFormDraft(identity)) ElMessage.warning(fdText('failed'))
       designerVisible.value = false
       void loadData()
     } catch {
@@ -793,6 +1092,58 @@
 </script>
 
 <style lang="scss" scoped>
+  .fd-checks {
+    flex: none;
+    max-height: 28vh;
+    padding: 8px 12px;
+    overflow: auto;
+    background: var(--el-fill-color-light);
+    border-radius: 8px;
+  }
+
+  .fd-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+  }
+
+  .fd-issues {
+    padding-left: 16px;
+    margin: 8px 0 0;
+    color: var(--el-color-danger);
+
+    :deep(.el-button) {
+      height: auto;
+      text-align: left;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
+
+  .fc-designer-scroll :deep(.fd-located) {
+    outline: 2px solid var(--el-color-danger);
+    outline-offset: 2px;
+  }
+
+  .fd-change {
+    padding: 12px;
+    margin-top: 12px;
+    color: var(--el-text-color-primary);
+    overflow-wrap: anywhere;
+    background: var(--el-fill-color-lighter);
+    border: 1px solid var(--el-border-color);
+    border-radius: 8px;
+
+    p {
+      margin: 8px 0 0;
+      font-size: 13px;
+      color: var(--el-text-color-regular);
+    }
+  }
+
   .form-toolbar {
     display: flex;
     flex-shrink: 0;
@@ -818,10 +1169,28 @@
   }
 
   .fc-designer-scroll {
+    position: relative;
     flex: 1;
     width: 100%;
     min-height: 0;
     overflow-x: auto;
+  }
+
+  .fc-designer-inner {
+    height: 100%;
+  }
+
+  .fd-draft-gate {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 8px;
+    color: var(--el-text-color-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .fd-draft-gate span {
+    color: var(--el-text-color-secondary);
   }
 
   @media (width <= 768px) {
@@ -1322,6 +1691,17 @@
     max-height: 100vh;
     margin: 0;
     border-radius: 0 !important;
+  }
+
+  .fd-designer-dialog .el-dialog__footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+
+    .el-button + .el-button {
+      margin-left: 0;
+    }
   }
 
   .el-dialog.is-fullscreen.fd-designer-dialog .el-dialog__body {

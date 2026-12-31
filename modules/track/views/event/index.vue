@@ -32,6 +32,9 @@
       <ElButton data-gate-action="query" @click="handleReset" v-ripple>{{
         $t('table.searchBar.reset')
       }}</ElButton>
+      <ElButton data-gate-action="query" :disabled="!appKey" @click="copyShareLink">
+        <ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ t('c5TrackDeep.share.action') }}
+      </ElButton>
     </div>
 
     <ElCard class="art-table-card">
@@ -39,7 +42,7 @@
 
       <ArtTable
         :loading="loading"
-        :data="data as any[]"
+        :data="data"
         :columns="displayColumns"
         :pagination="pagination"
         @pagination:size-change="handleSizeChange"
@@ -68,7 +71,7 @@
           :fixed="isNarrow ? undefined : 'left'"
           class-name="tabular-nums"
         >
-          <template #default="{ row }">{{ fmtTrackClock(row.ts) }}</template>
+          <template v-slot:default="{ row }">{{ fmtTrackClock(row.ts) }}</template>
         </ElTableColumn>
         <ElTableColumn
           prop="eventName"
@@ -85,7 +88,7 @@
           show-overflow-tooltip
         />
         <ElTableColumn :label="$t('pages.track.shared.session')" min-width="140">
-          <template #default="{ row }">
+          <template v-slot:default="{ row }">
             <span class="font-mono-code" :title="row.sessionId">{{ shortId(row.sessionId) }}</span>
           </template>
         </ElTableColumn>
@@ -123,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackUrlState } from '../shared/useTrackUrlState'
   import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { computed, h, nextTick, onDeactivated, ref, watch } from 'vue'
@@ -138,6 +142,7 @@
     fetchTrackEventPage,
     fetchTrackEventRealtime,
     fetchTrackTrend,
+    type TrackEventRow,
     type TrackRealtimeEvent
   } from '@/api/track'
   import {
@@ -163,6 +168,12 @@
 
   const { appOptions, appKey, days, appsLoading } = useTrackApp()
   const eventName = ref('')
+  const { copyShareLink, revision } = useTrackUrlState(
+    { appKey, days, eventName },
+    {
+      defaults: { eventName: '' }
+    }
+  )
   const { width: viewportWidth } = useWindowSize()
   const isNarrow = computed(() => viewportWidth.value <= 640)
 
@@ -223,20 +234,20 @@
           label: t('pages.track.shared.lastSeen'),
           width: 176,
           className: 'tabular-nums',
-          formatter: (row: any) => fmtTrackTime(row.lastTime)
+          formatter: (row: TrackEventRow) => fmtTrackTime(row.lastTime)
         },
         {
           prop: 'operation',
           label: t('pages.track.shared.operation'),
           width: 92,
           fixed: 'right',
-          formatter: (row: any) =>
+          formatter: (row: TrackEventRow) =>
             h(ArtButtonTable, { type: 'view', onClick: () => showTrend(row) })
         }
       ]
     },
     transform: {
-      responseAdapter: (resp: any) => ({
+      responseAdapter: (resp: Awaited<ReturnType<typeof fetchTrackEventPage>>) => ({
         records: resp?.records ?? [],
         total: resp?.totalRow ?? 0,
         current: resp?.pageNumber ?? 1,
@@ -258,8 +269,8 @@
     })
   )
 
-  const buildParams = (): Record<string, any> => {
-    const params: Record<string, any> = {
+  const buildParams = (): Record<string, string | number> => {
+    const params: Record<string, string | number> = {
       appKey: appKey.value,
       days: days.value,
       pageNum: 1,
@@ -282,7 +293,7 @@
   }
 
   // 应用/天数变化即重查（keepAlive 失活时不发后台无效请求，切回时同步）
-  useActiveWatch([appKey, days], () => void handleSearch(), { immediate: true })
+  useActiveWatch([appKey, days, revision], () => void handleSearch(), { immediate: true })
 
   // ===== 事件趋势抽屉（days≤2 小时粒度 time=epochMs；days>2 天粒度 date） =====
   const trendVisible = ref(false)
@@ -389,7 +400,7 @@
     if (trendVisible.value && !trendLoading.value) void nextTick(renderTrendChart)
   })
 
-  const showTrend = async (row: Record<string, any>): Promise<void> => {
+  const showTrend = async (row: TrackEventRow): Promise<void> => {
     trendEventName.value = row.eventName
     trendVisible.value = true
     await trend.run(

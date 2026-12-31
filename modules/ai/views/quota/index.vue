@@ -1,6 +1,6 @@
 <template>
   <div class="art-full-height">
-    <ElCard class="art-table-card" shadow="never">
+    <ElCard class="art-table-card quota-card" shadow="never">
       <div class="art-page-toolbar">
         <div class="art-page-toolbar__left">
           <ElButton data-gate-action="edit" type="primary" @click="openEdit()"
@@ -10,6 +10,46 @@
           >
         </div>
       </div>
+      <section class="overview" :aria-label="t('c5AiRagOps.quota.title')">
+        <div v-for="level in levels" :key="level" :class="level">
+          <span>{{ t(levelLabels[level]) }}</span>
+          <strong class="tabular-nums">{{ summary.counts[level] }}</strong>
+        </div>
+      </section>
+      <ElAlert
+        v-if="summary.critical.length"
+        :type="summary.overruns.length ? 'error' : 'warning'"
+        :closable="false"
+        :title="
+          t('c5AiRagOps.quota.alert', {
+            critical: summary.critical.length,
+            over: summary.overruns.length
+          })
+        "
+      >
+        <ul class="risks">
+          <li v-for="({ row, health }, n) in summary.critical" :key="row.id ?? n">
+            <strong>{{
+              t(health.isOverrun ? 'c5AiRagOps.quota.overrun' : 'c5AiRagOps.quota.high')
+            }}</strong>
+            <span
+              >{{ scopeLabel(row.scopeType) }} {{ row.scopeName || row.scopeId }} ·
+              {{ periodLabel(row.period) }}</span
+            >
+            <span>{{ t('c5AiRagOps.quota.peak') }} {{ formatPct(health.peakPct) }}</span>
+            <span>{{ overActionLabel(health.overAction) }}</span>
+            <ElButton
+              data-gate-action="edit"
+              size="small"
+              type="primary"
+              plain
+              @click="openEdit(row)"
+            >
+              {{ t('c5AiRagOps.quota.adjust') }}
+            </ElButton>
+          </li>
+        </ul>
+      </ElAlert>
       <ArtTable
         :loading="loading"
         :data="records"
@@ -89,18 +129,51 @@
   import type { ColumnOption } from '@/types/component'
   import { computed, h, nextTick, onMounted, reactive, ref } from 'vue'
   import { ElButton, ElMessage, ElTag, type FormInstance, type FormRules } from 'element-plus'
+  import {
+    evaluateQuotaHealth,
+    quotaLevel,
+    summarizeQuotaRows,
+    type QuotaRow,
+    type QuotaHealthLevel
+  } from './quotaHealth'
   import { fetchAiQuotaPage, fetchSaveAiQuota } from '../../api'
   defineOptions({ name: 'AiQuota' })
   const { t } = useI18n()
   const formRef = ref<FormInstance>()
   const loading = ref(false)
-  const records = ref<any[]>([])
+  const records = ref<QuotaRow[]>([])
+  const levelLabels: Record<QuotaHealthLevel, string> = {
+    normal: 'c5AiRagOps.quota.normal',
+    warning: 'c5AiRagOps.quota.warning',
+    critical: 'c5AiRagOps.quota.critical',
+    unlimited: 'c5AiRagOps.quota.unlimited'
+  }
+  const levels: QuotaHealthLevel[] = ['normal', 'warning', 'critical', 'unlimited']
+  const summary = computed(() => summarizeQuotaRows(records.value))
+  const formatPct = (pct: number) => Number(pct.toFixed(2)) + '%'
+  function usage(row: QuotaRow, key: 'usedAmount' | 'usedTokens') {
+    const health = evaluateQuotaHealth(row)
+    const pct = key === 'usedAmount' ? health.amountPct : health.tokenPct
+    const value = String(row[key] ?? 0)
+    if (pct === null) return value
+    return h('div', { class: ['usage', quotaLevel(pct)] }, [
+      h('div', [value, h('small', formatPct(pct))]),
+      h('div', { class: 'track' }, [h('i', { style: { width: Math.min(pct, 100) + '%' } })])
+    ])
+  }
   const pageNum = ref(1)
   const pageSize = ref(20)
   const total = ref(0)
   const visible = ref(false)
   const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
+  const form = reactive<
+    {
+      tokenLimit?: number
+      amountLimit?: number
+      warnPercent?: number
+      overAction?: string
+    } & Record<string, unknown>
+  >({})
   const formRules = computed<FormRules>(() => ({
     tokenLimit: [
       {
@@ -205,7 +278,7 @@
       width: 84,
       fixed: 'left',
       showOverflowTooltip: false,
-      formatter: (row: any) => {
+      formatter: (row: QuotaRow) => {
         const type =
           row.scopeType === 'user' ? 'success' : row.scopeType === 'app' ? 'warning' : 'primary'
         return h(ElTag, { size: 'small', type, effect: 'light' }, () => scopeLabel(row.scopeType))
@@ -216,7 +289,7 @@
       label: t('aiQuota.colPeriod'),
       width: 78,
       showOverflowTooltip: false,
-      formatter: (row: any) =>
+      formatter: (row: QuotaRow) =>
         h(ElTag, { size: 'small', type: 'info', effect: 'light' }, () => periodLabel(row.period))
     },
     {
@@ -226,7 +299,7 @@
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
-      formatter: (row: any) =>
+      formatter: (row: QuotaRow) =>
         row.tokenLimit != null && Number(row.tokenLimit) > 0
           ? row.tokenLimit
           : t('aiQuota.unlimited')
@@ -234,10 +307,12 @@
     {
       prop: 'usedTokens',
       label: t('aiQuota.colUsedTokens'),
-      minWidth: 104,
+      minWidth: 120,
       align: 'right',
       headerAlign: 'right',
-      className: 'tabular-nums'
+      className: 'tabular-nums',
+      showOverflowTooltip: false,
+      formatter: (row: QuotaRow) => usage(row, 'usedTokens')
     },
     {
       prop: 'amountLimit',
@@ -246,7 +321,7 @@
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
-      formatter: (row: any) =>
+      formatter: (row: QuotaRow) =>
         row.amountLimit != null && Number(row.amountLimit) > 0
           ? row.amountLimit
           : t('aiQuota.unlimited')
@@ -254,10 +329,12 @@
     {
       prop: 'usedAmount',
       label: t('aiQuota.colUsedAmount'),
-      minWidth: 92,
+      minWidth: 108,
       align: 'right',
       headerAlign: 'right',
-      className: 'tabular-nums'
+      className: 'tabular-nums',
+      showOverflowTooltip: false,
+      formatter: (row: QuotaRow) => usage(row, 'usedAmount')
     },
     {
       prop: 'warnPercent',
@@ -266,14 +343,14 @@
       align: 'right',
       headerAlign: 'right',
       className: 'tabular-nums',
-      formatter: (row: any) => (row.warnPercent != null ? `${row.warnPercent}%` : '-')
+      formatter: (row: QuotaRow) => (row.warnPercent != null ? `${row.warnPercent}%` : '-')
     },
     {
       prop: 'overAction',
       label: t('aiQuota.colOverAction'),
       minWidth: 96,
       showOverflowTooltip: false,
-      formatter: (row: any) => {
+      formatter: (row: QuotaRow) => {
         const label = overActionLabel(row.overAction)
         if (!label || label === '-') return '-'
         const norm = (row.overAction || '').toLowerCase()
@@ -286,7 +363,7 @@
       label: t('aiQuota.colActions'),
       width: 84,
       fixed: 'right',
-      formatter: (row: any) =>
+      formatter: (row: QuotaRow) =>
         h(
           ElButton,
           {
@@ -310,12 +387,18 @@
       loading.value = false
     }
   }
-  function openEdit(row?: any) {
+  function openEdit(row?: QuotaRow) {
     Object.keys(form).forEach((k) => delete form[k])
     Object.assign(
       form,
       row
-        ? { ...row, overAction: normalizeOverAction(row.overAction) }
+        ? {
+            ...row,
+            tokenLimit: Number(row.tokenLimit ?? 0),
+            amountLimit: Number(row.amountLimit ?? 0),
+            warnPercent: Number(row.warnPercent ?? 80),
+            overAction: normalizeOverAction(row.overAction)
+          }
         : { tokenLimit: 0, amountLimit: 0, warnPercent: 80, overAction: 'reject' }
     )
     visible.value = true
@@ -337,4 +420,103 @@
   }
   onMounted(reload)
 </script>
-<style scoped></style>
+<style scoped>
+  .quota-card :deep(.el-card__body) {
+    overflow: auto;
+  }
+
+  .overview {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .overview > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px;
+    font-size: 13px;
+    background: var(--el-fill-color-light);
+    border-radius: 8px;
+  }
+
+  .overview strong {
+    font-size: 20px;
+    color: var(--level);
+  }
+
+  :deep(.normal) {
+    --level: var(--el-color-success);
+  }
+
+  :deep(.warning) {
+    --level: var(--el-color-warning);
+  }
+
+  :deep(.critical) {
+    --level: var(--el-color-danger);
+  }
+
+  .unlimited {
+    --level: var(--el-color-info);
+  }
+
+  .el-alert {
+    flex: none;
+    margin-bottom: 12px;
+  }
+
+  .risks {
+    max-height: 160px;
+    padding: 0;
+    margin: 0;
+    overflow: auto;
+    list-style: none;
+  }
+
+  .risks li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    align-items: center;
+    padding-block: 4px;
+    color: var(--el-text-color-primary);
+    overflow-wrap: anywhere;
+  }
+
+  :deep(.usage > div:first-child) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    justify-content: space-between;
+    overflow-wrap: anywhere;
+  }
+
+  :deep(.usage small) {
+    color: var(--level);
+  }
+
+  :deep(.track) {
+    height: 5px;
+    overflow: hidden;
+    background: var(--el-fill-color-dark);
+    border-radius: 4px;
+  }
+
+  :deep(.track i) {
+    display: block;
+    height: 100%;
+    background: var(--level);
+  }
+
+  @media (width <= 640px) {
+    .overview {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

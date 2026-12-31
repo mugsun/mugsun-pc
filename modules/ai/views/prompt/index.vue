@@ -67,6 +67,9 @@
                 $t('aiPromptList.edit')
               }}</ElButton
             >
+            <ElButton data-gate-action="query" link @click="openDiff(row)">
+              {{ t('c5AiStudio.prompt.compare') }}
+            </ElButton>
             <ElButton data-gate-action="edit" link @click="optimize(row)"
               ><ArtSvgIcon icon="ri:magic-line" class="btn-icon" />{{
                 $t('aiPromptList.optimize')
@@ -147,6 +150,47 @@
             show-word-limit
           />
         </ElFormItem>
+        <section class="workbench">
+          <div class="workbench-bar" aria-live="polite">
+            <ElTag>{{ t('c5AiStudio.prompt.tokens', { count: metrics.total }) }}</ElTag>
+            <span>{{ t('c5AiStudio.prompt.chars', { count: metrics.chars }) }}</span>
+            <span>{{ t('c5AiStudio.prompt.composition', metrics) }}</span>
+            <span>{{ t('c5AiStudio.prompt.variables', { count: variables.length }) }}</span>
+          </div>
+          <div v-if="variables.length" class="variable-grid">
+            <label v-for="name in variables" :key="name">
+              {{ name }}
+              <ElInput
+                v-model="testValues[name]"
+                :aria-label="name"
+                clearable
+                :placeholder="t('c5AiStudio.prompt.value')"
+              />
+            </label>
+          </div>
+          <div class="workbench-bar">
+            <strong>{{ t('c5AiStudio.prompt.preview') }}</strong>
+            <ElButton
+              data-gate-ignore="shell"
+              link
+              type="primary"
+              :disabled="!preview"
+              @click="copyContent({ content: preview })"
+              >{{ t('c5AiStudio.prompt.copy') }}</ElButton
+            >
+            <ElButton
+              data-gate-ignore="shell"
+              link
+              :disabled="!variables.length"
+              @click="clearValues"
+              >{{ t('c5AiStudio.prompt.clear') }}</ElButton
+            >
+            <ElButton data-gate-action="query" link @click="openDiff()">
+              {{ t('c5AiStudio.prompt.compare') }}
+            </ElButton>
+          </div>
+          <pre class="preview">{{ preview || t('c5AiStudio.prompt.empty') }}</pre>
+        </section>
         <ElFormItem :label="$t('aiForm.status')"
           ><ElSwitch v-model="form.status" :active-value="1" :inactive-value="0"
         /></ElFormItem>
@@ -161,6 +205,64 @@
         }}</ElButton>
       </template>
     </ElDialog>
+
+    <ElDrawer
+      v-model="diffOpen"
+      :title="t('c5AiStudio.prompt.title')"
+      size="min(960px, 96vw)"
+      append-to-body
+    >
+      <div class="workbench-bar">
+        <ElSelect v-model="baseline" class="baseline" :aria-label="t('c5AiStudio.prompt.baseline')">
+          <ElOption
+            v-for="(entry, index) in versions"
+            :key="index"
+            :value="index"
+            :label="entry.label"
+          />
+        </ElSelect>
+        <span
+          >→ {{ draftDiff ? t('c5AiStudio.prompt.draft') : t('c5AiStudio.prompt.current') }}</span
+        >
+        <ElRadioGroup v-model="diffMode" size="small">
+          <ElRadioButton value="split">{{ t('c5AiStudio.prompt.split') }}</ElRadioButton>
+          <ElRadioButton value="unified">{{ t('c5AiStudio.prompt.unified') }}</ElRadioButton>
+        </ElRadioGroup>
+      </div>
+      <div class="workbench-bar stats">
+        <ElTag type="success">+{{ diff.added }}</ElTag>
+        <ElTag type="danger">−{{ diff.removed }}</ElTag>
+        <span>{{ t('c5AiStudio.prompt.unchanged', { count: diff.unchanged }) }}</span>
+      </div>
+      <ElAlert v-if="historyHint" type="info" :closable="false" :title="historyHint" />
+      <div v-loading="loadingVersions" class="line-diff">
+        <template v-if="diffMode === 'split'">
+          <div v-for="(pair, index) in diff.sideBySide" :key="index" class="diff-pair">
+            <div class="diff-line" :class="pair.left?.type ?? 'empty-line'">
+              <small>{{ pair.left?.oldLine }}</small><code>{{ pair.left?.text }}</code>
+            </div>
+            <div class="diff-line" :class="pair.right?.type ?? 'empty-line'">
+              <small>{{ pair.right?.newLine }}</small><code>{{ pair.right?.text }}</code>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <div
+            v-for="(line, index) in diff.unified"
+            :key="index"
+            class="diff-line"
+            :class="line.type"
+          >
+            <small>{{ line.oldLine }}</small><small>{{ line.newLine }}</small>
+            <code
+              >{{ line.type === 'added' ? '+' : line.type === 'removed' ? '−' : ' ' }}
+              {{ line.text }}</code
+            >
+          </div>
+        </template>
+        <p v-if="!loadingVersions && !diff.unified.length">{{ t('c5AiStudio.prompt.empty') }}</p>
+      </div>
+    </ElDrawer>
 
     <ElDialog
       v-model="optVisible"
@@ -216,6 +318,13 @@
 </template>
 <script setup lang="ts">
   import { usePromptOptimization } from './usePromptOptimization'
+  import {
+    buildPromptDiff,
+    estimatePromptTokens,
+    extractPromptVariables,
+    renderPromptPreview
+  } from './promptWorkbench'
+  import { fetchAiPromptVersions, type AiId } from '../../api'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance } from 'element-plus'
@@ -238,6 +347,77 @@
   const visible = ref(false)
   const saving = ref(false)
   const form = reactive<Record<string, any>>({})
+  const content = computed<string>(() => form.content ?? '')
+  const metrics = computed(() => estimatePromptTokens(content.value))
+  const variables = computed(() => extractPromptVariables(content.value))
+  const testValues = ref<Record<string, string>>(Object.create(null))
+  const preview = computed(() => renderPromptPreview(content.value, testValues.value))
+  function clearValues() {
+    testValues.value = Object.create(null)
+  }
+
+  const diffOpen = ref(false)
+  const diffMode = ref<'split' | 'unified'>('split')
+  const draftDiff = ref(false)
+  const loadingVersions = ref(false)
+  const historyHint = ref('')
+  const baseline = ref(0)
+  const versions = ref<{ label: string; content: string }[]>([])
+  const comparison = ref('')
+  const diff = computed(() =>
+    buildPromptDiff(versions.value[baseline.value]?.content ?? '', comparison.value)
+  )
+  let savedContent = ''
+  let historyRequest = 0
+  async function openDiff(row?: { id: AiId; content?: string; version?: AiId }) {
+    const request = ++historyRequest
+    const id: AiId | undefined = row ? row.id : form.id
+    draftDiff.value = !row
+    comparison.value = row ? (row.content ?? '') : content.value
+    versions.value = [
+      {
+        label: t(!row && id != null ? 'c5AiStudio.prompt.saved' : 'c5AiStudio.prompt.blank'),
+        content: row ? '' : savedContent
+      }
+    ]
+    baseline.value = 0
+    historyHint.value = ''
+    loadingVersions.value = id != null
+    diffOpen.value = true
+    if (id == null) {
+      historyHint.value = t('c5AiStudio.prompt.noHistory')
+      return
+    }
+    try {
+      const history = row
+        ? await fetchAiPromptVersions({ id: row.id, promptId: row.id })
+        : await fetchAiPromptVersions({ id, promptId: id })
+      if (request !== historyRequest) return
+      const current = row ? row.version : form.version
+      const previous = (Array.isArray(history) ? history : [])
+        .filter(
+          (entry) =>
+            typeof entry?.content === 'string' &&
+            (current != null && entry.version != null
+              ? Number(entry.version) < Number(current)
+              : entry.content !== (row ? comparison.value : savedContent))
+        )
+        .sort((a, b) => Number(b.version ?? 0) - Number(a.version ?? 0))
+        .map((entry, index) => ({
+          label: 'v' + (entry.version ?? index + 1),
+          content: String(entry.content)
+        }))
+      versions.value.push(...previous)
+      if (row && previous.length) baseline.value = 1
+      if (!previous.length && row) historyHint.value = t('c5AiStudio.prompt.noHistory')
+    } catch {
+      if (request === historyRequest) {
+        historyHint.value = t(row ? 'c5AiStudio.prompt.noHistory' : 'c5AiStudio.prompt.savedOnly')
+      }
+    } finally {
+      if (request === historyRequest) loadingVersions.value = false
+    }
+  }
   const {
     optVisible,
     optOrigin,
@@ -292,6 +472,8 @@
     }
   }
   function openEdit(row?: any) {
+    clearValues()
+    savedContent = row?.content ?? ''
     Object.keys(form).forEach((k) => delete form[k])
     Object.assign(form, row ? { ...row } : { category: category.value || 'chat', status: 1 })
     visible.value = true
@@ -338,6 +520,100 @@
   onMounted(reload)
 </script>
 <style scoped>
+  .art-resource-card__footer,
+  .workbench-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+  }
+
+  .workbench-bar .el-button,
+  .art-resource-card__footer .el-button {
+    margin-left: 0;
+  }
+
+  .workbench {
+    padding: 12px;
+    margin-bottom: 16px;
+    background: var(--el-fill-color-extra-light);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--el-border-radius-base);
+  }
+
+  .workbench-bar {
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+  }
+
+  .variable-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+    gap: 8px;
+    max-height: 200px;
+    margin: 12px 0;
+    overflow: auto;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .preview,
+  .line-diff {
+    min-height: 48px;
+    margin: 8px 0 0;
+    overflow: auto;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--el-text-color-primary);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--el-border-radius-base);
+  }
+
+  .preview {
+    max-height: 200px;
+    padding: 8px;
+  }
+
+  .stats {
+    margin: 12px 0;
+  }
+
+  .baseline {
+    width: min(100%, 180px);
+  }
+
+  .diff-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .diff-line {
+    display: flex;
+    gap: 8px;
+    padding: 2px 8px;
+    border-inline-start: 2px solid var(--el-border-color-lighter);
+  }
+
+  .diff-line small {
+    min-width: 3ch;
+    color: var(--el-text-color-regular);
+    text-align: right;
+    user-select: none;
+  }
+
+  .added {
+    background: color-mix(in srgb, var(--el-color-success) 15%, var(--el-bg-color));
+    border-color: var(--el-color-success);
+  }
+
+  .removed {
+    background: color-mix(in srgb, var(--el-color-danger) 15%, var(--el-bg-color));
+    border-color: var(--el-color-danger);
+  }
+
   .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
     margin-left: auto;
   }
@@ -349,6 +625,15 @@
   }
 
   @media (width <= 640px) {
+    .diff-pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .diff-pair .empty-line,
+    .diff-pair .unchanged + .unchanged {
+      display: none;
+    }
+
     .opt-grid {
       grid-template-columns: minmax(0, 1fr);
     }

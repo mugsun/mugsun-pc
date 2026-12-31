@@ -38,6 +38,9 @@
       <div class="art-card track-ask-input">
         <ElInput
           v-model="question"
+          :aria-invalid="!!questionError"
+          :aria-describedby="questionError ? 'track-question-error' : undefined"
+          @input="questionError = ''"
           type="textarea"
           :rows="3"
           maxlength="500"
@@ -45,6 +48,7 @@
           :placeholder="$t('pages.track.ask.placeholder')"
           @keydown.enter.exact.prevent="submit"
         />
+        <p v-if="questionError" id="track-question-error" role="alert">{{ t(questionError) }}</p>
         <div class="track-ask-input-ops">
           <div class="track-ask-samples">
             <ElButton
@@ -53,9 +57,11 @@
               data-gate-action="query"
               size="small"
               plain
+              round
+              :disabled="loading"
               @click="askSample(sample)"
             >
-              {{ sample }}
+              <ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{ sample }}
             </ElButton>
           </div>
           <ElButton data-gate-action="query" type="primary" :loading="loading" @click="submit"
@@ -113,7 +119,66 @@
 
         <template v-if="result">
           <div class="art-card track-ask-result">
-            <p class="track-card-title">{{ $t('pages.track.ask.result') }}</p>
+            <div class="ask-actions">
+              <p class="track-card-title">{{ $t('pages.track.ask.result') }}</p>
+              <ElButton data-gate-action="query" size="small" @click="sqlOpen = true">
+                <ArtSvgIcon icon="ri:search-line" class="btn-icon" />{{
+                  t('c5TrackDeep.ask.details')
+                }}
+              </ElButton>
+              <ElButton
+                v-perm="'sys:track-ask:list'"
+                data-gate-action="export"
+                size="small"
+                :disabled="!exportRows.length || !exportCols.length"
+                @click="exportCsv"
+              >
+                <ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
+                  t('c5TrackDeep.ask.export')
+                }}
+              </ElButton>
+            </div>
+            <ElDrawer
+              v-model="sqlOpen"
+              :title="t('c5TrackDeep.ask.details')"
+              size="min(92vw, 560px)"
+              destroy-on-close
+            >
+              <div class="ask-details">
+                <p v-if="executed">{{ t('reliability.executed', executed) }}</p>
+                <p>{{ result.summary }}</p>
+                <p>{{ intentLabel(result.intent) }} · {{ resultTypeLabel(result.resultType) }}</p>
+                <p v-if="exportRows.length">{{
+                  t('c5TrackDeep.ask.rows', { count: exportRows.length })
+                }}</p>
+                <pre v-if="sqlText" class="ask-code">{{ sqlText }}</pre>
+                <ElAlert
+                  v-else
+                  type="info"
+                  :closable="false"
+                  :title="t('c5TrackDeep.ask.unavailable')"
+                />
+                <ElButton
+                  v-if="sqlText"
+                  type="primary"
+                  data-gate-action="query"
+                  @click="copyStatement(sqlText)"
+                >
+                  <ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                    t('c5TrackDeep.ask.copySql')
+                  }}
+                </ElButton>
+                <ElButton
+                  v-else-if="executed"
+                  data-gate-action="query"
+                  @click="copyStatement(JSON.stringify(executed, null, 2))"
+                >
+                  <ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+                    t('c5TrackDeep.ask.copyParams')
+                  }}
+                </ElButton>
+              </div>
+            </ElDrawer>
             <p class="track-ask-summary">{{ result.summary }}</p>
             <p class="track-ask-meta">
               {{ $t('pages.track.ask.intent') }}：{{ intentLabel(result.intent) }} ·
@@ -175,7 +240,7 @@
                   :class-name="tableColClass(col)"
                   show-overflow-tooltip
                 >
-                  <template #default="{ row }">{{ formatTableCell(col, row[col]) }}</template>
+                  <template v-slot:default="{ row }">{{ formatTableCell(col, row[col]) }}</template>
                 </ElTableColumn>
                 <template #empty>
                   <ArtEmptyState
@@ -206,7 +271,7 @@
                   :class-name="tableColClass(col)"
                   show-overflow-tooltip
                 >
-                  <template #default="{ row }">{{ formatTableCell(col, row[col]) }}</template>
+                  <template v-slot:default="{ row }">{{ formatTableCell(col, row[col]) }}</template>
                 </ElTableColumn>
               </ElTable>
               <pre v-else class="art-code-pre track-ask-raw-json">{{ rawPreview.text }}</pre>
@@ -249,7 +314,7 @@
                 width="176"
                 class-name="tabular-nums"
               >
-                <template #default="{ row }">{{ fmtTrackTime(row.startTime) }}</template>
+                <template v-slot:default="{ row }">{{ fmtTrackTime(row.startTime) }}</template>
               </ElTableColumn>
               <ElTableColumn
                 :label="$t('pages.track.shared.duration')"
@@ -257,10 +322,10 @@
                 align="right"
                 class-name="tabular-nums"
               >
-                <template #default="{ row }">{{ fmtTrackDuration(row.durationMs) }}</template>
+                <template v-slot:default="{ row }">{{ fmtTrackDuration(row.durationMs) }}</template>
               </ElTableColumn>
               <ElTableColumn :label="$t('pages.track.ask.hasError')" width="92">
-                <template #default="{ row }">
+                <template v-slot:default="{ row }">
                   <ElTag v-if="row.hasError === 1" type="danger" size="small" effect="plain">{{
                     $t('pages.track.shared.hasError')
                   }}</ElTag>
@@ -268,7 +333,7 @@
                 </template>
               </ElTableColumn>
               <ElTableColumn :label="$t('pages.track.shared.operation')" width="110" fixed="right">
-                <template #default="{ row }">
+                <template v-slot:default="{ row }">
                   <ElButton data-gate-action="query" link type="primary" @click="goReplay(row)"
                     ><ArtSvgIcon icon="ri:play-circle-line" class="btn-icon" />{{
                       $t('pages.track.ask.openReplay')
@@ -287,7 +352,9 @@
 <script setup lang="ts">
   import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { computed, ref } from 'vue'
+  import { computed, onDeactivated, ref, watch } from 'vue'
+  import { buildAskCsv } from './askCsv'
+  import { copyText } from '@/utils/clipboard'
   import { useClipboard, useCssVar } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
@@ -321,14 +388,15 @@
   const usingMock = isTrackAskMockEnabled()
 
   const question = ref('')
+  const questionError = ref('')
   const result = ref<TrackAskResult | null>(null)
   const errorText = ref('')
 
-  const sampleQuestions = computed(() => [
-    t('pages.track.ask.sample1'),
-    t('pages.track.ask.sample2'),
-    t('pages.track.ask.sample3')
-  ])
+  const sampleQuestions = computed(() =>
+    ['overview', 'trend', 'pages', 'events', 'errors', 'vitals'].map((key) =>
+      t('c5TrackDeep.ask.samples.' + key)
+    )
+  )
 
   const askSample = (q: string): void => {
     if (loading.value) return
@@ -525,10 +593,7 @@
   }
 
   const tableRows = computed(() => result.value?.table || [])
-  const tableCols = computed(() => {
-    const row = tableRows.value[0]
-    return row ? Object.keys(row) : []
-  })
+  const tableCols = computed(() => [...new Set(tableRows.value.flatMap((row) => Object.keys(row)))])
 
   const seriesTokens = ['primary', 'success', 'warning', 'danger'].map((name) =>
     useCssVar('--el-color-' + name, undefined, { observe: true })
@@ -583,19 +648,65 @@
     return previewAskRaw(r.raw)
   })
 
+  const sqlOpen = ref(false)
+  onDeactivated(() => {
+    sqlOpen.value = false
+  })
+  watch(result, () => {
+    sqlOpen.value = false
+  })
+  const sqlText = computed(() => {
+    // Track analysis may use built-in handlers. Only show SQL supplied by the server.
+    for (const source of [result.value, result.value?.raw]) {
+      if (!source) continue
+      for (const field of ['sql', 'generatedSql', 'querySql']) {
+        const value: unknown = Reflect.get(source, field)
+        if (typeof value === 'string' && value.trim()) return value.trim()
+      }
+    }
+    return ''
+  })
+  async function copyStatement(text: string) {
+    if (!canAsk.value || !text) return
+    if (await copyText(text)) ElMessage.success(t('c5TrackDeep.ask.copied'))
+    else ElMessage.error(t('c5TrackDeep.copyFailed'))
+  }
+  const exportRows = computed(() =>
+    rawPreview.value?.kind === 'table' ? rawPreview.value.rows : tableRows.value
+  )
+  const exportCols = computed(() =>
+    rawPreview.value?.kind === 'table' ? rawPreview.value.cols : tableCols.value
+  )
+  function exportCsv() {
+    if (!canAsk.value || !exportRows.value.length || !exportCols.value.length) return
+    const csv = buildAskCsv(exportCols.value, exportRows.value)
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'track-results.csv'
+    try {
+      document.body.appendChild(link)
+      link.click()
+    } finally {
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+  }
+
   const submit = async (): Promise<void> => {
     if (!canAsk.value || loading.value) return
     if (!appKey.value) {
       ElMessage.warning(t('pages.track.ask.needApp'))
       return
     }
+    questionError.value = ''
     const q = question.value.trim()
     if (!q) {
-      ElMessage.warning(t('pages.track.ask.needQuestion'))
+      questionError.value = 'pages.track.ask.needQuestion'
       return
     }
     if (q.length > 500) {
-      ElMessage.warning(t('pages.track.ask.questionTooLong'))
+      questionError.value = 'pages.track.ask.questionTooLong'
       return
     }
     const params = Object.freeze({
@@ -649,6 +760,52 @@
 </script>
 
 <style lang="scss" scoped>
+  #track-question-error {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--el-color-danger);
+  }
+
+  .ask-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+
+    .track-card-title {
+      margin: 0 auto 0 0;
+    }
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
+  }
+
+  .ask-actions :deep(.el-button) {
+    max-width: 100%;
+    height: auto;
+    min-height: 26px;
+    line-height: 1.4;
+    white-space: normal;
+  }
+
+  .ask-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+
+    .ask-code {
+      padding: 14px;
+      white-space: pre-wrap;
+      background: var(--el-fill-color-light);
+      border-radius: var(--el-border-radius-base);
+    }
+  }
+
   .executed {
     display: flex;
     flex-wrap: wrap;
@@ -704,6 +861,15 @@
         flex-wrap: wrap;
         gap: 6px;
         align-items: center;
+        min-width: 0;
+        max-width: 100%;
+
+        :deep(.el-button) {
+          max-width: 100%;
+          height: auto;
+          line-height: 1.4;
+          white-space: normal;
+        }
 
         :deep(.el-button + .el-button) {
           margin-left: 0;

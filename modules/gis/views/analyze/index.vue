@@ -20,7 +20,10 @@
       >
         <p class="gis-panel-lead">{{ $t('pages.gis.analyzeHint') }}</p>
         <ElForm class="gis-analyze-form" label-position="top" size="small">
-          <ElFormItem :label="$t('pages.gis.analyzeSource')">
+          <ElFormItem
+            :label="$t('pages.gis.analyzeSource')"
+            :error="attempted && !sourceId && !payload.trim() ? $t('pages.gis.analyzeEmpty') : ''"
+          >
             <ElSelect v-model="sourceId" clearable filterable class="gis-w-full">
               <ElOption
                 v-for="row in catalog"
@@ -60,7 +63,12 @@
               class="gis-w-full"
             />
           </ElFormItem>
-          <ElFormItem v-if="needsOther" :label="$t('pages.gis.analyzeOther')">
+          <ElFormItem
+            v-if="needsOther"
+            :label="$t('pages.gis.analyzeOther')"
+            required
+            :error="attempted && !otherId ? $t('pages.gis.analyzeOtherRequired') : ''"
+          >
             <ElSelect v-model="otherId" clearable filterable class="gis-w-full">
               <ElOption
                 v-for="row in catalog"
@@ -80,6 +88,12 @@
             />
           </ElFormItem>
         </ElForm>
+        <div v-if="requestFailed" role="alert" class="snapshot-warning">
+          <span>{{ $t('common.session.loadFailed') }}</span>
+          <ElButton data-gate-action="query" size="small" :loading="running" @click="run">
+            {{ $t('common.session.retry') }}
+          </ElButton>
+        </div>
         <div class="gis-analyze-actions">
           <ElButton
             data-gate-action="edit"
@@ -95,7 +109,7 @@
             data-gate-action="edit"
             v-perm="'gis:layer:save'"
             size="small"
-            :disabled="!result"
+            :disabled="!result?.collection || stale || running"
             :loading="saving"
             @click="save"
           >
@@ -114,25 +128,47 @@
         </div>
         <GisSkippedHint :count="skipped" />
       </aside>
-      <dl
-        v-if="metricsText.length"
+      <section
+        v-if="completed"
         class="gis-hud gis-hud-tr gis-analyze-result"
         data-test="gis-analyze-result"
       >
-        <div v-for="item in metricsText" :key="item" class="gis-analyze-metric">{{ item }}</div>
-      </dl>
+        <div class="snapshot-heading">
+          <ElTag size="small" effect="plain">{{ $t('c5GisDeep.analyze.snapshot') }}</ElTag>
+          <strong>{{ $t('pages.gis.op' + cap(completed.snapshot.op)) }}</strong>
+        </div>
+        <div v-if="stale" role="alert" class="snapshot-warning">
+          <span>{{ $t('c5GisDeep.analyze.stale') }}</span>
+          <ElButton data-gate-action="query" size="small" :loading="running" @click="run">
+            {{ $t('c5GisDeep.analyze.rerun') }}
+          </ElButton>
+        </div>
+        <div v-for="item in metricsText" :key="item" class="gis-analyze-metric" :title="item">{{
+          item
+        }}</div>
+        <ElButton data-gate-action="export" size="small" @click="exportResult">
+          {{ $t('c5GisDeep.analyze.export') }}
+        </ElButton>
+      </section>
       <GisCoach>{{ $t('pages.gis.analyzeCoach') }}</GisCoach>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import {
+    createAnalyzeSnapshot,
+    isAnalyzeSnapshotStale,
+    serializeAnalyzeGeoJson,
+    type AnalyzeInput
+  } from './analyzeSnapshot'
+  import { useRuntimePalette } from '@/utils/ui/runtimePalette'
   import GisBasemapEmpty from '../../components/GisBasemapEmpty.vue'
   import GisTileErrorHint from '../../components/GisTileErrorHint.vue'
   import GisCoach from '../../components/GisCoach.vue'
   import GisSkippedHint from '../../components/GisSkippedHint.vue'
   import { metricsSkippedCount, skippedCount } from '@/gis/skippedHint'
-  import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
@@ -143,7 +179,7 @@
     fetchSaveGisLayer,
     type GisAnalyzeResult,
     type GisLayerRow
-  } from '@/api/gis'
+  } from '../../api'
   import { createEmpty, extendCoordinate, isEmpty } from 'ol/extent'
   import { fromLonLat } from 'ol/proj'
   import { toDisplayLonLat } from '@/gis/coord'
@@ -170,6 +206,7 @@
   ] as const
 
   const { t } = useI18n()
+  const palette = useRuntimePalette()
   const router = useRouter()
   const catalog = ref<GisLayerRow[]>([])
   const sourceId = ref('')
@@ -178,9 +215,22 @@
   const distance = ref(500)
   const tolerance = ref(0.0001)
   const payload = ref('')
+  const attempted = ref(false)
+  const requestFailed = ref(false)
   const running = ref(false)
   const saving = ref(false)
-  const result = ref<GisAnalyzeResult | null>(null)
+  const input = computed<AnalyzeInput>(() => ({
+    op: op.value,
+    sourceId: sourceId.value,
+    otherId: otherId.value,
+    distance: distance.value,
+    tolerance: tolerance.value,
+    payload: payload.value
+  }))
+  const completed = shallowRef<{ result: GisAnalyzeResult; snapshot: Readonly<AnalyzeInput> }>()
+  const result = computed(() => completed.value?.result ?? null)
+  const stale = computed(() => isAnalyzeSnapshotStale(completed.value?.snapshot, input.value))
+  let requestSeq = 0
   const skipped = computed(() => skippedCount(result.value))
   const savedId = ref<string | number | undefined>()
   const mapHost = ref<HTMLElement>()
@@ -188,13 +238,6 @@
   const ops = OPS
   const lifetime = useMapLifetime()
   let bag: LabMapBag | undefined
-
-  // 切换算子时立即清掉旧运算结果，避免把上一次缓冲结果误存成新算子名
-  watch(op, () => {
-    result.value = null
-    savedId.value = undefined
-    bag?.overlays.clear()
-  })
 
   const needsOther = computed(() =>
     ['distance', 'intersects', 'contains', 'difference'].includes(op.value)
@@ -205,8 +248,8 @@
   const sourceLabel = (row: GisLayerRow): string =>
     `${row.name}${row.featureCount ? ` (${row.featureCount})` : ''}`
 
-  const parsePayload = (): unknown => {
-    const raw = payload.value.trim()
+  const parsePayload = (text: string): unknown => {
+    const raw = text.trim()
     if (!raw) {
       return undefined
     }
@@ -260,16 +303,16 @@
     }
   }
 
-  const preview = async (): Promise<void> => {
+  const preview = (operation: string): void => {
     if (!bag) {
       return
     }
     bag.overlays.clear()
     const feats = collectionToSketch(result.value?.collection)
     bag.overlays.set('analyze-preview', feats, bag.provider, {
-      name: t(`pages.gis.op${cap(op.value)}`),
+      name: t(`pages.gis.op${cap(operation)}`),
       kind: 'vector',
-      color: '#b45309'
+      color: palette.value.buffer
     })
     const extent = createEmpty()
     for (const feat of feats) {
@@ -291,61 +334,88 @@
   }
 
   const run = async (): Promise<void> => {
-    running.value = true
-    savedId.value = undefined
+    if (running.value) return
+    attempted.value = true
+    requestFailed.value = false
+    // 在请求前捕获输入，等待期间的修改不会混入返回结果。
+    const snapshot = createAnalyzeSnapshot(input.value)
+    const body: Record<string, unknown> = {
+      op: snapshot.op,
+      distance: snapshot.distance,
+      tolerance: snapshot.tolerance
+    }
+    let pasted: unknown
     try {
-      const body: Record<string, unknown> = {
-        op: op.value,
-        distance: distance.value,
-        tolerance: tolerance.value
-      }
-      let pasted: unknown
-      try {
-        pasted = parsePayload()
-      } catch {
-        result.value = null
-        bag?.overlays.clear()
-        ElMessage.warning(t('pages.gis.layerBadPayload'))
-        return
-      }
-      if (pasted !== undefined) {
-        body.payload = pasted
-      } else if (sourceId.value) {
-        body.layerId = sourceId.value
-      } else {
-        ElMessage.warning(t('pages.gis.analyzeEmpty'))
-        return
-      }
-      if (needsOther.value) {
-        if (!otherId.value) {
-          ElMessage.warning(t('pages.gis.analyzeOtherRequired'))
-          return
-        }
-        body.otherLayerId = otherId.value
-      }
-      result.value = await fetchGisAnalyze(body)
-      await nextTick()
-      await preview()
+      pasted = parsePayload(snapshot.payload)
     } catch {
-      result.value = null
-      bag?.overlays.clear()
+      ElMessage.warning(t('pages.gis.layerBadPayload'))
+      return
+    }
+    if (pasted !== undefined) {
+      body.payload = pasted
+    } else if (snapshot.sourceId) {
+      body.layerId = snapshot.sourceId
+    } else {
+      ElMessage.warning(t('pages.gis.analyzeEmpty'))
+      return
+    }
+    if (needsOther.value) {
+      if (!snapshot.otherId) {
+        ElMessage.warning(t('pages.gis.analyzeOtherRequired'))
+        return
+      }
+      body.otherLayerId = snapshot.otherId
+    }
+    const seq = ++requestSeq
+    running.value = true
+    try {
+      const response = await fetchGisAnalyze(body)
+      if (seq !== requestSeq || !lifetime.alive()) return
+      completed.value = { result: response, snapshot }
+      savedId.value = undefined
+      preview(snapshot.op)
+    } catch {
+      if (seq === requestSeq && lifetime.alive()) requestFailed.value = true
     } finally {
-      running.value = false
+      if (seq === requestSeq) running.value = false
+    }
+  }
+
+  const exportResult = () => {
+    const output = completed.value
+    if (!output) return
+    try {
+      const content = serializeAnalyzeGeoJson(output.result)
+      const file = new Blob([content], { type: 'application/geo+json;charset=utf-8' })
+      const anchor = document.createElement('a')
+      const url = URL.createObjectURL(file)
+      try {
+        anchor.href = url
+        anchor.download = `analysis-${output.snapshot.op}.geojson`
+        document.body.appendChild(anchor)
+        anchor.click()
+      } finally {
+        anchor.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 0)
+      }
+    } catch {
+      ElMessage.error(t('c5GisDeep.analyze.exportError'))
     }
   }
 
   const save = async (): Promise<void> => {
-    if (!result.value?.collection) {
+    const current = completed.value
+    if (!current?.result.collection || stale.value || running.value) {
       return
     }
     saving.value = true
     try {
       const row = await fetchSaveGisLayer({
-        name: `${t(`pages.gis.op${cap(op.value)}`)}-${Date.now().toString().slice(-6)}`,
+        name: `${t(`pages.gis.op${cap(current.snapshot.op)}`)}-${Date.now().toString().slice(-6)}`,
         kind: 'vector',
-        payload: result.value.collection
+        payload: current.result.collection
       })
-      savedId.value = row.id
+      if (completed.value === current) savedId.value = row.id
       const list = (await fetchGisLayerList()) ?? []
       catalog.value = list.filter(
         (item) => item.kind !== 'xyz' && item.kind !== 'wms' && item.kind !== '3dtiles'
@@ -371,7 +441,11 @@
     payload.value = ''
     distance.value = 500
     tolerance.value = 0.0001
-    result.value = null
+    requestSeq++
+    attempted.value = false
+    requestFailed.value = false
+    running.value = false
+    completed.value = undefined
     savedId.value = undefined
     bag?.overlays.clear()
   }
@@ -420,6 +494,12 @@
     border-bottom: 1px solid var(--el-border-color-extra-light);
   }
 
+  .gis-analyze-form :deep(.el-form-item__error) {
+    position: static;
+    flex-basis: 100%;
+    line-height: 1.4;
+  }
+
   .gis-analyze-form :deep(.el-form-item) {
     margin-bottom: 10px;
   }
@@ -440,8 +520,9 @@
 
   .gis-analyze-actions .el-button {
     width: 100%;
+    height: auto;
     margin: 0;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .gis-analyze-result {
@@ -456,6 +537,40 @@
     font-variant-numeric: tabular-nums;
     line-height: 1.6;
     color: var(--el-text-color-primary);
+  }
+
+  .snapshot-heading,
+  .snapshot-warning {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    overflow-wrap: anywhere;
+  }
+
+  .snapshot-warning {
+    padding: 8px;
+    background: var(--el-color-warning-light-9);
+    border-left: 3px solid var(--el-color-warning);
+  }
+
+  .gis-analyze-result {
+    max-height: calc(100% - 84px);
+    overflow: auto;
+  }
+
+  @media (width <= 768px) {
+    .gis-analyze-result {
+      box-sizing: border-box;
+      min-width: 0;
+      max-width: calc(100% - 124px);
+    }
+
+    .gis-analyze-result .el-button {
+      height: auto;
+      white-space: normal;
+    }
   }
 
   .gis-analyze-metric {

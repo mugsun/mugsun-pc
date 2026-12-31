@@ -80,6 +80,9 @@
               <ElDropdownItem
                 :key="item.value"
                 :command="item.value"
+                :data-density="item.density"
+                role="menuitemradio"
+                :aria-checked="tableSize === item.value"
                 :class="
                   tableSize === item.value ? '!bg-el-active-color !text-theme font-medium' : ''
                 "
@@ -117,8 +120,9 @@
         v-if="shouldShow('columns')"
         placement="bottom-end"
         trigger="click"
-        :width="224"
+        :width="264"
         popper-class="art-table-columns-popover"
+        @hide="clearColumnSearch"
       >
         <template #reference>
           <div
@@ -141,21 +145,45 @@
               {{ visibleColumnCount }} / {{ columns.length }}
             </span>
           </div>
-          <ElScrollbar max-height="384px">
+          <ElInput
+            v-model="columnQuery"
+            data-testid="column-search-input"
+            size="small"
+            clearable
+            class="column-search"
+            :placeholder="t('c5ShellUx.tableHeader.columnSearch')"
+            :aria-label="t('c5ShellUx.tableHeader.columnSearch')"
+          >
+            <template #prefix><ArtSvgIcon icon="ri:search-line" /></template>
+          </ElInput>
+          <p
+            v-if="filtering && !displayedColumns.length"
+            role="status"
+            class="column-search-empty"
+            data-testid="column-search-empty"
+          >
+            {{ t('c5ShellUx.tableHeader.columnEmpty') }}
+          </p>
+          <ElScrollbar max-height="min(384px, 48vh)">
             <VueDraggable
-              v-model="columns"
-              :disabled="false"
+              v-model="displayedColumns"
+              :disabled="filtering"
+              :data-drag-disabled="filtering"
               filter=".fixed-column"
               :prevent-on-filter="false"
               @move="checkColumnMove"
             >
               <div
-                v-for="item in columns"
-                :key="item.prop || item.type"
+                v-for="item in displayedColumns"
+                :key="columnKey(item)"
+                :title="columnLabel(item)"
                 class="column-option"
                 :class="{ 'fixed-column': item.fixed }"
               >
-                <div class="drag-icon" :class="item.fixed ? 'is-fixed' : 'is-draggable'">
+                <div
+                  class="drag-icon"
+                  :class="item.fixed || filtering ? 'is-fixed' : 'is-draggable'"
+                >
                   <ArtSvgIcon
                     :icon="item.fixed ? 'ri:unpin-line' : 'ri:drag-move-2-fill'"
                     class="text-sm"
@@ -166,14 +194,7 @@
                   @update:model-value="(val) => updateColumnVisibility(item, val)"
                   :disabled="item.disabled"
                   class="flex-1 min-w-0 [&_.el-checkbox__label]:overflow-hidden [&_.el-checkbox__label]:text-ellipsis [&_.el-checkbox__label]:whitespace-nowrap"
-                  >{{
-                    item.label ||
-                    (item.type === 'selection'
-                      ? t('table.selection')
-                      : item.type === 'index' || item.type === 'globalIndex'
-                        ? t('table.column.index')
-                        : '')
-                  }}</ElCheckbox
+                  >{{ columnLabel(item) }}</ElCheckbox
                 >
               </div>
             </VueDraggable>
@@ -184,6 +205,7 @@
               type="primary"
               size="small"
               data-gate-action="query"
+              data-testid="reset-columns-btn"
               :loading="resettingColumns"
               @click="handleResetColumns"
             >
@@ -243,7 +265,6 @@
     Fragment,
     Text,
     computed,
-    getCurrentInstance,
     inject,
     ref,
     onActivated,
@@ -254,20 +275,18 @@
     type VNode
   } from 'vue'
   import { storeToRefs } from 'pinia'
-  import { TableSizeEnum } from '@/enums/formEnum'
   import { useTableStore } from '@/store/modules/table'
   import { VueDraggable } from 'vue-draggable-plus'
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
   import { tableWorkbenchKey } from '../art-table/workbench'
   import { hasOpenDialog, isEditableTarget } from '@/hooks/core/useShortcutRegistry'
-  import { ElButton, ElScrollbar, ElTooltip } from 'element-plus'
-  import { fetchResetTableColumn } from '@/api/table-column'
+  import { ElButton, ElInput, ElScrollbar, ElTooltip } from 'element-plus'
+  import { useColumnSettings, useTableDensity } from './useColumnSettings'
 
   defineOptions({ name: 'ArtTableHeader' })
 
-  const { t, te } = useI18n()
-  const instance = getCurrentInstance()
+  const { t } = useI18n()
   const slots = useSlots()
 
   const hasRenderableVNodes = (nodes: VNode[] | undefined): boolean => {
@@ -284,9 +303,7 @@
 
   const hasLeftSlot = computed(() => hasRenderableVNodes(slots.left?.()))
 
-  const resetColumnsLabel = computed(() =>
-    te('table.resetColumns') ? t('table.resetColumns') : '恢复默认'
-  )
+  const resetColumnsLabel = computed(() => t('table.resetColumns'))
 
   interface Props {
     /** 斑马纹 */
@@ -345,61 +362,21 @@
     isFullScreen.value ? withKey(t('table.exitFullscreen'), 'Esc') : t('table.fullscreen')
   )
 
-  const resettingColumns = ref(false)
-  const hasResetColumnsListener = computed(() => {
-    const rawProps = instance?.vnode.props as Record<string, unknown> | undefined
-    return Boolean(rawProps?.onResetColumns || rawProps?.['onReset-columns'])
-  })
-
-  const handleResetColumns = async (): Promise<void> => {
-    if (resettingColumns.value) return
-    const reset = linkedWorkbench.value?.resetToDefault
-    if (!hasResetColumnsListener.value && (reset || props.tableKey)) {
-      resettingColumns.value = true
-      try {
-        if (reset) await reset()
-        else if (props.tableKey) await fetchResetTableColumn(props.tableKey)
-      } catch (err) {
-        console.warn('[表格列配置] 重置失败', err)
-      } finally {
-        resettingColumns.value = false
-      }
-    }
-    emit('reset-columns')
-  }
-
-  /**
-   * 获取列的显示状态
-   * 优先使用 visible 字段，如果不存在则使用 checked 字段
-   */
-  const getColumnVisibility = (col: ColumnOption): boolean => {
-    if (col.visible !== undefined) {
-      return col.visible
-    }
-    return col.checked ?? true
-  }
-
-  /** 当前已勾选显示列数量 */
-  const visibleColumnCount = computed(
-    () => columns.value.filter((col) => getColumnVisibility(col)).length
-  )
-
-  /**
-   * 更新列的显示状态
-   * 同时更新 checked 和 visible 字段以保持兼容性
-   */
-  const updateColumnVisibility = (col: ColumnOption, value: boolean | string | number): void => {
-    const boolValue = !!value
-    col.checked = boolValue
-    col.visible = boolValue
-  }
-
-  /** 表格大小选项配置 */
-  const tableSizeOptions = computed(() => [
-    { value: TableSizeEnum.SMALL, label: t('table.sizeOptions.small') },
-    { value: TableSizeEnum.DEFAULT, label: t('table.sizeOptions.default') },
-    { value: TableSizeEnum.LARGE, label: t('table.sizeOptions.large') }
-  ])
+  const {
+    columnQuery,
+    filtering,
+    displayedColumns,
+    visibleColumnCount,
+    columnLabel,
+    columnKey,
+    getColumnVisibility,
+    updateColumnVisibility,
+    clearColumnSearch,
+    checkColumnMove,
+    resettingColumns,
+    handleResetColumns
+  } = useColumnSettings(columns, props, linkedWorkbench, () => emit('reset-columns'))
+  const { tableSizeOptions, handleTableSizeChange } = useTableDensity()
 
   const tableStore = useTableStore()
   const { tableSize, isZebra, isBorder, isHeaderBackground } = storeToRefs(tableStore)
@@ -417,23 +394,6 @@
   const shouldShow = (componentName: string) => {
     return layoutItems.value.includes(componentName)
   }
-
-  /**
-   * 拖拽移动事件处理 - 防止固定列位置改变
-   * @param evt move事件对象
-   * @returns 是否允许移动
-   */
-  const checkColumnMove = (event: any) => {
-    // 拖拽进入的目标 DOM 元素
-    const toElement = event.related as HTMLElement
-    // 如果目标位置是 fixed 列，则不允许移动
-    if (toElement && toElement.classList.contains('fixed-column')) {
-      return false
-    }
-    return true
-  }
-
-  /** 搜索事件处理 */
   const search = () => {
     // 切换搜索栏显示状态
     emit('update:showSearchBar', !props.showSearchBar)
@@ -445,15 +405,6 @@
     isManualRefresh.value = true
     emit('refresh')
   }
-
-  /**
-   * 表格大小变化处理
-   * @param command 表格大小枚举值
-   */
-  const handleTableSizeChange = (command: TableSizeEnum) => {
-    useTableStore().setTableSize(command)
-  }
-
   /** 是否手动点击刷新 */
   const isManualRefresh = ref(false)
 
@@ -616,6 +567,17 @@
         transparent
       );
     }
+  }
+
+  .column-search {
+    margin: 4px 0 8px;
+  }
+
+  .column-search-empty {
+    padding: 12px 4px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--el-text-color-regular);
   }
 
   .column-popover {

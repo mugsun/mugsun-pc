@@ -28,6 +28,14 @@
                 :value="opt.value"
               />
             </ElSelect>
+            <div
+              data-testid="menu-parent-breadcrumb"
+              class="w-full text-xs text-[var(--el-text-color-regular)]"
+              style="min-width: 0; line-height: 1.6; overflow-wrap: anywhere"
+              aria-live="polite"
+            >
+              {{ parentPath.join(' / ') }}
+            </div>
           </ElFormItem>
         </ElCol>
         <ElCol :xs="24" :sm="12">
@@ -131,6 +139,7 @@
 </template>
 
 <script setup lang="ts">
+  import { parentBreadcrumb } from './menuWorkbenchUtils'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -161,6 +170,10 @@
     get: () => props.visible,
     set: (value) => emit('update:visible', value)
   })
+
+  const parentPath = computed(() =>
+    parentBreadcrumb(props.menuTree ?? [], formData.parentId, t('pages.system.menu.topMenu'))
+  )
 
   // 上级菜单选项：菜单树扁平化（按层级缩进）；编辑态剔除自身及全部后代（防父级成环致子树蒸发）
   const menuOptions = computed(() => {

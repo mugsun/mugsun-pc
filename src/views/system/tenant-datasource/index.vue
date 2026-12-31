@@ -276,6 +276,7 @@
     fetchRemoveTenantDatasource
   } from '@/api/datasource'
   import { fetchTenantList } from '@/api/system-manage'
+  import { targetSummary, type TenantTarget } from '../tenant/modules/tenantHealthUtils'
   import { confirmDangerAction } from '@/utils/ui/confirmDanger'
 
   defineOptions({ name: 'TenantDatasource' })
@@ -284,7 +285,7 @@
   const formLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '108px'))
 
   const searchForm = ref({ tenantCode: '' })
-  type SelectedRow = { id: string | number; tenantCode: string }
+  type SelectedRow = TenantTarget & { id: string | number; tenantCode: string }
   const selectedRows = ref<SelectedRow[]>([])
   const searchItems = computed(() => [
     {
@@ -593,13 +594,50 @@
     }
   }
 
+  const describeTarget = (target: TenantTarget, action: string) => {
+    const tenant = tenantOptions.value.find((item) => item.tenantCode === target.tenantCode)
+    const mode = target.isolationType === 2 ? 'schema' : 'database'
+    const status = target.status === 1 ? 'enable' : 'disable'
+    const detail = [
+      action,
+      target.isolationType == null ? '' : t('c5RbacTenant.source.' + mode),
+      target.status == null ? '' : t('c5RbacTenant.source.' + status)
+    ].filter(Boolean)
+    return targetSummary(
+      { ...target, tenantName: tenant?.tenantName || target.tenantName },
+      detail.join(' · ')
+    )
+  }
+
   const submit = async (): Promise<void> => {
-    if (!formRef.value) return
-    const valid = await formRef.value.validate().catch(() => false)
-    if (!valid) return
+    if (!formRef.value || dialogSaving.value) return
     dialogSaving.value = true
     try {
-      await fetchSubmitTenantDatasource(buildPayload())
+      const valid = await formRef.value.validate().catch(() => false)
+      if (!valid) return
+      const payload = buildPayload()
+      const action = t(payload.id ? 'c5RbacTenant.source.change' : 'c5RbacTenant.source.assign')
+      const previous = payload.id
+        ? tableData.value.find((item) => item.id === payload.id)
+        : undefined
+      const summary = describeTarget(payload, action)
+      const before = previous ? describeTarget(previous, '') : ''
+      try {
+        await ElMessageBox.confirm(
+          before ? before + ' → ' + summary : summary,
+          t('c5RbacTenant.review'),
+          {
+            type: 'warning',
+            confirmButtonText: t('common.confirm'),
+            cancelButtonText: t('common.cancel')
+          }
+        )
+      } catch {
+        return
+      }
+      if (!dialogVisible.value || payload.id !== form.id || payload.tenantCode !== form.tenantCode)
+        return
+      await fetchSubmitTenantDatasource(payload)
       ElMessage.success(t('pages.system.tenantDatasource.msgSaved'))
       dialogVisible.value = false
       await (form.id ? refreshUpdate() : refreshCreate())
@@ -612,9 +650,24 @@
 
   const confirmRemove = async (
     message: string,
-    ids: (number | string)[],
+    rows: SelectedRow[],
     expectedText: string
   ): Promise<void> => {
+    const ids = rows.map((row) => row.id)
+    const targets = rows.map((row) => describeTarget(row, t('c5RbacTenant.source.remove')))
+    try {
+      await ElMessageBox.confirm(
+        [message, ...targets].join(' · '),
+        t('pages.system.tenantDatasource.deleteTitle'),
+        {
+          type: 'warning',
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel')
+        }
+      )
+    } catch {
+      return
+    }
     const confirmed = await confirmDangerAction({
       title: t('pages.system.tenantDatasource.deleteTitle'),
       description: message,
@@ -633,7 +686,7 @@
   const remove = (row: any): void => {
     void confirmRemove(
       t('pages.system.tenantDatasource.confirmDelete', { code: row.tenantCode }),
-      [row.id],
+      [row],
       String(row.tenantCode || row.id)
     )
   }
@@ -651,7 +704,7 @@
       t('pages.system.tenantDatasource.confirmDeleteSelected', {
         count: selectedRows.value.length
       }),
-      selectedRows.value.map((row) => row.id),
+      [...selectedRows.value],
       expected
     )
   }

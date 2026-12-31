@@ -167,7 +167,9 @@ describe('Group 3 (track + gis) 根治与防回归守卫', () => {
   })
 
   trackTest('#88 track/app: 应用管理列宽总和 <= 920px 且接入代码片段支持折行与横向滚动', () => {
-    const src = read('modules/track/views/app/index.vue')
+    const src =
+      read('modules/track/views/app/index.vue') +
+      read('modules/track/views/app/composables/useAppManagement.ts')
     const crudBlock =
       src.match(
         /useCrud\(\{[\s\S]*?columnsFactory:\s*\(\)\s*=>\s*\[([\s\S]*?)\]\s*\n\s*\}\)/

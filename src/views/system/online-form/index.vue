@@ -19,7 +19,7 @@
               :value="f.id"
             />
           </ElSelect>
-          <template v-for="col in queryColumns" :key="col.columnName">
+          <div v-for="col in queryColumns" :key="col.columnName" class="online-filter">
             <span class="online-label">{{ col.columnComment || col.javaField }}</span>
             <!-- 查询控件按列类型渲染：数值/日期时间/字典下拉/文本 -->
             <ElInputNumber
@@ -58,7 +58,10 @@
               style="width: 150px"
               clearable
             />
-          </template>
+            <span v-if="queryErrors[col.columnName]" role="alert" class="online-filter-error">
+              {{ onlineText(queryErrors[col.columnName]) }}
+            </span>
+          </div>
           <ElButton
             data-gate-action="query"
             v-if="selected"
@@ -79,6 +82,13 @@
           >
         </div>
         <div v-if="selected" class="art-page-toolbar__right">
+          <ElButton
+            data-gate-action="export"
+            :disabled="!canOperate || rows.length === 0"
+            @click="downloadCsvSnapshot"
+          >
+            <ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{ onlineText('download') }}
+          </ElButton>
           <ElButton
             data-gate-action="create"
             v-perm="'sys:online:edit'"
@@ -189,8 +199,8 @@
       </div>
       <div v-if="tableReady && pagination.total > 0" class="online-pager">
         <ElPagination
-          v-model:current-page="pagination.current"
-          v-model:page-size="pagination.size"
+          :current-page="pagination.current"
+          :page-size="pagination.size"
           background
           :page-sizes="[10, 20, 50, 100]"
           :disabled="!canOperate"
@@ -314,6 +324,13 @@
 </template>
 
 <script setup lang="ts">
+  import { nextTick } from 'vue'
+  import { ElMessage } from 'element-plus'
+  import {
+    buildOnlineCsv,
+    isQueryColumn,
+    validateOnlineQuery
+  } from './composables/useOnlineFormHelpers'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
     ref,
@@ -384,7 +401,19 @@
   const formRef = ref<FormInstance>()
 
   const isOne = (v: any): boolean => v === 1
-  const queryColumns = computed(() => columns.value.filter((c) => isOne(c.isQuery)))
+  const queryColumns = computed(() => columns.value.filter(isQueryColumn))
+  const onlineText = (key: string) => t(`c5LowcodeFlow.onlineForm.${key}`)
+  const queryChecked = ref(false)
+  const checkedQuery = computed(() => validateOnlineQuery(query, queryColumns.value))
+  const queryErrors = computed<Record<string, string>>(() =>
+    queryChecked.value ? checkedQuery.value.errors : {}
+  )
+  const checkQuery = () => {
+    queryChecked.value = true
+    return checkedQuery.value.valid
+  }
+  let exportSeq = 0
+  let appliedQuery = '{}'
   const listColumns = computed(() => columns.value.filter((c) => isOne(c.isList)))
   const formColumns = computed(() => columns.value.filter((c) => isOne(c.isEdit)))
   const formRules = computed<FormRules>(() => {
@@ -431,10 +460,13 @@
     return ''
   }
 
-  const formatCell = (row: Record<string, any>, col: any): string => {
+  const formatCell = (row: Row, col: Column): string => {
     const v = row[col.columnName]
     if (v == null || v === '') return ''
-    if (col.htmlType === 'datetime' || /time$/i.test(col.columnName)) {
+    if (
+      (typeof v === 'string' || typeof v === 'number') &&
+      (col.htmlType === 'datetime' || /time$/i.test(col.columnName))
+    ) {
       return formatTableTime(v) || String(v)
     }
     return String(v)
@@ -465,13 +497,49 @@
 
   let confirming = false
   const cancelActions = () => {
+    exportSeq++
     if (dialogVisible.value) dialogVisible.value = false
     else resetEdit()
     if (confirming) ElMessageBox.close()
     confirming = false
     removing.value = false
   }
-  const clearQuery = () => Object.keys(query).forEach((key) => delete query[key])
+  const clearQuery = () => {
+    queryChecked.value = false
+    Object.keys(query).forEach((key) => delete query[key])
+  }
+
+  async function downloadCsvSnapshot() {
+    if (!tableReady.value || !canOperate.value || !rows.value.length || !checkQuery()) return
+    if (JSON.stringify(checkedQuery.value.params) !== appliedQuery) {
+      ElMessage.warning(onlineText('applyFirst'))
+      return
+    }
+    const seq = ++exportSeq
+    const id = tableId.value
+    const current = () => seq === exportSeq && tableId.value === id && canOperate.value
+    await nextTick()
+    if (!current() || !checkQuery() || JSON.stringify(checkedQuery.value.params) !== appliedQuery)
+      return
+    try {
+      const csv = buildOnlineCsv(listColumns.value, rows.value, formatCell)
+      if (!csv) {
+        ElMessage.warning(onlineText('noColumns'))
+        return
+      }
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+      try {
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `page-${pagination.current}.csv`
+        link.click()
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 0)
+      }
+    } catch {
+      if (current()) ElMessage.error(onlineText('downloadFailed'))
+    }
+  }
 
   // 一次代次同时拥有表、列、分页数据以及从该页发起的所有操作。
   const load = async (refreshMeta = false) => {
@@ -483,9 +551,9 @@
       table.reset()
       return
     }
-    const params = { ...query, pageNum: pagination.current, pageSize: pagination.size }
-    // 同名动态查询字段不能替换接口中的表标识。
-    Reflect.deleteProperty(params, 'tableId')
+    const querySnapshot = { ...query }
+    const paging = { pageNum: pagination.current, pageSize: pagination.size }
+    let applied = '{}'
     await table.run(
       id,
       async (signal) => {
@@ -501,12 +569,16 @@
           }
           fields = meta.columns
         }
-        const page = await fetchOnlineData(id, params)
+        const result = validateOnlineQuery(querySnapshot, fields.filter(isQueryColumn))
+        if (!result.valid) throw new Error('Invalid query')
+        applied = JSON.stringify(result.params)
+        const page = await fetchOnlineData(id, { ...result.params, ...paging })
         if (!Array.isArray(page?.records)) throw new Error('Invalid table page')
         return { columns: fields, records: page.records, total: Number(page.totalRow ?? 0) }
       },
       {
         onSuccess: (page) => {
+          appliedQuery = applied
           pagination.total = page.total
           const codes = page.columns.flatMap((c) =>
             c.htmlType === 'select' && c.dictType ? [c.dictType] : []
@@ -520,14 +592,15 @@
     tableId,
     () => {
       clearQuery()
-      pagination.current = 1
+      appliedQuery = '{}'
+      Object.assign(pagination, { current: 1, size: 10, total: 0 })
       void load(true)
     },
     { flush: 'sync' }
   )
   const retryTable = () => load(true)
   const reload = () => {
-    if (!canOperate.value) return
+    if (!canOperate.value || !checkQuery()) return
     pagination.current = 1
     return load()
   }
@@ -537,11 +610,15 @@
     return reload()
   }
   const onPage = (page: number) => {
-    if (!canOperate.value) return
+    if (!canOperate.value || !checkQuery()) return
     pagination.current = page
     return load()
   }
-  const onSizeChange = () => reload()
+  const onSizeChange = (size: number) => {
+    if (!canOperate.value || !checkQuery()) return
+    pagination.size = size
+    return reload()
+  }
 
   const openEditor = (rowId?: Id) => {
     const id = tableId.value
@@ -668,6 +745,29 @@
       flex-wrap: wrap;
       min-width: 0;
     }
+  }
+
+  .online-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .online-filter-error {
+    flex-basis: 100%;
+    font-size: 12px;
+    color: var(--el-color-danger);
+  }
+
+  .online-toolbar .art-page-toolbar__right {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .online-toolbar .art-page-toolbar__right :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 
   .online-label {

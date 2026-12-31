@@ -145,6 +145,32 @@
                 {{ $t('aiChat.resume') }}
               </ElButton>
             </ChatMessageContent>
+            <div v-if="msg.role === 'assistant' && !msg.pending" class="ai-msg-actions">
+              <ElTag v-if="isUserStoppedMessage(msg)" data-test="msg-stopped-badge" type="warning">
+                {{ t('c5AiStudio.assistant.stopped') }}
+              </ElTag>
+              <ElButton
+                v-if="msg.content"
+                data-gate-ignore="shell"
+                size="small"
+                text
+                :aria-label="t('aiDrawer.copy')"
+                :title="t('aiDrawer.copy')"
+                @click="copyMessage({ key: msg.uid, content: msg.content })"
+              >
+                <ArtSvgIcon :icon="copiedKey === msg.uid ? 'ri:check-line' : 'ri:file-copy-line'" />
+              </ElButton>
+              <ElButton
+                v-if="msg.question && !msg.error"
+                data-gate-action="edit"
+                size="small"
+                text
+                :disabled="streaming || preparing || historyLoading"
+                @click="retry(msg)"
+              >
+                {{ t('c5AiStudio.assistant.regenerate') }}
+              </ElButton>
+            </div>
             <div
               v-if="msg.role === 'assistant' && (msg.modelName || msg.tokens)"
               class="ai-msg__foot"
@@ -229,6 +255,7 @@
   import ChatMessageContent from './shared/ChatMessageContent.vue'
   import { parseChatEvent, type ChatMsg, type ChatSession } from './shared/chatMessages'
   import { useChatAssistant } from './shared/useChatAssistant'
+  import { isUserStoppedMessage } from './shared/chatMessageGuards'
   import ChatPanelWelcome from './ChatPanelWelcome.vue'
   import { newTraceId } from '../shared/traceId'
   import {
@@ -279,6 +306,8 @@
     selectSession,
     pickModel: persistModel,
     retryMessage,
+    copyMessage,
+    copiedKey,
     answerHandlers,
     runAnswer,
     scrollLocked,
@@ -562,6 +591,14 @@
 </script>
 
 <style scoped>
+  .ai-msg-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    margin-top: 8px;
+  }
+
   .ai-chat-panel {
     display: flex;
     height: 100%;

@@ -32,6 +32,9 @@
     >
       <ArtSvgIcon icon="ri:save-line" class="btn-icon" />{{ $t('pages.gis.saveScene') }}
     </ElButton>
+    <ElTag v-if="sceneDirty" role="status" size="small" type="warning" effect="light">
+      {{ $t('c5GisDeep.scene.dirty') }}
+    </ElTag>
     <div v-if="sceneError || nameRequired" class="gis-scene-error" role="alert">
       <span v-if="nameRequired">{{ $t('pages.gis.sceneNameRequired') }}</span>
       <template v-else>
@@ -138,6 +141,7 @@
   const props = defineProps<{
     scene: Pick<
       ReturnType<typeof useSceneDocument>,
+      | 'sceneDirty'
       | 'sceneName'
       | 'sceneNameRef'
       | 'nameRequired'
@@ -166,6 +170,7 @@
     requestedSceneId,
     scenes,
     sceneName,
+    sceneDirty,
     sceneNameRef,
     nameRequired,
     saving,

@@ -266,115 +266,16 @@
       :title="
         form.id ? $t('pages.system.rateLimit.editTitle') : $t('pages.system.rateLimit.addBtn')
       "
-      width="min(540px, 94vw)"
+      width="min(720px, 94vw)"
       align-center
       destroy-on-close
       :close-on-click-modal="false"
     >
       <p class="rl-hint">{{ $t('pages.system.rateLimit.dialogHint') }}</p>
-      <ElForm ref="formRef" :model="form" :rules="formRules" label-width="auto">
-        <ElFormItem
-          :label="$t('pages.system.rateLimit.colName')"
-          prop="ruleName"
-          :error="submitted ? requiredErrors.ruleName : undefined"
-        >
-          <ElInput
-            v-model="form.ruleName"
-            maxlength="64"
-            :placeholder="$t('pages.system.rateLimit.namePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('pages.system.rateLimit.colCode')"
-          prop="ruleCode"
-          :error="submitted ? requiredErrors.ruleCode : undefined"
-        >
-          <ElInput
-            v-model="form.ruleCode"
-            maxlength="64"
-            :placeholder="$t('pages.system.rateLimit.codePlaceholder')"
-          />
-        </ElFormItem>
-        <ElFormItem
-          :label="$t('pages.system.rateLimit.colPath')"
-          prop="pathPattern"
-          :error="submitted ? requiredErrors.pathPattern : undefined"
-        >
-          <ElInput
-            v-model="form.pathPattern"
-            maxlength="128"
-            :placeholder="$t('pages.system.rateLimit.pathPlaceholder')"
-          />
-        </ElFormItem>
-        <ElRow :gutter="12">
-          <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.system.rateLimit.colMethod')" prop="httpMethod">
-              <ElSelect v-model="form.httpMethod" style="width: 100%">
-                <ElOption value="ALL" label="ALL" />
-                <ElOption value="GET" label="GET" />
-                <ElOption value="POST" label="POST" />
-                <ElOption value="PUT" label="PUT" />
-                <ElOption value="DELETE" label="DELETE" />
-                <ElOption value="PATCH" label="PATCH" />
-              </ElSelect>
-            </ElFormItem>
-          </ElCol>
-          <ElCol :xs="24" :sm="12">
-            <ElFormItem :label="$t('pages.system.rateLimit.colDimension')" prop="limitType">
-              <ElSelect v-model="form.limitType" style="width: 100%">
-                <ElOption value="IP" :label="$t('pages.system.rateLimit.typeIp')" />
-                <ElOption value="USER" :label="$t('pages.system.rateLimit.typeUser')" />
-                <ElOption value="TENANT" :label="$t('pages.system.rateLimit.typeTenant')" />
-                <ElOption value="GLOBAL" :label="$t('pages.system.rateLimit.typeGlobal')" />
-              </ElSelect>
-            </ElFormItem>
-          </ElCol>
-        </ElRow>
-        <ElRow :gutter="12">
-          <ElCol :xs="24" :sm="12">
-            <ElFormItem
-              :label="$t('pages.system.rateLimit.limitCount')"
-              prop="limitCount"
-              :error="submitted ? requiredErrors.limitCount : undefined"
-            >
-              <ElInputNumber
-                v-model="form.limitCount"
-                :min="1"
-                :max="1000000"
-                style="width: 100%"
-              />
-            </ElFormItem>
-          </ElCol>
-          <ElCol :xs="24" :sm="12">
-            <ElFormItem
-              :label="$t('pages.system.rateLimit.windowSeconds')"
-              prop="windowSeconds"
-              :error="submitted ? requiredErrors.windowSeconds : undefined"
-            >
-              <ElInputNumber
-                v-model="form.windowSeconds"
-                :min="1"
-                :max="86400"
-                style="width: 100%"
-              />
-            </ElFormItem>
-          </ElCol>
-        </ElRow>
-        <ElFormItem :label="$t('pages.system.rateLimit.colStatus')">
-          <ElSwitch v-model="form.status" :active-value="1" :inactive-value="0" />
-        </ElFormItem>
-        <ElFormItem :label="$t('pages.system.rateLimit.remarkLabel')">
-          <ElInput
-            v-model="form.remark"
-            type="textarea"
-            :rows="2"
-            maxlength="255"
-            :placeholder="$t('pages.system.rateLimit.remarkPlaceholder')"
-          />
-        </ElFormItem>
-      </ElForm>
+      <RateLimitRuleFields ref="formRef" :form="form" :submitted="submitted" />
+      <RateLimitSimulatorPanel :rule="simulatorRule(form)" :original="original" />
       <template #footer>
-        <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
+        <ElButton data-gate-action="special" :disabled="saving" @click="handleCancel">{{
           $t('common.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="saveRule">{{
@@ -390,7 +291,10 @@
   import { useCrud, type CrudRow } from '@/hooks/core/useCrud'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtTableHeader from '@/components/core/tables/art-table-header/index.vue'
-  import type { FormInstance, FormRules } from 'element-plus'
+  import RateLimitRuleFields from './RateLimitRuleFields.vue'
+  import RateLimitSimulatorPanel from './RateLimitSimulatorPanel.vue'
+  import { simulatorRule, type SimulatorRule } from './rateLimitSimulator'
+  import type { RateLimitRule, RateLimitLog } from '@/api/rate-limit'
   import { ElMessageBox } from 'element-plus'
   import { computed, nextTick, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
@@ -420,7 +324,8 @@
   const saving = ref(false)
   const dialogVisible = ref(false)
   const submitted = ref(false)
-  const formRef = ref<FormInstance>()
+  const original = ref<SimulatorRule>()
+  const formRef = ref<InstanceType<typeof RateLimitRuleFields>>()
 
   const ruleSearch = reactive<{ name: string; pathPattern: string; status: number | undefined }>({
     name: '',
@@ -428,7 +333,7 @@
     status: undefined
   })
 
-  const logRows = ref<any[]>([])
+  const logRows = ref<RateLimitLog[]>([])
   const logPage = reactive({ pageNum: 1, pageSize: 20, total: 0 })
   const logSearch = reactive({ ruleCode: '', requestPath: '', clientIp: '' })
 
@@ -444,39 +349,6 @@
     status: 1,
     remark: ''
   })
-
-  const formRules = computed<FormRules>(() => ({
-    ruleName: [
-      {
-        required: true,
-        whitespace: true,
-        message: t('pages.system.rateLimit.nameRequired'),
-        trigger: 'blur'
-      }
-    ],
-    ruleCode: [
-      {
-        required: true,
-        whitespace: true,
-        message: t('pages.system.rateLimit.codeRequired'),
-        trigger: 'blur'
-      }
-    ],
-    pathPattern: [
-      {
-        required: true,
-        whitespace: true,
-        message: t('pages.system.rateLimit.pathRequired'),
-        trigger: 'blur'
-      }
-    ],
-    limitCount: [
-      { required: true, message: t('pages.system.rateLimit.quotaRequired'), trigger: 'change' }
-    ],
-    windowSeconds: [
-      { required: true, message: t('pages.system.rateLimit.windowRequired'), trigger: 'change' }
-    ]
-  }))
 
   const dimensionLabel = (type: string): string => {
     switch (type) {
@@ -675,14 +547,6 @@
     loadLogs(1)
   }
 
-  const requiredErrors = computed(() => ({
-    ruleName: !form.ruleName?.trim() ? t('pages.system.rateLimit.nameRequired') : '',
-    ruleCode: !form.ruleCode?.trim() ? t('pages.system.rateLimit.codeRequired') : '',
-    pathPattern: !form.pathPattern?.trim() ? t('pages.system.rateLimit.pathRequired') : '',
-    limitCount: !form.limitCount ? t('pages.system.rateLimit.quotaRequired') : '',
-    windowSeconds: !form.windowSeconds ? t('pages.system.rateLimit.windowRequired') : ''
-  }))
-
   const { markClean, beforeClose } = useFormDirtyGuard(() => form, {
     enabled: dialogVisible,
     watchRouteLeave: true
@@ -692,7 +556,7 @@
       dialogVisible.value = false
     })
 
-  const openEdit = (row?: any): void => {
+  const openEdit = (row?: Partial<RateLimitRule>): void => {
     form.id = row?.id
     form.ruleName = row?.ruleName ?? ''
     form.ruleCode = row?.ruleCode ?? ''
@@ -703,6 +567,7 @@
     form.windowSeconds = row?.windowSeconds ?? 60
     form.status = row?.status ?? 1
     form.remark = row?.remark ?? ''
+    original.value = form.id != null ? simulatorRule(form) : undefined
     submitted.value = false
     markClean()
     dialogVisible.value = true
@@ -712,7 +577,6 @@
   const saveRule = async (): Promise<void> => {
     if (saving.value) return
     submitted.value = true
-    if (Object.values(requiredErrors.value).some(Boolean)) return
     const valid = await formRef.value?.validate().catch(() => false)
     if (!valid) return
     saving.value = true
@@ -738,7 +602,7 @@
     }
   }
 
-  const toggleStatus = async (row: any, nextStatus: number): Promise<void> => {
+  const toggleStatus = async (row: RateLimitRule, nextStatus: number): Promise<void> => {
     try {
       if (nextStatus === 1) {
         await fetchEnableRateLimit(row.id)
@@ -751,7 +615,7 @@
     }
   }
 
-  const removeRule = (row: any): void => {
+  const removeRule = (row: RateLimitRule): void => {
     ElMessageBox.confirm(
       t('pages.system.rateLimit.deleteConfirm', { name: row.ruleName }),
       t('pages.system.rateLimit.deleteTitle'),
@@ -768,7 +632,7 @@
       .catch(() => {})
   }
 
-  const getRuleMoreItems = (row: any): ButtonMoreItem[] => {
+  const getRuleMoreItems = (row: RateLimitRule): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
     if (hasPerm('sys:rate-limit:edit')) {
       items.push({
@@ -791,7 +655,7 @@
     return items
   }
 
-  const handleRuleMore = (item: ButtonMoreItem, row: any): void => {
+  const handleRuleMore = (item: ButtonMoreItem, row: RateLimitRule): void => {
     if (item.key === 'toggle') void toggleStatus(row, row.status === 1 ? 0 : 1)
     else if (item.key === 'remove') removeRule(row)
   }

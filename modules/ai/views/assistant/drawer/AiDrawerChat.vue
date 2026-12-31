@@ -109,7 +109,25 @@
             class="ai-dmsg-actions"
             :class="{ 'is-user': item.role === 'user' }"
           >
+            <ElTag
+              v-if="isUserStoppedMessage(item.raw)"
+              data-test="msg-stopped-badge"
+              type="warning"
+            >
+              {{ t('c5AiStudio.assistant.stopped') }}
+            </ElTag>
+            <ElButton
+              v-if="item.role === 'assistant' && item.raw.question"
+              data-gate-action="edit"
+              size="small"
+              text
+              :disabled="streaming || preparing || historyLoading"
+              @click="retry(item.raw)"
+            >
+              {{ t('c5AiStudio.assistant.regenerate') }}
+            </ElButton>
             <ElTooltip
+              v-if="item.content"
               :content="copiedKey === item.key ? $t('aiDrawer.copied') : $t('aiDrawer.copy')"
               placement="top"
             >
@@ -241,6 +259,7 @@
   import ChatMessageContent from '../shared/ChatMessageContent.vue'
   import { parseChatEvent, type ChatMsg, type ChatSession } from '../shared/chatMessages'
   import { useChatAssistant } from '../shared/useChatAssistant'
+  import { isUserStoppedMessage } from '../shared/chatMessageGuards'
   import {
     fetchAiChatRegenerate,
     fetchAiChatStream,
@@ -297,7 +316,8 @@
     stopStream,
     messageBox,
     modelsLoaded,
-    copy,
+    copyMessage,
+    copiedKey,
     onCodeClick: onMainClick
   } = useChatAssistant({ view: 'drawer' })
 
@@ -359,12 +379,17 @@
 
   async function onSessionCommand(command: unknown, s: ChatSession) {
     if (command === 'rename') {
-      const { value } = await ElMessageBox.prompt('', t('aiDrawer.rename'), {
-        inputValue: displaySessionTitle(s.title, t),
-        inputPlaceholder: t('aiDrawer.renamePlaceholder'),
-        inputValidator: (v: string) => !!v?.trim() || t('aiDrawer.renamePlaceholder')
-      }).catch(() => ({ value: '' }))
-      const title = value.trim()
+      let title: string
+      try {
+        const { value } = await ElMessageBox.prompt('', t('aiDrawer.rename'), {
+          inputValue: displaySessionTitle(s.title, t),
+          inputPlaceholder: t('aiDrawer.renamePlaceholder'),
+          inputValidator: (v: string) => !!v?.trim() || t('aiDrawer.renamePlaceholder')
+        })
+        title = value.trim()
+      } catch {
+        return
+      }
       if (!title || title === s.title) return
       await fetchSaveAiSession({ id: s.id, title })
       s.title = title
@@ -546,16 +571,6 @@
       return fetchAiChatRegenerate({ ...params, requestId: requestId.value, messageId }, handlers)
     })
   }
-  // —— 复制 ——
-  const copiedKey = ref<number | null>(null)
-  let copiedTimer: ReturnType<typeof setTimeout> | undefined
-  async function copyMessage(item: { key: number; content: string }) {
-    await copy(item.content)
-    copiedKey.value = item.key
-    clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => (copiedKey.value = null), 1500)
-  }
-
   /**
    * XSender 的编辑区会吞掉 Tab（焦点出不去）。在捕获阶段接管：
    * Tab 去模型 chip（窄宽时是「设置」），Shift+Tab 回到消息区。
@@ -742,9 +757,10 @@
 
   .ai-dmsg-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
     align-items: center;
-    height: 24px;
+    min-height: 24px;
     margin-top: 4px;
     opacity: 0;
   }
@@ -771,9 +787,11 @@
   }
 
   .ai-dmsg-meta {
+    min-width: 0;
     margin-left: 4px;
     font-size: 12px;
     color: var(--el-text-color-secondary);
+    overflow-wrap: anywhere;
   }
 
   /* —— 没配模型 —— */

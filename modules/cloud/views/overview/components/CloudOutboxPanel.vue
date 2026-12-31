@@ -22,12 +22,25 @@
           </ElTag>
           <ElTag size="small" type="success" effect="plain"> SENT: {{ outboxCounts.SENT }} </ElTag>
           <ElButton
+            v-if="outboxDeadEvents.length"
+            v-perm="'sys:cloud:logger'"
+            data-gate-action="edit"
+            type="danger"
+            size="small"
+            :disabled="!selectedEvents.length || replayBusy || outboxLoading || !!outboxError"
+            :loading="batchBusy"
+            @click="replaySelected()"
+          >
+            {{ $t('c5CloudOpen.plan.replay') }} ({{ selectedEvents.length }})
+          </ElButton>
+          <ElButton
             v-if="outboxDeadCount > 0"
             v-perm="'sys:cloud:logger'"
             size="small"
             type="danger"
             plain
             data-gate-action="edit"
+            :disabled="replayBusy"
             :loading="replayingAllOutbox"
             @click="handleReplayOutbox()"
           >
@@ -47,6 +60,29 @@
       </div>
     </template>
 
+    <section v-if="batchResult" aria-live="polite" class="replay-summary">
+      <strong>{{
+        $t('c5CloudOpen.plan.summary', {
+          ok: batchResult.succeeded.length,
+          failed: batchResult.failed.length,
+          skipped: batchResult.skipped.length
+        })
+      }}</strong>
+      <div v-for="{ item, error } in batchResult.failed" :key="item.id">
+        <ElTag type="danger" size="small">{{ item.id }}</ElTag> {{ failureReason(error) }}
+      </div>
+      <ElButton
+        v-if="batchResult.failed.length"
+        v-perm="'sys:cloud:logger'"
+        data-gate-action="edit"
+        :disabled="replayBusy"
+        type="warning"
+        size="small"
+        @click="retryFailed"
+      >
+        {{ $t('c5CloudOpen.plan.retry') }}
+      </ElButton>
+    </section>
     <ElAlert v-if="outboxError" type="warning" :closable="false" show-icon :title="outboxError" />
 
     <div v-else-if="outboxDeadEvents.length === 0" class="cloud-outbox-healthy">
@@ -54,7 +90,16 @@
       <span>{{ $t('pages.cloud.overview.outboxHealthyDesc') }}</span>
     </div>
 
-    <ElTable v-else :data="outboxDeadEvents" row-key="id" stripe size="small" class="cloud-table">
+    <ElTable
+      v-else
+      :data="outboxDeadEvents"
+      row-key="id"
+      stripe
+      size="small"
+      class="cloud-table"
+      @selection-change="selectEvents"
+    >
+      <ElTableColumn type="selection" width="44" />
       <ElTableColumn
         prop="id"
         :label="$t('pages.cloud.overview.outboxColId')"
@@ -112,6 +157,15 @@
         show-overflow-tooltip
       >
         <template #default="{ row }">
+          <ElButton
+            v-if="extractTraceId(row)"
+            link
+            type="primary"
+            data-gate-action="query"
+            @click="traceId = extractTraceId(row)"
+          >
+            {{ extractTraceId(row) }}
+          </ElButton>
           <span class="cloud-mono text-xs">{{ row.lastError || '—' }}</span>
         </template>
       </ElTableColumn>
@@ -127,6 +181,7 @@
             link
             type="primary"
             data-gate-action="edit"
+            :disabled="replayBusy"
             :loading="replayingEventId === (row as CloudOutboxDeadEvent).id"
             @click="handleReplayOutbox([(row as CloudOutboxDeadEvent).id])"
           >
@@ -136,10 +191,14 @@
         </template>
       </ElTableColumn>
     </ElTable>
+    <CloudTraceTimeline v-model:trace-id="traceId" />
   </ElCard>
 </template>
 
 <script setup lang="ts">
+  import { ref } from 'vue'
+  import CloudTraceTimeline from './CloudTraceTimeline.vue'
+  import { extractTraceId } from '../composables/traceLookup'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
 
   import type { CloudOutboxDeadEvent } from '@/api/cloud'
@@ -155,8 +214,17 @@
     outboxDeadCount,
     outboxDeadEvents,
     loadOutboxSummary,
-    handleReplayOutbox
+    handleReplayOutbox,
+    replaySelected,
+    retryFailed,
+    selectedEvents,
+    selectEvents,
+    batchResult,
+    batchBusy,
+    replayBusy,
+    failureReason
   } = props.outbox
+  const traceId = ref('')
 </script>
 
 <style scoped lang="scss">
@@ -195,5 +263,15 @@
       margin-left: 0;
       white-space: normal;
     }
+  }
+
+  .replay-summary {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    padding: 12px;
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+    background: var(--el-fill-color-light);
   }
 </style>

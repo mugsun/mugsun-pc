@@ -12,6 +12,17 @@
       </h3>
       <ElTag v-if="dirty" type="warning">{{ $t('reliability.unsaved') }}</ElTag>
       <div class="toolbar-actions">
+        <ElButton
+          v-if="app?.appType !== 'chat'"
+          data-gate-action="query"
+          :disabled="!canSubmit"
+          :aria-expanded="diagnosticsOpen"
+          @click="preflight"
+        >
+          {{ t('c5AiStudio.workflow.validate') }}
+          <ElTag size="small" type="danger">{{ report.errorCount }}</ElTag>
+          <ElTag size="small" type="warning">{{ report.warningCount }}</ElTag>
+        </ElButton>
         <ElButton data-gate-ignore="shell" :disabled="!ready || !past.length" @click="undo">{{
           $t('reliability.undo')
         }}</ElButton>
@@ -109,7 +120,8 @@
           @pane-click="selected = null"
         >
           <template #node-custom="{ data, id }">
-            <div class="flow-node" :class="{ active: selected?.id === id }">
+            <div class="flow-node" :class="[{ active: selected?.id === id }, nodeStatus.get(id)]">
+              <span v-if="nodeStatus.has(id)" class="node-flag" aria-hidden="true">!</span>
               <Handle type="target" :position="Position.Left" />
               <div class="n-type">{{ nodeSubLabel(data) }}</div>
               <div class="n-label">{{ displayLabel(data.type, data.label, t) }}</div>
@@ -117,6 +129,12 @@
             </div>
           </template>
         </VueFlow>
+        <WorkflowDiagnostics
+          v-if="diagnosticsOpen"
+          :issues="report.issues"
+          @focus="focusDiagnosticNode"
+          @close="diagnosticsOpen = false"
+        />
         <div class="canvas-controls">
           <button type="button" class="canvas-ctrl-btn" aria-label="Zoom out" @click="onZoomOut">
             <span>−</span>
@@ -158,6 +176,8 @@
 
   import { fetchAiAppDetail, fetchSaveAiAppDsl, fetchShareAiApp } from '../../api'
   import { displayLabel } from './flowNodes'
+  import { validateWorkflowGraph, type WorkflowDiagnosticIssue } from './validateWorkflowGraph'
+  import WorkflowDiagnostics from './components/WorkflowDiagnostics.vue'
   import { chatConfig, useWorkflowDsl } from './workflowDsl'
   import { useWorkflowGraph } from './useWorkflowGraph'
   import { useWorkflowRun } from './useWorkflowRun'
@@ -186,6 +206,10 @@
     fitTimer = setTimeout(() => {
       fitTimer = null
       if (!nodes.value.length) return
+      if (diagnosticsOpen.value && selected.value) {
+        void fitView({ nodes: [selected.value.id], maxZoom: 1, duration: 150 })
+        return
+      }
       void fitView({ padding: 0.22, duration: 150 })
     }, delay)
   }
@@ -234,9 +258,73 @@
   const { nodes, edges, selected, chat, buildDsl, loadDsl } = useWorkflowDsl(
     () => app.value?.appType === 'chat'
   )
-  const { nodeSubLabel, appendNode, onDrop, onConnect, validateFlow, onNodeClick, removeSelected } =
+  const { nodeSubLabel, appendNode, onDrop, onConnect, onNodeClick, removeSelected } =
     useWorkflowGraph({ nodes, edges, selected })
-  const { running, runResult, controlOutputs, mockOn, run } = useWorkflowRun(appId, buildDsl)
+  const {
+    running,
+    runResult,
+    controlOutputs,
+    mockOn,
+    run: execute
+  } = useWorkflowRun(appId, buildDsl)
+  const diagnosticsOpen = ref(false)
+  const report = computed(() =>
+    validateWorkflowGraph(
+      nodes.value,
+      edges.value,
+      (node) => displayLabel(node.data?.type, node.data?.label, t) || node.id
+    )
+  )
+  const nodeStatus = computed(() => {
+    const status = new Map<string, string>()
+    for (const { nodeId, severity } of report.value.issues) {
+      if (nodeId && status.get(nodeId) !== 'has-error') status.set(nodeId, 'has-' + severity)
+    }
+    return status
+  })
+
+  function focusDiagnosticNode(issue: WorkflowDiagnosticIssue) {
+    const node = nodes.value.find((item) => item.id === issue.nodeId)
+    if (!node) return
+    selected.value = node
+    if (isCompactDesktop.value || isNarrow.value) propsOpen.value = true
+    void nextTick(() => fitView({ nodes: [node.id], maxZoom: 1, duration: 180 }))
+  }
+
+  function preflight() {
+    if (app.value?.appType === 'chat') return true
+    const { issues, errorCount, warningCount, hasBlockingErrors } = report.value
+    diagnosticsOpen.value = true
+    if (!hasBlockingErrors) return true
+    const first = issues.find((issue) => issue.severity === 'error' && issue.nodeId)
+    if (first) focusDiagnosticNode(first)
+    ElMessage.warning(t('c5AiStudio.workflow.blocked', { errorCount, warningCount }))
+    return false
+  }
+
+  async function run() {
+    if (!canSubmit.value || running.value || !preflight()) return
+    const seq = loadSeq
+    const title = t('aiAppDesign.run')
+    try {
+      if (app.value?.appType !== 'chat' && report.value.warningCount) {
+        await ElMessageBox.confirm(
+          t('c5AiStudio.workflow.runWarnings', {
+            count: report.value.warningCount
+          }),
+          title,
+          { type: 'warning' }
+        )
+      }
+      if (seq !== loadSeq) return
+      if (dirty.value && !mockOn) {
+        await ElMessageBox.confirm(t('c5AiStudio.workflow.runDirty'), title, { type: 'warning' })
+      }
+    } catch {
+      return
+    }
+    if (seq === loadSeq && canSubmit.value && !running.value) await execute()
+  }
   const showProps = computed(() =>
     isNarrow.value ? propsOpen.value : !isCompactDesktop.value || Boolean(selected.value)
   )
@@ -331,6 +419,7 @@
 
   async function load() {
     const seq = ++loadSeq
+    diagnosticsOpen.value = false
     const id = appId.value
     detach()
     loadedAppId.value = undefined
@@ -371,13 +460,7 @@
   async function save() {
     if (!canSubmit.value || saving.value) return
     const seq = loadSeq
-    if (app.value?.appType !== 'chat') {
-      const err = validateFlow()
-      if (err) {
-        ElMessage.warning(err)
-        return
-      }
-    }
+    if (!preflight()) return
     saving.value = true
     try {
       const snapshot = buildDsl()
@@ -413,6 +496,34 @@
 </script>
 
 <style scoped>
+  .toolbar-actions .el-tag {
+    margin-left: 4px;
+  }
+
+  .canvas .flow-node.has-error {
+    --issue-color: var(--el-color-danger);
+
+    border-color: var(--issue-color);
+  }
+
+  .canvas .flow-node.has-warning {
+    --issue-color: var(--el-color-warning);
+
+    border-color: var(--issue-color);
+  }
+
+  .node-flag {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 18px;
+    line-height: 18px;
+    color: var(--el-color-white);
+    text-align: center;
+    background: var(--issue-color);
+    border-radius: 50%;
+  }
+
   .design {
     display: flex;
     flex-direction: column;
@@ -557,6 +668,7 @@
   }
 
   .flow-node {
+    position: relative;
     min-width: 132px;
     padding: 8px 12px;
     background: var(--el-bg-color);

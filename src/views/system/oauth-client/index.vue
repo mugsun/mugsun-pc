@@ -51,18 +51,14 @@
             @pagination:size-change="handleSizeChange"
             @pagination:current-change="handleCurrentChange"
           >
+            <template #clientSecret="{ row }">
+              {{ row.clientSecret ? '••••••••' : '—' }}
+            </template>
             <template #grantTypes="{ row }">
-              <!-- 多授权类型时允许折行，避免被右侧固定操作列横切半截标签 -->
-              <div class="oauth-grant-tags">
-                <ElTag
-                  v-for="g in (row.grantTypes || '').split(',').filter(Boolean)"
-                  :key="g"
-                  size="small"
-                  class="oauth-tag"
-                >
-                  {{ grantLabel(g) }}
-                </ElTag>
-              </div>
+              <OAuthTokenTags :value="row.grantTypes" kind="grant" :label="grantLabel" :limit="1" />
+            </template>
+            <template #scopes="{ row }">
+              <OAuthTokenTags :value="row.scopes" kind="scope" :limit="1" />
             </template>
             <template #status="{ row }">
               <ElTag :type="row.status === 1 ? 'success' : 'info'">
@@ -228,7 +224,17 @@
         </ElDescriptionsItem>
         <ElDescriptionsItem label="ClientSecret">
           <div class="oauth-copy-row">
-            <code class="oauth-code">{{ generated.clientSecret }}</code>
+            <code class="oauth-code">{{ revealed ? generated.clientSecret : '••••••••' }}</code>
+            <ElButton
+              data-gate-action="toggle"
+              link
+              type="primary"
+              size="small"
+              :aria-pressed="revealed"
+              @click="toggleReveal"
+            >
+              {{ t(revealed ? 'c5OpsNotify.oauth.hide' : 'c5OpsNotify.oauth.show') }}
+            </ElButton>
             <ElButton
               data-gate-ignore="shell"
               link
@@ -242,6 +248,12 @@
             >
           </div>
         </ElDescriptionsItem>
+        <ElDescriptionsItem :label="t('pages.system.oauthClient.grantTypes')">
+          <OAuthTokenTags :value="resultGrants" kind="grant" :label="grantLabel" :limit="3" />
+        </ElDescriptionsItem>
+        <ElDescriptionsItem :label="t('pages.system.oauthClient.scopes')">
+          <OAuthTokenTags :value="resultScopes" kind="scope" :limit="3" />
+        </ElDescriptionsItem>
       </ElDescriptions>
       <template #footer>
         <ElButton data-gate-action="edit" type="primary" @click="resultVisible = false">{{
@@ -253,6 +265,8 @@
 </template>
 
 <script setup lang="ts">
+  import OAuthTokenTags from './OAuthTokenTags.vue'
+  import { parseOAuthTokens } from './oauthHelpers'
   import type { ColumnOption } from '@/types/component'
   import { useCredentialSession } from '@/hooks/core/useCredentialSession'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
@@ -296,19 +310,42 @@
   const scopeOptions = ['user:read', 'user:write']
   const { submitting, dialogVisible, resultVisible, openEditor, closeEditor, run } =
     useCredentialSession()
-  const generated = ref<Record<string, any>>({})
+  type OAuthRow = {
+    id: string | number
+    name: string
+    clientId?: string
+    grantTypes?: string
+    scopes?: string
+    status?: number
+    accessTokenValidity?: number
+    redirectUri?: string
+    remark?: string
+  }
+  const generated = ref<{ clientId?: string; clientSecret?: string }>({})
   // 只在一次性结果窗口打开期间保留返回值，关闭或离开页面立即清空。
+  const resultGrants = ref('')
+  const resultScopes = ref('')
+  const revealed = ref(false)
+  function toggleReveal() {
+    revealed.value = !revealed.value
+  }
+
   watch(
     resultVisible,
     (visible) => {
-      if (!visible) generated.value = {}
+      if (!visible) {
+        generated.value = {}
+        resultGrants.value = ''
+        resultScopes.value = ''
+        revealed.value = false
+      }
     },
     { flush: 'sync' }
   )
   const formRef = ref<FormInstance>()
 
-  const form = reactive<Record<string, any>>({
-    id: null,
+  const form = reactive({
+    id: undefined as string | number | undefined,
     name: '',
     grantTypes: '',
     scopes: '',
@@ -382,20 +419,20 @@
       label: 'ClientSecret',
       minWidth: 110,
       className: 'font-mono-code',
-      showOverflowTooltip: true
+      useSlot: true
     },
     {
       prop: 'grantTypes',
       label: t('pages.system.oauthClient.grantTypes'),
-      minWidth: 112,
+      minWidth: 128,
       useSlot: true
     },
     {
       prop: 'scopes',
       label: t('pages.system.oauthClient.scopes'),
-      minWidth: 92,
+      minWidth: 116,
       className: 'font-mono-code',
-      showOverflowTooltip: true
+      useSlot: true
     },
     {
       label: t('pages.system.oauthClient.validity'),
@@ -502,7 +539,7 @@
     dialogVisible.value = true
   }
 
-  const showEdit = (row: any): void => {
+  const showEdit = (row: OAuthRow): void => {
     if (!openEditor()) return
     Object.assign(form, {
       id: row.id,
@@ -511,8 +548,8 @@
       accessTokenValidity: row.accessTokenValidity ?? 7200,
       remark: row.remark
     })
-    grantList.value = (row.grantTypes || '').split(',').filter(Boolean)
-    scopeList.value = (row.scopes || '').split(',').filter(Boolean)
+    grantList.value = parseOAuthTokens(row.grantTypes, 'grant').all
+    scopeList.value = parseOAuthTokens(row.scopes, 'scope').all
     markClean()
     dialogVisible.value = true
   }
@@ -532,6 +569,8 @@
       if (!current()) return
       dialogVisible.value = false
       if (creating && saved.clientSecret && !saved.clientSecret.includes('*')) {
+        resultGrants.value = payload.grantTypes
+        resultScopes.value = payload.scopes
         generated.value = saved
         resultVisible.value = true
       } else {
@@ -541,13 +580,13 @@
     })
   }
 
-  const resetSecret = async (row: { id: string | number; name: string }): Promise<void> => {
+  const resetSecret = async (row: OAuthRow): Promise<void> => {
     if (dialogVisible.value) return
     const { id, name } = row
     await run(async (current) => {
       try {
         await ElMessageBox.confirm(
-          t('pages.system.oauthClient.confirmReset', { name }),
+          t('c5OpsNotify.oauth.confirmReset', { name, clientId: row.clientId || '—' }),
           t('pages.system.oauthClient.resetSecret'),
           {
             confirmButtonText: t('common.confirm'),
@@ -561,13 +600,15 @@
       if (!current()) return
       const saved = await fetchResetOauthSecret(id)
       if (!current()) return
+      resultGrants.value = row.grantTypes ?? ''
+      resultScopes.value = row.scopes ?? ''
       generated.value = saved || {}
       resultVisible.value = true
       void refreshData()
     })
   }
 
-  const toggle = (row: any): void => {
+  const toggle = (row: OAuthRow): void => {
     // 停用会使该客户端令牌立即失效，需二次确认；启用无风险直接执行
     if (row.status === 1) {
       ElMessageBox.confirm(
@@ -597,7 +638,7 @@
     }
   }
 
-  const remove = (row: any): void => {
+  const remove = (row: OAuthRow): void => {
     ElMessageBox.confirm(
       t('pages.system.oauthClient.confirmDelete', { name: row.name }),
       t('pages.system.oauthClient.deleteTitle'),
@@ -617,7 +658,7 @@
       })
   }
 
-  const onMoreCommand = (command: string, row: any): void => {
+  const onMoreCommand = (command: string, row: OAuthRow): void => {
     if (command === 'resetSecret') resetSecret(row)
     else if (command === 'toggle') toggle(row)
     else if (command === 'remove') remove(row)
@@ -674,19 +715,6 @@
 
   .oauth-op-actions :deep(.el-button + .el-button) {
     margin-left: 0;
-  }
-
-  .oauth-tag {
-    margin-right: 6px;
-    margin-bottom: 2px;
-  }
-
-  .oauth-grant-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 0;
-    align-items: center;
-    line-height: 1.6;
   }
 
   .oauth-more {

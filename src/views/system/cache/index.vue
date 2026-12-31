@@ -57,7 +57,7 @@
               align="right"
               class-name="tabular-nums"
             >
-              <template #default="{ row }">{{ formatNumber(Number(row.count ?? 0)) }}</template>
+              <template v-slot="{ row }">{{ formatNumber(Number(row.count ?? 0)) }}</template>
             </ElTableColumn>
           </ElTable>
         </div>
@@ -92,6 +92,17 @@
             >
           </div>
         </div>
+        <div v-if="selectedGroup" class="cache-filter">
+          <ElInput
+            v-model="keyword"
+            clearable
+            :aria-label="t('c5OpsNotify.cache.search')"
+            :placeholder="t('c5OpsNotify.cache.search')"
+          />
+          <span class="tabular-nums" role="status">
+            {{ filteredKeys.length }} / {{ keys.length }}
+          </span>
+        </div>
         <div class="cache-table-wrap">
           <ElTable v-loading="keyLoading" :data="keyRows" height="100%">
             <template #empty>
@@ -112,7 +123,11 @@
                 scene="empty-data"
                 size="compact"
                 :description="
-                  selectedGroup ? $t('common.noData') : $t('pages.system.cache.keyListEmpty')
+                  keyword.trim()
+                    ? t('c5OpsNotify.cache.noMatch')
+                    : selectedGroup
+                      ? $t('common.noData')
+                      : $t('pages.system.cache.keyListEmpty')
                 "
               />
             </template>
@@ -123,10 +138,10 @@
               class-name="font-mono-code"
               show-overflow-tooltip
             >
-              <template #default="{ row }">{{ row.key }}</template>
+              <template v-slot="{ row }">{{ row.key }}</template>
             </ElTableColumn>
             <ElTableColumn :label="$t('pages.system.cache.colOperation')" width="164" fixed="right">
-              <template #default="{ row }">
+              <template v-slot="{ row }">
                 <ElButton
                   data-gate-action="query"
                   link
@@ -192,24 +207,45 @@
           <ElTag type="info" size="small">{{ detail.type || '—' }}</ElTag>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.cache.detailTtl')">
-          <span class="tabular-nums">{{ formatTtl(detail.ttl) }}</span>
+          <span class="tabular-nums" :title="ttlSeconds">{{ humanTtl }}</span>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('pages.system.cache.detailValue')">
           <span v-if="detailStatus === 'loading'">—</span>
           <span v-else-if="detail.state === 'missing'">{{ $t('pages.system.cache.missing') }}</span>
           <span v-else-if="detail.state === 'expired'">{{ $t('pages.system.cache.expired') }}</span>
           <div v-else class="cache-code-block">
-            <pre class="art-code-pre cache-value" :class="{ 'has-copy': !!formattedDetailValue }">{{
-              formattedDetailValue || '—'
-            }}</pre>
+            <template v-if="valuePreview.truncated">
+              <ElAlert
+                type="warning"
+                :closable="false"
+                :title="t('c5OpsNotify.cache.large', { size: valuePreview.size })"
+              />
+              <div class="cache-preview-actions">
+                <ElButton size="small" data-gate-action="query" @click="copyFullValue">
+                  {{ t('c5OpsNotify.cache.copyFull') }}
+                </ElButton>
+                <ElButton
+                  size="small"
+                  data-gate-action="toggle"
+                  :aria-expanded="expanded"
+                  @click="toggleExpand"
+                >
+                  {{ t(expanded ? 'c5OpsNotify.cache.collapse' : 'c5OpsNotify.cache.expand') }}
+                </ElButton>
+              </div>
+            </template>
+            <pre
+              class="art-code-pre cache-value"
+              :class="{ 'has-copy': !!formattedDetailValue && !valuePreview.truncated }"
+              >{{ formattedDetailValue || '—' }}</pre>
             <ElButton
-              v-if="formattedDetailValue"
+              v-if="formattedDetailValue && !valuePreview.truncated"
               data-gate-action="query"
               link
               type="primary"
               size="small"
               class="cache-copy-btn"
-              @click="copyCacheValue"
+              @click="copyFullValue"
               ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
                 $t('common.copy')
               }}</ElButton
@@ -226,7 +262,9 @@
   import { computed, ref, onMounted, onActivated, onDeactivated } from 'vue'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
   import { useDangerousActionPlan } from '@/hooks/core/useDangerousActionPlan'
-  import { useClipboard } from '@vueuse/core'
+  import { copyText } from '@/utils/clipboard'
+  import { formatPayload } from '../log/shared/payload'
+  import { filterCacheKeys, formatHumanTtl, prepareCacheValuePreview } from './cacheHelpers'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { fetchCacheGroups, fetchCacheKeys, fetchCacheValue, fetchRemoveCache } from '@/api/cache'
   import { confirmDangerAction } from '@/utils/ui/confirmDanger'
@@ -236,7 +274,6 @@
   defineOptions({ name: 'Cache' })
 
   const { t } = useI18n()
-  const { copy } = useClipboard({ legacy: true })
 
   type Group = Awaited<ReturnType<typeof fetchCacheGroups>>[number]
   const groupTableRef = ref<{ setCurrentRow: (group: Group) => void }>()
@@ -251,7 +288,9 @@
   const keys = computed(() =>
     keySession.status.value === 'ready' ? (keySession.data.value ?? []) : []
   )
-  const keyRows = computed(() => keys.value.map((key) => ({ key })))
+  const keyword = ref('')
+  const filteredKeys = computed(() => filterCacheKeys(keys.value, keyword.value))
+  const keyRows = computed(() => filteredKeys.value.map((key) => ({ key })))
   const keyLoading = computed(() => keySession.status.value === 'loading')
   const keyError = computed(() => keySession.status.value === 'error')
   const clearPlan = useDangerousActionPlan<string[]>()
@@ -286,39 +325,38 @@
       }
   )
 
-  const formatTtl = (ttl: unknown): string => {
-    const n = Number(ttl)
-    if (ttl === '' || ttl == null || Number.isNaN(n) || n === -2) return '—'
-    if (n === -1) return '∞'
-    return `${n} s`
-  }
-
+  const humanTtl = computed(() =>
+    formatHumanTtl(detail.value.state === 'expired' ? -2 : detail.value.ttl, {
+      never: t('c5OpsNotify.cache.never'),
+      expired: t('pages.system.cache.expired'),
+      day: t('c5OpsNotify.cache.day'),
+      hour: t('c5OpsNotify.cache.hour'),
+      minute: t('c5OpsNotify.cache.minute'),
+      second: t('c5OpsNotify.cache.second')
+    })
+  )
+  const ttlSeconds = computed(() =>
+    Number(detail.value.ttl) > 0
+      ? t('c5OpsNotify.cache.seconds', { count: detail.value.ttl })
+      : undefined
+  )
+  const expanded = ref(false)
+  const valuePreview = computed(() => prepareCacheValuePreview(detail.value.value))
   const formattedDetailValue = computed(() => {
-    const raw = detail.value.value
-    if (raw == null || raw === '') return ''
-    if (typeof raw !== 'string') {
-      try {
-        return JSON.stringify(raw, null, 2)
-      } catch {
-        return String(raw)
-      }
-    }
-    try {
-      return JSON.stringify(JSON.parse(raw), null, 2)
-    } catch {
-      return raw
-    }
+    const { truncated, preview, full } = valuePreview.value
+    if (truncated) return expanded.value ? full : preview + '…'
+    return formatPayload(preview) ?? preview
   })
 
-  const copyCacheValue = async (): Promise<void> => {
-    const text = formattedDetailValue.value
+  function toggleExpand() {
+    expanded.value = !expanded.value
+  }
+
+  const copyFullValue = async (): Promise<void> => {
+    const text = valuePreview.value.full
     if (!text) return
-    try {
-      await copy(text)
-      ElMessage.success(t('common.copied'))
-    } catch {
-      ElMessage.warning(t('common.copyFailed'))
-    }
+    if (await copyText(text)) ElMessage.success(t('common.copied'))
+    else ElMessage.warning(t('common.copyFailed'))
   }
 
   const loadGroups = async () => {
@@ -336,6 +374,7 @@
 
   const onGroupSelect = async (row?: Group) => {
     if (!row || groupLoading.value) return
+    keyword.value = ''
     detailSession.reset()
     clearPlan.invalidate()
     groupTableRef.value?.setCurrentRow(row)
@@ -345,6 +384,7 @@
 
   const viewKey = async (key: string) => {
     if (!keys.value.includes(key)) return
+    expanded.value = false
     await detailSession.run(key, async (): Promise<CacheDetail> => {
       const info: (Partial<CacheDetail> & { exists?: boolean; expired?: boolean }) | null =
         await fetchCacheValue(key)
@@ -537,6 +577,29 @@
       font-family: var(--art-font-mono);
       font-size: 12px;
       word-break: break-all;
+    }
+
+    .cache-filter,
+    .cache-preview-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .cache-filter > span {
+      font-size: 12px;
+      color: var(--el-text-color-secondary);
+      white-space: nowrap;
+    }
+
+    .cache-preview-actions {
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .cache-preview-actions :deep(.el-button + .el-button) {
+      margin-left: 0;
     }
 
     .cache-code-block {

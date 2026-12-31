@@ -70,9 +70,22 @@
                 <ElFormItem :label="$t('pages.gis.xyzUrl')">
                   <ElInput
                     v-model="xyzForm.url"
+                    :aria-invalid="xyzBlocked"
                     placeholder="https://{s}.example.com/{z}/{x}/{y}.png"
                   />
                 </ElFormItem>
+                <div
+                  v-if="xyzReport.errors.length || xyzReport.warnings.length"
+                  role="status"
+                  class="xyz-notes"
+                >
+                  <p v-for="key in xyzReport.errors" :key="key" :class="{ 'is-error': xyzBlocked }">
+                    {{ $t('c5GisDeep.provider.' + key, { missing: xyzReport.missing.join(', ') }) }}
+                  </p>
+                  <p v-for="key in xyzReport.warnings" :key="key">
+                    {{ $t('c5GisDeep.provider.' + key, { subdomain: '{s}' }) }}
+                  </p>
+                </div>
                 <ElFormItem :label="$t('pages.gis.xyzSubdomains')">
                   <ElInput v-model="xyzForm.subdomains" placeholder="a,b,c" />
                 </ElFormItem>
@@ -126,6 +139,7 @@
                 type="primary"
                 size="small"
                 :loading="saving === card.provider"
+                :disabled="card.provider === 'xyz' && xyzBlocked"
                 @click="save(card.provider)"
               >
                 <ArtSvgIcon icon="ri:check-line" class="btn-icon" />{{ $t('pages.gis.save') }}
@@ -136,6 +150,7 @@
                 v-perm="'gis:provider:save'"
                 size="small"
                 :loading="testing"
+                :disabled="xyzBlocked"
                 @click="testXyz"
               >
                 <ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
@@ -179,9 +194,11 @@
 </template>
 
 <script setup lang="ts">
+  import { validateProviderUrl } from './providerUrlValidate'
   import GisTileErrorHint from '../../components/GisTileErrorHint.vue'
   import GisCoach from '../../components/GisCoach.vue'
   import {
+    computed,
     nextTick,
     onActivated,
     onBeforeUnmount,
@@ -229,6 +246,14 @@
   const xyzPresets = ref<GisXyzTemplate[]>([])
   const xyzHosts = ref<string[]>([])
   const testing = ref(false)
+  const xyzReport = computed(() =>
+    validateProviderUrl(xyzForm.url, xyzForm.subdomains, window.location.protocol)
+  )
+  const xyzBlocked = computed(
+    () =>
+      !xyzReport.value.valid &&
+      !xyzPresets.value.some((item) => item.url === xyzForm.url && item.code === xyzForm.preset)
+  )
 
   const fillXyz = (t: GisXyzTemplate | null | undefined, preset = ''): void => {
     xyzForm.preset = preset
@@ -268,6 +293,7 @@
   }
 
   const testXyz = async (): Promise<void> => {
+    if (xyzBlocked.value) return
     testing.value = true
     try {
       const body: Record<string, unknown> = { provider: 'xyz' }
@@ -352,6 +378,7 @@
   }
 
   const save = async (provider: string): Promise<void> => {
+    if (provider === 'xyz' && xyzBlocked.value) return
     saving.value = provider
     try {
       const card = cards.value.find((row) => row.provider === provider)
@@ -376,20 +403,21 @@
     }
   }
 
-  const remove = (card: GisProviderStatus): void => {
-    if (!card.id) return
-    ElMessageBox.confirm(
-      t('pages.gis.removeConfirm', { name: t(`pages.gis.provider${cap(card.provider)}`) }),
-      t('pages.gis.removeTitle'),
-      { type: 'warning' }
-    )
-      .then(async () => {
-        await fetchRemoveGisProvider([card.id!])
-        await load()
-      })
-      .catch(() => {
-        /* cancel */
-      })
+  const remove = async (card: GisProviderStatus): Promise<void> => {
+    const id = card.id
+    if (id == null) return
+    try {
+      await ElMessageBox.confirm(
+        t('pages.gis.removeConfirm', { name: t('pages.gis.provider' + cap(card.provider)) }),
+        t('pages.gis.removeTitle'),
+        { type: 'warning', closeOnClickModal: false }
+      )
+      if (!lifetime.alive()) return
+      await fetchRemoveGisProvider([id])
+      if (lifetime.alive()) await load()
+    } catch {
+      // 用户取消或请求层已提示。
+    }
   }
 
   onMounted(async () => {
@@ -439,6 +467,18 @@
   .gis-map-shell--panel :deep(.ol-zoom),
   .gis-map-shell--panel :deep(.gis-hud-status) {
     left: 392px;
+  }
+
+  .xyz-notes p {
+    margin: 4px 0 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--el-text-color-regular);
+    overflow-wrap: anywhere;
+  }
+
+  .xyz-notes .is-error {
+    color: var(--el-color-danger);
   }
 
   .gis-xyz-hosts {

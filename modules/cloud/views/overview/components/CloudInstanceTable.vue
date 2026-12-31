@@ -123,6 +123,20 @@
           </ElTag>
         </template>
       </ElTableColumn>
+      <ElTableColumn :label="$t('c5CloudOpen.health.grade')" min-width="150">
+        <template #default="{ row }">
+          <ServiceGradeBadge :grade="gradeServiceHealth(row as InstanceRow)" />
+          <ElButton
+            v-if="extractTraceId(row)"
+            type="primary"
+            link
+            data-gate-action="query"
+            class="trace-link"
+            @click="traceId = extractTraceId(row)"
+            >{{ extractTraceId(row) }}</ElButton
+          >
+        </template>
+      </ElTableColumn>
       <ElTableColumn :label="$t('pages.cloud.overview.colCpu')" width="68" align="right">
         <template #default="{ row }">
           <span class="cloud-num">{{
@@ -188,9 +202,14 @@
       </ElTableColumn>
     </ElTable>
   </ElCard>
+  <CloudTraceTimeline v-model:trace-id="traceId" />
 </template>
 
 <script setup lang="ts">
+  import CloudTraceTimeline from './CloudTraceTimeline.vue'
+  import ServiceGradeBadge from './ServiceGradeBadge.vue'
+  import { extractTraceId } from '../composables/traceLookup'
+  import { gradeServiceHealth } from '../composables/serviceHealthGrading'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
 
   import { computed, ref, toRef } from 'vue'
@@ -233,6 +252,7 @@
   function hasComponents(row: InstanceRow): boolean {
     return Boolean(row.components && Object.keys(row.components).length > 0)
   }
+  const traceId = ref('')
 </script>
 
 <style scoped lang="scss">
@@ -285,5 +305,13 @@
       width: auto;
       min-width: 0;
     }
+  }
+
+  .trace-link {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
   }
 </style>

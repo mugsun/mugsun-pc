@@ -137,7 +137,7 @@
                 v-perm="'sys:report:save'"
                 link
                 type="primary"
-                @click="showDialog(row)"
+                @click="showDialog(row as ReportRow)"
                 ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
                   $t('pages.system.report.edit')
                 }}</ElButton
@@ -147,7 +147,7 @@
                 v-perm="'sys:report:remove'"
                 link
                 type="danger"
-                @click="remove(row)"
+                @click="remove(row as SavedReport)"
                 ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                   $t('pages.system.report.remove')
                 }}</ElButton
@@ -257,6 +257,65 @@
         :description="t('pages.system.report.invalidConfig')"
       />
       <template v-else>
+        <details class="query-panel" :open="queryFields.length > 2 || !query.valid || undefined">
+          <summary>{{ t('c5LowcodeGen.report.filters') }}</summary>
+          <div class="query-fields">
+            <div v-for="(field, i) in queryFields" :key="i" class="query-item">
+              <label v-if="i < 2" :for="'report-' + field.name">{{
+                t('c5LowcodeGen.report.' + field.name)
+              }}</label>
+              <template v-else>
+                <ElInput
+                  v-model="field.name"
+                  :aria-label="t('c5LowcodeGen.report.name')"
+                  :placeholder="t('c5LowcodeGen.report.name')"
+                />
+                <ElSelect v-model="field.type" :aria-label="t('c5LowcodeGen.report.type')">
+                  <ElOption
+                    v-for="kind in fieldTypes"
+                    :key="kind"
+                    :value="kind"
+                    :label="t('c5LowcodeGen.report.' + kind)"
+                  />
+                </ElSelect>
+              </template>
+              <ElInput
+                v-model="field.value"
+                :type="field.type === 'date' ? 'date' : 'text'"
+                :id="i < 2 ? 'report-' + field.name : undefined"
+                :aria-label="field.name || t('c5LowcodeGen.report.value')"
+                :placeholder="t('c5LowcodeGen.report.value')"
+                @keyup.enter="runQuery"
+              />
+              <template v-if="i >= 2">
+                <ElCheckbox v-model="field.required">{{
+                  t('c5LowcodeGen.report.required')
+                }}</ElCheckbox>
+                <ElButton data-gate-ignore="shell" link @click="omitField(i)">{{
+                  t('pages.system.report.remove')
+                }}</ElButton>
+              </template>
+              <span v-if="query.errors[i]" class="query-error" role="alert">{{
+                t('c5LowcodeGen.query.' + query.errors[i])
+              }}</span>
+            </div>
+          </div>
+          <div class="query-actions">
+            <ElButton data-gate-ignore="shell" @click="appendField">{{
+              t('c5LowcodeGen.report.append')
+            }}</ElButton>
+            <ElButton data-gate-action="query" @click="resetQuery">{{
+              t('common.reset')
+            }}</ElButton>
+            <ElButton
+              data-gate-action="query"
+              type="primary"
+              :disabled="!query.valid"
+              @click="runQuery"
+              >{{ t('pages.system.report.search') }}</ElButton
+            >
+          </div>
+        </details>
         <p class="dashboard-summary" role="status">
           {{
             t('pages.system.report.completeness', {
@@ -273,7 +332,25 @@
             :data-state="c.status"
             :aria-busy="c.status === 'loading'"
           >
-            <div class="dashboard-title">{{ c.title || c.dataset }}</div>
+            <div class="dashboard-title">
+              <span>{{ c.title || c.dataset }}</span>
+              <ElTag
+                v-if="c.duration != null && (c.status === 'ready' || c.status === 'empty')"
+                size="small"
+                type="info"
+                class="query-stats"
+                >{{
+                  t('c5LowcodeGen.report.stats', { rows: c.data.length, ms: c.duration })
+                }}</ElTag
+              >
+              <ElButton
+                v-if="c.status === 'ready' && c.data.length"
+                data-gate-action="export"
+                size="small"
+                @click="downloadChartCsv(idx)"
+                >{{ t('c5LowcodeGen.report.csv') }}</ElButton
+              >
+            </div>
             <ElSkeleton v-if="c.status === 'loading'" animated :rows="4" />
             <ArtEmptyState
               v-else-if="c.status === 'error'"
@@ -313,6 +390,8 @@
 </template>
 
 <script setup lang="ts">
+  import request from '@/utils/http'
+  import { buildSafeCsv, csvFilename, validateQuery, type QueryField } from './reportExportHelper'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
     computed,
@@ -353,15 +432,19 @@
     chartType: string
   }
 
-  const tableData = ref<any[]>([])
-  const selected = ref<any[]>([])
+  type ReportData = Awaited<ReturnType<typeof fetchReportList>>[number]
+  type SavedReport = ReportData & { id: string | number }
+  const tableData = ref<ReportData[]>([])
+  const selected = ref<SavedReport[]>([])
   const keyword = ref('')
-  const datasets = ref<any[]>([])
+  const datasets = ref<Awaited<ReturnType<typeof fetchReportDatasets>>>([])
   const loading = ref(false)
   const dialogVisible = ref(false)
   const previewVisible = ref(false)
   const previewName = ref('')
   interface ReportRow {
+    id?: string | number
+    remark?: string
     reportName: string
     charts?: string
     reportKey?: string
@@ -376,6 +459,7 @@
     data: ChartPoint[]
     errorKey: string
     updatedAt?: number
+    duration?: number
   }
   const listFailed = ref(false)
   let listSeq = 0
@@ -391,7 +475,12 @@
   let previewToken = 0
   const { isDark } = storeToRefs(useSettingStore())
 
-  const form = reactive<{ id?: number; reportName: string; charts: ChartCfg[]; remark: string }>({
+  const form = reactive<{
+    id?: string | number
+    reportName: string
+    charts: ChartCfg[]
+    remark: string
+  }>({
     id: undefined,
     reportName: '',
     charts: [],
@@ -473,14 +562,14 @@
     disposeCharts()
   }
 
-  const showDialog = (row?: any): void => {
+  const showDialog = (row?: ReportRow): void => {
     closeDialogs()
     formRef.value?.clearValidate()
     Object.assign(form, { id: undefined, reportName: '', charts: [], remark: '' })
     if (row) {
       form.id = row.id
       form.reportName = row.reportName
-      form.remark = row.remark
+      form.remark = row.remark ?? ''
       const parsed = parseCharts(row)
       if (!parsed) {
         ElMessage.error(t('pages.system.report.invalidConfig'))
@@ -569,8 +658,8 @@
     }
   }
 
-  const onSelect = (rows: any[]): void => {
-    selected.value = rows
+  const onSelect = (rows: ReportData[]): void => {
+    selected.value = rows.filter((row): row is SavedReport => row.id != null)
   }
 
   const removeSelected = (): void => {
@@ -595,7 +684,7 @@
       .catch(() => {})
   }
 
-  const remove = (row: any): void => {
+  const remove = (row: SavedReport): void => {
     ElMessageBox.confirm(
       t('pages.system.report.removeConfirm', { name: row.reportName }),
       t('pages.system.report.removeTitle'),
@@ -632,22 +721,81 @@
     )
   }
 
+  const fieldTypes = ['text', 'number', 'date'] as const
+  const dateFields = (): QueryField[] =>
+    ['startDate', 'endDate'].map((name) => ({ name, type: 'date', value: '' }))
+  const queryFields = ref<QueryField[]>(dateFields())
+  const query = computed(() => validateQuery(queryFields.value))
+  let applied: Record<string, string | number> = {}
+  const appendField = () => {
+    queryFields.value.push({ name: '', value: '', type: 'text', required: true })
+  }
+  const omitField = (index: number) => {
+    if (index >= 2) queryFields.value.splice(index, 1)
+  }
+  const runQuery = async () => {
+    if (!query.value.valid || !previewVisible.value) return
+    applied = { ...query.value.params }
+    previewToken++
+    disposeCharts()
+    previewCharts.value = previewCharts.value.map(({ title, dataset, chartType }) => ({
+      title,
+      dataset,
+      chartType,
+      status: 'idle',
+      data: [],
+      errorKey: ''
+    }))
+    await Promise.all(previewCharts.value.map((_, idx) => loadChart(idx)))
+  }
+  const resetQuery = () => {
+    queryFields.value = dateFields()
+    return runQuery()
+  }
+  const downloadChartCsv = (idx: number) => {
+    const item = previewCharts.value[idx]
+    if (!item || item.status !== 'ready' || !item.data.length) return
+    const csv = buildSafeCsv([
+      [t('c5LowcodeGen.report.category'), t('c5LowcodeGen.report.value')],
+      ...item.data.map((point) => [point.name, point.value])
+    ])
+    const link = document.createElement('a')
+    link.download = csvFilename(item.title.trim() || item.dataset)
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    try {
+      link.href = url
+      link.click()
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+  }
+
   const loadChart = async (idx: number) => {
     const token = previewToken
     const item = previewCharts.value[idx]
     if (!item || item.status === 'loading' || !previewVisible.value) return
     item.status = 'loading'
+    item.data = []
+    item.duration = undefined
     item.updatedAt = undefined
     const current = () =>
       token === previewToken && previewVisible.value && item === previewCharts.value[idx]
     try {
-      const rows: unknown = await fetchReportPreviewDataset(item.dataset)
+      const start = performance.now()
+      const rows: unknown = Object.keys(applied).length
+        ? await request.get<ChartPoint[]>({
+            url: '/api/system/report/preview-dataset',
+            params: { ...applied, key: item.dataset }
+          })
+        : await fetchReportPreviewDataset(item.dataset)
+      const duration = Math.round(performance.now() - start)
       if (!current()) return
       if (!Array.isArray(rows) || !rows.every(validPoint)) {
         item.errorKey = 'pages.system.report.invalidDataset'
         item.status = 'error'
         return
       }
+      item.duration = duration
       item.data = rows
       item.status = rows.length ? 'ready' : 'empty'
       item.updatedAt = Date.now()
@@ -665,6 +813,8 @@
     previewToken++
     disposeCharts()
     dialogVisible.value = false
+    queryFields.value = dateFields()
+    applied = {}
     previewName.value = row.reportName
     previewCharts.value = (parseCharts(row) ?? []).map((cfg) => ({
       ...cfg,
@@ -679,7 +829,10 @@
 
   const buildOption = (type: string, data: ChartPoint[]): EChartsOption => {
     const items = data.map((d) => ({ name: d.name, value: Number(d.value) }))
-    const textColor = isDark.value ? '#fff' : '#333'
+    const textColor =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue('--el-text-color-regular')
+        .trim() || 'currentColor'
     if (type === 'pie') {
       return {
         tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
@@ -794,7 +947,50 @@
     border-radius: 8px;
   }
 
+  .query-panel {
+    padding: 12px;
+    background: var(--el-fill-color-light);
+    border-radius: 8px;
+  }
+
+  .query-panel summary {
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .query-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 12px;
+    margin: 12px 0;
+  }
+
+  .query-item,
+  .query-actions,
   .dashboard-title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .query-item > :deep(.el-input),
+  .query-item > :deep(.el-select) {
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+
+  .query-error {
+    flex-basis: 100%;
+    color: var(--el-color-danger);
+  }
+
+  .query-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .dashboard-title {
+    justify-content: space-between;
     margin-bottom: 6px;
     font-weight: 600;
     text-align: center;

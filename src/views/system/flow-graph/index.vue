@@ -169,8 +169,8 @@
       </ElForm>
 
       <div class="fg-canvas">
-        <div class="fg-canvas-viewport">
-          <div class="fg-canvas-stage" :style="canvasStageStyle">
+        <div ref="viewport" class="fg-canvas-viewport">
+          <div ref="stage" class="fg-canvas-stage" :style="canvasStageStyle">
             <div class="fg-terminal fg-terminal--start">{{
               $t('pages.system.flowGraph.startNode')
             }}</div>
@@ -180,10 +180,12 @@
             }}</div>
           </div>
         </div>
+        <span class="fg-keys">{{ $t('c5LowcodeFlow.flowGraph.keys') }}</span>
         <div class="fg-zoom-bar" data-testid="fg-zoom-bar">
           <ElButton
             data-gate-action="query"
             data-testid="fg-zoom-out"
+            :aria-label="$t('c5LowcodeFlow.flowGraph.zoomOut')"
             size="small"
             text
             :disabled="canvasZoom <= ZOOM_MIN"
@@ -196,6 +198,7 @@
           <ElButton
             data-gate-action="query"
             data-testid="fg-zoom-in"
+            :aria-label="$t('c5LowcodeFlow.flowGraph.zoomIn')"
             size="small"
             text
             :disabled="canvasZoom >= ZOOM_MAX"
@@ -212,6 +215,16 @@
             @click="resetZoom"
             >{{ $t('common.reset') }}</ElButton
           >
+          <ElButton
+            data-gate-action="query"
+            data-testid="fg-zoom-fit"
+            text
+            size="small"
+            :title="$t('c5LowcodeFlow.flowGraph.fit')"
+            @click="fitCanvas"
+          >
+            <ArtSvgIcon icon="ri:fullscreen-line" /> {{ $t('c5LowcodeFlow.flowGraph.fit') }}
+          </ElButton>
         </div>
       </div>
 
@@ -252,6 +265,7 @@
     type ButtonMoreItem
   } from '@/components/core/forms/art-button-more/index.vue'
   import { hasPerm } from '@/utils/permission'
+  import { useGraphCanvasNav } from './composables/useGraphCanvasNav'
   import GraphChain from './GraphChain.vue'
   import { newNode, toTree, validateTree, type GNode } from './graph-model'
   import { flowAiAppsStore } from './flow-ai-apps'
@@ -315,10 +329,8 @@
   const ZOOM_MAX = 140
   const ZOOM_STEP = 10
   const canvasZoom = ref(100)
-  const canvasStageStyle = computed(() => ({
-    transform: `scale(${canvasZoom.value / 100})`,
-    transformOrigin: 'top center'
-  }))
+  // Layout zoom keeps both scroll extents aligned with the visible diagram.
+  const canvasStageStyle = computed(() => ({ zoom: canvasZoom.value / 100 }))
   const zoomOut = (): void => {
     canvasZoom.value = Math.max(ZOOM_MIN, canvasZoom.value - ZOOM_STEP)
   }
@@ -343,6 +355,13 @@
   const defs = ref<any[]>([])
   const loading = ref(true)
   const designerVisible = ref(false)
+  const { viewport, stage, fitCanvas } = useGraphCanvasNav(designerVisible, canvasZoom, {
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    min: ZOOM_MIN,
+    max: ZOOM_MAX
+  })
   const submitting = ref(false)
   const design = reactive<{ flowCode: string; flowName: string; category: string; nodes: GNode[] }>(
     {
@@ -566,7 +585,7 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
     min-height: 0;
     padding: 28px 24px 64px;
     overflow: auto;
@@ -574,9 +593,35 @@
 
   .fg-canvas-stage {
     display: flex;
+    flex: none;
     flex-direction: column;
     align-items: center;
-    transition: transform 0.16s ease;
+    width: max-content;
+    margin: auto;
+  }
+
+  .fg-keys {
+    position: absolute;
+    bottom: 20px;
+    left: 16px;
+    max-width: calc(100% - 336px);
+    padding: 4px 8px;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    background: var(--el-bg-color);
+    border-radius: 4px;
+  }
+
+  @media (width <= 800px) {
+    .fg-keys {
+      display: none;
+    }
+
+    .fg-canvas .fg-zoom-bar {
+      right: 8px;
+      max-width: calc(100% - 16px);
+      overflow-x: auto;
+    }
   }
 
   .fg-zoom-bar {

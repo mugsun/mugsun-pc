@@ -1,6 +1,10 @@
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef } from 'vue'
+import {
+  useDangerousActionPlan,
+  type DangerousActionResult
+} from '@/hooks/core/useDangerousActionPlan'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   fetchCloudOutboxSummary,
   replayCloudOutboxEvents,
@@ -29,6 +33,71 @@ export function useCloudOutbox() {
   const outboxDeadEvents = computed<CloudOutboxDeadEvent[]>(
     () => outboxSummary.value?.deadEvents || []
   )
+  const plan = useDangerousActionPlan<CloudOutboxDeadEvent>()
+  const selectedEvents = shallowRef<CloudOutboxDeadEvent[]>([])
+  const batchResult = shallowRef<DangerousActionResult<CloudOutboxDeadEvent>>()
+  const batchBusy = ref(false)
+  const replayBusy = computed(
+    () => batchBusy.value || replayingAllOutbox.value || !!replayingEventId.value
+  )
+  function selectEvents(items: CloudOutboxDeadEvent[]) {
+    selectedEvents.value = items
+  }
+  function failureReason(reason: unknown) {
+    return (
+      (reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '') ||
+      t('pages.cloud.overview.outboxReplayFailed')
+    )
+  }
+  async function replaySelected(items: readonly CloudOutboxDeadEvent[] = selectedEvents.value) {
+    if (replayBusy.value || !items.length) return
+    const targets = [
+      ...new Map(items.filter((item) => item.id).map((item) => [item.id, item])).values()
+    ]
+    if (!targets.length) return
+    const snapshot = plan.prepare({ targetLabel: t('c5CloudOpen.plan.replay'), items: targets })
+    batchBusy.value = true
+    try {
+      await ElMessageBox.confirm(
+        t('c5CloudOpen.plan.confirm', {
+          count: snapshot.frozenItems.length,
+          ids: snapshot.frozenItems.map((item) => item.id).join(', ')
+        }),
+        snapshot.targetLabel,
+        { type: 'warning', closeOnClickModal: false }
+      )
+    } catch {
+      if (snapshot === plan.snapshot.value) {
+        plan.invalidate()
+        batchBusy.value = false
+      }
+      return
+    }
+    if (snapshot !== plan.snapshot.value) return
+    try {
+      const result = await plan.execute(
+        async (item) => {
+          const response = await replayCloudOutboxEvents([item.id])
+          if (!response.replayed) throw new Error(t('c5CloudOpen.plan.notReplayed'))
+        },
+        { context: snapshot }
+      )
+      if (snapshot !== plan.snapshot.value) return
+      batchResult.value = result
+      selectedEvents.value = []
+      await loadOutboxSummary()
+    } finally {
+      if (snapshot === plan.snapshot.value) batchBusy.value = false
+    }
+  }
+  function retryFailed() {
+    return replaySelected(batchResult.value?.failed.map(({ item }) => item) ?? [])
+  }
+  onDeactivated(() => {
+    batchBusy.value = false
+    selectedEvents.value = []
+    batchResult.value = undefined
+  })
   let outboxSeq = 0
   async function loadOutboxSummary(): Promise<void> {
     const seq = ++outboxSeq
@@ -36,7 +105,10 @@ export function useCloudOutbox() {
     outboxError.value = ''
     try {
       const data = await fetchCloudOutboxSummary()
-      if (seq === outboxSeq) outboxSummary.value = data
+      if (seq === outboxSeq) {
+        outboxSummary.value = data
+        selectedEvents.value = []
+      }
     } catch (err: unknown) {
       if (seq !== outboxSeq) return
       outboxError.value =
@@ -47,6 +119,7 @@ export function useCloudOutbox() {
   }
 
   async function handleReplayOutbox(ids?: string[]): Promise<void> {
+    if (replayBusy.value) return
     const singleId = ids && ids.length === 1 ? ids[0] : ''
     if (singleId) {
       replayingEventId.value = singleId
@@ -79,6 +152,14 @@ export function useCloudOutbox() {
     outboxDeadCount,
     outboxDeadEvents,
     loadOutboxSummary,
-    handleReplayOutbox
+    handleReplayOutbox,
+    replaySelected,
+    retryFailed,
+    selectedEvents,
+    selectEvents,
+    batchResult,
+    batchBusy,
+    replayBusy,
+    failureReason
   }
 }

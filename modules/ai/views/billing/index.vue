@@ -1,6 +1,6 @@
 <template>
   <div class="art-full-height">
-    <ElCard class="art-table-card" shadow="never">
+    <ElCard class="art-table-card billing-card" shadow="never">
       <div class="art-page-toolbar">
         <div class="art-page-toolbar__left">
           <ElSelect v-model="days" style="width: 132px" @change="loadTrend">
@@ -43,6 +43,66 @@
           :description="$t('aiBilling.emptyDesc')"
         />
       </div>
+      <section v-if="!allEmpty && records.length" class="attribution">
+        <div class="attribution-tools">
+          <h3>{{ t('c5AiRagOps.billing.title') }}</h3>
+          <ElRadioGroup
+            v-model="dimension"
+            size="small"
+            :aria-label="t('c5AiRagOps.billing.dimension')"
+          >
+            <ElRadioButton value="model">{{ t('aiBilling.colModel') }}</ElRadioButton>
+            <ElRadioButton value="app">{{ t('c5AiRagOps.billing.app') }}</ElRadioButton>
+          </ElRadioGroup>
+          <ElRadioGroup v-model="metric" size="small" :aria-label="t('c5AiRagOps.billing.metric')">
+            <ElRadioButton value="totalTokens">Token</ElRadioButton>
+            <ElRadioButton value="totalAmount">{{ t('aiBilling.colAmount') }}</ElRadioButton>
+          </ElRadioGroup>
+        </div>
+        <div class="totals tabular-nums">
+          <span
+            >{{ t('c5AiRagOps.billing.calls') }} <b>{{ attribution.totals.callCount }}</b></span
+          >
+          <span
+            >Token <b>{{ formatValue(attribution.totals.totalTokens) }}</b></span
+          >
+          <span
+            >{{ t('aiBilling.colInput') }}
+            <b>{{ formatValue(attribution.totals.promptTokens) }}</b></span
+          >
+          <span
+            >{{ t('aiBilling.colOutput') }}
+            <b>{{ formatValue(attribution.totals.completionTokens) }}</b></span
+          >
+          <span
+            >{{ t('aiBilling.colAmount') }}
+            <b>{{ formatValue(attribution.totals.totalAmount, true) }}</b></span
+          >
+        </div>
+        <ol class="ranking tabular-nums">
+          <li v-for="item in attribution.items" :key="String(item.isOther) + item.key">
+            <span class="group-label" :title="item.key">{{
+              item.isOther
+                ? t('c5AiRagOps.billing.other')
+                : item.key || t('c5AiRagOps.billing.unknown')
+            }}</span>
+            <ElProgress
+              :show-text="false"
+              :percentage="share(item)"
+              :stroke-width="8"
+              :color="
+                item.isOther
+                  ? 'var(--el-color-info)'
+                  : metric === 'totalAmount'
+                    ? 'var(--el-color-success)'
+                    : 'var(--el-color-primary)'
+              "
+            />
+            <span>{{ formatValue(item[metric], metric === 'totalAmount') }}</span>
+            <b>{{ share(item).toFixed(1) }}%</b>
+          </li>
+        </ol>
+      </section>
       <div v-show="!allEmpty" class="billing-table-wrap">
         <ArtTable
           :loading="loading"
@@ -72,20 +132,58 @@
   import type { ColumnOption } from '@/types/component'
   import { computed, h, nextTick, onActivated, onMounted, onUnmounted, ref } from 'vue'
   import { ElTag } from 'element-plus'
+  import { getCssVar } from '@/utils/ui/colors'
+  import { resolveChartColor } from '@/config/modules/chartColors'
+  import {
+    buildBillingAttribution,
+    type BillingRow,
+    type AttributionDimension,
+    type AttributionMetric
+  } from './billingAttribution'
   import { echarts } from '@/plugins/echarts'
   import { fetchAiBillingPage, fetchAiBillingTrend, fetchExportAiBilling } from '../../api'
   defineOptions({ name: 'AiBilling' })
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const days = ref(30)
   const loading = ref(false)
   const trendLoading = ref(true)
-  const records = ref<any[]>([])
+  const records = ref<BillingRow[]>([])
+  const dimension = ref<AttributionDimension>('model')
+  const metric = ref<AttributionMetric>('totalTokens')
+  const attribution = computed(() =>
+    buildBillingAttribution(records.value, dimension.value, metric.value)
+  )
+  function share(item: { tokenShare: number; amountShare: number }) {
+    return Math.min(100, metric.value === 'totalTokens' ? item.tokenShare : item.amountShare)
+  }
+  function formatValue(value: number, amount = false) {
+    return value.toLocaleString(locale.value, { maximumFractionDigits: amount ? 8 : 0 })
+  }
   const pageNum = ref(1)
   const pageSize = ref(20)
   const total = ref(0)
   const chartRef = ref<HTMLElement | null>(null)
   let chart: echarts.ECharts | null = null
   let resizeObserver: ResizeObserver | null = null
+  let themeObserver: MutationObserver | undefined
+  function trendColors() {
+    const root = document.documentElement
+    const isDark = root.classList.contains('dark') || root.dataset.theme === 'dark'
+    const text = getCssVar('--el-text-color-regular')
+    return {
+      color: [resolveChartColor('primary', isDark)],
+      xAxis: { axisLabel: { color: text } },
+      yAxis: {
+        nameTextStyle: { color: text },
+        axisLabel: { color: text },
+        splitLine: {
+          lineStyle: {
+            color: getCssVar('--el-border-color-lighter')
+          }
+        }
+      }
+    }
+  }
   const trendEmpty = ref(true)
   const allEmpty = computed(
     () => !loading.value && !trendLoading.value && trendEmpty.value && records.value.length === 0
@@ -135,7 +233,7 @@
       label: t('aiBilling.colSource'),
       width: 112,
       showOverflowTooltip: false,
-      formatter: (row: any) =>
+      formatter: (row: BillingRow) =>
         row.bizType
           ? h(ElTag, { size: 'small', type: 'info', effect: 'light' }, () => row.bizType)
           : '-'
@@ -155,23 +253,34 @@
     trendLoading.value = true
     try {
       const rawList = await fetchAiBillingTrend({ days: days.value })
-      const list = Array.isArray(rawList) ? rawList : []
-      trendEmpty.value = !list.some((x: any) => Number(x.tokens ?? 0) > 0)
+      const list: { tokens?: number; date?: string; day?: string }[] = Array.isArray(rawList)
+        ? rawList
+        : []
+      trendEmpty.value = !list.some((x) => Number(x.tokens ?? 0) > 0)
       trendLoading.value = false
       await nextTick()
       if (!chartRef.value || trendEmpty.value) return
       if (!chart) {
         chart = echarts.init(chartRef.value)
+        if (typeof MutationObserver !== 'undefined') {
+          themeObserver = new MutationObserver(() => chart?.setOption(trendColors()))
+          themeObserver.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['class', 'style', 'data-theme']
+          })
+        }
         if (typeof ResizeObserver !== 'undefined') {
           resizeObserver = new ResizeObserver(() => chart?.resize())
           resizeObserver.observe(chartRef.value)
         }
       }
+      const colors = trendColors()
       chart.setOption({
-        tooltip: { trigger: 'axis' },
-        xAxis: { type: 'category', data: list.map((x: any) => x.date || x.day) },
-        yAxis: { type: 'value', name: 'Tokens' },
-        series: [{ type: 'line', data: list.map((x: any) => x.tokens ?? 0), smooth: true }]
+        color: colors.color,
+        tooltip: { trigger: 'axis', renderMode: 'richText' },
+        xAxis: { ...colors.xAxis, type: 'category', data: list.map((x) => x.date || x.day) },
+        yAxis: { ...colors.yAxis, type: 'value', name: 'Tokens' },
+        series: [{ type: 'line', data: list.map((x) => x.tokens ?? 0), smooth: true }]
       })
       chart.resize()
     } catch {
@@ -194,6 +303,7 @@
   onMounted(refreshAll)
   onActivated(() => chart?.resize())
   onUnmounted(() => {
+    themeObserver?.disconnect()
     resizeObserver?.disconnect()
     resizeObserver = null
     chart?.dispose()
@@ -201,6 +311,77 @@
   })
 </script>
 <style scoped>
+  .billing-card :deep(.el-card__body) {
+    overflow: auto;
+  }
+
+  .attribution {
+    flex: none;
+    padding: 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+  }
+
+  .attribution-tools,
+  .totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+  }
+
+  h3 {
+    margin: 0 auto 0 0;
+    font-size: 15px;
+  }
+
+  .totals {
+    margin-block: 12px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+  }
+
+  b {
+    color: var(--el-text-color-primary);
+  }
+
+  .ranking {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    gap: 8px 24px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .ranking li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(36px, 2fr) auto 54px;
+    gap: 8px;
+    align-items: center;
+    font-size: 13px;
+    text-align: right;
+  }
+
+  .group-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  @media (width <= 640px) {
+    .ranking li {
+      grid-template-columns: minmax(0, 1fr) auto 54px;
+    }
+
+    .ranking li :deep(.el-progress) {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+  }
+
   .billing-empty {
     display: flex;
     flex: 1;
@@ -213,12 +394,13 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    min-height: 0;
+    min-height: 300px;
   }
 
   .chart-wrap {
     position: relative;
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     height: 220px;

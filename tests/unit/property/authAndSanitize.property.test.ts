@@ -521,7 +521,9 @@ describe('Property C: 7 个保留字 API 字段改名契约守卫 (6 业务模�
     'track_sourcemap 使用 appRelease',
     () => {
       // 3. track_sourcemap: release -> appRelease（保留 $error 事件 props.release 不动！）
-      const trackAppView = readPc('modules/track/views/app/index.vue')
+      const trackAppView =
+        readPc('modules/track/views/app/index.vue') +
+        readPc('modules/track/views/app/composables/useSourcemaps.ts')
       const trackUploadDialog = readPc(
         'modules/track/views/app/modules/sourcemap-upload-dialog.vue'
       )

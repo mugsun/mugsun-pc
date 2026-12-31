@@ -68,7 +68,12 @@
             :placeholder="$t('pages.system.gen.tablePlaceholder')"
             class="gen-select"
           >
-            <ElOption v-for="t in tables" :key="t.name" :label="tableLabel(t)" :value="t.name" />
+            <ElOption
+              v-for="t in tables"
+              :key="t.name || t.tableName"
+              :label="tableLabel(t)"
+              :value="t.name || t.tableName"
+            />
           </ElSelect>
         </div>
         <div class="gen-field">
@@ -202,14 +207,14 @@
                       >
                         {{ $t('pages.system.gen.download') }}
                       </ElDropdownItem>
-                      <ElDropdownItem v-perm="'sys:gen:edit'" @click="doSync(row)">
+                      <ElDropdownItem v-perm="'sys:gen:edit'" @click="doSync(row as GenRow)">
                         {{ $t('pages.system.gen.sync') }}
                       </ElDropdownItem>
                       <ElDropdownItem
                         v-perm="'sys:gen:edit'"
                         divided
                         class="!text-danger"
-                        @click="doRemove(row)"
+                        @click="doRemove(row as GenRow)"
                       >
                         {{ $t('pages.system.gen.delete') }}
                       </ElDropdownItem>
@@ -234,6 +239,27 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
+      <section v-if="configTable" class="gen-names">
+        <strong role="status">{{
+          namingErrors.length
+            ? t('c5LowcodeGen.gen.invalid', { n: namingErrors.length })
+            : t('c5LowcodeGen.gen.valid')
+        }}</strong>
+        <div class="naming-grid">
+          <label v-for="key in namingFields" :key="key">
+            {{ t('c5LowcodeGen.fields.' + key) }}
+            <ElInput
+              :model-value="configTable[namingKey(configTable, key)] ?? ''"
+              @update:model-value="updateName(key, $event)"
+              :disabled="configSaving"
+              :aria-invalid="namingErrors.includes(key)"
+            />
+            <span v-if="namingErrors.includes(key)" class="naming-error">{{
+              t('c5LowcodeGen.validation.' + key)
+            }}</span>
+          </label>
+        </div>
+      </section>
       <div v-if="configTable" class="gen-config-bar">
         <span class="gen-label">{{ $t('pages.system.gen.tpl') }}</span>
         <ElSelect v-model="configTable.tplCategory" style="width: 120px">
@@ -340,17 +366,56 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElTabs v-model="preview.activeTab">
-        <ElTabPane v-for="tab in codeTabs" :key="tab.key" :label="tab.label" :name="tab.key">
-          <pre class="art-code-pre gen-code">{{ preview.code[tab.key] }}</pre>
-        </ElTabPane>
+      <ElInput
+        v-model="previewQuery"
+        clearable
+        type="search"
+        :aria-label="t('c5LowcodeGen.gen.search')"
+        :placeholder="t('c5LowcodeGen.gen.search')"
+      />
+      <ElTabs v-model="previewLayer">
+        <ElTabPane
+          v-for="entry in layerCounts"
+          :key="entry.layer"
+          :name="entry.layer"
+          :label="t('c5LowcodeGen.gen.' + entry.layer) + ' (' + entry.count + ')'"
+        />
       </ElTabs>
+      <div v-if="visibleFiles.length" class="preview-layout">
+        <ElTree
+          class="file-tree"
+          :data="tree"
+          node-key="id"
+          :current-node-key="preview.activeTab"
+          highlight-current
+          default-expand-all
+          @node-click="selectFile"
+        >
+          <template #default="{ data }"
+            ><span :title="data.key || data.label">{{ data.label }}</span></template
+          >
+        </ElTree>
+        <div class="gen-code" :key="preview.activeTab" tabindex="0" :aria-label="preview.activeTab">
+          <pre><span v-for="(line, index) in lines" :key="index" class="code-line"><span aria-hidden="true" class="line-number">{{ index + 1 }}</span><code>{{ line }}</code></span></pre>
+        </div>
+      </div>
+      <ArtEmptyState
+        v-else
+        scene="empty-search"
+        size="compact"
+        :description="t('c5LowcodeGen.gen.empty')"
+      />
       <template #footer>
         <ElButton data-gate-ignore="shell" @click="resetPreview()">{{
           $t('pages.system.gen.close')
         }}</ElButton>
-        <ElButton data-gate-action="query" @click="copyActiveCode"
-          ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ $t('common.copy') }}</ElButton
+        <ElButton
+          data-gate-action="query"
+          :disabled="!preview.code[preview.activeTab]"
+          @click="copyActiveCode"
+          ><ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{
+            copied ? t('common.copied') : t('common.copy')
+          }}</ElButton
         >
         <ElButton data-gate-action="export" type="success" @click="doDownload(preview)"
           ><ArtSvgIcon icon="ri:download-line" class="btn-icon" />{{
@@ -363,11 +428,30 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, computed, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
+  import { ref, reactive, computed, watch, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
   import { cloneFormValue } from '@/utils/form/deepClone'
-  import { useClipboard, useWindowSize } from '@vueuse/core'
+  import { useWindowSize } from '@vueuse/core'
+  import { copyText } from '@/utils/clipboard'
   import {
+    codeLines,
+    fileLayer,
+    fileTree,
+    filterFiles,
+    layers,
+    namingFields,
+    namingKey,
+    setNamingValue,
+    validateNaming,
+    type Layer,
+    type Naming,
+    type NamingField,
+    type FileNode
+  } from './codePreviewHelper'
+  import {
+    type GenMeta,
+    type GenScheme,
+    type GenDatasource,
     fetchGenDatasource,
     fetchGenDatasourceOptions,
     fetchGenTables,
@@ -388,21 +472,33 @@
   defineOptions({ name: 'Gen' })
 
   const { t } = useI18n()
-  const { copy } = useClipboard({ legacy: true })
+  type GenRow = Awaited<ReturnType<typeof fetchGenList>>[number]
+  type TableOption = Awaited<ReturnType<typeof fetchGenTables>>[number]
+  type Config = GenMeta['table'] & Naming
+  const updateName = (key: NamingField, value: string) => {
+    if (configTable.value) setNamingValue(configTable.value, key, value)
+  }
+  const namingErrors = computed(() => validateNaming(configTable.value ?? {}))
+  const validNames = (data: Naming) => {
+    const errors = validateNaming(data)
+    if (!errors.length) return true
+    ElMessage.warning(errors.map((key) => t('c5LowcodeGen.validation.' + key)).join(' '))
+    return false
+  }
   const { width: viewportWidth } = useWindowSize()
   const narrow = computed(() => viewportWidth.value <= 768)
   const fixedLeft = computed(() => (viewportWidth.value >= 768 ? 'left' : false))
   const fixedRight = computed(() => (viewportWidth.value >= 768 ? 'right' : false))
 
-  const datasource = ref<Record<string, any>>({})
+  const datasource = ref<GenDatasource>({})
   const sources = ref<Array<{ id: string; dsName: string }>>([])
   const sourceId = ref('primary')
-  const scheme = ref<any>(null)
+  const scheme = ref<GenScheme | null>(null)
   const selectedSource = computed(
     () => sources.value.find((item) => String(item.id) === sourceId.value) || null
   )
-  const tables = ref<any[]>([])
-  const genList = ref<any[]>([])
+  const tables = ref<TableOption[]>([])
+  const genList = ref<GenRow[]>([])
   const importing = ref(false)
   const listLoading = ref(false)
   const configSaving = ref(false)
@@ -438,14 +534,18 @@
       type: 'type.ts',
       menu: t('pages.system.gen.tabMenu')
     }
-    return Object.keys(preview.value?.code ?? {}).map((key) => ({ key, label: labels[key] || key }))
+    return Object.keys(preview.value?.code ?? {}).map((key) => ({
+      key,
+      label: Object.hasOwn(labels, key) ? labels[key] : key,
+      layer: fileLayer(key)
+    }))
   })
 
   // 字段配置
   const configVisible = ref(false)
-  const configTable = ref<any>(null)
-  const configColumns = ref<any[]>([])
-  interface TableTarget {
+  const configTable = ref<Config | null>(null)
+  const configColumns = ref<GenMeta['columns']>([])
+  interface TableTarget extends Naming {
     id: string | number
     tableName: string
   }
@@ -463,10 +563,51 @@
     reset: resetPreview
   } = previewSession
 
-  const tableLabel = (tb: any): string =>
+  const previewQuery = ref('')
+  const previewLayer = ref<Layer>('all')
+  const copied = ref(false)
+  let copyTimer: ReturnType<typeof setTimeout> | undefined
+  let copyVersion = 0
+  const clearCopy = () => {
+    copyVersion++
+    clearTimeout(copyTimer)
+    copyTimer = undefined
+    copied.value = false
+  }
+  const layerCounts = computed(() =>
+    layers.map((layer) => ({
+      layer,
+      count: filterFiles(codeTabs.value, previewQuery.value, layer).length
+    }))
+  )
+  const visibleFiles = computed(() =>
+    filterFiles(codeTabs.value, previewQuery.value, previewLayer.value)
+  )
+  const tree = computed(() => fileTree(visibleFiles.value))
+  const lines = computed(() => codeLines(preview.value?.code[preview.value.activeTab] ?? ''))
+  const selectFile = (file: FileNode) => {
+    if (preview.value && file.key) preview.value.activeTab = file.key
+  }
+  watch(
+    preview,
+    () => {
+      previewQuery.value = ''
+      previewLayer.value = 'all'
+      clearCopy()
+    },
+    { flush: 'sync' }
+  )
+  watch(visibleFiles, (files) => {
+    if (preview.value) preview.value.activeTab = files[0]?.key ?? ''
+  })
+  watch(() => preview.value?.activeTab, clearCopy, { flush: 'sync' })
+  onBeforeUnmount(clearCopy)
+  const previewNames = ref<Naming>({})
+
+  const tableLabel = (tb: TableOption): string =>
     tb.comment
-      ? t('pages.system.gen.tableLabelFmt', { name: tb.name, comment: tb.comment })
-      : tb.name
+      ? t('pages.system.gen.tableLabelFmt', { name: tb.name || tb.tableName, comment: tb.comment })
+      : tb.name || tb.tableName
 
   const loadList = async (): Promise<void> => {
     listLoading.value = true
@@ -479,7 +620,7 @@
     }
   }
 
-  const doRemove = (row: any): void => {
+  const doRemove = (row: GenRow): void => {
     ElMessageBox.confirm(
       t('pages.system.gen.deleteConfirm', { name: row.tableName }),
       t('pages.system.gen.deleteTitle'),
@@ -500,6 +641,7 @@
   }
 
   const onImport = async (): Promise<void> => {
+    if (!validNames(importForm)) return
     importing.value = true
     try {
       await fetchGenImport({ ...importForm })
@@ -542,12 +684,17 @@
 
   const saveConfig = async (): Promise<void> => {
     if (!configVisible.value || configSaving.value || configId === null) return
+    if (!configTable.value || !validNames(configTable.value)) return
     const seq = configSeq
     const id = configId
     const isCurrent = () => seq === configSeq && configId === id && configVisible.value
     configSaving.value = true
     try {
       const payload = cloneFormValue({ table: configTable.value, columns: configColumns.value })
+      for (const key of ['packageName', 'className'] as const) {
+        const value = payload.table[namingKey(payload.table, key)]
+        if (value != null) setNamingValue(payload.table, key, value)
+      }
       await fetchSaveGenMeta(payload)
       if (isCurrent()) closeConfig()
     } catch {
@@ -557,7 +704,7 @@
     }
   }
 
-  const doSync = async (row: any): Promise<void> => {
+  const doSync = async (row: GenRow): Promise<void> => {
     try {
       if (previewId.value === row.id) resetPreview()
       await fetchGenSync(row.id)
@@ -566,9 +713,11 @@
     }
   }
 
-  const openPreview = async ({ id, tableName }: TableTarget): Promise<void> => {
+  const openPreview = async (row: TableTarget): Promise<void> => {
+    const { id, tableName } = row
     if (previewStatus.value === 'loading' && previewId.value === id) return
     closeConfig()
+    previewNames.value = { ...row }
     await previewSession.run(id, async () => {
       const code = await fetchGenPreviewMeta(id)
       const [activeTab] = Object.keys(code ?? {})
@@ -588,16 +737,25 @@
     const current = preview.value
     const content = current?.code[current.activeTab]
     if (!content) return
+    clearCopy()
+    const version = copyVersion
     try {
-      await copy(content)
+      const ok = await copyText(content)
+      if (version !== copyVersion) return
+      if (!ok) {
+        ElMessage.warning(t('common.copyFailed'))
+        return
+      }
+      copied.value = true
+      copyTimer = setTimeout(clearCopy, 2000)
       ElMessage.success(t('common.copied'))
     } catch {
-      ElMessage.warning(t('common.copyFailed'))
+      if (version === copyVersion) ElMessage.warning(t('common.copyFailed'))
     }
   }
 
   const doDownload = async (row: TableTarget): Promise<void> => {
-    if (!row) return
+    if (!row || !validNames(row === preview.value ? { ...previewNames.value, ...row } : row)) return
     try {
       await downloadGenZip(row.id)
     } catch {
@@ -755,9 +913,92 @@
     min-height: 0;
   }
 
+  .gen-names {
+    padding: 12px;
+    margin-bottom: 12px;
+    background: var(--el-fill-color-light);
+    border-radius: 8px;
+  }
+
+  .naming-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: 12px;
+    margin-top: 8px;
+  }
+
+  .naming-error {
+    display: block;
+    font-size: 12px;
+    color: var(--el-color-danger);
+  }
+
+  .preview-layout {
+    display: grid;
+    grid-template-columns: minmax(160px, 24%) minmax(0, 1fr);
+    overflow: hidden;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 6px;
+  }
+
+  .file-tree,
   .gen-code {
-    max-height: 480px;
+    max-height: min(52vh, 480px);
+    overflow: auto;
+  }
+
+  .file-tree {
+    padding: 8px;
+  }
+
+  .gen-code {
+    padding: 12px 0;
+    color: var(--el-text-color-primary);
+    background: var(--el-fill-color-light);
+  }
+
+  .gen-code pre {
+    width: max-content;
+    min-width: 100%;
+    margin: 0;
+    font: 13px/1.7 monospace;
     white-space: pre;
-    background: var(--default-bg-color);
+  }
+
+  .code-line {
+    display: block;
+    padding-right: 12px;
+  }
+
+  .code-line:hover {
+    background: var(--el-fill-color);
+  }
+
+  .line-number {
+    position: sticky;
+    left: 0;
+    display: inline-block;
+    width: 5em;
+    padding-right: 12px;
+    margin-right: 12px;
+    color: var(--el-text-color-regular);
+    text-align: right;
+    user-select: none;
+    background: var(--el-fill-color-light);
+    border-right: 1px solid var(--el-border-color);
+  }
+
+  @media (width <= 768px) {
+    .preview-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .file-tree {
+      max-height: 16vh;
+    }
+
+    .gen-code {
+      max-height: 36vh;
+    }
   }
 </style>

@@ -49,6 +49,12 @@
         <ElSwitch v-model="formData.status" :active-value="1" :inactive-value="0" />
       </ElFormItem>
     </ElForm>
+    <TemplateVarPreview
+      v-if="dialogVisible"
+      :key="formData.id ?? 'new'"
+      :subject="formData.subject"
+      :content="formData.content"
+    />
     <template #footer>
       <div class="dialog-footer">
         <ElButton data-gate-ignore="shell" :disabled="saving" @click="handleCancel">{{
@@ -63,21 +69,31 @@
 </template>
 
 <script setup lang="ts">
+  import TemplateVarPreview from '@/views/system/shared/TemplateVarPreview.vue'
   import { computed, nextTick, reactive, ref, watch } from 'vue'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
+  type MailTemplate = {
+    id?: string | number
+    code: string
+    name: string
+    subject: string
+    content: string
+    status: number
+  }
+
   interface Props {
     visible: boolean
     type: string
-    templateData?: Record<string, any>
+    templateData?: Partial<MailTemplate>
     saving?: boolean
   }
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', form: Record<string, any>): void
+    (e: 'submit', form: MailTemplate): void
   }
 
   const props = withDefaults(defineProps<Props>(), { saving: false })
@@ -92,7 +108,7 @@
 
   const formRef = ref<FormInstance>()
 
-  const formData = reactive<Record<string, any>>({
+  const formData = reactive<MailTemplate>({
     id: undefined,
     code: '',
     name: '',

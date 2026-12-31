@@ -50,6 +50,15 @@
         >
       </ArtBulkActionBar>
 
+      <div v-if="!loading" class="tenant-health" role="status">
+        {{ t('c5RbacTenant.tenant.page') }}
+        <ElTag size="small" :type="overview.expiring ? 'warning' : 'success'">
+          {{ t('c5RbacTenant.tenant.soon', { count: overview.expiring }) }}
+        </ElTag>
+        <ElTag size="small" :type="overview.expired ? 'danger' : 'success'">
+          {{ t('c5RbacTenant.tenant.overdue', { count: overview.expired }) }}
+        </ElTag>
+      </div>
       <ArtTable
         ref="tableRef"
         :loading="loading"
@@ -70,11 +79,7 @@
         <template #contactUser="{ row }">{{ row.contactUser || '—' }}</template>
         <template #contactPhone="{ row }">{{ row.contactPhone || '—' }}</template>
         <template #accountCount="{ row }">
-          {{
-            row.accountCount == null || row.accountCount < 0
-              ? $t('pages.system.tenant.unlimited')
-              : row.accountCount
-          }}
+          <TenantQuota :row="row" />
         </template>
         <template #status="{ row }">
           <ElTag v-if="row.status === 0" type="danger">{{
@@ -83,9 +88,13 @@
           <ElTag v-else type="success">{{ $t('pages.system.tenant.normal') }}</ElTag>
         </template>
         <template #expireTime="{ row }">
-          {{
-            row.expireTime ? formatTableDate(row.expireTime) : $t('pages.system.tenant.neverExpire')
-          }}
+          <div v-if="row.expireTime">{{ formatTableDate(row.expireTime) }}</div>
+          <ElTag
+            size="small"
+            class="expiry-tag"
+            :type="expiryColors[expiryHealth(row.expireTime, now).status]"
+            >{{ expiryLabel(row.expireTime) }}</ElTag
+          >
         </template>
         <template #operation="{ row }">
           <div class="tenant-op-actions">
@@ -158,6 +167,9 @@
     fetchTenantPackageList
   } from '@/api/system-manage'
   import TenantDialog from './modules/tenant-dialog.vue'
+  import TenantQuota from './modules/tenant-quota.vue'
+  import { expiryHealth, type ExpiryTime } from './modules/tenantHealthUtils'
+  import { useIntervalFn } from '@vueuse/core'
   import TenantCaptchaDialog from './modules/tenant-captcha-dialog.vue'
   import { formatTableDate } from '@/utils/date'
   import { ElMessageBox, ElMessage } from 'element-plus'
@@ -167,6 +179,31 @@
   defineOptions({ name: 'Tenant' })
 
   const { t } = useI18n()
+  const now = ref(Date.now())
+  useIntervalFn(() => {
+    now.value = Date.now()
+  }, 60_000)
+  const expiryColors = {
+    never: 'info',
+    normal: 'success',
+    expiring: 'warning',
+    expired: 'danger',
+    unknown: 'info'
+  } as const
+  const expiryLabel = (value: ExpiryTime) => {
+    const { status, days } = expiryHealth(value, now.value)
+    return status === 'never'
+      ? t('pages.system.tenant.neverExpire')
+      : t('c5RbacTenant.tenant.expiry.' + status, { days })
+  }
+  const overview = computed(() => {
+    const counts = { expired: 0, expiring: 0 }
+    for (const row of tableData.value) {
+      const { status } = expiryHealth(row.expireTime, now.value)
+      if (status === 'expired' || status === 'expiring') counts[status]++
+    }
+    return counts
+  })
   // 窄屏（≤768px，同验证码弹窗）操作列不固定，避免盖住前面的列
 
   // ===== 查询栏 =====
@@ -402,6 +439,7 @@
   }
 
   const handleSubmit = async (form: Record<string, any>): Promise<void> => {
+    if (dialogSaving.value) return
     dialogSaving.value = true
     try {
       if (form.id) {
@@ -416,7 +454,6 @@
       const initialPassword = created?.initialPassword || ''
       // 先关新建弹窗再展示口令，避免遮罩叠层挡住运维复制
       dialogVisible.value = false
-      dialogSaving.value = false
       refreshData()
       if (initialPassword) {
         await showOneTimeCredentials({
@@ -545,5 +582,24 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+  }
+
+  .tenant-health {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-block: 4px 10px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .expiry-tag {
+    max-width: 100%;
+    height: auto;
+    padding-block: 3px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 </style>

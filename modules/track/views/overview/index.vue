@@ -21,6 +21,52 @@
           $t('pages.track.shared.refresh')
         }}</ElButton
       >
+      <ElButton data-gate-action="query" :disabled="!appKey" @click="copyShareLink">
+        <ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ t('c5TrackDeep.share.action') }}
+      </ElButton>
+    </div>
+
+    <div v-if="appKey" class="track-pills" aria-live="polite">
+      <ElTooltip
+        v-if="canViewPerf && grades"
+        :content="t('c5TrackDeep.vitals.counts', grades)"
+        placement="bottom"
+      >
+        <ElButton round plain data-gate-action="query" :type="grades.tagType" @click="openPerf">
+          <ArtSvgIcon icon="ri:arrow-right-line" class="btn-icon" />
+          {{ t('c5TrackDeep.overview.vitals', grades) }} ·
+          {{ t('c5TrackDeep.vitals.grades.' + grades.grade) }}
+        </ElButton>
+      </ElTooltip>
+      <ElTooltip
+        v-if="perSession !== null"
+        :content="
+          t('c5TrackDeep.overview.perSessionHint', {
+            events: cards.eventCount,
+            sessions: cards.sessionCount
+          })
+        "
+      >
+        <ElTag round type="primary" size="large" tabindex="0">
+          {{ t('c5TrackDeep.overview.perSession', { count: perSession }) }}
+        </ElTag>
+      </ElTooltip>
+      <ElTooltip v-if="activity" :content="activityHint">
+        <ElTag
+          round
+          :type="
+            activity.delta === null || activity.delta === 0
+              ? 'info'
+              : activity.delta > 0
+                ? 'success'
+                : 'warning'
+          "
+          size="large"
+          tabindex="0"
+        >
+          {{ t('c5TrackDeep.overview.activity', { change: activityText }) }}
+        </ElTag>
+      </ElTooltip>
     </div>
 
     <!-- 指标卡（上置单行标签 + 右上双色几何图标 + 底部等宽大数字） -->
@@ -122,7 +168,7 @@
                 align="right"
                 class-name="tabular-nums"
               >
-                <template #default="{ row }">{{ fmtAvgStay(row.avgDurationMs) }}</template>
+                <template v-slot:default="{ row }">{{ fmtAvgStay(row.avgDurationMs) }}</template>
               </ElTableColumn>
             </template>
             <template v-else-if="pageRankShown === 'entry'">
@@ -146,7 +192,7 @@
                 align="right"
                 class-name="tabular-nums"
               >
-                <template #default="{ row }">{{ fmtPageRate(row.bounceRate) }}</template>
+                <template v-slot:default="{ row }">{{ fmtPageRate(row.bounceRate) }}</template>
               </ElTableColumn>
             </template>
             <template v-else>
@@ -170,7 +216,7 @@
                 align="right"
                 class-name="tabular-nums"
               >
-                <template #default="{ row }">{{ fmtPageRate(row.exitRate) }}</template>
+                <template v-slot:default="{ row }">{{ fmtPageRate(row.exitRate) }}</template>
               </ElTableColumn>
             </template>
             <template #empty
@@ -249,10 +295,14 @@
               show-overflow-tooltip
             />
             <ElTableColumn prop="pv" label="PV" width="84" align="right" class-name="tabular-nums">
-              <template #default="{ row }">{{ Number(row.pv || 0).toLocaleString() }}</template>
+              <template v-slot:default="{ row }">{{
+                Number(row.pv || 0).toLocaleString()
+              }}</template>
             </ElTableColumn>
             <ElTableColumn prop="uv" label="UV" width="84" align="right" class-name="tabular-nums">
-              <template #default="{ row }">{{ Number(row.uv || 0).toLocaleString() }}</template>
+              <template v-slot:default="{ row }">{{
+                Number(row.uv || 0).toLocaleString()
+              }}</template>
             </ElTableColumn>
             <ElTableColumn
               prop="eventCount"
@@ -261,7 +311,7 @@
               align="right"
               class-name="tabular-nums"
             >
-              <template #default="{ row }">{{
+              <template v-slot:default="{ row }">{{
                 Number(row.eventCount || 0).toLocaleString()
               }}</template>
             </ElTableColumn>
@@ -298,10 +348,22 @@
 </template>
 
 <script setup lang="ts">
+  import { useTrackUrlState } from '../shared/useTrackUrlState'
+  import { useRouter } from 'vue-router'
+  import { hasPerm } from '@/utils/permission'
+  import {
+    VITAL_METRICS,
+    gradeVitalSample,
+    summarizeVitalsGrades,
+    compareActivity
+  } from '../shared/vitalsGrade'
   import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import ArtKpiIcon, { type KpiIconName } from '@/components/core/base/art-kpi-icon/index.vue'
   import {
+    fetchTrackVitals,
+    type TrackPageRank,
+    type TrackTrendPoint,
     fetchTrackGeo,
     fetchTrackOnline,
     fetchTrackOverview,
@@ -312,7 +374,12 @@
   import { GEO_HEAT_EMPTY_KEY, geoHeatState, showGeoCount } from '@/views/track/shared/geoHeatState'
   import { useUserStore } from '@/store/modules/user'
   import { useI18n } from 'vue-i18n'
-  import { fmtTrackClock, fmtTrackDuration, useTrackApp } from '@/views/track/shared/useTrackApp'
+  import {
+    fmtTrackClock,
+    fmtTrackDuration,
+    useActiveWatch,
+    useTrackApp
+  } from '@/views/track/shared/useTrackApp'
   import { fmtAvgSessionDuration, fmtBounceRate } from '@/views/track/shared/settledCards'
   import {
     PAGE_RANK_HINT_KEY,
@@ -322,9 +389,9 @@
     pageRankParam,
     type PageRankType
   } from '@/views/track/shared/pageRank'
-  import { useChart, useChartOps } from '@/hooks/core/useChart'
+  import { useChart } from '@/hooks/core/useChart'
   import { graphic, type EChartsOption } from '@/plugins/echarts'
-  import { hexToRgba } from '@/utils/ui'
+  import { getCssVar, hexToRgba } from '@/utils/ui'
   import type { LineDataItem, PieDataItem } from '@/types/component/chart'
   import {
     ElButton,
@@ -348,12 +415,7 @@
     return `${(Number(ms) / 1000).toFixed(1)}s`
   }
 
-  // 趋势配色：PV 主蓝 / UV 翠绿 / 会话数 琥珀 / 事件数 紫罗兰，明暗均具备高区分度
-  const trendColors = useChartOps().colors.map((c, i) => {
-    if (i === 2) return '#FFAF20'
-    if (i === 3) return '#8B5CF6'
-    return c
-  })
+  const trendTokens = ['primary', 'success', 'warning', 'danger']
 
   // ===== 指标卡 =====
   const cards = reactive({
@@ -365,6 +427,54 @@
     bounceRate: 0,
     settledSessionCount: null as number | null
   })
+  const router = useRouter()
+  const canViewPerf = computed(() => hasPerm('sys:track-perf:list'))
+  const grades = ref<ReturnType<typeof summarizeVitalsGrades>>()
+  const activity = ref<ReturnType<typeof compareActivity>>(null)
+  const statsReady = ref(false)
+  const perSession = computed(() =>
+    statsReady.value && cards.sessionCount > 0
+      ? (cards.eventCount / cards.sessionCount).toFixed(2)
+      : null
+  )
+  const activityHint = computed(() =>
+    activity.value
+      ? t('c5TrackDeep.overview.comparison', {
+          ...activity.value,
+          unit: t(days.value === 1 ? 'c5TrackDeep.overview.hours' : 'c5TrackDeep.overview.days')
+        })
+      : ''
+  )
+  const activityText = computed(() => {
+    const change = activity.value?.delta
+    if (change == null) return t('c5TrackDeep.overview.noBaseline')
+    return (change > 0 ? '+' : '') + change.toFixed(1) + '%'
+  })
+  function openPerf() {
+    if (canViewPerf.value)
+      void router.push({
+        path: '/track/perf',
+        query: { appKey: appKey.value, days: String(days.value) }
+      })
+  }
+  async function loadGrades(seq: number) {
+    if (!canViewPerf.value) return
+    try {
+      const rows = await fetchTrackVitals({ appKey: appKey.value, days: days.value })
+      if (seq !== loadAllSeq) return
+      grades.value = summarizeVitalsGrades(
+        VITAL_METRICS.map((metric) =>
+          gradeVitalSample(
+            metric,
+            rows?.find((r) => r.metric.toUpperCase() === metric)
+          )
+        )
+      )
+    } catch {
+      // Optional performance data must not block the other overview cards.
+      if (seq === loadAllSeq) grades.value = undefined
+    }
+  }
   const referrerDist = ref<PieDataItem[]>([])
   const deviceDist = ref<PieDataItem[]>([])
   const browserTop = ref<PieDataItem[]>([])
@@ -473,7 +583,7 @@
       splitLine: getSplitLineStyle(true)
     },
     series: trendSeries.value.map((item, idx) => {
-      const color = trendColors[idx % trendColors.length] || '#5D87FF'
+      const color = getCssVar('--el-color-' + trendTokens[idx % trendTokens.length]).trim()
       return {
         name: item.name,
         type: 'line' as const,
@@ -512,7 +622,7 @@
     }
   }
 
-  const applyTrend = (rows: any[]): void => {
+  const applyTrend = (rows: TrackTrendPoint[]): void => {
     const list = rows ?? []
     const byDay = list.some((r) => r.date !== undefined)
     trendLabels.value = list.map((r) => (byDay ? String(r.date).slice(5) : fmtTrackClock(r.time)))
@@ -531,9 +641,16 @@
   }
 
   // ===== 页面排行（访问最多 / 入口页 / 退出页） =====
-  const topPages = ref<any[]>([])
+  const topPages = ref<TrackPageRank[]>([])
   /** 选中的排行 */
   const pageRankType = ref<PageRankType>('top')
+  const { copyShareLink } = useTrackUrlState(
+    { appKey, days, rank: pageRankType },
+    {
+      defaults: { rank: 'top' },
+      allowed: { rank: ['top', 'entry', 'exit'] }
+    }
+  )
   /** 表格里正在显示的排行：数据回来以后才跟着换，免得列已经换了、行还是上一种排行的 */
   const pageRankShown = ref<PageRankType>('top')
   const pagesLoading = ref(true)
@@ -548,7 +665,7 @@
     const seq = ++pagesSeq
     const type = pageRankType.value
     pagesLoading.value = true
-    let rows: any[]
+    let rows: TrackPageRank[]
     try {
       rows =
         (await fetchTrackPages({
@@ -607,6 +724,9 @@
 
   const loadAll = async (): Promise<void> => {
     const seq = ++loadAllSeq
+    activity.value = null
+    statsReady.value = false
+    grades.value = undefined
     if (!appKey.value) ++pagesSeq
     if (!appKey.value) {
       if (!appsLoading.value) {
@@ -616,6 +736,7 @@
       return
     }
     loading.value = true
+    void loadGrades(seq)
     try {
       const [ov, trendRows, , geo] = await Promise.all([
         fetchTrackOverview({ appKey: appKey.value, days: days.value }),
@@ -633,6 +754,8 @@
         bounceRate: ov?.cards?.bounceRate ?? 0,
         settledSessionCount: ov?.cards?.settledSessionCount ?? null
       })
+      statsReady.value = true
+      activity.value = compareActivity(trendRows ?? [])
       referrerDist.value = ov?.referrerDist ?? []
       deviceDist.value = ov?.deviceDist ?? []
       browserTop.value = ov?.browserTop ?? []
@@ -651,14 +774,14 @@
     }
   }
 
-  watch([appKey, days], loadAll, { immediate: true })
+  useActiveWatch([appKey, days], loadAll, { immediate: true })
   watch([appKey, appsLoading], ([key, busy]) => {
     if (!key && !busy) {
       loading.value = false
       pagesLoading.value = false
     }
   })
-  watch(pageRankType, loadPages)
+  useActiveWatch(pageRankType, loadPages)
   watch(trendIsDark, () => {
     if (!loading.value) void nextTick(renderTrendChart)
   })
@@ -673,6 +796,37 @@
     // art-full-height 定高下页面须自备纵向滚动，否则矮视口底部卡片被切断无法到达。
     // 横向要明确关掉：ElRow 的 gutter 靠负外边距左右各探出 8px，不关会多出一条没用的横向滚动条
     overflow: hidden auto;
+
+    .track-pills {
+      :deep(.el-tag__content),
+      :deep(.el-button > span) {
+        min-width: 0;
+        color: var(--el-text-color-primary);
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
+
+      display: flex;
+      flex: none;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+
+      &:empty {
+        display: none;
+      }
+
+      :deep(.el-tag),
+      :deep(.el-button) {
+        max-width: 100%;
+        height: auto;
+        min-height: 32px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
+    }
 
     .el-row {
       flex-shrink: 0;

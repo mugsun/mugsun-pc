@@ -25,6 +25,12 @@
         <p class="cloud-hero-bar__sub">{{ $t('pages.cloud.traffic.subtitle') }}</p>
       </div>
       <div class="cloud-hero-bar__actions">
+        <ElButton
+          data-gate-action="query"
+          :disabled="previewBlocked"
+          @click="previewVisible = true"
+          >{{ $t('c5CloudOpen.review.traffic') }}</ElButton
+        >
         <ElButton type="primary" data-gate-action="query" :loading="loading" @click="loadAll">
           <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />
           {{ $t('pages.cloud.common.refresh') }}
@@ -337,10 +343,18 @@
         </ElTabs>
       </ElCard>
     </template>
+    <TrafficChangePreviewDrawer
+      v-if="previewVisible && lanes && routes"
+      :lanes="lanes"
+      :routes="routes"
+      :blocked="previewBlocked"
+      @close="previewVisible = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+  import TrafficChangePreviewDrawer from './TrafficChangePreviewDrawer.vue'
   import { useCloudRefresh } from '../useCloudRefresh'
   import { computed, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
@@ -425,6 +439,16 @@
       if (right.status === 'rejected') return t('reliability.routesFailed')
       return ''
     }
+  )
+  const previewVisible = ref(false)
+  const previewBlocked = computed(
+    () =>
+      loading.value ||
+      stale.value ||
+      !lanes.value ||
+      !routes.value ||
+      !!lanes.value.parseError ||
+      !!routes.value.parseError
   )
 </script>
 

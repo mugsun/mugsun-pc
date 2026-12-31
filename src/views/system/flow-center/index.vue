@@ -451,19 +451,25 @@
         }}</ElDivider>
         <ElTimeline>
           <ElTimelineItem
-            v-for="(h, i) in history"
+            v-for="(h, i) in timeline"
             :key="i"
-            :type="timelineType(h)"
-            :timestamp="formatTableTime(h.createTime)"
+            :type="h.statusTagType"
+            :timestamp="h.createTime ? formatTableTime(h.createTime) : ''"
           >
-            <div class="fc-his-node">{{ h.nodeName }}</div>
-            <div class="fc-his-meta">
-              {{ statusText(h) }}
-              <span v-if="h.approver">{{
-                $t('pages.system.flowCenter.handlerText', { name: h.approver })
-              }}</span>
-              <span v-if="h.message">· {{ h.message }}</span>
+            <div class="fc-his-node">
+              <strong>{{ h.nodeName }}</strong>
+              <ElTag :type="h.statusTagType" size="small">
+                <ArtSvgIcon :icon="h.statusIcon" />
+                {{ h.flowStatus == null && h.skipType ? skipText(h.skipType) : statusText(h) }}
+              </ElTag>
+              <span v-if="h.durationLabel" class="fc-duration">
+                <ArtSvgIcon icon="ri:timer-line" /> {{ h.durationLabel }}
+              </span>
             </div>
+            <div v-if="h.approver || h.handler" class="fc-his-meta">
+              {{ $t('pages.system.flowCenter.handlerText', { name: h.approver || h.handler }) }}
+            </div>
+            <div v-if="h.message" class="fc-opinion-card">{{ h.message }}</div>
             <div
               v-if="h.aiTrace"
               class="fc-ai-trace"
@@ -567,8 +573,17 @@
       destroy-on-close
       :close-on-click-modal="false"
     >
-      <ElForm :label-width="opLabelWidth">
-        <ElFormItem v-if="opKind === 'node'" :label="$t('pages.system.flowCenter.rejectNodeLabel')">
+      <ElForm
+        :label-width="opLabelWidth"
+        :label-position="viewportWidth < 520 ? 'top' : 'right'"
+        class="fc-operation"
+      >
+        <ElFormItem
+          v-if="opKind === 'node'"
+          required
+          :error="opErrors.nodeCode ? t(opErrors.nodeCode) : ''"
+          :label="$t('pages.system.flowCenter.rejectNodeLabel')"
+        >
           <ElSelect
             v-model="opForm.nodeCode"
             :placeholder="$t('pages.system.flowCenter.selectHistoryNode')"
@@ -585,7 +600,8 @@
         <ElFormItem
           v-if="opKind === 'user'"
           :label="$t('pages.system.flowCenter.selectUser')"
-          :error="userLoadError"
+          required
+          :error="userLoadError || (opErrors.handlers ? t(opErrors.handlers) : '')"
         >
           <ElSelect
             v-model="opForm.handlers"
@@ -601,16 +617,60 @@
             <ElOption v-for="u in users" :key="u.value" :label="u.label" :value="u.value" />
           </ElSelect>
         </ElFormItem>
+        <div
+          v-if="opAction === 'reject' || opAction === 'rejectNode'"
+          class="fc-return"
+          data-testid="fc-return-preview"
+        >
+          <strong>{{ fcText('target') }}</strong>
+          <template v-if="returnPreview">
+            <div
+              >{{ returnPreview.nodeName }} <code>{{ returnPreview.nodeCode }}</code></div
+            >
+            <div v-if="returnPreview.steps">{{ fcText('steps') }} · {{ returnPreview.steps }}</div>
+            <div v-else>{{ fcText('missingHistory') }}</div>
+            <div v-if="returnPreview.handler">{{ returnPreview.handler }}</div>
+            <div v-if="returnPreview.createTime">{{
+              formatTableTime(returnPreview.createTime)
+            }}</div>
+          </template>
+          <div v-else>{{
+            opAction === 'rejectNode' && backNodes.length
+              ? t('pages.system.flowCenter.selectHistoryNode')
+              : fcText('unknownTarget')
+          }}</div>
+        </div>
         <ElFormItem
           v-if="opAction !== 'copy'"
-          :label="$t('pages.system.flowCenter.opinionDivider')"
+          :required="requiresReason(opAction)"
+          :error="opErrors.message ? t(opErrors.message) : ''"
+          :label="
+            requiresReason(opAction)
+              ? fcText('reason')
+              : $t('pages.system.flowCenter.opinionDivider')
+          "
         >
           <ElInput
             v-model="opForm.message"
             type="textarea"
             :rows="2"
-            :placeholder="$t('pages.system.flowCenter.optional')"
+            :placeholder="
+              requiresReason(opAction)
+                ? fcText('reasonRequired')
+                : $t('pages.system.flowCenter.optional')
+            "
           />
+          <div v-if="requiresReason(opAction)" class="fc-reasons">
+            <ElButton
+              v-for="reason in quickReasons"
+              :key="reason"
+              data-gate-ignore="shell"
+              round
+              size="small"
+              @click="opForm.message = reason"
+              >{{ reason }}</ElButton
+            >
+          </div>
         </ElFormItem>
       </ElForm>
       <template #footer>
@@ -631,6 +691,14 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    approvalStatus,
+    buildApprovalTimeline,
+    buildReturnTargetPreview,
+    requiresReason,
+    validateApprovalOp
+  } from './composables/useApprovalTimeline'
+  import type { FlowNode } from '@/api/system-manage'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import {
     ref,
@@ -640,6 +708,7 @@
     watch,
     onMounted,
     onActivated,
+    onBeforeUnmount,
     onDeactivated
   } from 'vue'
   import { useWindowSize } from '@vueuse/core'
@@ -685,6 +754,9 @@
   const opLabelWidth = computed(() => (locale.value === 'en' ? '132px' : '80px'))
   let loadSeq = 0
   let opSeq = 0
+  let tabSeq = 0
+  let active = true
+  const fcText = (key: string) => t(`c5LowcodeFlow.flowCenter.${key}`)
 
   const LOADERS: Record<string, () => Promise<any[]>> = {
     todo: fetchFlowMyTodo,
@@ -700,7 +772,12 @@
 
   // 详情抽屉
   const detailVisible = ref(false)
-  type Task = { instanceId: string | number; taskId: string | number; businessId?: string }
+  type Task = {
+    instanceId: string | number
+    taskId: string | number
+    businessId?: string
+    nodeCode?: string
+  }
   type Mode = 'todo' | 'view'
   const mode = ref<Mode>('view')
   const current = shallowRef<Readonly<Task>>()
@@ -755,6 +832,7 @@
   )
   const progress = computed(() => detail.data.value?.progress ?? [])
   const history = computed(() => detail.data.value?.history ?? [])
+  const timeline = computed(() => buildApprovalTimeline(history.value, locale.value))
   const nextApprovers = computed(() => detail.data.value?.next ?? [])
   const buttonList = computed(() => detail.data.value?.buttons ?? [])
   const form = computed(
@@ -797,13 +875,38 @@
   // 二级动作对话框
   const opVisible = ref(false)
   const opAction = ref('')
-  const backNodes = ref<any[]>([])
+  const backNodes = ref<FlowNode[]>([])
   const opForm = reactive<{ message: string; handlers: Array<string | number>; nodeCode: string }>({
     message: '',
     handlers: [],
     nodeCode: ''
   })
 
+  const opChecked = ref(false)
+  const opValidation = computed(() => validateApprovalOp(opAction.value, opForm, backNodes.value))
+  const opErrors = computed(() => (opChecked.value ? opValidation.value.errors : {}))
+  const returnPreview = computed(() =>
+    buildReturnTargetPreview(
+      opAction.value,
+      history.value,
+      backNodes.value,
+      opForm.nodeCode,
+      current.value?.nodeCode
+    )
+  )
+  const quickReasons = computed(() =>
+    (opAction.value === 'terminate'
+      ? ['duplicate', 'withdrawn']
+      : ['incomplete', 'inconsistent']
+    ).map(fcText)
+  )
+
+  // Every asynchronous continuation must still belong to this tab, detail and operation.
+  const generation = () => {
+    const ticket = { tab: tabSeq, detail: detailSeq.value, op: opSeq }
+    return () =>
+      active && ticket.tab === tabSeq && ticket.detail === detailSeq.value && ticket.op === opSeq
+  }
   const detailTitle = computed(() =>
     mode.value === 'todo'
       ? t('pages.system.flowCenter.titleHandle', { name: current.value?.businessId ?? '' })
@@ -823,6 +926,7 @@
   )
 
   const load = async (): Promise<void> => {
+    if (!active) return
     const seq = ++loadSeq
     loading.value = true
     try {
@@ -834,15 +938,28 @@
       if (seq === loadSeq) loading.value = false
     }
   }
-  const onTabChange = (): void => {
-    closeDialogs()
+  const invalidateTab = () => {
+    tabSeq++
+    loadSeq++
+    loading.value = false
     rows.value = []
-    load()
+    closeDialogs()
+  }
+  watch(tab, invalidateTab, { flush: 'sync' })
+  const onTabChange = (name: string | number = tab.value): void => {
+    // The synchronous model watcher owns invalidation. Ignore delayed events for an old tab.
+    if (!active || name !== tab.value) return
+    void load()
   }
 
-  const claim = async (row: any): Promise<void> => {
+  const claim = async (row: Record<string, unknown>): Promise<void> => {
+    const id = row.taskId
+    if ((typeof id !== 'number' && typeof id !== 'string') || id === '') return
+    if (!active || tab.value !== 'claim' || !rows.value.includes(row)) return
+    const currentRequest = generation()
     try {
-      await fetchFlowClaim(row.taskId)
+      await fetchFlowClaim(id)
+      if (!currentRequest() || !rows.value.includes(row) || row.taskId !== id) return
       ElMessage.success(t('pages.system.flowCenter.claimed'))
       await load()
     } catch {
@@ -852,8 +969,9 @@
 
   const resetOp = () => {
     opSeq++
-    opVisible.value = false
+    opChecked.value = false
     opAction.value = ''
+    opVisible.value = false
     backNodes.value = []
     Object.assign(opForm, { message: '', handlers: [], nodeCode: '' })
     syncSelected([])
@@ -861,6 +979,13 @@
     // 取消上一轮尚未发出的防抖搜索，并使已发出的候选人请求过期。
     void loadUsers()
   }
+  watch(
+    opVisible,
+    (visible) => {
+      if (!visible && opAction.value) resetOp()
+    },
+    { flush: 'sync' }
+  )
   const resetDetail = () => {
     detail.reset()
     invalidForm.value = false
@@ -882,11 +1007,13 @@
   }
 
   const openDetail = (row: Partial<Task>, action: Mode) => {
+    if (!active) return
     resetDetail()
     const task = Object.freeze({
       taskId: row.taskId ?? '',
       instanceId: row.instanceId ?? '',
-      businessId: row.businessId
+      businessId: row.businessId,
+      nodeCode: row.nodeCode
     })
     current.value = task
     mode.value = action
@@ -993,15 +1120,24 @@
 
   const openOp = async (action: string): Promise<void> => {
     const task = current.value
-    if (!task || !canHandle.value || submitting.value || !btn(action) || !OP.value[action]) return
+    if (
+      !active ||
+      !task ||
+      !canHandle.value ||
+      submitting.value ||
+      !btn(action) ||
+      !OP.value[action]
+    )
+      return
     resetOp()
-    const seq = opSeq
+    const currentRequest = generation()
     opAction.value = action
+    if (requiresReason(action)) opForm.message = opinion.value.trim()
     if (opKind.value === 'node') {
       try {
         const nodes = await fetchFlowBackNodes(task.instanceId)
-        if (seq !== opSeq || !canHandle.value || submitting.value) return
-        backNodes.value = nodes ?? []
+        if (!currentRequest() || !canHandle.value || submitting.value) return
+        backNodes.value = Array.isArray(nodes) ? nodes : []
       } catch {
         return
       }
@@ -1012,9 +1148,11 @@
 
   const submitOp = async (): Promise<void> => {
     const task = current.value
-    const seq = detailSeq.value
+    const currentRequest = generation()
+    const detailTicket = detailSeq.value
     const operation = OP.value[opAction.value]
     if (
+      !active ||
       !task ||
       !opVisible.value ||
       !canHandle.value ||
@@ -1023,18 +1161,13 @@
       !btn(opAction.value)
     )
       return
-    if (opKind.value === 'user' && !opForm.handlers.length) {
-      ElMessage.warning(t('pages.system.flowCenter.selectUserWarn'))
-      return
-    }
-    if (opKind.value === 'node' && !opForm.nodeCode) {
-      ElMessage.warning(t('pages.system.flowCenter.selectHistoryNode'))
-      return
-    }
+    opChecked.value = true
+    if (!opValidation.value.valid) return
+    opForm.message = opForm.message.trim()
     submitting.value = true
     try {
       await operation.run(task)
-      if (seq !== detailSeq.value) return
+      if (!currentRequest()) return
       const serverToast = operation.kind === 'user'
       if (!serverToast) ElMessage.success(t('pages.system.flowCenter.msgSuccess'))
       opVisible.value = false
@@ -1043,11 +1176,16 @@
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      if (seq === detailSeq.value) submitting.value = false
+      // Closing the operation invalidates its feedback, but keep the same task locked until it settles.
+      if (active && detailTicket === detailSeq.value) submitting.value = false
     }
   }
 
-  const revoke = async (row: any): Promise<void> => {
+  const revoke = async (row: Record<string, unknown>): Promise<void> => {
+    const id = row.instanceId
+    if ((typeof id !== 'number' && typeof id !== 'string') || id === '') return
+    if (!active || tab.value !== 'started' || !rows.value.includes(row)) return
+    const currentRequest = generation()
     try {
       await ElMessageBox.confirm(
         t('pages.system.flowCenter.confirmRevoke'),
@@ -1058,7 +1196,9 @@
       return
     }
     try {
-      await fetchFlowRevoke(row.instanceId)
+      if (!currentRequest() || !rows.value.includes(row) || row.instanceId !== id) return
+      await fetchFlowRevoke(id)
+      if (!currentRequest() || !rows.value.includes(row) || row.instanceId !== id) return
       ElMessage.success(t('pages.system.flowCenter.msgRevoked'))
       load()
     } catch {
@@ -1086,14 +1226,7 @@
   }))
   const statusText = (h: any): string =>
     STATUS.value[String(h.flowStatus)] || t('pages.system.flowCenter.statusFallback')
-  const statusTag = (h: any): 'primary' | 'success' | 'warning' | 'danger' | 'info' => {
-    const s = String(h.flowStatus)
-    if (s === '2' || s === '8') return 'success'
-    if (s === '9' || s === '11') return 'warning'
-    if (s === '4' || s === '5' || s === '6') return 'danger'
-    if (s === '1') return 'primary'
-    return 'info'
-  }
+  const statusTag = (h: { flowStatus?: number | string }) => approvalStatus(h).statusTagType
   const skipText = (s: string): string =>
     ({
       PASS: t('pages.system.flowCenter.pass'),
@@ -1121,14 +1254,6 @@
     }))
   })
 
-  const timelineType = (h: any): 'primary' | 'success' | 'warning' | 'danger' => {
-    const s = String(h.flowStatus)
-    if (s === '9' || s === '11') return 'warning'
-    if (s === '4' || s === '5') return 'danger'
-    if (s === '2' || s === '8') return 'success'
-    return 'primary'
-  }
-
   onMounted(() => {
     load()
   })
@@ -1137,6 +1262,7 @@
   // 第一次进入也会触发 onActivated，那一次由 onMounted 取。
   let shownBefore = false
   onActivated(() => {
+    active = true
     if (!shownBefore) {
       shownBefore = true
       return
@@ -1144,7 +1270,16 @@
     load()
   })
 
-  onDeactivated(closeDialogs)
+  onDeactivated(() => {
+    active = false
+    invalidateTab()
+  })
+  onBeforeUnmount(() => {
+    active = false
+    tabSeq++
+    opSeq++
+    loadSeq++
+  })
 </script>
 
 <style scoped>
@@ -1230,6 +1365,61 @@
   .fc-next-empty {
     font-size: 12px;
     color: var(--el-text-color-secondary);
+  }
+
+  .fc-return,
+  .fc-opinion-card {
+    padding: 12px;
+    margin: 8px 0 16px;
+    line-height: 1.6;
+    color: var(--el-text-color-regular);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    background: var(--el-fill-color-light);
+    border-left: 3px solid var(--el-border-color-darker);
+    border-radius: 4px;
+  }
+
+  .fc-return {
+    border-left-color: var(--el-color-primary);
+  }
+
+  .fc-reasons,
+  .fc-his-node {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .fc-reasons {
+    margin-top: 8px;
+  }
+
+  .fc-reasons :deep(.el-button) {
+    max-width: 100%;
+    height: auto;
+    min-height: 24px;
+    line-height: 1.4;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .fc-reasons :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .fc-operation :deep(.el-form-item__error) {
+    position: static;
+    width: 100%;
+  }
+
+  .fc-duration {
+    padding: 2px 8px;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    background: var(--el-fill-color-light);
+    border-radius: 12px;
   }
 
   .fc-his-node {

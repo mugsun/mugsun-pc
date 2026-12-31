@@ -281,8 +281,59 @@
     saving,
     scenes,
     failedSceneId,
+    failedAtRevision,
     openScene
   } = useSceneDocument(workspace, history, viewer, layers, onWorkspacePage)
+
+  let confirming = false
+  const confirmDiscard = async (): Promise<boolean> => {
+    if (!sceneDirty.value) return true
+    if (confirming) return false
+    confirming = true
+    const doc = sceneDocument.value
+    const revision = doc.revision
+    try {
+      await ElMessageBox.confirm(
+        t('c5GisDeep.scene.discard', { name: sceneName.value.trim() || t('pages.gis.newScene') }),
+        t('c5GisDeep.scene.dirty'),
+        {
+          type: 'warning',
+          closeOnClickModal: false,
+          confirmButtonText: t('c5GisDeep.scene.continue')
+        }
+      )
+      return (
+        lifetime.alive() &&
+        runtime.workspaceActive &&
+        doc === sceneDocument.value &&
+        doc.revision === revision
+      )
+    } catch {
+      return false
+    } finally {
+      confirming = false
+    }
+  }
+  const onSelectSceneFromUi = async (id?: Parameters<typeof onSelectScene>[0]) => {
+    if (id == null || id === '' || String(id) === String(loadedSceneId.value)) {
+      cancelSceneLoad()
+      return false
+    }
+    if (!(await confirmDiscard())) return false
+    return (await onSelectScene(id)) ?? false
+  }
+  // 仅重试原文档的加载。失败后若继续编辑过，应重新确认。
+  const retrySceneFromUi = async (id?: Parameters<typeof openScene>[0]) => {
+    if (sceneDocument.value.revision !== failedAtRevision.value && !(await confirmDiscard()))
+      return false
+    return openScene(id)
+  }
+  const onNewSceneFromUi = async () => (await confirmDiscard()) && newScene()
+  const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (!sceneDirty.value || !runtime.workspaceActive) return
+    event.preventDefault()
+    event.returnValue = true
+  }
 
   // 仅传递工具条所需的 Ref 和操作，文档销毁与路由同步由页面管理。
   const toolbarScene = {
@@ -295,15 +346,16 @@
     failedSceneId,
     sceneError,
     canSaveScene,
-    openScene,
-    onSelectScene,
+    openScene: retrySceneFromUi,
+    sceneDirty,
+    onSelectScene: onSelectSceneFromUi,
     saveScene
   }
   const { onMoreTool, onToolChange, trackModuleOn, fileRef, onImportFile } = useWorkspaceTools(
     workspace,
     history,
     layers,
-    { sceneName, newScene, removeScene },
+    { sceneName, newScene: onNewSceneFromUi, removeScene },
     {
       onViewModeChange,
       refreshCesiumSketch,
@@ -422,6 +474,7 @@
 
   const bindSketchEvents = () => {
     if (!runtime.workspaceActive || !runtime.olMap || !lifetime.alive()) return
+    window.addEventListener('beforeunload', warnBeforeUnload)
     document.addEventListener('keydown', onSketchKey)
     window.addEventListener('pointerup', endGesture)
     window.addEventListener('pointercancel', endGesture)
@@ -429,6 +482,7 @@
 
   const unbindSketchEvents = () => {
     runtime.workspaceActive = false
+    window.removeEventListener('beforeunload', warnBeforeUnload)
     document.removeEventListener('keydown', onSketchKey)
     window.removeEventListener('pointerup', endGesture)
     window.removeEventListener('pointercancel', endGesture)
@@ -460,7 +514,8 @@
     closeOverlays()
   })
 
-  onBeforeRouteLeave(() => {
+  onBeforeRouteLeave(async () => {
+    if (!(await confirmDiscard())) return false
     closeOverlays()
   })
 

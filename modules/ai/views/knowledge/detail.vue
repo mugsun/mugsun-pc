@@ -9,7 +9,7 @@
     />
     <ElCard v-else class="art-table-card" shadow="never">
       <div class="hd">
-        <ElButton data-gate-action="query" @click="$router.push('/ai/knowledge')">{{
+        <ElButton data-gate-ignore="shell" @click="$router.push('/ai/knowledge')">{{
           $t('aiKbDetail.back')
         }}</ElButton>
         <div class="hd-main">
@@ -34,13 +34,24 @@
                 $t('aiKbDetail.upload')
               }}</ElButton
             >
-            <ElButton data-gate-action="query" @click="() => loadAssets()"
+            <ElButton
+              data-gate-action="query"
+              :disabled="assetLoading || retrying"
+              @click="() => loadAssets()"
               ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
                 $t('aiKbDetail.refresh')
               }}</ElButton
             >
             <span v-if="polling" class="hint">{{ $t('aiKbDetail.polling') }}</span>
           </div>
+          <KbAssetStatusBar
+            v-model="assetFilter"
+            :counts="assetCounts"
+            :progress="batchRetryProgress"
+            :loading="assetLoading"
+            :retrying="retrying"
+            @retry="retryAllFailed(allAssets)"
+          />
           <ArtTable
             :loading="assetLoading"
             :data="assets"
@@ -49,15 +60,10 @@
             @pagination:size-change="
               (s: number) => {
                 assetSize = s
-                loadAssets()
+                assetPage = 1
               }
             "
-            @pagination:current-change="
-              (p: number) => {
-                assetPage = p
-                loadAssets()
-              }
-            "
+            @pagination:current-change="(p: number) => (assetPage = p)"
           />
         </ElTabPane>
 
@@ -73,7 +79,7 @@
             >
               <ElOption :label="$t('aiKbDetail.allAssets')" value="" />
               <ElOption
-                v-for="a in assetOptions"
+                v-for="a in allAssets"
                 :key="a.id"
                 :label="a.fileName || String(a.id)"
                 :value="String(a.id)"
@@ -109,105 +115,27 @@
         </ElTabPane>
 
         <ElTabPane :label="$t('aiKbDetail.tabVector')" name="vector">
-          <div class="vec-stats" v-loading="vecLoading">
-            <div class="stat"
-              ><b>{{ vecStats.total }}</b
-              ><span>{{ $t('aiKbDetail.statTotal') }}</span></div
-            >
-            <div class="stat ok"
-              ><b>{{ vecStats.success }}</b
-              ><span>{{ $t('aiKbDetail.statSuccess') }}</span></div
-            >
-            <div class="stat warn"
-              ><b>{{ vecStats.pending }}</b
-              ><span>{{ $t('aiKbDetail.statPending') }}</span></div
-            >
-            <div class="stat err"
-              ><b>{{ vecStats.failed }}</b
-              ><span>{{ $t('aiKbDetail.statFailed') }}</span></div
-            >
-          </div>
-          <div class="toolbar">
-            <ElButton
-              data-gate-action="query"
-              type="primary"
-              :loading="vecActing === 'start'"
-              @click="vec('start')"
-              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />
-              {{ $t('aiKbDetail.vecStart') }}
-            </ElButton>
-            <ElButton
-              data-gate-action="query"
-              type="warning"
-              :loading="vecActing === 'rebuild'"
-              @click="vec('rebuild')"
-              ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />
-              {{ $t('aiKbDetail.vecRebuild') }}
-            </ElButton>
-            <ElButton data-gate-action="query" @click="() => loadVecStats()"
-              ><ArtSvgIcon icon="ri:refresh-line" class="btn-icon" />{{
-                $t('aiKbDetail.refreshStats')
-              }}</ElButton
-            >
-          </div>
-          <ElAlert type="info" :closable="false" :title="$t('aiKbDetail.vecTip')" />
+          <KbVectorPanel
+            :stats="vecStats"
+            :loading="vecLoading"
+            :acting="vecActing"
+            @run="vec"
+            @refresh="loadVecStats"
+          />
         </ElTabPane>
 
         <ElTabPane :label="$t('aiKbDetail.tabHit')" name="hit">
-          <ElInput
-            v-model="hitQuery"
-            type="textarea"
-            :rows="3"
-            :placeholder="$t('aiKbDetail.hitPlaceholder')"
+          <KbRecallWorkbench
+            v-model:query="hitQuery"
+            v-model:top-k="hitTopK"
+            v-model:min-score="hitMinScore"
+            :loading="hitting"
+            :hits="hitResults"
+            :active-query="activeHitQuery"
+            :elapsed-ms="hitElapsedMs"
+            @run="runHit"
+            @reset="resetRecall"
           />
-          <div class="toolbar" style="margin-top: 8px">
-            <span>TopK</span>
-            <ElInputNumber
-              v-model="hitTopK"
-              :min="1"
-              :max="20"
-              size="small"
-              controls-position="right"
-            />
-            <ElButton data-gate-action="query" type="primary" :loading="hitting" @click="runHit"
-              ><ArtSvgIcon v-if="!hitting" icon="ri:search-line" class="btn-icon" />{{
-                $t('aiKbDetail.tabHit')
-              }}</ElButton
-            >
-          </div>
-          <ElTable
-            :data="hitResults"
-            style="margin-top: 12px"
-            max-height="420"
-            :empty-text="$t('aiKbDetail.hitEmpty')"
-          >
-            <ElTableColumn
-              :label="$t('aiKbDetail.score')"
-              width="100"
-              align="right"
-              class-name="tabular-nums"
-            >
-              <template #default="{ row }">{{ formatScore(row.score) }}</template>
-            </ElTableColumn>
-            <ElTableColumn
-              prop="source"
-              :label="$t('aiKbDetail.source')"
-              width="132"
-              :show-overflow-tooltip="false"
-            >
-              <template #default="{ row }">
-                <ElTag :type="hitSourceTag(row.source).type" size="small" effect="light">
-                  {{ hitSourceTag(row.source).label }}
-                </ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn
-              prop="content"
-              :label="$t('aiKbDetail.content')"
-              min-width="320"
-              show-overflow-tooltip
-            />
-          </ElTable>
         </ElTabPane>
       </ElTabs>
     </ElCard>
@@ -219,6 +147,8 @@
       destroy-on-close
       @closed="resetUpload"
       :close-on-click-modal="false"
+      :show-close="!uploading"
+      :close-on-press-escape="!uploading"
     >
       <ElForm label-width="auto">
         <ElFormItem :label="$t('aiKbDetail.file')" required>
@@ -306,7 +236,17 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
-  import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+  import { computed, h, nextTick, onMounted, reactive, ref, watch } from 'vue'
+  import KbAssetStatusBar from './components/KbAssetStatusBar.vue'
+  import KbVectorPanel from './components/KbVectorPanel.vue'
+  import KbRecallWorkbench from './components/KbRecallWorkbench.vue'
+  import type { KbRecallHit } from './composables/useKbRecall'
+  import {
+    classifyAssetStatus,
+    useKbAssetList,
+    useKbAssetOps,
+    type KbAssetItem
+  } from './composables/useKbAssetOps'
   import AiNotFound from '../shared/AiNotFound.vue'
   import { useRoute } from 'vue-router'
   import {
@@ -349,6 +289,7 @@
     kbSegmentSavedNotice,
     kbUploadNotice,
     kbVectorizeNotice,
+    type KbAssetResult,
     type KbNotice
   } from './kbVectorNotice'
 
@@ -379,48 +320,53 @@
 
   const route = useRoute()
   const kbId = computed(() => String(route.params.id || ''))
-  const kb = ref<any>(null)
+  interface Knowledge {
+    id?: string | number
+    name?: string
+    description?: string
+    status?: number
+    retrievalMode?: string
+    topK?: number
+    minScore?: number
+  }
+  interface Segment {
+    id: string | number
+    content: string
+    enabled: number
+  }
+  const kb = ref<Knowledge | null>(null)
   const tab = ref('asset')
   const canUpload = computed(() => hasPerm('ai:kb-asset:upload'))
   const canEditSeg = computed(() => hasPerm(KB_SEGMENT_EDIT_PERM))
 
-  const assetLoading = ref(false)
-  const assets = ref<any[]>([])
-  const allAssets = ref<any[]>([])
-  const assetPage = ref(1)
-  const assetSize = ref(20)
-  const assetTotal = ref(0)
-  const assetPager = computed(() => ({
-    current: assetPage.value,
-    size: assetSize.value,
-    total: assetTotal.value
-  }))
-  const assetOptions = computed(() => allAssets.value)
+  const { retrying, retryingIds, retryHistory, batchRetryProgress, retryAsset, retryAllFailed } =
+    useKbAssetOps({
+      resegment: (id) => fetchResegmentKbAsset(id),
+      notify: (r) => showNotice(kbResegNotice(r, t)),
+      refresh: async (): Promise<void> => {
+        await Promise.allSettled([loadAssets(), loadSegs(), loadVecStats(), loadKb()])
+      }
+    })
+  const {
+    assetFilter,
+    assetCounts,
+    assetLoading,
+    allAssets,
+    assets,
+    assetPager,
+    assetPage,
+    assetSize,
+    polling,
+    loadAssets
+  } = useKbAssetList(fetchAssets, retrying)
 
-  const polling = ref(false)
-  let pollTimer: ReturnType<typeof setInterval> | null = null
-
-  const statusTag = (st: string) => {
+  const statusTag = (st = '') => {
     const s = (st || '').toLowerCase()
     if (s === 'success') return { type: 'success' as const, label: t('aiKbDetail.statSuccess') }
     if (s === 'failed') return { type: 'danger' as const, label: t('aiKbDetail.statFailed') }
     if (s === 'pending') return { type: 'warning' as const, label: t('aiKbDetail.statPending') }
     if (s === 'keyword') return { type: 'info' as const, label: t('aiKbDetail.statKeyword') }
     return { type: 'info' as const, label: st || t('aiKbDetail.unknown') }
-  }
-
-  const hitSourceTag = (
-    source?: string
-  ): { type: 'primary' | 'success' | 'info'; label: string } => {
-    const raw = String(source || '').trim()
-    const s = raw.toLowerCase()
-    if (!s) return { type: 'info', label: t('aiKbDetail.unknown') }
-    if (s === 'hybrid' || (s.includes('vector') && s.includes('keyword'))) {
-      return { type: 'primary', label: t('aiKbList.modeHybrid') }
-    }
-    if (s.includes('vector')) return { type: 'success', label: t('aiKbList.modeVector') }
-    if (s.includes('keyword')) return { type: 'info', label: t('aiKbList.modeKeyword') }
-    return { type: 'info', label: raw }
   }
 
   const assetCols = computed<ColumnOption[]>(() => [
@@ -445,7 +391,7 @@
       label: t('aiKbDetail.colVectorStatus'),
       width: 108,
       showOverflowTooltip: false,
-      formatter: (row: any) => {
+      formatter: (row: KbAssetItem) => {
         const tag = statusTag(row.vectorStatus)
         return h(ElTag, { type: tag.type, size: 'small', effect: 'light' }, () => tag.label)
       }
@@ -455,7 +401,7 @@
       label: t('aiKbDetail.colProgress'),
       width: 100,
       showOverflowTooltip: false,
-      formatter: (row: any) => {
+      formatter: (row: KbAssetItem) => {
         const pct = Number(row.progress ?? 0)
         const pending = assetNeedsPoll(row.vectorStatus)
         if (pending) {
@@ -469,8 +415,22 @@
       label: t('aiKbDetail.colFailReason'),
       minWidth: 136,
       showOverflowTooltip: true,
-      formatter: (row: any) => {
+      formatter: (row: KbAssetItem) => {
         const reason = String(row.failReason || '').trim()
+        const history = retryHistory.get(row.id)
+        if (history) {
+          const summary = t('c5AiRagOps.asset.history', {
+            n: history.attempts,
+            time: new Date(history.checkedAt).toLocaleString(),
+            result: t(
+              history.result === 'failed' ? 'c5AiRagOps.asset.failed' : 'c5AiRagOps.asset.accepted'
+            )
+          })
+          return h('span', { title: summary }, [
+            reason,
+            h('small', { class: 'retry-history' }, summary)
+          ])
+        }
         if (!reason) return '—'
         return h(
           'span',
@@ -487,7 +447,7 @@
       label: t('aiKbDetail.colActions'),
       width: 200,
       fixed: 'right',
-      formatter: (row: any) =>
+      formatter: (row: KbAssetItem) =>
         h('div', { class: 'ops' }, [
           h(
             ElButton,
@@ -510,11 +470,15 @@
               link: true,
               type: 'primary',
               size: 'small',
+              loading: retryingIds.has(row.id),
+              disabled: retrying.value,
               onClick: () => reseg(row)
             },
             () => [
               h(ArtSvgIcon, { icon: 'ri:refresh-line', class: 'btn-icon' }),
-              t('aiKbDetail.reseg')
+              classifyAssetStatus(row.vectorStatus) === 'failed'
+                ? t('c5AiRagOps.asset.retry')
+                : t('aiKbDetail.reseg')
             ]
           ),
           h(
@@ -524,6 +488,7 @@
               link: true,
               type: 'danger',
               size: 'small',
+              disabled: retrying.value,
               onClick: () => rmAsset(row)
             },
             () => [
@@ -536,7 +501,7 @@
   ])
 
   const segLoading = ref(false)
-  const segments = ref<any[]>([])
+  const segments = ref<Segment[]>([])
   const segPage = ref(1)
   const segSize = ref(20)
   const segTotal = ref(0)
@@ -558,13 +523,21 @@
   )
 
   const vecLoading = ref(false)
-  const vecActing = ref('')
+  const vecActing = ref<'start' | 'rebuild' | ''>('')
   const vecStats = reactive({ total: 0, success: 0, pending: 0, failed: 0 })
 
   const hitQuery = ref('')
   const hitTopK = ref(6)
   const hitting = ref(false)
-  const hitResults = ref<any[]>([])
+  const hitResults = ref<KbRecallHit[]>([])
+  const hitMinScore = ref(0.35)
+  const activeHitQuery = ref('')
+  const hitElapsedMs = ref(0)
+
+  function resetRecall() {
+    hitTopK.value = Math.min(20, Math.max(1, Math.round(kb.value?.topK ?? 6)))
+    hitMinScore.value = Math.min(1, Math.max(0, Number(kb.value?.minScore ?? 0.35)))
+  }
 
   const uploadVisible = ref(false)
   const uploading = ref(false)
@@ -583,11 +556,6 @@
   watch(overlapMax, (max) => {
     if (uploadForm.segmentOverlap > max) uploadForm.segmentOverlap = max
   })
-
-  function formatScore(v: unknown) {
-    const n = Number(v)
-    return Number.isFinite(n) ? n.toFixed(3) : '-'
-  }
 
   function formatBytes(n: number) {
     if (!Number.isFinite(n) || n < 0) return '-'
@@ -610,52 +578,34 @@
     return !!kb.value?.id
   }
 
-  function stopPoll() {
-    if (pollTimer) {
-      clearInterval(pollTimer)
-      pollTimer = null
-    }
-    polling.value = false
-  }
-
-  function maybeStartPoll(list: any[]) {
-    const need = list.some((a) => assetNeedsPoll(a?.vectorStatus))
-    if (!need) {
-      stopPoll()
-      return
-    }
-    if (pollTimer) return
-    polling.value = true
-    pollTimer = setInterval(() => {
-      void loadAssets({ quiet: true })
-    }, 2500)
-  }
-
-  async function loadAssets(opts?: { quiet?: boolean }) {
-    if (!opts?.quiet) assetLoading.value = true
-    try {
-      const res = await fetchKbAssetPage({ knowledgeId: kbId.value })
-      const list = Array.isArray(res) ? res : (res?.records ?? [])
-      allAssets.value = list
-      assetTotal.value = list.length
-      const start = (assetPage.value - 1) * assetSize.value
-      assets.value = list.slice(start, start + assetSize.value)
-      maybeStartPoll(list)
-    } finally {
-      if (!opts?.quiet) assetLoading.value = false
-    }
+  async function fetchAssets(): Promise<KbAssetItem[]> {
+    const res = await fetchKbAssetPage({ knowledgeId: kbId.value })
+    const list = Array.isArray(res) ? res : (res?.records ?? [])
+    return list.flatMap((asset) => (asset.id == null ? [] : [{ ...asset, id: asset.id }]))
   }
 
   async function loadSegs() {
     segLoading.value = true
     try {
-      const params: Record<string, any> = { knowledgeId: kbId.value }
+      const params: Record<string, string> = { knowledgeId: kbId.value }
       if (segAssetId.value) params.assetId = segAssetId.value
       const res = await fetchKbSegmentPage(params)
       const list = Array.isArray(res) ? res : (res?.records ?? [])
-      segTotal.value = list.length
+      const valid = list.flatMap((item) =>
+        item.id == null
+          ? []
+          : [
+              {
+                ...item,
+                id: item.id,
+                content: item.content ?? '',
+                enabled: item.enabled ?? 0
+              }
+            ]
+      )
+      segTotal.value = valid.length
       const start = (segPage.value - 1) * segSize.value
-      segments.value = list.slice(start, start + segSize.value)
+      segments.value = valid.slice(start, start + segSize.value)
     } finally {
       segLoading.value = false
     }
@@ -666,7 +616,7 @@
     void loadSegs()
   }
 
-  function viewSegs(row: any) {
+  function viewSegs(row: KbAssetItem) {
     segAssetId.value = row?.id != null ? String(row.id) : ''
     tab.value = 'segment'
     segPage.value = 1
@@ -752,6 +702,7 @@
   }
 
   async function doUpload() {
+    if (uploading.value) return
     if (!pickedFile.value || !uploadMode.value) {
       ElMessage.warning(t('aiKbDetail.pickFile'))
       return
@@ -763,7 +714,7 @@
     uploading.value = true
     uploadPercent.value = 0
     try {
-      let r: any
+      let r: KbAssetResult
       if (uploadMode.value === 'file') {
         const form = new FormData()
         form.append('knowledgeId', kbId.value)
@@ -801,12 +752,8 @@
       showNotice(kbUploadNotice(r, t))
       uploadVisible.value = false
       await Promise.all([loadAssets(), loadSegs(), loadVecStats(), loadKb()])
-    } catch (e: any) {
-      // 业务错误文案由 http 层 toast；此处保留列表态
-      const msg = e?.message || e?.msg
-      if (msg) {
-        // 已由 showError 提示时避免重复；仅兜底
-      }
+    } catch {
+      /* The HTTP layer reports upload failures. */
     } finally {
       uploading.value = false
     }
@@ -818,7 +765,12 @@
     return t('aiKbList.modeHybrid')
   }
 
-  async function reseg(row: any) {
+  async function reseg(row: KbAssetItem) {
+    if (retrying.value) return
+    if (classifyAssetStatus(row.vectorStatus) === 'failed') {
+      await retryAsset(row)
+      return
+    }
     try {
       await ElMessageBox.confirm(
         t('aiKbDetail.resegConfirm', { name: row.fileName }),
@@ -836,7 +788,7 @@
     }
   }
 
-  async function rmAsset(row: any) {
+  async function rmAsset(row: KbAssetItem) {
     try {
       await ElMessageBox.confirm(
         t('aiKbDetail.removeConfirm', { name: row.fileName }),
@@ -853,7 +805,7 @@
     }
   }
 
-  async function editSeg(row: any) {
+  async function editSeg(row: Segment) {
     let value: string
     try {
       const res = await ElMessageBox.prompt(
@@ -889,7 +841,7 @@
     }
   }
 
-  async function toggleSeg(row: any, enabled: boolean) {
+  async function toggleSeg(row: Segment, enabled: boolean) {
     const prev = row.enabled
     try {
       await fetchStatusKbSegment({ id: row.id, enabled: enabled ? 1 : 0 })
@@ -902,6 +854,7 @@
   }
 
   async function vec(act: 'start' | 'rebuild') {
+    if (vecActing.value || vecLoading.value) return
     if (act === 'rebuild') {
       try {
         await ElMessageBox.confirm(t('aiKbDetail.rebuildConfirm'), t('aiKbDetail.vecRebuild'))
@@ -909,39 +862,51 @@
         return
       }
     }
+    if (vecActing.value) return
     vecActing.value = act
     try {
       const fn = act === 'start' ? fetchKbVectorStart : fetchKbVectorRebuild
       const r = await fn({ knowledgeId: kbId.value })
       showNotice(kbVectorizeNotice(act, r, t))
       await Promise.all([loadAssets(), loadSegs(), loadVecStats()])
-    } catch (e: any) {
-      ElMessage.error(e?.message || t('aiKbDetail.vecFailed'))
+    } catch (e) {
+      ElMessage.error(e instanceof Error && e.message ? e.message : t('aiKbDetail.vecFailed'))
     } finally {
       vecActing.value = ''
     }
   }
 
   async function runHit() {
+    if (hitting.value) return
     if (!hitQuery.value.trim()) {
       ElMessage.warning(t('aiKbDetail.enterQuestion'))
       return
     }
     hitting.value = true
+    const query = hitQuery.value.trim()
+    const start = performance.now()
     try {
       const r = await fetchKbHitTest({
         knowledgeId: kbId.value,
-        query: hitQuery.value.trim(),
+        query,
         topK: hitTopK.value
       })
-      hitResults.value = Array.isArray(r) ? r : r?.hits || r?.records || []
+      const hits = Array.isArray(r) ? r : r?.hits || r?.records || []
+      hitResults.value = hits.map((hit) => ({
+        ...hit,
+        content: hit.content ?? '',
+        score: Number(hit.score)
+      }))
+      activeHitQuery.value = query
       if (!hitResults.value.length) {
         ElMessage.warning(t('aiKbDetail.noHitTip'))
       }
     } catch {
       // 报错（比如知识库已停用）由请求层提示；这里把上一次的结果清掉，免得看起来像这次命中的
       hitResults.value = []
+      activeHitQuery.value = ''
     } finally {
+      hitElapsedMs.value = Math.round(performance.now() - start)
       hitting.value = false
     }
   }
@@ -957,11 +922,8 @@
       notFound.value = true
       return
     }
+    resetRecall()
     await loadAssets()
-  })
-
-  onUnmounted(() => {
-    stopPoll()
   })
 </script>
 
@@ -978,8 +940,19 @@
     font-size: 16px;
   }
 
+  :deep(.retry-history) {
+    display: block;
+    color: var(--el-text-color-secondary);
+  }
+
+  .hd-main {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .hd-meta {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     align-items: center;
     margin-top: 6px;
@@ -1008,9 +981,23 @@
 
   :deep(.ops) {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 4px;
     align-items: center;
+  }
+
+  @media (width <= 640px) {
+    .toolbar :deep(.el-select) {
+      max-width: 100%;
+    }
+
+    .hd {
+      gap: 8px;
+    }
+
+    .hd-meta {
+      gap: 6px;
+    }
   }
 
   .hint {
@@ -1022,42 +1009,6 @@
     display: block;
     width: 100%;
     margin-top: 4px;
-  }
-
-  .vec-stats {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-
-  .stat {
-    padding: 12px;
-    text-align: center;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 8px;
-  }
-
-  .stat b {
-    display: block;
-    font-size: 20px;
-  }
-
-  .stat span {
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .stat.ok b {
-    color: var(--el-color-success);
-  }
-
-  .stat.warn b {
-    color: var(--el-color-warning);
-  }
-
-  .stat.err b {
-    color: var(--el-color-danger);
   }
 
   :deep(.kb-fail-reason) {

@@ -16,6 +16,16 @@
         <ElRadioButton :value="7">{{ $t('pages.track.shared.last7Days') }}</ElRadioButton>
         <ElRadioButton :value="30">{{ $t('pages.track.shared.last30Days') }}</ElRadioButton>
       </ElRadioGroup>
+      <ElSelect
+        v-model="metricFilter"
+        class="track-metric-filter"
+        clearable
+        :placeholder="t('c5TrackDeep.vitals.allMetrics')"
+        :aria-label="t('c5TrackDeep.vitals.allMetrics')"
+        :value-on-clear="''"
+      >
+        <ElOption v-for="metric in VITAL_METRICS" :key="metric" :label="metric" :value="metric" />
+      </ElSelect>
       <ElInput
         v-model="routePath"
         :placeholder="$t('pages.track.perf.routeFilterPlaceholder')"
@@ -32,31 +42,48 @@
       <ElButton data-gate-action="query" @click="handleReset" v-ripple>{{
         $t('table.searchBar.reset')
       }}</ElButton>
+      <ElButton data-gate-action="query" :disabled="!appKey" @click="copyShareLink">
+        <ArtSvgIcon icon="ri:file-copy-line" class="btn-icon" />{{ t('c5TrackDeep.share.action') }}
+      </ElButton>
     </div>
 
     <!-- 指标卡：P75 为主显示，good/needs-improvement/poor 三色 -->
     <ElRow :gutter="16" v-loading="loading">
-      <ElCol v-for="m in metricCards" :key="m.key" :xs="12" :sm="8" :lg="4">
+      <ElCol v-for="m in detailRows" :key="m.key" :xs="24" :sm="12" :lg="8">
         <div class="art-card track-metric-card">
           <div class="track-metric-head">
             <span class="track-metric-label">{{ m.label }}</span>
-            <ElTag :type="m.tagType" size="small" effect="light">{{ m.levelText }}</ElTag>
+            <ElTag :type="m.tagType" size="small" effect="light">{{
+              t('c5TrackDeep.vitals.grades.' + m.grade)
+            }}</ElTag>
           </div>
-          <div class="track-metric-value" :class="`is-${m.level}`">{{ m.p75Text }}</div>
+          <div class="track-metric-value" :style="{ color: m.color }">{{ m.formatted }}</div>
           <div class="track-metric-sub">{{ m.name }}</div>
           <div class="track-metric-sub"
             >P75 · {{ $t('pages.track.perf.sampleN', { count: m.count }) }}</div
           >
+          <div class="vital-scale" aria-hidden="true">
+            <span :style="{ backgroundColor: m.color, width: m.progress + '%' }" />
+          </div>
+          <div class="track-metric-sub">{{
+            t('c5TrackDeep.vitals.range', { good: m.goodLimit, upper: m.upperLimit })
+          }}</div>
+          <p
+            class="vital-tip"
+            :class="{ priority: m.grade === 'poor' || m.grade === 'needsImprovement' }"
+            :style="{ borderColor: m.color }"
+            >{{ t(m.tipKey) }}</p
+          >
         </div>
       </ElCol>
-      <ElCol :xs="12" :sm="8" :lg="4">
+      <ElCol :xs="24" :sm="12" :lg="8">
         <div class="art-card track-metric-card track-metric-legend">
-          <div class="track-metric-sub">{{ $t('pages.track.perf.thresholdLegend') }}</div>
-          <div class="track-legend-line">LCP 2500/4000ms</div>
-          <div class="track-legend-line">INP 200/500ms</div>
-          <div class="track-legend-line">CLS 0.1/0.25</div>
-          <div class="track-legend-line">FCP 1800/3000ms</div>
-          <div class="track-legend-line">TTFB 800/1800ms</div>
+          <strong>{{ t('c5TrackDeep.vitals.summary') }}</strong>
+          <p>{{ t('c5TrackDeep.vitals.counts', summary) }}</p>
+          <div class="track-metric-sub">{{ t('c5TrackDeep.vitals.legend') }}</div>
+          <div v-for="m in detailRows" :key="m.key" class="track-legend-line"
+            >{{ m.label }} · {{ m.threshold }}</div
+          >
         </div>
       </ElCol>
     </ElRow>
@@ -68,7 +95,7 @@
       </div>
       <ElTable :data="detailRows" v-loading="loading">
         <ElTableColumn :label="$t('pages.track.perf.metric')" width="200" fixed="left">
-          <template #default="{ row }">
+          <template v-slot:default="{ row }">
             <span class="track-detail-metric">{{ row.label }}</span>
             <span class="track-detail-name">{{ row.name }}</span>
           </template>
@@ -88,7 +115,7 @@
           header-align="right"
           class-name="tabular-nums"
         >
-          <template #default="{ row }">{{ row.avgText }}</template>
+          <template v-slot:default="{ row }">{{ row.avgText }}</template>
         </ElTableColumn>
         <ElTableColumn
           label="P50"
@@ -97,7 +124,7 @@
           header-align="right"
           class-name="tabular-nums"
         >
-          <template #default="{ row }">{{ row.p50Text }}</template>
+          <template v-slot:default="{ row }">{{ row.p50Text }}</template>
         </ElTableColumn>
         <ElTableColumn
           label="P75"
@@ -106,8 +133,8 @@
           header-align="right"
           class-name="tabular-nums"
         >
-          <template #default="{ row }">
-            <span :class="`is-${row.level}`">{{ row.p75Text }}</span>
+          <template v-slot:default="{ row }">
+            <span :style="{ color: row.color }">{{ row.formatted }}</span>
           </template>
         </ElTableColumn>
         <ElTableColumn
@@ -117,8 +144,8 @@
           header-align="right"
           class-name="tabular-nums"
         >
-          <template #default="{ row }">
-            <span :class="`is-${row.p95Level}`">{{ row.p95Text }}</span>
+          <template v-slot:default="{ row }">
+            <span :style="{ color: row.p95.color }">{{ row.p95.formatted }}</span>
           </template>
         </ElTableColumn>
         <template #empty
@@ -135,7 +162,9 @@
 <script setup lang="ts">
   import { useTrackQuery } from '../shared/useTrackQuery'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
-  import { fetchTrackVitals } from '@/api/track'
+  import { useTrackUrlState } from '../shared/useTrackUrlState'
+  import { gradeVitalSample, summarizeVitalsGrades, VITAL_METRICS } from '../shared/vitalsGrade'
+  import { fetchTrackVitals, type TrackVital } from '@/api/track'
   import { useI18n } from 'vue-i18n'
   import { useTrackApp } from '@/views/track/shared/useTrackApp'
   import {
@@ -154,137 +183,43 @@
 
   const { appOptions, appKey, days, appsLoading } = useTrackApp()
   const routePath = ref('')
+  const metricFilter = ref('')
 
-  // CLS 直方图为千分制（/1000 还原原值），其余为毫秒；阈值为 good / poor 两档（computed 响应语言切换）
-  const METRICS = computed(() => [
+  const { copyShareLink, revision } = useTrackUrlState(
+    { appKey, days, routePath, metric: metricFilter },
     {
-      key: 'lcp',
-      label: 'LCP',
-      name: t('pages.track.perf.metricLcpName'),
-      good: 2500,
-      poor: 4000,
-      cls: false
-    },
-    {
-      key: 'inp',
-      label: 'INP',
-      name: t('pages.track.perf.metricInpName'),
-      good: 200,
-      poor: 500,
-      cls: false
-    },
-    {
-      key: 'cls',
-      label: 'CLS',
-      name: t('pages.track.perf.metricClsName'),
-      good: 0.1,
-      poor: 0.25,
-      cls: true
-    },
-    {
-      key: 'fcp',
-      label: 'FCP',
-      name: t('pages.track.perf.metricFcpName'),
-      good: 1800,
-      poor: 3000,
-      cls: false
-    },
-    {
-      key: 'ttfb',
-      label: 'TTFB',
-      name: t('pages.track.perf.metricTtfbName'),
-      good: 800,
-      poor: 1800,
-      cls: false
+      defaults: { routePath: '', metric: '' },
+      allowed: { metric: VITAL_METRICS }
     }
-  ])
-
-  type MetricMeta = (typeof METRICS.value)[number]
-  type Level = 'good' | 'ni' | 'poor'
-  /** 卡片和明细行的档位：没有样本时单独一档，不能算成「良好」 */
-  type RowLevel = Level | 'none'
-
-  const rawVitals = ref<any[]>([])
+  )
+  const rawVitals = ref<TrackVital[]>([])
   const vitals = useTrackQuery(
-    () => appKey.value && JSON.stringify([appKey.value, days.value]),
+    () => appKey.value && JSON.stringify([appKey.value, days.value, revision.value]),
     () => {
       rawVitals.value = []
     }
   )
   const { loading } = vitals
 
-  /** 原始值（CLS /1000 还原，其余取毫秒原值） */
-  const rawValue = (meta: MetricMeta, v: any): number => {
-    const n = Number(v ?? 0)
-    return meta.cls ? n / 1000 : n
-  }
-
-  const levelOf = (meta: MetricMeta, v: number): Level =>
-    v <= meta.good ? 'good' : v <= meta.poor ? 'ni' : 'poor'
-
-  const fmtValue = (meta: MetricMeta, v: number): string =>
-    meta.cls ? v.toFixed(3) : `${Math.round(v)}ms`
-
-  const LEVEL_TEXT = computed<Record<RowLevel, string>>(() => ({
-    good: t('pages.track.perf.levelGood'),
-    ni: t('pages.track.perf.levelNi'),
-    poor: t('pages.track.perf.levelPoor'),
-    none: t('pages.track.shared.noData')
-  }))
-  const LEVEL_TAG: Record<RowLevel, 'success' | 'warning' | 'danger' | 'info'> = {
-    good: 'success',
-    ni: 'warning',
-    poor: 'danger',
-    none: 'info'
-  }
-
   const detailRows = computed(() =>
-    METRICS.value.map((meta) => {
-      const row = rawVitals.value.find((r) => r.metric === meta.key)
-      // 该指标无样本：数值显示占位，档位单列为「暂无数据」，不误导为「0ms 良好」
-      if (!row || Number(row.count ?? 0) <= 0) {
+    VITAL_METRICS.filter((metric) => !metricFilter.value || metric === metricFilter.value).map(
+      (metric) => {
+        const row = rawVitals.value.find((item) => item.metric.toUpperCase() === metric)
+        const key = metric.toLowerCase()
         return {
-          key: meta.key,
-          label: meta.label,
-          name: meta.name,
-          count: 0,
-          avgText: '-',
-          p50Text: '-',
-          p75Text: '-',
-          p95Text: '-',
-          level: 'none' as RowLevel,
-          p95Level: 'none' as RowLevel
+          ...gradeVitalSample(metric, row),
+          key,
+          label: metric,
+          name: t('pages.track.perf.metric' + metric[0] + key.slice(1) + 'Name'),
+          count: row && row.count > 0 ? row.count : 0,
+          avgText: gradeVitalSample(metric, row, 'avg').formatted,
+          p50Text: gradeVitalSample(metric, row, 'p50').formatted,
+          p95: gradeVitalSample(metric, row, 'p95')
         }
       }
-      const p75 = rawValue(meta, row.p75)
-      const level: RowLevel = levelOf(meta, p75)
-      return {
-        key: meta.key,
-        label: meta.label,
-        name: meta.name,
-        count: Number(row.count ?? 0),
-        avgText: fmtValue(meta, rawValue(meta, row.avg)),
-        p50Text: fmtValue(meta, rawValue(meta, row.p50)),
-        p75Text: fmtValue(meta, p75),
-        p95Text: fmtValue(meta, rawValue(meta, row.p95)),
-        level,
-        p95Level: levelOf(meta, rawValue(meta, row.p95)) as RowLevel
-      }
-    })
+    )
   )
-
-  const metricCards = computed(() =>
-    detailRows.value.map((r) => ({
-      key: r.key,
-      label: r.label,
-      name: r.name,
-      count: r.count,
-      p75Text: r.p75Text,
-      level: r.level,
-      levelText: LEVEL_TEXT.value[r.level],
-      tagType: LEVEL_TAG[r.level]
-    }))
-  )
+  const summary = computed(() => summarizeVitalsGrades(detailRows.value))
 
   const loadVitals = async (): Promise<void> => {
     if (!appKey.value) return
@@ -302,6 +237,7 @@
   }
 
   const handleReset = async (): Promise<void> => {
+    metricFilter.value = ''
     routePath.value = ''
     await loadVitals()
   }
@@ -339,6 +275,10 @@
         width: 220px;
       }
 
+      .track-metric-filter {
+        width: min(100%, 170px);
+      }
+
       .track-route-input {
         width: 240px;
       }
@@ -349,14 +289,48 @@
       font-weight: 500;
     }
 
-    // 同一行六张等高：阈值说明那张有 6 行，比指标卡高
+    .vital-scale {
+      height: 5px;
+      margin-top: 12px;
+      overflow: hidden;
+      background: var(--el-fill-color);
+      border-radius: 4px;
+
+      span {
+        display: block;
+        height: 100%;
+      }
+    }
+
+    .vital-tip {
+      padding: 6px 10px;
+      margin: 10px 0 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--el-text-color-regular);
+      overflow-wrap: anywhere;
+      border-inline-start: 3px solid;
+
+      &.priority {
+        font-weight: 600;
+        color: var(--el-text-color-primary);
+        background: var(--el-fill-color-light);
+      }
+    }
+
     .track-metric-card {
+      :deep(.el-tag__content) {
+        color: var(--el-text-color-primary);
+      }
+
       box-sizing: border-box;
       height: 100%;
       padding: 16px;
 
       .track-metric-head {
         display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
         align-items: center;
         justify-content: space-between;
       }
@@ -370,22 +344,6 @@
         margin-top: 10px;
         font-size: 28px;
         font-weight: 600;
-
-        &.is-good {
-          color: var(--el-color-success);
-        }
-
-        &.is-ni {
-          color: var(--el-color-warning);
-        }
-
-        &.is-poor {
-          color: var(--el-color-danger);
-        }
-
-        &.is-none {
-          color: var(--el-text-color-placeholder);
-        }
       }
 
       // 指标全称和「P75 · 样本数」各占一行：1366 宽时卡片只有 170px 左右，挤在一行会被截断
@@ -393,7 +351,7 @@
         margin-top: 6px;
         font-size: 12px;
         line-height: 18px;
-        color: var(--el-text-color-secondary);
+        color: var(--el-text-color-regular);
 
         & + .track-metric-sub {
           margin-top: 0;
@@ -405,7 +363,7 @@
       .track-legend-line {
         margin-top: 4px;
         font-size: 12px;
-        color: var(--el-text-color-secondary);
+        color: var(--el-text-color-regular);
       }
     }
 
@@ -425,19 +383,7 @@
 
       .track-detail-name {
         font-size: 12px;
-        color: var(--el-text-color-secondary);
-      }
-
-      .is-good {
-        color: var(--el-color-success);
-      }
-
-      .is-ni {
-        color: var(--el-color-warning);
-      }
-
-      .is-poor {
-        color: var(--el-color-danger);
+        color: var(--el-text-color-regular);
       }
     }
   }

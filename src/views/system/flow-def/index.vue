@@ -17,17 +17,49 @@
             $t('pages.system.flowDef.refresh')
           }}</ElButton
         >
+        <ElInput
+          v-model="keyword"
+          clearable
+          class="flow-search"
+          :placeholder="defText('search')"
+          :aria-label="defText('search')"
+        />
+        <div class="flow-filters" role="group" :aria-label="t('pages.system.flowDef.status')">
+          <ElButton
+            v-for="key in filterKeys"
+            :key="key"
+            round
+            size="small"
+            data-gate-action="query"
+            :type="publishFilter === key ? 'primary' : 'default'"
+            :aria-pressed="publishFilter === key"
+            @click="publishFilter = key"
+            >{{ defText(key) }} · {{ filtered.counts[key] }}</ElButton
+          >
+        </div>
       </div>
+      <ElAlert
+        v-if="loadFailed"
+        type="error"
+        :closable="false"
+        :title="t('common.session.loadFailed')"
+      >
+        <ElButton data-gate-action="query" link @click="loadData">{{
+          t('common.session.retry')
+        }}</ElButton>
+      </ElAlert>
 
       <!-- 表格自由增长：包一层 flex:1 定高壳内部滚动，防矮视口裁切 -->
       <div class="flow-table-wrap">
-        <ElTable v-loading="loading" :data="tableData" height="100%">
+        <ElTable v-loading="loading" :data="filteredTableData" height="100%">
           <template #empty>
             <ArtEmptyState
               v-if="!loading"
               scene="empty-flow"
               size="compact"
-              :description="$t('common.noData')"
+              :description="
+                keyword || publishFilter !== 'all' ? defText('noMatches') : $t('common.noData')
+              "
             />
           </template>
           <ElTableColumn
@@ -109,6 +141,11 @@
             <ElFormItem
               :label="$t('pages.system.flowDef.flowCode')"
               prop="flowCode"
+              :error="
+                checked && publishReport.issues.some((item) => item.code === 'codeInvalid')
+                  ? defText('codeInvalid')
+                  : ''
+              "
               :rules="[
                 {
                   required: true,
@@ -169,12 +206,39 @@
         </ElRow>
       </ElForm>
 
+      <section v-if="checked" class="flow-check" aria-live="polite">
+        <strong>{{ defText(publishReport.valid ? 'ready' : 'blocked') }}</strong>
+        <ul v-if="publishReport.issues.length">
+          <li
+            v-for="issue in publishReport.issues"
+            :key="issue.code + String(issue.nodeIndex) + String(issue.candidateIndex)"
+          >
+            <ElTag size="small" :type="issue.severity === 'error' ? 'danger' : 'warning'">{{
+              defText(issue.severity)
+            }}</ElTag>
+            <span v-if="issue.nodeIndex != null"
+              >{{ defText('node') }} {{ issue.nodeIndex + 1 }} ·
+            </span>
+            <span v-if="issue.candidateIndex != null"
+              >{{ defText('candidateRow') }} {{ issue.candidateIndex + 1 }} ·
+            </span>
+            {{
+              defText(issue.code, {
+                row: issue.candidateIndex == null ? '' : issue.candidateIndex + 1
+              })
+            }}
+          </li>
+        </ul>
+      </section>
       <!-- 可视化流程图 -->
       <div class="flow-diagram">
         <div class="flow-node flow-node--start">{{ $t('pages.system.flowDef.startNode') }}</div>
         <template v-for="(node, idx) in design.nodes" :key="idx">
           <ArtSvgIcon class="flow-arrow" icon="ri:arrow-right-line" />
-          <div class="flow-node flow-node--task">
+          <div
+            class="flow-node flow-node--task"
+            :class="{ 'is-invalid': checked && nodeErrors(idx).length }"
+          >
             <ElInput
               v-model="node.name"
               :placeholder="$t('pages.system.flowDef.nodeNamePlaceholder')"
@@ -225,6 +289,18 @@
                 >×</ElButton
               >
             </div>
+            <template v-if="checked">
+              <span
+                v-for="item in nodeErrors(idx)"
+                :key="item.code + String(item.candidateIndex)"
+                class="flow-node-error"
+              >
+                <template v-if="item.candidateIndex != null">
+                  {{ defText('candidateRow') }} {{ item.candidateIndex + 1 }} ·
+                </template>
+                {{ defText(item.code) }}
+              </span>
+            </template>
             <div class="node-ops">
               <ElButton data-gate-action="edit" link type="primary" @click="addCandidate(node)">{{
                 $t('pages.system.flowDef.addCandidate')
@@ -248,6 +324,9 @@
       </div>
 
       <template #footer>
+        <ElButton data-gate-action="query" @click="runPrePublishCheck">{{
+          defText('check')
+        }}</ElButton>
         <ElButton data-gate-ignore="shell" @click="cancelDesigner">{{
           $t('common.cancel')
         }}</ElButton>
@@ -384,6 +463,14 @@
 </template>
 
 <script setup lang="ts">
+  import { onActivated, onBeforeUnmount } from 'vue'
+  import type { FlowDefinition } from '@/api/system-manage'
+  import {
+    candidateToken,
+    filterFlowDefinitions,
+    validateFlowDefForPublish,
+    type PublishFilter
+  } from './composables/useFlowDefValidation'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import type { FormInstance } from 'element-plus'
@@ -426,7 +513,17 @@
     fieldPerms: Record<string, string>
   }
 
-  const tableData = ref<any[]>([])
+  const tableData = ref<FlowDefinition[]>([])
+  const keyword = ref('')
+  const filterKeys = ['all', 'published', 'unpublished'] as const
+  const publishFilter = ref<PublishFilter>('all')
+  const filtered = computed(() =>
+    filterFlowDefinitions(tableData.value, keyword.value, publishFilter.value)
+  )
+  const filteredTableData = computed(() => filtered.value.rows)
+  const defText = (key: string, params?: Record<string, unknown>) =>
+    t(`c5LowcodeFlow.flowDef.${key}`, params ?? {})
+  const loadFailed = ref(false)
   const loading = ref(true)
   const roles = ref<any[]>([])
   const depts = ref<any[]>([])
@@ -521,30 +618,83 @@
       if (ready && startVisible.value) markStartClean()
     }
   )
+  let loadSeq = 0
+  let optionsSeq = 0
+  let startSeq = 0
+  let permSeq = 0
+  let designerSeq = 0
+  let active = true
+  watch(
+    startVisible,
+    (open) => {
+      if (!open) {
+        startSeq++
+        starting.value = false
+      }
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    permsVisible,
+    (open) => {
+      if (!open) {
+        permSeq++
+        permNode.value = null
+      }
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    [designerVisible, () => design.formKey],
+    () => {
+      permSeq++
+      permsVisible.value = false
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    designerVisible,
+    () => {
+      designerSeq++
+      deploying.value = false
+    },
+    { flush: 'sync' }
+  )
+
   const loadData = async (): Promise<void> => {
+    if (!active) return
+    const seq = ++loadSeq
+    loadFailed.value = false
     loading.value = true
     try {
-      tableData.value = (await fetchFlowDefinitions()) || []
+      const data = await fetchFlowDefinitions()
+      if (seq === loadSeq) tableData.value = data || []
     } catch {
-      /* http 拦截器已弹错 */
+      if (seq === loadSeq) loadFailed.value = true
     } finally {
-      loading.value = false
+      if (seq === loadSeq) loading.value = false
     }
   }
 
-  onMounted(async () => {
-    await loadData()
+  const loadOptions = async () => {
+    const seq = ++optionsSeq
     const [r, d, p] = await Promise.allSettled([
       fetchRoleCodeSelect(),
       fetchDeptSelect(),
       fetchFormPage({ pageNum: 1, pageSize: 100 })
     ])
+    if (!active || seq !== optionsSeq) return
     if (r.status === 'fulfilled') roles.value = r.value || []
     if (d.status === 'fulfilled') depts.value = d.value || []
     if (p.status === 'fulfilled') {
       forms.value = (p.value?.records || []).map((f: any) => ({ label: f.name, value: f.formKey }))
     }
-  })
+  }
+  const refresh = () => {
+    void loadData()
+    void loadOptions()
+  }
+  onMounted(refresh)
 
   const closeDialogs = (): void => {
     designerVisible.value = false
@@ -556,8 +706,11 @@
   // ==================== 发起（带表单） ====================
 
   const start = async (row: { flowCode: string; flowName?: string }): Promise<void> => {
+    if (!active) return
     designerVisible.value = false
     permsVisible.value = false
+    startVisible.value = false
+    const seq = ++startSeq
     startCtx.flowCode = row.flowCode
     startCtx.flowName = row.flowName || ''
     startBusinessId.value = row.flowCode.toUpperCase() + '-' + Date.now()
@@ -569,6 +722,7 @@
     if (row.flowCode !== 'leave') {
       try {
         const f = await fetchFlowStartForm(row.flowCode)
+        if (seq !== startSeq) return
         if (f?.hasForm) {
           startForm.schema = f.schema
           startForm.option = f.option || ''
@@ -582,7 +736,8 @@
   }
 
   const submitStart = async (): Promise<void> => {
-    if (starting.value) return
+    if (starting.value || !startVisible.value) return
+    const seq = startSeq
     if (!startBusinessId.value) {
       ElMessage.warning(t('pages.system.flowDef.msgBusinessIdRequired'))
       return
@@ -612,10 +767,13 @@
         })
       } else {
         let variable: Record<string, any> | undefined
-        if (startForm.schema && startFormRef.value) {
+        if (startForm.schema) {
+          if (!startFormRef.value) return
           try {
             await startFormRef.value.validate()
+            if (seq !== startSeq) return
           } catch {
+            if (seq !== startSeq) return
             ElMessage.warning(t('pages.system.flowDef.msgFormIncomplete'))
             return
           }
@@ -623,15 +781,16 @@
         }
         await fetchFlowStartBy(startCtx.flowCode, startBusinessId.value, { variable })
       }
+      if (seq !== startSeq) return
       ElMessage.success(t('pages.system.flowDef.msgStarted'))
       startVisible.value = false
     } catch (e) {
-      if (isNoAnswerYet(e)) {
+      if (seq === startSeq && isNoAnswerYet(e)) {
         // 服务端还没答复、多半还在处理（提示已经给过）：关掉窗口，免得留着表单让人再点一次
         startVisible.value = false
       }
     } finally {
-      starting.value = false
+      if (seq === startSeq) starting.value = false
     }
   }
 
@@ -644,6 +803,10 @@
   })
 
   const openDesigner = (): void => {
+    if (!active) return
+    startSeq++
+    permSeq++
+    checked.value = false
     permsVisible.value = false
     startVisible.value = false
     Object.assign(design, {
@@ -690,10 +853,14 @@
   }
 
   const openPerms = async (node: DesignNode): Promise<void> => {
+    if (!active || !designerVisible.value || !design.formKey || !design.nodes.includes(node)) return
     startVisible.value = false
+    permsVisible.value = false
+    const seq = ++permSeq
     permNode.value = node
     try {
       const detail = await fetchFormByKey(design.formKey)
+      if (seq !== permSeq || !designerVisible.value || !design.nodes.includes(node)) return
       fields.value = parseFields(detail?.formSchema || '')
       Object.keys(permDraft).forEach((k) => delete permDraft[k])
       fields.value.forEach((f) => (permDraft[f.field] = node.fieldPerms[f.field] || 'WRITE'))
@@ -716,59 +883,116 @@
     permsVisible.value = false
   }
 
-  const candidateToken = (c: Candidate): string => {
-    if (c.type === 'initiator') return 'initiator'
-    if (c.type === 'deptLeader') return 'deptLeader'
-    return c.value ? `${c.type}:${c.value}` : ''
+  const checked = ref(false)
+  const publishReport = computed(() => validateFlowDefForPublish(design, tableData.value))
+  const nodeErrors = (index: number) =>
+    publishReport.value.issues.filter(
+      (issue) => issue.nodeIndex === index && issue.severity === 'error'
+    )
+  const runPrePublishCheck = () => {
+    checked.value = true
+    return publishReport.value
   }
-
   const designFormRef = ref<FormInstance>()
   const submitDesign = async (): Promise<void> => {
-    // 字段下方红字 + 顶部一句汇总
-    if (!(await designFormRef.value?.validate().catch(() => false))) {
-      ElMessage.warning(t('pages.system.flowDef.msgCodeNameRequired'))
-      return
-    }
-    if (!design.nodes.length) {
-      ElMessage.warning(t('pages.system.flowDef.msgNodeRequired'))
-      return
-    }
+    if (!designerVisible.value || deploying.value) return
+    const seq = designerSeq
+    runPrePublishCheck()
+    const valid = await designFormRef.value?.validate().catch(() => false)
+    if (seq !== designerSeq || !valid || !publishReport.value.valid || deploying.value) return
     const nodes = design.nodes.map((n) => ({
-      name: n.name,
+      name: n.name.trim(),
       candidates: n.candidates.map(candidateToken).filter(Boolean),
       fieldPerms: n.fieldPerms
     }))
-    const missing = nodes.find((n) => n.candidates.length === 0)
-    if (missing) {
-      ElMessage.warning(
-        t('pages.system.flowDef.msgCandidateRequired', {
-          name: missing.name || t('pages.system.flowDef.approvalNodes')
-        })
-      )
-      return
-    }
     deploying.value = true
     try {
       await fetchFlowDesign({
-        flowCode: design.flowCode,
-        flowName: design.flowName,
+        flowCode: design.flowCode.trim(),
+        flowName: design.flowName.trim(),
         formKey: design.formKey || null,
         nodes
       })
+      if (seq !== designerSeq) return
       ElMessage.success(t('pages.system.flowDef.msgDeployed'))
       designerVisible.value = false
       loadData()
     } catch {
       /* http 拦截器已弹错 */
     } finally {
-      deploying.value = false
+      if (seq === designerSeq) deploying.value = false
     }
   }
 
-  onDeactivated(closeDialogs)
+  const invalidate = () => {
+    active = false
+    optionsSeq++
+    loadSeq++
+    startSeq++
+    permSeq++
+    designerSeq++
+  }
+  onDeactivated(() => {
+    invalidate()
+    closeDialogs()
+  })
+  onActivated(() => {
+    if (active) return
+    active = true
+    refresh()
+  })
+  onBeforeUnmount(invalidate)
 </script>
 
 <style scoped>
+  .flow-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .flow-search {
+    width: min(260px, 100%);
+  }
+
+  .flow-check {
+    max-height: 24vh;
+    padding: 12px;
+    margin-bottom: 12px;
+    overflow: auto;
+    color: var(--el-text-color-primary);
+    background: var(--el-fill-color-light);
+    border-radius: 8px;
+  }
+
+  .flow-designer-dialog :deep(.el-form-item__error) {
+    position: static;
+    width: 100%;
+    line-height: 1.4;
+  }
+
+  .flow-check ul {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .flow-check li {
+    margin-top: 8px;
+  }
+
+  .flow-node.flow-node--task.is-invalid {
+    outline: 1px solid var(--el-color-danger);
+    outline-offset: 2px;
+    border-color: var(--el-color-danger);
+  }
+
+  .flow-node-error {
+    max-width: 248px;
+    font-size: 13px;
+    color: var(--el-color-danger);
+  }
+
   .flow-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -886,6 +1110,17 @@
 
 <!-- 设计器弹窗内容 teleport 到 body，节点数不定：非 scoped 类限定滚动（同 track-app-dialog 范式），防矮视口截断 -->
 <style>
+  .flow-designer-dialog .el-dialog__footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  .flow-designer-dialog .el-dialog__footer .el-button + .el-button {
+    margin-left: 0;
+  }
+
   .flow-designer-dialog .el-dialog__body {
     max-height: 72vh;
     overflow-y: auto;

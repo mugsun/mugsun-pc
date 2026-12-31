@@ -29,7 +29,7 @@
         </div>
       </div>
       <div v-loading="loading" class="art-card-grid">
-        <div v-for="row in records" :key="row.id" class="art-resource-card">
+        <div v-for="{ row, outcome } in cards" :key="row.id" class="art-resource-card">
           <div class="art-resource-card__head">
             <div class="art-resource-card__icon">
               <ArtSvgIcon icon="ri:database-2-line" />
@@ -55,21 +55,40 @@
               class="art-resource-card__meta-item font-mono-code"
               :title="endpointOf(row)"
             >
-              <ArtSvgIcon icon="ri:link" />
+              <ArtSvgIcon icon="ri:database-2-line" />
               <span>{{ endpointOf(row) }}</span>
             </span>
             <span class="art-resource-card__meta-item tabular-nums">
-              <ArtSvgIcon icon="ri:stack-line" />
+              <ArtSvgIcon icon="ri:table-line" />
               <span>{{ $t('aiVector.dimensions') }} {{ row.dimensions || '-' }}</span>
             </span>
           </div>
+          <div class="diagnostic" aria-live="polite">
+            <template v-if="outcome">
+              <ElTag :type="outcome.success ? 'success' : 'danger'" size="small">{{
+                statusText(outcome)
+              }}</ElTag>
+              <span>{{ diagnostic(outcome) }}</span>
+            </template>
+            <span v-else>{{ t('c5AiRagOps.connection.untested') }}</span>
+          </div>
           <div class="art-resource-card__footer">
-            <ElButton data-gate-action="edit" link type="primary" @click="openEdit(row)"
+            <ElButton
+              data-gate-action="edit"
+              link
+              type="primary"
+              :disabled="busy(row.id)"
+              @click="openEdit(row)"
               ><ArtSvgIcon icon="ri:edit-line" class="btn-icon" />{{
                 $t('aiVector.edit')
               }}</ElButton
             >
-            <ElButton data-gate-action="query" link @click="test(row)"
+            <ElButton
+              data-gate-action="query"
+              link
+              :loading="testingIds.has(row.id)"
+              :disabled="busy(row.id)"
+              @click="test(row)"
               ><ArtSvgIcon icon="ri:flashlight-line" class="btn-icon" />{{
                 $t('aiVector.testConnection')
               }}</ElButton
@@ -79,7 +98,8 @@
               class="card-action-danger"
               link
               type="danger"
-              :disabled="row.builtinFlag === 1"
+              :loading="removingIds.has(row.id)"
+              :disabled="row.builtinFlag === 1 || busy(row.id)"
               @click="remove(row)"
               ><ArtSvgIcon icon="ri:delete-bin-line" class="btn-icon" />{{
                 $t('aiVector.delete')
@@ -109,12 +129,16 @@
     </ElCard>
     <ElDialog
       v-model="visible"
+      :before-close="beforeClose"
+      :show-close="!saving"
+      :close-on-press-escape="!saving"
       class="ai-vector-dialog"
       :title="form.id ? $t('aiForm.editVector') : $t('aiForm.newVector')"
       width="min(560px, 94vw)"
       :close-on-click-modal="false"
     >
-      <ElForm ref="formRef" :model="form" label-width="auto">
+      <ElTag v-if="dirty" type="warning" class="dirty-tag">{{ t('c5AiRagOps.unsaved') }}</ElTag>
+      <ElForm :disabled="saving" ref="formRef" :model="form" label-width="auto">
         <ElFormItem :label="$t('aiForm.name')" prop="name" :rules="requiredRule($t('aiForm.name'))">
           <ElInput v-model="form.name" maxlength="64" :placeholder="$t('aiForm.phListName')" />
         </ElFormItem>
@@ -147,7 +171,7 @@
         <ElFormItem :label="$t('aiForm.remark')"><ElInput v-model="form.remark" /></ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton data-gate-ignore="shell" @click="visible = false">{{
+        <ElButton data-gate-ignore="shell" :disabled="saving" @click="cancel">{{
           $t('aiForm.cancel')
         }}</ElButton>
         <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="save">{{
@@ -158,12 +182,13 @@
   </div>
 </template>
 <script setup lang="ts">
+  import { useConnectionOps } from '../datasource/useConnectionOps'
+  import type { VectorRow } from './vectorOps'
   import ArtEmptyState from '@/components/core/others/art-empty-state/index.vue'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance } from 'element-plus'
   import { requiredRule } from '../shared/formRules'
   import { computed, onMounted, reactive, ref, nextTick } from 'vue'
-  import { ElMessageBox } from 'element-plus'
   import {
     fetchAiVectorPage,
     fetchRemoveAiVector,
@@ -181,17 +206,38 @@
   const keyword = ref('')
   const searched = ref(false)
   const loading = ref(false)
-  const records = ref<any[]>([])
+  const records = ref<VectorRow[]>([])
   const pageNum = ref(1)
   const pageSize = ref(12)
   const total = ref(0)
   const visible = ref(false)
-  const saving = ref(false)
-  const form = reactive<Record<string, any>>({})
+  const form = reactive<Partial<VectorRow>>({})
+  const {
+    testingIds,
+    removingIds,
+    outcomes,
+    saving,
+    dirty,
+    confirming,
+    busy,
+    resetForm,
+    beforeClose,
+    clearOutcome,
+    runTest,
+    runRemove,
+    statusText,
+    diagnostic
+  } = useConnectionOps(form, ['name', 'storeType', 'url', 'dimensions', 'remark'])
+  function cancel() {
+    void beforeClose(() => {
+      visible.value = false
+    })
+  }
+  const cards = computed(() => records.value.map((row) => ({ row, outcome: outcomes.get(row.id) })))
   const emptyText = computed(() =>
     searched.value ? t('aiVector.emptySearched') : t('aiVector.empty')
   )
-  function endpointOf(row: any) {
+  function endpointOf(row: VectorRow) {
     return String(row.host || row.url || '').trim()
   }
   function typeLabel(type?: string) {
@@ -217,22 +263,26 @@
         pageSize: pageSize.value,
         name: name || undefined
       })
-      records.value = res?.records ?? []
+      records.value = (res?.records ?? []).map((row) => ({
+        ...row,
+        name: row.name || String(row.id)
+      }))
       total.value = res?.totalRow ?? res?.total ?? 0
     } finally {
       loading.value = false
     }
   }
-  function openEdit(row?: any) {
-    Object.keys(form).forEach((k) => delete form[k])
-    Object.assign(form, row ? { ...row } : { storeType: 'pgvector', dimensions: 1536 })
+  function openEdit(row?: VectorRow) {
+    if (saving.value || (row && busy(row.id))) return
+    resetForm(row ? { ...row } : { storeType: 'pgvector', dimensions: 1536 })
     visible.value = true
     nextTick(() => formRef.value?.clearValidate())
   }
   async function save() {
-    if (!(await formRef.value?.validate().catch(() => false))) return
+    if (saving.value || confirming.value) return
     saving.value = true
     try {
+      if (!(await formRef.value?.validate().catch(() => false))) return
       await fetchSaveAiVector({
         id: form.id,
         name: form.name,
@@ -241,6 +291,7 @@
         dimensions: form.dimensions,
         remark: form.remark
       })
+      clearOutcome(form.id)
       visible.value = false
       await reload()
     } catch {
@@ -249,33 +300,55 @@
       saving.value = false
     }
   }
-  async function test(row: any) {
-    try {
-      await fetchTestAiVector(row.id)
-    } catch {
-      /* 没连上时请求层会用服务器说明，不能再显示成成功 */
-    }
+  function test(row: VectorRow) {
+    return runTest(row, () => fetchTestAiVector(row.id))
   }
-  async function remove(row: any) {
-    try {
-      await ElMessageBox.confirm(
-        t('aiVector.removeConfirm', { name: row.name || t('aiVector.thisStore') }),
-        t('aiVector.confirmTitle')
-      )
-    } catch {
-      return
-    }
-    try {
-      await fetchRemoveAiVector(row.id)
-      await reload()
-    } catch {
-      /* 失败提示由请求层展示 */
-    }
+  function remove(row: VectorRow) {
+    if (row.builtinFlag === 1) return
+    return runRemove(
+      row.id,
+      t('aiVector.removeConfirm', { name: row.name || t('aiVector.thisStore') }),
+      t('aiVector.confirmTitle'),
+      () => fetchRemoveAiVector(row.id),
+      reload
+    )
   }
   onMounted(reload)
 </script>
 <style scoped>
+  .dirty-tag {
+    margin-bottom: 12px;
+  }
+
+  .diagnostic {
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    overflow-wrap: anywhere;
+  }
+
   .art-resource-card .art-resource-card__footer .card-action-danger.el-button {
     margin-left: auto;
+  }
+
+  @media (width <= 640px) {
+    .art-page-toolbar,
+    .art-page-toolbar__left,
+    .art-resource-card__footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .art-page-toolbar__left :deep(.el-input) {
+      max-width: 100%;
+    }
+
+    .art-page-toolbar :deep(.el-button) {
+      margin-left: 0;
+    }
   }
 </style>

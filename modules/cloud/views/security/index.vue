@@ -9,6 +9,12 @@
         <p class="cloud-hero-bar__sub">{{ $t('pages.cloud.security.subtitle') }}</p>
       </div>
       <div class="cloud-hero-bar__actions">
+        <ElButton
+          data-gate-action="query"
+          :disabled="previewBlocked"
+          @click="previewVisible = true"
+          >{{ $t('c5CloudOpen.review.security') }}</ElButton
+        >
         <ElButton type="primary" data-gate-action="query" :loading="loading" @click="loadSecurity">
           <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />
           {{ $t('pages.cloud.common.refresh') }}
@@ -320,10 +326,17 @@
         </ElTable>
       </ElCard>
     </template>
+    <SecurityPolicyPreviewDrawer
+      v-if="previewVisible && security"
+      :security="security"
+      :blocked="previewBlocked"
+      @close="previewVisible = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+  import SecurityPolicyPreviewDrawer from './SecurityPolicyPreviewDrawer.vue'
   import { useCloudRefresh } from '../useCloudRefresh'
   import { computed, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
@@ -418,6 +431,8 @@
   } = useCloudRefresh(fetchCloudSecurity, (data) => {
     security.value = data
   })
+  const previewVisible = ref(false)
+  const previewBlocked = computed(() => loading.value || stale.value || !security.value)
 </script>
 
 <style scoped lang="scss">
