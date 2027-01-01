@@ -85,7 +85,7 @@ export function dialog({ name, fields, model, locale, permission }) {
     <ElDialog :model-value="visible" :close-on-click-modal="false" :before-close="cancel"
       :close-on-press-escape="!busy" :show-close="!busy" destroy-on-close
       :title="t(editing ? '${locale}.editTitle' : '${locale}.create')" width="min(540px,94vw)" align-center>
-      <ElForm ref="formRef" :model="form" :rules="rules" label-position="top" :disabled="busy" @submit.prevent="submit">
+      <ElForm ref="formRef" class="record-form" :model="form" :rules="rules" label-position="top" :disabled="busy" @submit.prevent="submit">
         ${fields.map((f) => `<ElFormItem prop="${f.key}" :label="t('${locale}.fields.${f.key}')">${control(f, locale)}</ElFormItem>`).join('\n')}
       </ElForm>
       <template #footer>
@@ -137,24 +137,43 @@ export function dialog({ name, fields, model, locale, permission }) {
   }
   </script>
   <style lang="scss" scoped>
+  .record-form {
+    :deep(.el-form-item) {margin-bottom: 16px;}
+
+    :deep(.el-form-item__label) {
+      height: auto;
+      font-weight: 500;
+      line-height: 20px;
+      color: var(--el-text-color-primary);
+      overflow-wrap: anywhere;
+    }
+
+    :deep(.el-input-number), :deep(.el-date-editor.el-input) {width: 100%;}
+
+    :deep(.el-form-item__error) {
+      position: static;
+      padding-top: 4px;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+  }
+
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     justify-content: flex-end;
+    padding-top: 16px;
+    border-top: 1px solid var(--art-card-border);
+
+    :deep(.el-button) {margin: 0;}
   }
 
-  :deep(.el-input-number), :deep(.el-date-editor.el-input) {width: 100%;}
-
-  :deep(.el-form-item__error) {
-    position: static;
-    line-height: 1.4;
-  }
+  .btn-icon {margin-right: 4px;}
 
   @media (width <= 480px) {
     .actions :deep(.el-button) {
       flex: 1;
-      margin: 0;
     }
   }
   </style>`

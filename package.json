@@ -18,6 +18,7 @@
     "serve": "vite preview",
     "gen:api": "openapi-typescript http://localhost:8080/v3/api-docs -o src/types/api/openapi.d.ts",
     "gen:module": "node scripts/gen-module.mjs",
+    "verify:visual": "node scripts/ai-visual-verify.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

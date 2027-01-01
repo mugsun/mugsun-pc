@@ -7,7 +7,6 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
-  realpathSync,
   renameSync,
   rmdirSync,
   unlinkSync,
@@ -17,6 +16,7 @@ import path from 'node:path'
 import { format, resolveConfig } from 'prettier'
 import { api, dialog, unitTest } from './gen-module/resource.mjs'
 import { page } from './gen-module/page.mjs'
+import { outputDirectory, outputFile, OutputPathError } from './output-path.mjs'
 
 const usage =
   'pnpm run gen:module -- --name <name> --domain <system|biz> --title <中文名> --en <English> [--layout <crud|tree-table|master-detail|cockpit>] [--fields "code:string:编码:Code"] [--dry-run] [--out <dir>]'
@@ -107,7 +107,7 @@ function options() {
     tree: v.layout === 'tree-table',
     detail: v.layout === 'master-detail',
     cockpit: v.layout === 'cockpit',
-    out: path.resolve(v.out ?? '.'),
+    out: outputDirectory(v.out ?? '.', { allowCwd: true }),
     dry: v['dry-run']
   }
 }
@@ -125,7 +125,12 @@ function messages(o, lang) {
     cancel: tr('取消', 'Cancel'),
     save: tr('保存', 'Save'),
     required: tr('请填写{field}', '{field} is required'),
+    allRecords: tr('全部记录', 'All records'),
+    filtered: tr('筛选结果', 'Filtered results'),
+    loading: tr('正在加载', 'Loading'),
+    unavailable: tr('加载失败', 'Load failed'),
     empty: tr('暂无记录', 'No records yet'),
+    createFirst: tr('新增第一条记录', 'Add the first record'),
     noMatches: tr('没有符合条件的记录', 'No matching records'),
     enabled: tr('启用', 'Enabled'),
     disabled: tr('停用', 'Disabled'),
@@ -151,6 +156,7 @@ function messages(o, lang) {
       : {}),
     ...(o.cockpit
       ? {
+          currentPage: tr('第 {page} 页', 'Page {page}'),
           metrics: {
             total: tr('符合条件的记录', 'Matching records'),
             page: tr('本页记录', 'Records on page'),
@@ -164,7 +170,12 @@ function messages(o, lang) {
 }
 
 function merge(source, o, lang) {
-  const json = JSON.parse(source)
+  let json
+  try {
+    json = JSON.parse(source)
+  } catch {
+    throw new Error('语言包 JSON 格式错误')
+  }
   if (!object(json)) throw new Error('语言包根节点必须为对象')
   let parent = json
   for (const part of ['pages', o.domain]) {
@@ -181,35 +192,20 @@ function merge(source, o, lang) {
   return JSON.stringify(json, null, 2) + '\n'
 }
 
-// Resolve aliases of the user-selected root (including macOS /tmp) once.
-// Below this boundary every component, including the final file, must be real.
-function canonicalOutput(out) {
-  let ancestor = out
-  while (!lstatSync(ancestor, { throwIfNoEntry: false })) {
-    const parent = path.dirname(ancestor)
-    if (parent === ancestor) throw new Error('无法解析输出目录')
-    ancestor = parent
-  }
-  return path.join(realpathSync(ancestor), path.relative(ancestor, out))
-}
-
 function inspect(file) {
   const stat = lstatSync(file, { throwIfNoEntry: false })
-  if (stat?.isSymbolicLink()) throw new Error('拒绝写入符号链接 (symlink) ' + file)
+  if (stat?.isSymbolicLink()) throw new OutputPathError()
   return stat
 }
 
 function checkTarget(root, file) {
-  let part = root
+  let part = outputDirectory(root, { allowCwd: true })
   for (const segment of path.relative(root, file).split(path.sep)) {
     part = path.join(part, segment)
+    if (part === file) return outputFile(part)
     const stat = inspect(part)
     if (!stat) return
-    if (part === file) {
-      if (!stat.isFile()) throw new Error('目标不是普通文件 ' + file)
-      return stat
-    }
-    if (!stat.isDirectory()) throw new Error('路径不是目录 ' + part)
+    if (!stat.isDirectory()) throw new OutputPathError()
   }
 }
 
@@ -218,7 +214,7 @@ function checkTarget(root, file) {
 function ensureDirectory(dir, undo) {
   const stat = inspect(dir)
   if (stat?.isDirectory()) return
-  if (stat) throw new Error('路径不是目录 ' + dir)
+  if (stat) throw new OutputPathError()
   ensureDirectory(path.dirname(dir), undo)
   mkdirSync(dir)
   undo.push(() => rmdirSync(dir))
@@ -268,8 +264,8 @@ function commitFiles(root, pending, snapshots) {
     for (const revert of undo.reverse()) {
       try {
         revert()
-      } catch (rollbackError) {
-        console.error('回滚失败', rollbackError.message)
+      } catch {
+        console.error('回滚失败，请检查输出目录')
       }
     }
     throw error
@@ -295,7 +291,7 @@ async function generate(o) {
     )
   console.log(keys(messages(o, 'zh'), o.locale).join(', '))
   if (o.dry) return
-  const root = canonicalOutput(o.out)
+  const root = o.out
   const config = await resolveConfig(import.meta.filename)
   const pending = new Map()
   const snapshots = new Map()
@@ -328,6 +324,6 @@ try {
   const o = options()
   if (o) await generate(o)
 } catch (error) {
-  console.error(error.message)
+  console.error(error.code ? '生成失败，请检查参数和输出目录' : error.message)
   process.exitCode = 1
 }

@@ -12,6 +12,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ESLint } from 'eslint'
@@ -35,6 +36,9 @@ const test = 'tests/unit/biz/purchase-order.test.ts'
 const locale = (lang: string) => 'src/locales/langs/' + lang + '.json'
 const files = [view, dialog, api, test, locale('zh'), locale('en')]
 const eslint = new ESLint()
+const layouts = ['crud', 'tree-table', 'master-detail', 'cockpit']
+const detailFields =
+  'code:string:编码:Code,units:number:数量:Units,status:status:状态:Status,day:date:日期:Date,remark:text:备注:Remark'
 const iconNames = new Set<string>()
 let root: string
 
@@ -158,13 +162,32 @@ describe('gen:module', () => {
     expect(read(out, api)).toBe('// v1')
   }, 30000)
 
-  it('resolves a macOS-style tmp alias even when the output tree does not yet exist', () => {
+  it('allows the real system temp directory even when the output tree does not exist', () => {
+    const base = mkdtempSync(
+      join(process.platform === 'darwin' ? '/tmp' : tmpdir(), 'module-test-')
+    )
+    try {
+      const out = join(base, 'new/v1')
+      generate(out)
+      for (const file of files) expect(existsSync(join(out, file))).toBe(true)
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects user-created aliases and parent traversal in the selected output directory', () => {
     const base = join(root, 'alias')
     const actual = join(base, 'private/tmp')
     mkdirSync(actual, { recursive: true })
     symlinkSync(actual, join(base, 'tmp'), 'dir')
-    generate(join(base, 'tmp/new/v1'))
-    for (const file of files) expect(existsSync(join(actual, 'new/v1', file))).toBe(true)
+    for (const path of [join(base, 'tmp'), join(base, 'tmp/new/v1'), base + '/tmp/../v1']) {
+      const run = spawnSync(process.execPath, args(path), { encoding: 'utf8' })
+      expect(run.status).toBe(1)
+      expect(run.stderr).toMatch(/Unsafe --out/)
+      expect(run.stderr).not.toContain(base)
+    }
+    expect(readdirSync(actual)).toEqual([])
+    expect(existsSync(join(base, 'v1'))).toBe(false)
   })
 
   it.each([
@@ -308,7 +331,44 @@ describe('gen:module', () => {
     const [result] = await eslint.lintText(code, { filePath: test })
     expect(result.messages).toEqual([])
   })
-  it.each(['crud', 'tree-table', 'master-detail', 'cockpit'])(
+  it('checks all generated pages, dialogs and APIs with the project vue-tsc settings', () => {
+    const out = join(root, 'types')
+    for (const layout of layouts) {
+      generate(
+        out,
+        '--name',
+        'sample-' + layout,
+        '--layout',
+        layout,
+        ...(layout === 'master-detail' ? ['--fields', detailFields] : [])
+      )
+    }
+    const config = resolve('tsconfig.json')
+    const {
+      compilerOptions: { paths }
+    } = JSON.parse(readFileSync(config, 'utf8'))
+    // Only generated modules shadow project imports. Keep the real composables,
+    // global declarations, Element Plus types and Pinia persistence augmentation.
+    const project = join(out, 'tsconfig.json')
+    writeFileSync(join(out, 'src/persist.d.ts'), "import 'pinia-plugin-persistedstate'\n")
+    writeFileSync(
+      project,
+      JSON.stringify({
+        extends: config,
+        compilerOptions: { paths: { ...paths, '@/*': [join(out, 'src/*'), ...paths['@/*']] } },
+        include: [resolve('src/**/*.d.ts'), 'src/**/*.ts', 'src/**/*.vue', 'tests/**/*.ts']
+      })
+    )
+    const compiler = createRequire(import.meta.url).resolve('vue-tsc/bin/vue-tsc.js')
+    const result = spawnSync(process.execPath, [compiler, '--noEmit', '--project', project], {
+      encoding: 'utf8',
+      timeout: 90000
+    })
+    expect(result.error).toBeUndefined()
+    expect(result.status, (result.stdout || result.stderr).slice(0, 1500)).toBe(0)
+  }, 120000)
+
+  it.each(layouts)(
     'generates a gate-passing %s module',
     async (layout) => {
       const out = join(root, layout)
@@ -323,11 +383,7 @@ describe('gen:module', () => {
         }
       }
       const options = ['--layout', layout]
-      if (custom)
-        options.push(
-          '--fields',
-          'code:string:编码:Code,units:number:数量:Units,status:status:状态:Status,day:date:日期:Date,remark:text:备注:Remark'
-        )
+      if (custom) options.push('--fields', detailFields)
       generate(out, ...options)
       const created = readdirSync(out, {
         recursive: true,
@@ -343,22 +399,43 @@ describe('gen:module', () => {
       expect(page).toContain('useCrud(')
       expect(page).toContain('<PurchaseOrderDialog')
       expect(page).toContain('<ArtSearchBar')
+      expect(page).toContain('<header class="page-heading">')
+      expect(page).toContain('role="status"')
+      expect(page).toContain(layout === 'cockpit' ? 'n(pagination.current)' : 'n(pagination.total)')
+      for (const token of [
+        '--art-section-gap',
+        '--art-radius-md',
+        '--art-card-border',
+        '--default-box-color'
+      ]) {
+        expect(page).toContain('var(' + token + ')')
+      }
+      expect(page).toContain('@media (width <= 480px)')
+      expect(page).toContain('#empty-actions')
+      expect(page).toContain('!error && !searched')
+      expect(page).toContain('@retry="refreshData"')
+      expect(page).toContain('@reset-filters="resetSearch"')
       expect(page).toContain('<ArtTableHeader')
       expect(page).toMatch(/<ArtTable\s/)
       expect(page.includes('<ElTree')).toBe(layout === 'tree-table')
       expect(page.includes('<ElDrawer')).toBe(custom)
       expect(page.includes('class="metrics"')).toBe(layout === 'cockpit')
       if (layout === 'tree-table') {
+        expect(page).toContain('aria-pressed')
+        expect(page).toContain('@click="loadCategories"')
         expect(page).toContain('filter-node-method')
         expect(page).toContain('categoryId: categoryId.value')
       }
       if (custom) {
+        expect(page).toContain('@click="loadDetail"')
+        expect(page).toContain('detail.items?.length ?? 0')
         expect(page).toContain('<ElDescriptions')
         expect(page).toContain('<ElTableColumn')
         expect(form).toContain('<ElInputNumber')
         expect(form).toContain('<ElDatePicker')
       }
       if (layout === 'cockpit') {
+        expect(page).toContain('repeat(2, minmax(0, 1fr))')
         expect(page).toContain('<ElSkeleton')
         expect(page.match(/pages\.biz\.purchaseOrder\.metrics\./g)).toHaveLength(4)
       }
@@ -375,6 +452,7 @@ describe('gen:module', () => {
         const [result] = await eslint.lintText(code, { filePath: file })
         expect(result.messages, file).toEqual([])
         if (!file.endsWith('.vue')) continue
+        expect(code).not.toMatch(/#[\da-f]{3,8}\b/i)
         expect(code).toContain('<style lang="scss" scoped>')
         const styles = await stylelint.lint({
           code,
@@ -410,6 +488,9 @@ describe('gen:module', () => {
       expect(zh.pages.biz.purchaseOrder.title).toBe('采购订单')
       expect(en.pages.biz.purchaseOrder.title).toBe('Purchase Order')
       for (const tree of [zh, en]) {
+        for (const [, key] of page.matchAll(/'pages\.biz\.purchaseOrder\.([\w.]+)'/g)) {
+          expect(tree.pages.biz.purchaseOrder).toHaveProperty(key)
+        }
         expect(Object.keys(tree.pages.biz.purchaseOrder.fields)).toEqual(
           custom
             ? ['code', 'units', 'status', 'day', 'remark']

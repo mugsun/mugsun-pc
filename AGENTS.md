@@ -4,9 +4,34 @@
 
 ## 仓库是什么
 
-PC 管理台（Vue 3 + Vite + Element Plus + TypeScript），当前版本 `1.0.0`，对接 mugsun-boot。包管理：`pnpm`（见根 `package.json` 的 `packageManager`）。
+PC 管理台（Vue 3 + Vite + Element Plus + TypeScript），对接 mugsun-boot。版本和 pnpm 版本分别见根 `package.json` 的 `version` 与 `packageManager`。
 
 本仓**没有** Flyway 或 Java 实体；后端约定见 mugsun-boot / mugsun-core 的 `AGENTS.md`。
+
+## AI 一键启动与页面交付工作流
+
+使用 Node ≥ 22.13 和仓库指定的 pnpm。首次运行先执行 `pnpm install`。在仓库根目录运行 `pnpm dev`，保持开发服务运行（默认 `http://127.0.0.1:3006`）。另开终端执行以下命令。
+
+```sh
+pnpm run gen:module --name purchase-order --domain system --title 采购订单 --en "Purchase Order" --layout crud --dry-run
+pnpm run gen:module --name purchase-order --domain system --title 采购订单 --en "Purchase Order" --layout crud
+pnpm run prepare:dts
+pnpm exec eslint --fix src/views/system/purchase-order src/api/purchase-order.ts tests/unit/system/purchase-order.test.ts
+pnpm exec stylelint --fix "src/views/system/purchase-order/**/*.vue"
+pnpm exec vitest run tests/unit/system/purchase-order.test.ts
+pnpm run check:wild-buttons
+```
+
+`--layout` 可选 `crud`、`tree-table`、`master-detail`、`cockpit`。生成器写入页面、弹窗、API、双语文案和单测。按项目模式接入路由、菜单、权限和接口，确认测试账号可访问目标页后再截图。
+
+```sh
+pnpm run verify:visual --route /system/purchase-order --dry-run
+pnpm run verify:visual --route /system/purchase-order --base-url http://127.0.0.1:3006 --out /tmp/visual-check --login
+```
+
+仅用中性测试数据。`--login` 在独立窗口等待手动登录（120 秒），公开页可去掉。路由写路径，脚本自动加 `#`。缺浏览器时执行 `pnpm exec playwright install chromium`。预演不写文件。输出用独立目录，避免 `..` 和符号链接。重复运行会替换同名文件。
+
+实跑检查中英文、明暗色与 1440×900、390×844 共 8 组。按 `report.json` 中的 `screenshot` 查看本次 PNG，`routeId` 用于比对路由，不记录原始地址。跳转、空白、横向溢出、控制台错误、未捕获异常或 HTTP 4xx/5xx 均会失败。按下方界面清单继续检查空提交、重试和键盘操作。
 
 ## 目录分层
 
