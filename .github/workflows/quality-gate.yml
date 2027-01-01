@@ -35,14 +35,12 @@ jobs:
         options: >-
           --health-cmd="pg_isready -U mugsun" --health-interval=10s --health-timeout=5s --health-retries=5
 
-
       redis:
         image: redis:7-alpine
         ports:
           - 6379:6379
         options: >-
           --health-cmd="redis-cli ping || exit 1" --health-interval=10s --health-timeout=5s --health-retries=5
-
 
     steps:
       - name: Checkout mugsun-pc
@@ -67,11 +65,11 @@ jobs:
           path: mugsun-core
           persist-credentials: false
 
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
           cache: maven
 
       - name: Set up pnpm
@@ -186,11 +184,11 @@ jobs:
           path: mugsun-core
           persist-credentials: false
 
-      - name: Set up JDK 21 (Maven cache for offline Trivy POM resolution)
+      - name: Set up JDK 25 (Maven cache for offline Trivy POM resolution)
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
           cache: maven
 
       - name: Warm local ~/.m2 (mugsun-core + mugsun-boot)
