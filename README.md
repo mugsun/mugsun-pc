@@ -103,8 +103,8 @@ pnpm dev
 
 ```bash
 # 直接拉取多架构预构建镜像（linux/amd64 · linux/arm64）
-docker pull ghcr.io/mugsun/mugsun-pc:1.1.0
-docker run -d -p 8088:8080 -e MUGSUN_API_UPSTREAM=http://<backend-host>:8080 ghcr.io/mugsun/mugsun-pc:1.1.0
+docker pull ghcr.io/mugsun/mugsun-pc:2.0.0
+docker run -d -p 8088:8080 -e MUGSUN_API_UPSTREAM=http://<backend-host>:8080 ghcr.io/mugsun/mugsun-pc:2.0.0
 
 # 或从源码本地构建
 docker build -t mugsun/pc:local .
@@ -206,13 +206,13 @@ VITE_ENABLE_AI = true
 
 | 仓库 | 版本 | 定位 |
 | --- | --- | --- |
-| [mugsun-boot](https://github.com/mugsun/mugsun-boot) | `v1.1.0` | Spring Boot 4 模块化后端（权限、多租户、工作流、埋点、GIS、AI，六库方言） |
-| **[mugsun-pc](https://github.com/mugsun/mugsun-pc)** | **`v1.1.0`** | **Vue 3.5 + Vite 7 + Element Plus 管理后台，动态菜单权限与亮暗双主题** |
-| [mugsun-core](https://github.com/mugsun/mugsun-core) | `v1.1.0` | Maven Central 公共基座（BOM + 零 Spring 工具包 + 17 个 Spring Boot 4 Starter） |
+| [mugsun-boot](https://github.com/mugsun/mugsun-boot) | `v2.0.0` | Spring Boot 4 + JDK 25 模块化后端（权限、多租户、工作流、埋点、GIS、AI，六库方言） |
+| **[mugsun-pc](https://github.com/mugsun/mugsun-pc)** | **`v2.0.0`** | **Vue 3.5 + Vite 7 + Element Plus 管理后台，动态菜单权限与亮暗双主题** |
+| [mugsun-core](https://github.com/mugsun/mugsun-core) | `v2.0.0` | Maven Central 公共基座（JDK 25 BOM + 零 Spring 工具包 + 17 个 Spring Boot 4 Starter） |
 | [mugsun-track](https://github.com/mugsun/mugsun-track) | `v1.0.0` | 自托管浏览器埋点 SDK（`@mugsun/track-web`，行为、Web Vitals、错误与会话回放） |
-| [mugsun-uniappx-ui](https://github.com/mugsun/mugsun-uniappx-ui) | `v1.1.1` | 原生 uni-app x 蒸汽模式五端 UI 组件库（151 个组件 + 9 套场景模板） |
-| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | `v1.1.0` | 双语文档站 [mugsun.com](https://mugsun.com/) 与 `llms.txt` 源码 |
-| [mugsun-skills](https://github.com/mugsun/mugsun-skills) | `v1.1.0` | 13 套 Agent Skills 工程化协作技能包（规划、设计、多库迁移、蒸汽 UI、TDD、巡检与审查） |
+| [mugsun-uniappx-ui](https://github.com/mugsun/mugsun-uniappx-ui) | `v1.1.4` | 原生 uni-app x 蒸汽模式五端 UI 组件库（151 个组件 + 9 套场景模板） |
+| [mugsun-docs](https://github.com/mugsun/mugsun-docs) | `v2.0.0` | 双语文档站 [mugsun.com](https://mugsun.com/) 与 `llms.txt` 源码 |
+| [mugsun-skills](https://github.com/mugsun/mugsun-skills) | `v2.0.0` | 19 套 Agent Skills + 统一 MCP 与实时钩子（规划、设计、多库迁移、蒸汽 UI、TDD、巡检与审查） |
 
 > ⭐ **100% MIT 开源，无加密包、无商业墙。** 如果这个项目帮你的团队省下了搭建与踩坑时间，欢迎点亮右上角的 **Star**，或在 [Issues](https://github.com/mugsun/mugsun-pc/issues) 提出建议与需求。
 
