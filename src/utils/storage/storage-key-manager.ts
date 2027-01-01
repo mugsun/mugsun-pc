@@ -28,7 +28,30 @@
  *
  * @module utils/storage/storage-key-manager
  */
-import { StorageConfig } from '@/utils/storage'
+import { StorageConfig } from './storage-config'
+
+/** 旧版本可迁移设备偏好，但不得经 StorageKeyManager 迁回旧账户数据。 */
+function cleanLegacyAccountStorage() {
+  try {
+    localStorage.removeItem(StorageConfig.LAST_USER_ID_KEY)
+    for (const key of Object.keys(localStorage)) {
+      const id = StorageConfig.extractStoreIdFromKey(key) ?? key
+      if (['worktab', 'user-session', 'account', 'searchHistory', 'user.info'].includes(id)) {
+        localStorage.removeItem(key)
+      } else if (id === 'user') {
+        try {
+          const { language } = JSON.parse(localStorage.getItem(key) || '{}')
+          if (typeof language === 'string') localStorage.setItem(key, JSON.stringify({ language }))
+          else localStorage.removeItem(key)
+        } catch {
+          localStorage.removeItem(key)
+        }
+      }
+    }
+  } catch {
+    // 即使清理失败，持久化插件也只从共享存储选取 language。
+  }
+}
 
 /**
  * 存储键名管理器
@@ -79,6 +102,9 @@ export class StorageKeyManager {
    */
   getStorageKey(storeId: string): string {
     const currentKey = this.getCurrentVersionKey(storeId)
+    // i18n 初始化可能早于 Pinia。迁移前先剔除旧版本的账户字段。
+    if (storeId === 'user') cleanLegacyAccountStorage()
+    if (['user-session', 'account', 'worktab'].includes(storeId)) return currentKey
 
     // 优先使用当前版本的数据
     if (this.hasCurrentVersionData(currentKey)) {

@@ -52,6 +52,7 @@ interface WindowWithDirtyForm extends Window {
 
 const DEFAULT_INTERVAL_MS = 10 * 60 * 1000
 const DEFAULT_VISIBILITY_THROTTLE_MS = 60 * 1000
+const CHECK_TIMEOUT_MS = 8_000
 
 /** 翻译辅助：词条未合并到语言包时回退到默认文案，避免单测或运行期显示裸 key */
 function translate(key: string, fallback: string): string {
@@ -134,16 +135,17 @@ interface VersionCheckerState {
   baseline: string | null
   notifiedVersion: string | null
   lastCheckAt: number
-  inFlight: boolean
+  inFlight: { controller: AbortController; timeout: ReturnType<typeof setTimeout> } | null
 }
 
+let currentGeneration = 0
 const state: VersionCheckerState = {
   timer: null,
   visibilityListener: null,
   baseline: null,
   notifiedVersion: null,
   lastCheckAt: 0,
-  inFlight: false
+  inFlight: null
 }
 
 /**
@@ -167,16 +169,32 @@ export async function checkAppVersion(
   const nowFn = options.now ?? (() => Date.now())
   const timestamp = nowFn()
   state.lastCheckAt = timestamp
-  state.inFlight = true
+  const generation = currentGeneration
+  const controller = new AbortController()
+  const { signal } = controller
+  const timeout = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS)
+  state.inFlight = { controller, timeout }
+  const ownsRequest = () =>
+    generation === currentGeneration && state.inFlight?.controller === controller
+  // 注入的 fetch 或响应体读取即使忽略 signal，也不能一直占用轮询锁。
+  let onAbort!: () => void
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
 
   try {
-    const response = await fetchImpl(buildVersionUrl(baseUrl, timestamp), {
-      cache: 'no-store'
-    })
-    if (!response.ok) {
+    const response = await Promise.race([
+      fetchImpl(buildVersionUrl(baseUrl, timestamp), { cache: 'no-store', signal }),
+      aborted
+    ])
+    if (!ownsRequest() || signal.aborted || !response.ok) {
       return { status: 'error', baseline: state.baseline, current: null }
     }
-    const data = (await response.json()) as VersionInfo
+    const data = (await Promise.race([response.json(), aborted])) as VersionInfo
+    if (!ownsRequest() || signal.aborted) {
+      return { status: 'error', baseline: state.baseline, current: null }
+    }
     const current = computeVersionFingerprint(data)
     if (!current) {
       return { status: 'error', baseline: state.baseline, current: null }
@@ -190,6 +208,7 @@ export async function checkAppVersion(
     }
 
     const dirtyForm = readDirtyFormFlag(options.hasDirtyForm)
+    if (!ownsRequest()) return { status: 'error', baseline: state.baseline, current: null }
     if (state.notifiedVersion !== current) {
       state.notifiedVersion = current
       if (options.onUpdate) {
@@ -207,7 +226,9 @@ export async function checkAppVersion(
   } catch {
     return { status: 'error', baseline: state.baseline, current: null }
   } finally {
-    state.inFlight = false
+    signal.removeEventListener('abort', onAbort)
+    clearTimeout(timeout)
+    if (ownsRequest()) state.inFlight = null
   }
 }
 
@@ -215,6 +236,9 @@ export async function checkAppVersion(
  * 停止版本检测并释放定时器与事件监听（同时重置基线状态）
  */
 export function stopVersionCheck(): void {
+  currentGeneration++
+  const active = state.inFlight
+  state.inFlight = null
   if (state.timer !== null) {
     clearInterval(state.timer)
     state.timer = null
@@ -226,7 +250,10 @@ export function stopVersionCheck(): void {
   state.baseline = null
   state.notifiedVersion = null
   state.lastCheckAt = 0
-  state.inFlight = false
+  if (active) {
+    clearTimeout(active.timeout)
+    active.controller.abort()
+  }
 }
 
 /**
@@ -234,28 +261,30 @@ export function stopVersionCheck(): void {
  */
 export function startVersionCheck(options: VersionCheckOptions = {}): () => void {
   stopVersionCheck()
+  const generation = currentGeneration
 
   const intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS
   const visibilityThrottleMs = options.visibilityThrottleMs ?? DEFAULT_VISIBILITY_THROTTLE_MS
   const nowFn = options.now ?? (() => Date.now())
 
-  if (options.immediate !== false) {
-    void checkAppVersion(options)
-  }
-
   state.timer = setInterval(() => {
-    void checkAppVersion(options)
+    if (generation === currentGeneration) void checkAppVersion(options)
   }, intervalMs)
 
   if (typeof document !== 'undefined') {
     const onVisibilityChange = (): void => {
-      if (document.visibilityState !== 'visible') return
-      if (state.lastCheckAt > 0 && nowFn() - state.lastCheckAt < visibilityThrottleMs) return
+      if (generation !== currentGeneration || document.visibilityState !== 'visible') return
+      const now = nowFn()
+      if (now < state.lastCheckAt) state.lastCheckAt = 0
+      if (state.lastCheckAt > 0 && now - state.lastCheckAt < visibilityThrottleMs) return
       void checkAppVersion(options)
     }
     state.visibilityListener = onVisibilityChange
     document.addEventListener('visibilitychange', onVisibilityChange)
   }
 
-  return stopVersionCheck
+  if (options.immediate !== false) void checkAppVersion(options)
+  return () => {
+    if (generation === currentGeneration) stopVersionCheck()
+  }
 }

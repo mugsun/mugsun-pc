@@ -88,3 +88,33 @@ export const staticRoutes: AppRouteRecordRaw[] = [
     ]
   }
 ]
+
+/**
+ * 检查路由是否为静态路由
+ */
+export function isStaticRoute(path: string): boolean {
+  const checkRoute = (routes: typeof staticRoutes, targetPath: string): boolean => {
+    return routes.some((route) => {
+      // 404 catch-all 路由不应视为可匿名访问的静态页，
+      // 否则未登录时手动输入任意地址会直接落到 404，无法跳转登录页。
+      if (route.name === 'Exception404') {
+        return false
+      }
+
+      // 处理动态路由参数匹配
+      const routePath = route.path
+      const pattern = routePath.replace(/:[^/]+/g, '[^/]+').replace(/\*/g, '.*')
+      const regex = new RegExp(`^${pattern}$`)
+
+      if (regex.test(targetPath)) {
+        return true
+      }
+      if (route.children && route.children.length > 0) {
+        return checkRoute(route.children, targetPath)
+      }
+      return false
+    })
+  }
+
+  return checkRoute(staticRoutes, path)
+}

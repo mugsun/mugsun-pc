@@ -30,9 +30,7 @@
  * - 首页自动保留
  *
  * ## 持久化
- * - 使用 localStorage 存储
- * - 存储键：sys-v{version}-worktab
- * - 刷新页面保持标签状态
+ * - 随当前账户快照写入 sessionStorage，身份确认后由用户 Store 恢复
  *
  * @module store/modules/worktab
  */
@@ -47,7 +45,7 @@ import { ElMessageBox } from 'element-plus'
 import { $t } from '@/locales'
 import { formatMenuTitle } from '@/utils/router'
 
-interface WorktabState {
+export interface WorktabState {
   current: Partial<WorkTab>
   opened: WorkTab[]
   keepAliveExclude: string[]
@@ -90,7 +88,7 @@ export const useWorktabStore = defineStore(
       return !tab.fixedTab
     }
 
-    // beforeEach 也会调用 openTab。页签导航期间暂存目标，避免后续守卫取消时提前改动缓存。
+    // afterEach 也会调用 openTab。页签导航期间暂存目标，避免后续守卫取消时提前改动缓存。
     let pendingNavigation: { path: string; tab?: WorkTab } | undefined
     let operation: symbol | undefined
 
@@ -366,21 +364,18 @@ export const useWorktabStore = defineStore(
      */
     const validateWorktabs = (routerInstance: Router): void => {
       try {
-        // 动态路由校验：优先使用路由 name 判断有效性；否则用 resolve 匹配参数化路径
+        // 名称可能仍然存在，但原路径已被移除或已落入通配符路由。
         const isTabRouteValid = (tab: Partial<WorkTab>): boolean => {
           try {
-            if (tab.name) {
-              const routes = routerInstance.getRoutes()
-              if (routes.some((r) => r.name === tab.name)) return true
-            }
-            if (tab.path) {
-              const resolved = routerInstance.resolve({
-                path: tab.path,
-                query: (tab.query as LocationQueryRaw) || undefined
-              })
-              return resolved.matched.length > 0
-            }
-            return false
+            if (!tab.path || tab.name === 'Exception404') return false
+            const resolved = routerInstance.resolve({
+              path: tab.path,
+              query: (tab.query as LocationQueryRaw) || undefined
+            })
+            if (resolved.matched.length === 0) return false
+            return !resolved.matched.some(
+              (record) => record.name === 'Exception404' || record.path.includes('(.*)')
+            )
           } catch {
             return false
           }
@@ -493,10 +488,5 @@ export const useWorktabStore = defineStore(
       resetTabTitle
     }
   },
-  {
-    persist: {
-      key: 'worktab',
-      storage: localStorage
-    }
-  }
+  { persist: false }
 )

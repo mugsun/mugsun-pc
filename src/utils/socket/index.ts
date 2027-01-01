@@ -26,7 +26,7 @@
  *
  * @module utils/socket
  */
-import { readonly, ref, watch } from 'vue'
+import { computed, readonly, ref, watch } from 'vue'
 import { useIntervalFn, useWebSocket } from '@vueuse/core'
 import { ElNotification } from 'element-plus'
 import { router } from '@/router'
@@ -34,7 +34,7 @@ import { useUserStore } from '@/store/modules/user'
 import { useMessageStore } from '@/store/modules/message'
 import api from '@/utils/http'
 import { $t } from '@/locales'
-import { onSessionChange } from '@/utils/sessionEpoch'
+import { getCurrentSessionScope, type SessionScope } from '@/utils/sessionScope'
 
 /** 服务端推送消息体（文本帧 JSON） */
 interface PushContent {
@@ -50,6 +50,8 @@ interface PushMessage {
 }
 
 type MessageSocket = ReturnType<typeof useWebSocket>
+type ConnectionState =
+  'idle' | 'connecting' | 'connected' | 'backoff' | 'exhausted' | 'offline' | 'disposed'
 
 // 心跳间隔（毫秒）
 const HEARTBEAT_INTERVAL = 30 * 1000
@@ -64,58 +66,70 @@ const RECONNECT_MAX_DELAY = 30 * 1000
 
 // 连接实例（懒创建，确保 Pinia 已激活）
 let socket: MessageSocket | null = null
-// 主动断开标记：主动断开后不再自动重连
-let manualClosed = false
+let owner: SessionScope | undefined
+let releaseOwner: (() => void) | undefined
 // 当前重连次数
 let retriedCount = 0
 // 重连定时器
 let retryTimer: ReturnType<typeof setTimeout> | null = null
-// 令牌监听注册标记
-let tokenWatchRegistered = false
+let retryAt = 0
+let offlineEvent = false
+let ticketRequest: AbortController | undefined
 // 网络/可见性生命周期监听注册标记
 let lifecycleListenersRegistered = false
 
 // 连接状态（内部可写）
-const connected = ref(false)
+const state = ref<ConnectionState>('idle')
 
 /** 消息推送连接状态（只读，供排查） */
-export const wsConnected = readonly(connected)
+export const wsConnectionState = readonly(state)
+export const wsConnected = computed(() => state.value === 'connected')
 
 /** 当前一次性 WS 票据（建连握手瞬间服务端消费，失败/重连时重新换取，不长期持有） */
 const pendingTicket = ref('')
-// 主动断开（含直接换号）即废弃整代连接，旧回调不能读写下一代的票据、锁和重连状态。
-let generation = 0
-let opening = false
+
+const isOffline = () =>
+  offlineEvent || (typeof navigator !== 'undefined' && navigator.onLine === false)
+
+function suspendOffline(): void {
+  clearRetryTimer()
+  state.value = 'offline'
+  ticketRequest?.abort()
+  ticketRequest = undefined
+  pendingTicket.value = ''
+  const previous = socket
+  socket = null
+  previous?.close()
+}
 
 /** 首次连接和重连共用，每次握手先取一张一次性票据。 */
 const openSocketWithTicket = async (): Promise<void> => {
   const userStore = useUserStore()
-  const current = socket
-  if (
-    !current ||
-    manualClosed ||
-    opening ||
-    !userStore.accessToken ||
-    userStore.getUserInfo?.needChangePassword ||
-    current.status.value === 'OPEN' ||
-    current.status.value === 'CONNECTING'
-  )
-    return
+  const scope = owner
+  if (!scope?.isCurrent() || state.value === 'connecting' || state.value === 'connected') return
+  if (isOffline()) return suspendOffline()
+  if (!userStore.accessToken || userStore.getUserInfo?.needChangePassword) {
+    return disconnectMessageSocket()
+  }
 
-  const owner = generation
-  opening = true
+  state.value = 'connecting'
+  const request = new AbortController()
+  ticketRequest = request
+  const isCurrent = () => scope.isCurrent() && ticketRequest === request
   try {
+    const current = (socket ??= createSocket(scope))
     const data = await api.post<{ ticket?: string }>({
       url: '/api/auth/ws-ticket',
       data: {},
-      showErrorMessage: false
+      showErrorMessage: false,
+      // 换票属于会话，导航不应中止它。离线及手动断开仍会同步取消。
+      skipCancel: true,
+      signal: request.signal
     })
-    if (
-      owner !== generation ||
-      !userStore.accessToken ||
-      userStore.getUserInfo?.needChangePassword
-    ) {
-      return
+    if (!isCurrent()) return
+    if (isOffline()) return suspendOffline()
+    if (!userStore.accessToken || userStore.getUserInfo?.needChangePassword) {
+      return disconnectMessageSocket()
     }
     if (!data?.ticket) {
       scheduleReconnect()
@@ -124,9 +138,9 @@ const openSocketWithTicket = async (): Promise<void> => {
     pendingTicket.value = data.ticket
     current.open()
   } catch {
-    if (owner === generation) scheduleReconnect()
+    if (isCurrent()) scheduleReconnect()
   } finally {
-    if (owner === generation) opening = false
+    if (ticketRequest === request) ticketRequest = undefined
   }
 }
 
@@ -221,7 +235,7 @@ const dispatchMessage = (event: MessageEvent): void => {
  * 清除重连定时器
  */
 const clearRetryTimer = (): void => {
-  if (retryTimer) {
+  if (retryTimer !== null) {
     clearTimeout(retryTimer)
     retryTimer = null
   }
@@ -244,56 +258,49 @@ export const computeReconnectDelay = (attempt: number, rand: number = Math.rando
 const isDocumentHidden = (): boolean =>
   typeof document !== 'undefined' && document.visibilityState === 'hidden'
 
-/**
- * 安排重连：指数退避 + 随机抖动，最多重试 MAX_RECONNECT_RETRIES 次
- * 主动断开、已登出（无令牌）或页面处于隐藏态时不再调度无效重试
- */
-const scheduleReconnect = (): void => {
-  if (manualClosed || !socket) return
-  if (!useUserStore().accessToken || useUserStore().getUserInfo?.needChangePassword) return
-  if (isDocumentHidden()) {
-    clearRetryTimer()
+/** 隐藏标签页只暂停计时器，保留原截止时间与预算。 */
+const armRetry = (): void => {
+  const scope = owner
+  if (!scope?.isCurrent() || state.value !== 'backoff' || retryTimer !== null) return
+  if (isOffline()) return suspendOffline()
+  if (isDocumentHidden()) return
+  const remaining = retryAt - Date.now()
+  if (remaining <= 0) {
+    void openSocketWithTicket()
     return
   }
+  retryTimer = setTimeout(() => {
+    if (!scope.isCurrent() || state.value !== 'backoff') return
+    retryTimer = null
+    if (!isDocumentHidden()) void openSocketWithTicket()
+  }, remaining)
+}
+
+const scheduleReconnect = (): void => {
+  if (!owner?.isCurrent() || (state.value !== 'connecting' && state.value !== 'connected')) return
+  if (isOffline()) return suspendOffline()
+  if (!useUserStore().accessToken || useUserStore().getUserInfo?.needChangePassword) {
+    return disconnectMessageSocket()
+  }
   if (retriedCount >= MAX_RECONNECT_RETRIES) {
+    state.value = 'exhausted'
     console.warn(`[Socket] 消息推送连接重试 ${MAX_RECONNECT_RETRIES} 次后仍失败，停止重连`)
     return
   }
   retriedCount += 1
-  const delay = computeReconnectDelay(retriedCount)
-  clearRetryTimer()
-  retryTimer = setTimeout(() => {
-    retryTimer = null
-    if (manualClosed || !useUserStore().accessToken || isDocumentHidden()) return
-    // 重连前重新换票（旧票用后即焚不可复用）；取票失败继续退避
-    void openSocketWithTicket()
-  }, delay)
+  state.value = 'backoff'
+  retryAt = Date.now() + computeReconnectDelay(retriedCount)
+  armRetry()
 }
 
-/**
- * 断网恢复或切回前台时自愈重连：
- * 即使此前已耗尽 MAX_RECONNECT_RETRIES，只要仍处于应连状态且未 OPEN/CONNECTING，立即重置重试计数并建连。
- */
-const resumeConnectionIfNeeded = (): void => {
-  const userStore = useUserStore()
-  if (
-    manualClosed ||
-    !socket ||
-    !userStore.accessToken ||
-    userStore.getUserInfo?.needChangePassword
-  ) {
-    return
-  }
-  if (socket.status.value === 'OPEN' || socket.status.value === 'CONNECTING' || opening) {
-    return
-  }
-  retriedCount = 0
-  clearRetryTimer()
-  void openSocketWithTicket()
+const handleOffline = (): void => {
+  offlineEvent = true
+  suspendOffline()
 }
 
 const handleOnline = (): void => {
-  resumeConnectionIfNeeded()
+  offlineEvent = false
+  if (owner?.isCurrent()) connectMessageSocket()
 }
 
 const handleVisibilityChange = (): void => {
@@ -301,13 +308,14 @@ const handleVisibilityChange = (): void => {
     clearRetryTimer()
     return
   }
-  resumeConnectionIfNeeded()
+  armRetry()
 }
 
 const registerLifecycleListeners = (): void => {
   if (lifecycleListenersRegistered) return
   if (typeof window === 'undefined' || typeof document === 'undefined') return
   window.addEventListener('online', handleOnline)
+  window.addEventListener('offline', handleOffline)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   lifecycleListenersRegistered = true
 }
@@ -316,6 +324,7 @@ const unregisterLifecycleListeners = (): void => {
   if (!lifecycleListenersRegistered) return
   if (typeof window !== 'undefined') {
     window.removeEventListener('online', handleOnline)
+    window.removeEventListener('offline', handleOffline)
   }
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -327,8 +336,9 @@ const unregisterLifecycleListeners = (): void => {
  * 创建连接实例
  * 每个实例只处理所属连接的事件，换号后迟到的 close 和强制下线均无效。
  */
-const createSocket = (): MessageSocket => {
-  const owner = generation
+const createSocket = (scope: SessionScope): MessageSocket => {
+  // 同一会话也可手动断开再连接，因此还需核对连接实例。
+  const isCurrent = () => scope.isCurrent() && socket === instance
   // 兼容使用 interval 的 VueUse 版本和使用 scheduler 的版本。
   const heartbeat = {
     message: 'ping',
@@ -337,7 +347,7 @@ const createSocket = (): MessageSocket => {
     scheduler: (cb: () => void) => useIntervalFn(cb, HEARTBEAT_INTERVAL, { immediate: false }),
     pongTimeout: HEARTBEAT_PONG_TIMEOUT
   }
-  return useWebSocket(() => buildSocketUrl(), {
+  const instance: MessageSocket = useWebSocket(() => buildSocketUrl(), {
     // 不立即连接，由 connectMessageSocket 触发
     immediate: false,
     // 令牌变化不自动重连，统一由重连策略与令牌监听管理
@@ -345,60 +355,66 @@ const createSocket = (): MessageSocket => {
     // 心跳：客户端定时发送 ping，服务端回复 pong，超时未回视为断线
     heartbeat,
     onConnected: () => {
-      if (owner !== generation) return
-      connected.value = true
+      if (!isCurrent() || state.value !== 'connecting') return
+      if (isOffline()) return suspendOffline()
+      state.value = 'connected'
       retriedCount = 0
     },
     onDisconnected: () => {
-      if (owner !== generation) return
-      connected.value = false
+      if (!isCurrent()) return
       scheduleReconnect()
     },
     onError: (_ws, event) => {
-      if (owner !== generation) return
+      if (!isCurrent()) return
       console.error('[Socket] 消息推送连接异常:', event)
     },
     onMessage: (_ws, event) => {
-      if (owner === generation) dispatchMessage(event)
+      if (isCurrent() && state.value === 'connected') dispatchMessage(event)
     }
   })
+  return instance
 }
 
-/**
- * 注册令牌监听：登出清空令牌后自动断开连接
- * 避免在登出入口显式调用本模块，保持单向依赖
- */
-const registerTokenWatch = (): void => {
-  if (tokenWatchRegistered) return
-  tokenWatchRegistered = true
-  const userStore = useUserStore()
-  watch(
-    () => userStore.accessToken,
-    (token) => {
-      if (!token) disconnectMessageSocket()
-    }
-  )
+/** 路由仅可初始化连接，不能解除离线、退避或重试耗尽状态。 */
+export const ensureMessageSocket = (): void => {
+  if (state.value === 'idle' || state.value === 'disposed') connectMessageSocket()
 }
 
-/**
- * 建立消息推送连接（幂等）
- * 已连接或连接中时直接返回；无访问令牌时不连接
- */
+/** 显式连接、网络恢复或刷新凭据可以重新开始一轮重试。 */
 export const connectMessageSocket = (): void => {
+  if (state.value === 'connected' || state.value === 'connecting') return
   const userStore = useUserStore()
-  if (!userStore.accessToken || userStore.getUserInfo?.needChangePassword) return
-  registerTokenWatch()
-  registerLifecycleListeners()
-  manualClosed = false
-  if (!socket) {
-    socket = createSocket()
-  }
-  // 已连接或连接中，幂等返回
-  if (socket.status.value === 'OPEN' || socket.status.value === 'CONNECTING' || opening) {
+  if (!userStore.accessToken || userStore.getUserInfo?.needChangePassword) {
+    // 离线期间可能已登出或进入强制改密，不能让 offline 阻塞下次合法导航。
+    if (owner) disconnectMessageSocket()
     return
   }
+  const scope = getCurrentSessionScope()
+  if (owner && !owner.isCurrent()) disconnectMessageSocket()
+  if (!owner) {
+    owner = scope
+    registerLifecycleListeners()
+    const stop = watch(
+      () => userStore.accessToken,
+      (token) => {
+        if (!scope.isCurrent()) return
+        if (!token) return disconnectMessageSocket()
+        // 401 刷新也可能发生在换票途中，保留在途请求并重置后续失败的预算。
+        retriedCount = 0
+        if (state.value === 'backoff' || state.value === 'exhausted') connectMessageSocket()
+      }
+    )
+    const unregister = scope.registerDisposer(() => {
+      if (owner === scope) disconnectMessageSocket()
+    })
+    releaseOwner = () => {
+      unregister()
+      stop()
+    }
+  }
+  if (isOffline()) return suspendOffline()
+  retriedCount = 0
   clearRetryTimer()
-  // 先换票再建连；取票失败（会话失效中）交退避重连兜底
   void openSocketWithTicket()
 }
 
@@ -407,10 +423,13 @@ export const connectMessageSocket = (): void => {
  * 主动断开后不再自动重连
  */
 export const disconnectMessageSocket = (): void => {
-  generation++
-  manualClosed = true
-  connected.value = false
-  opening = false
+  releaseOwner?.()
+  releaseOwner = undefined
+  owner = undefined
+  state.value = 'disposed'
+  offlineEvent = false
+  ticketRequest?.abort()
+  ticketRequest = undefined
   pendingTicket.value = ''
   retriedCount = 0
   clearRetryTimer()
@@ -420,5 +439,5 @@ export const disconnectMessageSocket = (): void => {
   previous?.close()
 }
 
-// 同一会话的令牌轮换不会触发，旧实例先失效，再由新身份导航完成后重建。
-onSessionChange(disconnectMessageSocket)
+// HMR 也要停止令牌监听、注销会话清理并撤销在线事件和退避计时器。
+if (import.meta.hot) import.meta.hot.dispose(disconnectMessageSocket)

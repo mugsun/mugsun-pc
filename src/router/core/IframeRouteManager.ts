@@ -21,6 +21,17 @@ export class IframeRouteManager {
     return IframeRouteManager.instance
   }
 
+  /** 转换路由时就会添加 iframe，安装失败时须同时恢复内存与已保存的快照。 */
+  checkpoint(): () => void {
+    const routes = [...this.iframeRoutes]
+    const saved = sessionStorage.getItem('iframeRoutes')
+    return () => {
+      this.iframeRoutes = routes
+      if (saved === null) sessionStorage.removeItem('iframeRoutes')
+      else sessionStorage.setItem('iframeRoutes', saved)
+    }
+  }
+
   /**
    * 添加 iframe 路由
    */

@@ -16,6 +16,7 @@ import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
 import en from '@/locales/langs/en.json'
 import zh from '@/locales/langs/zh.json'
 import FormDesigner from '@/views/system/form-designer/index.vue'
+import { transitionSessionScope } from '@/utils/sessionScope'
 import { validateFormSchema } from '@/views/system/form-designer/composables/useFormSchemaValidation'
 import {
   clearFormDraft,
@@ -47,11 +48,14 @@ import {
   validateOnlineQuery
 } from '@/views/system/online-form/composables/useOnlineFormHelpers'
 
+const owner = { tenantId: null, userId: '1' }
+const draftUser = { verifiedOwner: owner }
+vi.mock('@/store/modules/user', () => ({ useUserStore: () => draftUser }))
 const identity = { formId: 'f1', formKey: 'k1' }
 const baseline = { schema: '[]', option: '{}' }
 const field = { type: 'input', field: 'k1', title: 't1' }
 const draft = { ...identity, schema: JSON.stringify([field]), option: '{}', savedAt: 1 }
-const storageKey = 'mugsun:form-designer:draft:v1:f1'
+const storageKey = 'mugsun:form-designer:draft:v2:[null,"1","f1","k1"]'
 const task = { instanceId: 'i1', taskId: 't1' }
 const visits = [
   { nodeName: 'n1', nodeCode: 'k1', approver: 'u1', flowStatus: 2, createTime: 1000 },
@@ -158,7 +162,7 @@ describe('form rules and drafts', () => {
     localStorage.setItem(storageKey, '{')
     expect(readFormDraft(identity)).toBeNull()
     expect(localStorage.getItem(storageKey)).toBeNull()
-    localStorage.setItem(storageKey, JSON.stringify({ ...draft, schema: '{}' }))
+    localStorage.setItem(storageKey, JSON.stringify({ owner, draft: { ...draft, schema: '{}' } }))
     expect(readFormDraft(identity)).toBeNull()
     expect(localStorage.getItem(storageKey)).toBeNull()
     vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
@@ -661,6 +665,41 @@ describe('designer session', () => {
     await leave()
     vi.advanceTimersByTime(4100)
     expect(readFormDraft(identity)).toBeNull()
+  })
+  it('isolates an open designer and a late save from another owner of the same form', async () => {
+    const { vm } = mount<Designer>(FormDesigner)
+    const request = deferred<void>()
+    try {
+      await vm.openDesigner(target)
+      schema = draft.schema
+      api.fetchSubmitForm.mockReturnValueOnce(request.promise)
+      const saving = vm.saveDesign()
+      await flush()
+      expect(api.fetchSubmitForm).toHaveBeenCalledOnce()
+      const submitted = readFormDraft(identity)!
+      transitionSessionScope({ reason: 's1' })
+      expect(vm.designerVisible).toBe(false)
+      draftUser.verifiedOwner = { tenantId: null, userId: '2' }
+      transitionSessionScope({ reason: 's2' })
+      schema = baseline.schema
+      await vm.openDesigner(target)
+      expect(vm.pendingDraft).toBeNull()
+      expect(readFormDraft(identity)).toBeNull()
+      // Even a byte-identical draft with the same timestamp belongs to the second owner.
+      expect(writeFormDraft(submitted, baseline)).toBe(true)
+      request.resolve()
+      await saving
+      expect(readFormDraft(identity)).toEqual(submitted)
+      expect(vm.designerVisible).toBe(true)
+      clearFormDraft(identity)
+      draftUser.verifiedOwner = owner
+      transitionSessionScope({ reason: 's1' })
+      await vm.openDesigner(target)
+      expect(vm.pendingDraft).toEqual(submitted)
+    } finally {
+      request.resolve()
+      draftUser.verifiedOwner = owner
+    }
   })
   it('cleans up a late success only if no newer draft was saved after closing', async () => {
     const { vm } = mount<Designer>(FormDesigner)

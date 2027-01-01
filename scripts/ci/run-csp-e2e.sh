@@ -35,7 +35,14 @@ die() { echo "run-csp-e2e: $*" >&2; exit 1; }
 [[ -f "$BOOT_REPO/scripts/gen-keys.sh" ]] || die "找不到 $BOOT_REPO/scripts/gen-keys.sh"
 [[ -f docker/compose.pc.yml && -f docker/compose.csp-e2e.yml ]] || die "缺少 compose 文件"
 
-export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-mugsun-csp-e2e}"
+# 每次运行都使用独立项目名，避免继承调用方的通用 COMPOSE_PROJECT_NAME。
+if [[ -n "${CSP_E2E_PROJECT_NAME:-}" ]]; then
+  [[ "$CSP_E2E_PROJECT_NAME" =~ ^mugsun-csp-e2e-[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || \
+    die "CSP_E2E_PROJECT_NAME 必须以 mugsun-csp-e2e- 开头且只含字母数字、下划线或短横线"
+else
+  CSP_E2E_PROJECT_NAME="mugsun-csp-e2e-$$-${RANDOM}"
+fi
+unset COMPOSE_PROJECT_NAME || true
 export MUGSUN_PC_PORT="${MUGSUN_PC_PORT:-3094}"
 # 与 Playwright baseURL / WS Origin 一致用 127.0.0.1（demo 模式按 front-url 放行）
 export MUGSUN_FRONT_URL="${MUGSUN_FRONT_URL:-http://127.0.0.1:${MUGSUN_PC_PORT}}"
@@ -46,17 +53,16 @@ export MUGSUN_CSP_REPORT_URI="${MUGSUN_CSP_REPORT_URI:-/api/csp-report}"
 export MUGSUN_DEMO_CSP_PER_IP_PER_MINUTE="${MUGSUN_DEMO_CSP_PER_IP_PER_MINUTE:-30}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-900}"
 ENV_FILE=docker/.env.csp-e2e
-DC=(docker compose -f docker/compose.pc.yml -f docker/compose.csp-e2e.yml --env-file "$ENV_FILE")
+DC=(docker compose -p "$CSP_E2E_PROJECT_NAME" -f docker/compose.pc.yml -f docker/compose.csp-e2e.yml --env-file "$ENV_FILE")
 
 cleanup() {
   if [[ "${KEEP:-0}" == 1 ]]; then
-    echo ">> KEEP=1：保留 ${COMPOSE_PROJECT_NAME} 栈"
+    echo ">> KEEP=1：保留 ${CSP_E2E_PROJECT_NAME} 栈"
     return 0
   fi
-  echo ">> 清理 ${COMPOSE_PROJECT_NAME}"
+  echo ">> 清理 ${CSP_E2E_PROJECT_NAME}"
   "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 }
-trap cleanup EXIT
 
 # ---- 生成一次性密钥（不入库；字母数字口令，Redis 可拼进 URI）----
 need_env() {
@@ -108,8 +114,8 @@ set +a
 export E2E_ADMIN_PASSWORD
 [[ -n "$E2E_ADMIN_PASSWORD" ]] || die "E2E_ADMIN_PASSWORD / MUGSUN_INIT_PASSWORD 为空"
 
-echo ">> 起栈（项目 ${COMPOSE_PROJECT_NAME}，端口 ${MUGSUN_PC_PORT}，CSP enforce + demo 收集端）"
-"${DC[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+echo ">> 起栈（项目 ${CSP_E2E_PROJECT_NAME}，端口 ${MUGSUN_PC_PORT}，CSP enforce + demo 收集端）"
+trap cleanup EXIT
 "${DC[@]}" up -d --build --wait --wait-timeout "$WAIT_TIMEOUT"
 
 # 导出真实容器名（项目名 mugsun-csp-e2e ≠ helpers 默认 mugsun-redis / mugsun-pg）
@@ -142,7 +148,7 @@ while (( SECONDS < deadline )); do
   fi
   sleep 5
 done
-[[ "$ready" == 1 ]] || die "等待后端就绪超时（${WAIT_TIMEOUT}s）。可 KEEP=1 后 docker compose -p ${COMPOSE_PROJECT_NAME} logs boot"
+[[ "$ready" == 1 ]] || die "等待后端就绪超时（${WAIT_TIMEOUT}s）。可 KEEP=1 后 docker compose -p ${CSP_E2E_PROJECT_NAME} logs boot"
 
 # 种子 admin 默认 must_change_password=1；e2e 用固定口令巡菜单，登录前清标记（同 boot AbstractIntegrationTest）
 echo ">> 清除平台 admin 强制改密标记"

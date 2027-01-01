@@ -38,7 +38,9 @@ export function fetchSm2PublicKey() {
  */
 export function fetchGetUserInfo() {
   return request.get<Api.Auth.UserInfo>({
-    url: '/api/auth/info'
+    url: '/api/auth/info',
+    // 身份初始化跨越快速导航，不能被路由切换的批量取消中断。
+    skipCancel: true
   })
 }
 

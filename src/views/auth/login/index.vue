@@ -369,6 +369,7 @@
   import { getDemoConfig } from '@/utils/sys/demo'
   import { ElNotification } from 'element-plus'
   import { useLoginFlow } from './useLoginFlow'
+  import { resolveSafeRedirect } from '@/utils/security/safeRedirect'
 
   defineOptions({ name: 'Login' })
 
@@ -390,8 +391,7 @@
     userStore.startSession(token, refreshToken)
     // 消息推送长连接交由路由守卫在拉完用户信息且无需强制改密后建立，避免登录跳转取消换票或首登改密态刷 400
     showLoginSuccessNotice()
-    const redirect = route.query.redirect as string
-    router.push(redirect || '/')
+    router.push(resolveSafeRedirect(route.query.redirect))
   }
 
   // 切换语言时仅清除校验文案，保留用户已输入内容与焦点

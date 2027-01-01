@@ -25,7 +25,8 @@ import {
   onScopeDispose,
   nextTick,
   readonly,
-  getCurrentInstance
+  getCurrentInstance,
+  getCurrentScope
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWindowSize } from '@vueuse/core'
@@ -864,7 +865,7 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
     return cleanedCount
   }
 
-  if (enableCache && cache) {
+  if (enableCache && cache && getCurrentScope()) {
     cacheCleanupTimer = setInterval(() => {
       const cleanedCount = cache.cleanupExpired()
       if (cleanedCount > 0) {
@@ -880,16 +881,18 @@ function useTableImpl<TApiFn extends TableApi>(config: UseTableConfig<TApiFn>) {
     })
   }
 
-  onScopeDispose(() => {
-    disposed = true
-    cancelRequest()
-    if (cache) {
-      cache.clear()
-    }
-    if (cacheCleanupTimer) {
-      clearInterval(cacheCleanupTimer)
-    }
-  })
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true
+      cancelRequest()
+      if (cache) {
+        cache.clear()
+      }
+      if (cacheCleanupTimer) {
+        clearInterval(cacheCleanupTimer)
+      }
+    })
+  }
 
   // 优化的返回值结构
   return {

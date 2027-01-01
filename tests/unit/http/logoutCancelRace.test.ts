@@ -35,7 +35,7 @@ vi.mock('element-plus', () => ({
 vi.mock('@/router', () => ({
   router: {
     currentRoute: { value: { path: '/dashboard/console', fullPath: '/dashboard/console' } },
-    push: (...args: any[]) => hoisted.routerPush(...args)
+    replace: (...args: any[]) => hoisted.routerPush(...args)
   }
 }))
 vi.mock('@/utils/router', () => ({ setPageTitle: vi.fn() }))
@@ -127,7 +127,7 @@ beforeEach(() => {
 })
 
 describe('登出撤销与路由切换 cancelPendingRequests 竞态回归', () => {
-  it('Rollup 生产包竞态：logOut 须同步发起 /api/auth/logout，且 router.push 触发 cancelPendingRequests 后绝不被中止', async () => {
+  it('Rollup 生产包竞态：logOut 须同步发起 /api/auth/logout，且 router.replace 触发 cancelPendingRequests 后绝不被中止', async () => {
     const recorded: RecordedRequest[] = []
     const abortedUrls: string[] = []
     hoisted.dispatch = makeAbortAwareAdapter(recorded, abortedUrls, 25)
@@ -267,41 +267,44 @@ describe('登出撤销与路由切换 cancelPendingRequests 竞态回归', () =>
 })
 
 describe('真实 Store 会话边界', () => {
-  it.each(['login', 'logout'])('%s 取消上次 401 的延时登出和提示防抖', async (boundary) => {
-    vi.useFakeTimers()
-    try {
-      const store = useUserStore()
-      store.setToken('first')
-      store.setLoginStatus(true)
-      const unauthorized = () =>
-        api.get({
-          url: '/private',
-          adapter: async (config) => ({
-            data: { code: 401 },
-            status: 200,
-            statusText: 'OK',
-            config,
-            headers: {}
+  it.each(['login', 'logout', 'renewal'])(
+    '%s 取消上次 401 的延时登出和提示防抖',
+    async (boundary) => {
+      vi.useFakeTimers()
+      try {
+        const store = useUserStore()
+        store.setToken('tok-a')
+        store.setLoginStatus(true)
+        const unauthorized = () =>
+          api.get({
+            url: '/private',
+            adapter: async (config) => ({
+              data: { code: 401 },
+              status: 200,
+              statusText: 'OK',
+              config,
+              headers: {}
+            })
           })
-        })
-      await expect(unauthorized()).rejects.toMatchObject({ code: 401 })
-      expect(vi.getTimerCount()).toBeGreaterThan(0)
-      if (boundary === 'logout') store.logOut({ revokeRemote: false, broadcast: false })
-      else store.setLoginStatus(true)
-      expect(vi.getTimerCount()).toBe(0)
+        await expect(unauthorized()).rejects.toMatchObject({ code: 401 })
+        expect(vi.getTimerCount()).toBeGreaterThan(0)
+        if (boundary === 'logout') store.logOut({ revokeRemote: false, broadcast: false })
+        else if (boundary === 'renewal') store.setToken('tok-b')
+        else store.setLoginStatus(true)
+        expect(vi.getTimerCount()).toBe(0)
 
-      store.setToken('second')
-      store.setLoginStatus(true)
-      await vi.advanceTimersByTimeAsync(501)
-      expect(store.accessToken).toBe('second')
-      expect(store.isLogin).toBe(true)
-      const logout = vi.spyOn(store, 'logOut').mockImplementation(() => {})
-      await expect(unauthorized()).rejects.toMatchObject({ code: 401 })
-      await vi.advanceTimersByTimeAsync(501)
-      expect(logout).toHaveBeenCalledTimes(1)
-      store.setLoginStatus(false)
-    } finally {
-      vi.useRealTimers()
+        if (boundary !== 'renewal') store.startSession('tok-b')
+        await vi.advanceTimersByTimeAsync(501)
+        expect(store.accessToken).toBe('tok-b')
+        expect(store.isLogin).toBe(true)
+        const logout = vi.spyOn(store, 'logOut').mockImplementation(() => undefined)
+        await expect(unauthorized()).rejects.toMatchObject({ code: 401 })
+        await vi.advanceTimersByTimeAsync(501)
+        expect(logout).toHaveBeenCalledTimes(1)
+        store.setLoginStatus(false)
+      } finally {
+        vi.useRealTimers()
+      }
     }
-  })
+  )
 })

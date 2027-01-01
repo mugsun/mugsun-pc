@@ -2,20 +2,24 @@
  * 多标签页状态同步工具
  *
  * BroadcastChannel 和 storage 同时收发，兼容仅支持其中一种的标签页。
- * 通过 senderId 过滤自身回环，按消息 ID 去重。
+ * 通过 senderId 过滤自身回环，按会话族和发送方的序号去重。
  *
  * @module utils/sys/tab-sync
  */
 
 import { newTraceId } from '@/utils/http/traceId'
+import { getCurrentSessionScope } from '@/utils/sessionScope'
 
 export const TAB_SYNC_CHANNEL_NAME = 'mugsun-pc-sync'
 const TAB_SYNC_STORAGE_KEY = 'mugsun-pc-sync-event'
 
-export type TabSyncEventType = 'LOGOUT' | 'TENANT_CHANGED' | 'LANGUAGE_CHANGED'
+export type TabSyncEventType =
+  'LOGIN' | 'LOGOUT' | 'TENANT_CHANGED' | 'LANGUAGE_CHANGED' | 'ACTIVITY'
 
 export interface TabSyncPayloadMap {
-  LOGOUT: { reason?: string }
+  ACTIVITY: { lastActivityAt: number }
+  LOGIN: { tenantId: string | null; provisional?: true }
+  LOGOUT: { reason?: string; tenantId?: string | null }
   TENANT_CHANGED: { tenantId?: string | null; tenantName?: string | null }
   LANGUAGE_CHANGED: { language: string }
 }
@@ -24,13 +28,20 @@ export interface TabSyncMessage<T extends TabSyncEventType = TabSyncEventType> {
   type: T
   payload?: TabSyncPayloadMap[T]
   senderId: string
+  /** 旧版传输事件没有这两个字段，不能用于会话操作。 */
+  sessionFamilyId?: string
+  seq?: number
   timestamp: number
+  /** 仅在同一 senderId 内可比较。旧版消息可能没有代次。 */
+  epoch?: number
   messageId?: string
 }
 
 export type TabSyncHandler = (message: TabSyncMessage) => void
 
 const VALID_EVENT_TYPES: ReadonlySet<string> = new Set<TabSyncEventType>([
+  'ACTIVITY',
+  'LOGIN',
   'LOGOUT',
   'TENANT_CHANGED',
   'LANGUAGE_CHANGED'
@@ -47,7 +58,18 @@ function isTabSyncMessage(value: unknown): value is TabSyncMessage {
     typeof record.type === 'string' &&
     VALID_EVENT_TYPES.has(record.type) &&
     typeof record.senderId === 'string' &&
-    typeof record.timestamp === 'number'
+    record.senderId.length > 0 &&
+    ((record.sessionFamilyId === undefined &&
+      record.seq === undefined &&
+      record.type !== 'ACTIVITY') ||
+      (typeof record.sessionFamilyId === 'string' &&
+        record.sessionFamilyId.length > 0 &&
+        typeof record.seq === 'number' &&
+        Number.isSafeInteger(record.seq) &&
+        record.seq > 0)) &&
+    Number.isFinite(record.timestamp) &&
+    (record.epoch === undefined ||
+      (typeof record.epoch === 'number' && Number.isSafeInteger(record.epoch) && record.epoch >= 0))
   )
 }
 
@@ -61,7 +83,11 @@ interface BroadcastChannelLike {
 export interface TabSyncClient {
   readonly senderId: string
   readonly transport: 'broadcast' | 'storage' | 'none'
-  broadcast<T extends TabSyncEventType>(type: T, payload?: TabSyncPayloadMap[T]): void
+  broadcast<T extends TabSyncEventType>(
+    type: T,
+    payload?: TabSyncPayloadMap[T],
+    sessionFamilyId?: string
+  ): void
   subscribe(handler: TabSyncHandler): () => void
   dispose(): void
 }
@@ -81,6 +107,7 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
   const storageKey =
     options.storageKey ?? (options.channelName ? `${channelName}-event` : TAB_SYNC_STORAGE_KEY)
   const senderId = options.senderId ?? generateSenderId()
+  let sequence = 0
 
   const resolvedBroadcastCtor =
     options.broadcastChannelCtor !== undefined
@@ -107,7 +134,8 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
 
   let channel: BroadcastChannelLike | null = null
   const handlers = new Set<TabSyncHandler>()
-  const received = new Set<string>()
+  const watermarks = new Map<string, { seq: number; epoch: number }>()
+  const legacyIds = new Set<string>()
   let listening = false
 
   const fallback = resolvedStorage && resolvedWindow ? 'storage' : 'none'
@@ -128,12 +156,28 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
   const dispatch = (raw: unknown): void => {
     if (!isTabSyncMessage(raw)) return
     if (raw.senderId === senderId) return
-    // 兼容没有消息 ID 的旧标签页。只保留最近的消息，限制长期驻留的内存。
-    if (typeof raw.messageId === 'string') {
+    if (raw.seq !== undefined) {
+      // 临时登录只做双通道去重，确认身份后的 LOGIN 才能覆盖同发送方的旧退出。
+      const provisional =
+        raw.type === 'LOGIN' && (raw.payload as TabSyncPayloadMap['LOGIN'])?.provisional
+      const stream =
+        raw.type === 'ACTIVITY' || raw.type === 'LANGUAGE_CHANGED'
+          ? raw.type
+          : provisional
+            ? 'provisional'
+            : 'auth'
+      const key = JSON.stringify([raw.sessionFamilyId, raw.senderId, stream])
+      const previous = watermarks.get(key)
+      const epoch = raw.epoch ?? 0
+      if (previous && (raw.seq <= previous.seq || epoch < previous.epoch)) return
+      watermarks.set(key, { seq: raw.seq, epoch })
+      if (watermarks.size > 256) watermarks.delete(watermarks.keys().next().value!)
+    } else if (typeof raw.messageId === 'string') {
+      // 兼容旧客户端的双通道去重，不写入当前会话的序号水位。
       const key = JSON.stringify([raw.senderId, raw.messageId])
-      if (received.has(key)) return
-      received.add(key)
-      if (received.size > 256) received.delete(received.values().next().value!)
+      if (legacyIds.has(key)) return
+      legacyIds.add(key)
+      if (legacyIds.size > 256) legacyIds.delete(legacyIds.values().next().value!)
     }
     handlers.forEach((handler) => {
       try {
@@ -183,11 +227,18 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
     listening = false
   }
 
-  const broadcast = <T extends TabSyncEventType>(type: T, payload?: TabSyncPayloadMap[T]): void => {
+  const broadcast = <T extends TabSyncEventType>(
+    type: T,
+    payload?: TabSyncPayloadMap[T],
+    sessionFamilyId = senderId
+  ): void => {
     const message: TabSyncMessage<T> = {
       type,
       payload,
       senderId,
+      sessionFamilyId,
+      seq: ++sequence,
+      epoch: getCurrentSessionScope().epoch,
       timestamp: Date.now(),
       messageId: newTraceId()
     }
@@ -224,7 +275,8 @@ export function createTabSyncClient(options: TabSyncClientOptions = {}): TabSync
 
   const dispose = (): void => {
     handlers.clear()
-    received.clear()
+    watermarks.clear()
+    legacyIds.clear()
     detach()
     if (channel) {
       try {
@@ -264,9 +316,10 @@ export function getTabSyncSenderId(): string {
 /** 向其他标签页广播同步事件 */
 export function broadcastTabEvent<T extends TabSyncEventType>(
   type: T,
-  payload?: TabSyncPayloadMap[T]
+  payload?: TabSyncPayloadMap[T],
+  sessionFamilyId?: string
 ): void {
-  getDefaultClient().broadcast(type, payload)
+  getDefaultClient().broadcast(type, payload, sessionFamilyId)
 }
 
 /** 订阅来自其他标签页的同步事件，返回取消订阅函数 */

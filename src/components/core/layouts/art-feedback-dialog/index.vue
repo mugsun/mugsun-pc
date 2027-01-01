@@ -7,7 +7,7 @@
     align-center
     :close-on-click-modal="false"
   >
-    <ElForm :model="form" label-width="88px" class="feedback-form">
+    <ElForm :model="form" label-width="88px" class="feedback-form" :disabled="submitting">
       <ElFormItem :label="$t('components.feedbackDialog.contentLabel')" required>
         <ElInput
           v-model="form.content"
@@ -48,15 +48,19 @@
     </ElForm>
     <template #footer>
       <ElButton @click="visible = false">{{ $t('common.cancel') }}</ElButton>
-      <ElButton type="primary" :loading="submitting" @click="submit">{{
-        $t('components.feedbackDialog.submit')
-      }}</ElButton>
+      <ElButton
+        type="primary"
+        :loading="submitting"
+        :disabled="uploading || submitting"
+        @click="submit"
+        >{{ $t('components.feedbackDialog.submit') }}</ElButton
+      >
     </template>
   </ElDialog>
 </template>
 
 <script setup lang="ts">
-  import { reactive } from 'vue'
+  import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
   import { ElMessage, type UploadFile, type UploadInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { mittBus } from '@/utils/sys'
@@ -71,6 +75,8 @@
   const uploading = ref(false)
   const submitting = ref(false)
   const uploadRef = ref<UploadInstance>()
+  let dialogRevision = 0
+  let uploadRevision = 0
   const form = reactive<Parameters<typeof submitFeedback>[0]>({
     content: '',
     contact: '',
@@ -78,31 +84,40 @@
     attachName: ''
   })
 
-  const reset = () => {
-    Object.assign(form, { content: '', contact: '', attachId: undefined, attachName: '' })
-    uploadRef.value?.clearFiles()
+  const invalidatePending = () => {
+    dialogRevision += 1
+    uploadRevision += 1
+    uploading.value = false
+    submitting.value = false
   }
 
   const open = () => {
-    reset()
+    invalidatePending()
+    Object.assign(form, { content: '', contact: '', attachId: undefined, attachName: '' })
+    uploadRef.value?.clearFiles()
     visible.value = true
   }
 
+  watch(
+    visible,
+    (isVisible) => {
+      if (!isVisible) invalidatePending()
+    },
+    { flush: 'sync' }
+  )
+
   // 选择文件后立即上传，回填附件引用
   const handleFileChange = async (uploadFile: UploadFile) => {
-    if (!uploadFile.raw) return
+    if (!uploadFile.raw || submitting.value || !visible.value) return
+    const revision = dialogRevision
+    const fileRevision = ++uploadRevision
+    const isCurrent = () => revision === dialogRevision && fileRevision === uploadRevision
+    uploading.value = true
     // 类型、魔数与大小校验：仅允许真实 PNG/JPEG/GIF/WEBP（显式拦截 SVG），≤5MB
     const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
     const allowedExts = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
     const ext = uploadFile.raw.name.split('.').pop()?.toLowerCase() || ''
     if (!allowedMimes.has(uploadFile.raw.type) || !allowedExts.has(ext)) {
-      ElMessage.warning(t('components.feedbackDialog.imageOnlyWarning'))
-      uploadRef.value?.clearFiles()
-      handleRemove()
-      return
-    }
-    const sig = await validateFileSignature(uploadFile.raw, ['png', 'jpeg', 'gif', 'webp'])
-    if (!sig.valid) {
       ElMessage.warning(t('components.feedbackDialog.imageOnlyWarning'))
       uploadRef.value?.clearFiles()
       handleRemove()
@@ -114,19 +129,33 @@
       handleRemove()
       return
     }
-    uploading.value = true
     try {
+      const sig = await validateFileSignature(uploadFile.raw, ['png', 'jpeg', 'gif', 'webp'])
+      if (!isCurrent()) return
+      if (!sig.valid) {
+        ElMessage.warning(t('components.feedbackDialog.imageOnlyWarning'))
+        uploadRef.value?.clearFiles()
+        handleRemove()
+        return
+      }
       const attach = await uploadFeedbackFile(uploadFile.raw)
+      if (!isCurrent()) return
       form.attachId = attach?.id
       form.attachName = attach?.name
     } catch {
+      if (!isCurrent()) return
+      uploadRef.value?.clearFiles()
+      handleRemove()
       ElMessage.error(t('components.feedbackDialog.uploadFailed'))
     } finally {
-      uploading.value = false
+      if (isCurrent()) uploading.value = false
     }
   }
 
   const handleRemove = () => {
+    if (submitting.value) return
+    uploadRevision += 1
+    uploading.value = false
     form.attachId = undefined
     form.attachName = ''
   }
@@ -136,19 +165,26 @@
   }
 
   const submit = async () => {
+    if (!visible.value || uploading.value || submitting.value) return
     if (!form.content?.trim())
       return ElMessage.warning(t('components.feedbackDialog.contentRequired'))
+    const revision = dialogRevision
     submitting.value = true
     try {
       await submitFeedback({ ...form })
-      visible.value = false
+      if (revision === dialogRevision) visible.value = false
+    } catch {
+      // HTTP 层负责提示，保留当前草稿供重试。
     } finally {
-      submitting.value = false
+      if (revision === dialogRevision) submitting.value = false
     }
   }
 
   onMounted(() => mittBus.on('openFeedback', open))
-  onUnmounted(() => mittBus.off('openFeedback', open))
+  onUnmounted(() => {
+    invalidatePending()
+    mittBus.off('openFeedback', open)
+  })
 </script>
 
 <style lang="scss" scoped>

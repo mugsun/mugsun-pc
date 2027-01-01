@@ -23,6 +23,7 @@ import RolePermission from '@/views/system/role/modules/role-permission-dialog.v
 import RoleDialog from '@/views/system/role/modules/role-dialog.vue'
 import FlowCenter from '@/views/system/flow-center/index.vue'
 import FormDesigner from '@/views/system/form-designer/index.vue'
+import { transitionSessionScope } from '@/utils/sessionScope'
 import OnlineForm from '@/views/system/online-form/index.vue'
 
 const api = vi.hoisted(() => ({
@@ -89,6 +90,9 @@ vi.mock('@/store/modules/table', () => ({
   })
 }))
 vi.mock('@/store/modules/topMenu', () => ({ useTopMenuStore: () => ({ load: vi.fn() }) }))
+vi.mock('@/store/modules/user', () => ({
+  useUserStore: () => ({ verifiedOwner: { tenantId: null, userId: '1' } })
+}))
 vi.mock('@/store/modules/dict', () => ({
   useDictStore: () => ({ ensure: vi.fn(), getItems: () => [] })
 }))
@@ -541,6 +545,19 @@ interface Designer {
   fill: { data: { value: { rule: Row[]; option: Row; submit: (data: Row) => Promise<void> } } }
 }
 describe('设计、填报和记录', () => {
+  it('设计器加载时切换会话，旧响应不能回填编辑器或重新打开草稿', async () => {
+    const { vm } = mount<Designer>(FormDesigner)
+    const slow = deferred()
+    api.fetchFormDetail.mockReturnValueOnce(slow.promise)
+    const opening = vm.openDesigner(target('f1'))
+    transitionSessionScope({ reason: 's1' })
+    slow.resolve(definition('f1'))
+    await opening
+    expect(vm.designerVisible).toBe(false)
+    expect(vm.designReady).toBe(false)
+    expect(editor.setRule).not.toHaveBeenCalled()
+  })
+
   it('设计规则、配置和提交目标同源，保存前对照原始定义', async () => {
     const { vm } = mount<Designer>(FormDesigner)
     const slow = deferred()

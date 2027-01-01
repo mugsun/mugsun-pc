@@ -214,6 +214,7 @@
     onMounted,
     onActivated,
     onBeforeUnmount,
+    onScopeDispose,
     reactive,
     ref,
     shallowRef,
@@ -229,15 +230,14 @@
     type FormSnapshot,
     type SchemaDiff
   } from './composables/useFormSchemaDiff'
-  import {
-    clearFormDraft,
-    readFormDraft,
-    useFormDraftPersistence
-  } from './composables/useFormDraftPersistence'
+  import { useFormDraftPersistence } from './composables/useFormDraftPersistence'
   import { useDesignerSessionGuard } from './composables/useDesignerSessionGuard'
   import { useFormDirtyGuard } from '@/hooks/core/useFormDirtyGuard'
   import { useAsyncSession } from '@/hooks/core/useAsyncSession'
   import { cloneFormValue } from '@/utils/form/deepClone'
+  import { captureAccountScope } from '@/store/accountStorage'
+  import { useUserStore } from '@/store/modules/user'
+  import { onSessionChange } from '@/utils/sessionScope'
 
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -431,6 +431,7 @@
       throw new Error('Invalid definition')
     return { schema, option: JSON.stringify(option) }
   }
+  const user = useUserStore()
   const drafts = useFormDraftPersistence(designReady, captureDesign)
   const { pending: pendingDraft, recoveryDiff, state: draftState } = drafts
   const { beforeDesignerClose, cancelDesigner } = useDesignerSessionGuard({
@@ -655,6 +656,12 @@
     listSeq++
   }
   onBeforeUnmount(invalidatePage)
+  onScopeDispose(
+    onSessionChange(() => {
+      // 同步触发关闭处理，终止旧账户尚未完成的设计器加载。
+      designerVisible.value = false
+    })
+  )
   const submitCreate = async (): Promise<void> => {
     if (!createVisible.value || !createRef.value || creating.value) return
     const seq = createSeq
@@ -679,6 +686,8 @@
   }
 
   const openDesigner = (row: Partial<FormTarget>) => {
+    const account = captureAccountScope(user)
+    if (!account) return
     createOpen.value = fillVisible.value = recordsVisible.value = false
     const target = snapshot(row)
     drafts.sync()
@@ -689,7 +698,7 @@
     return design.run(target.id, async (signal) => {
       const definition = await parseDefinition(target)
       await nextTick()
-      if (signal.aborted) return definition
+      if (signal.aborted || !account.isCurrent()) return definition
       const editor = designerRef.value
       if (!editor) throw new Error('Missing designer')
       if (definition.schema) editor.setRule(definition.rule)
@@ -701,7 +710,8 @@
           {
             schema: definition.schema || '[]',
             option: definition.config || '{}'
-          }
+          },
+          account
         )
       }
       return definition
@@ -718,6 +728,8 @@
     const snapshot = runSchemaCheck()
     drafts.sync()
     if (!snapshot) return
+    const submission = drafts.captureSubmission(snapshot)
+    if (!submission) return
     const seq = design.seq.value
     const { target } = source
     const { schema: formSchema, option: formOption } = snapshot
@@ -725,33 +737,19 @@
     try {
       // 接口没有版本号，写入前用原始字符串比对，避免覆盖别处已更新的定义。
       const latest = await readDefinition(target)
-      if (seq !== design.seq.value || editor !== designerRef.value) return
+      if (!submission.isCurrent() || seq !== design.seq.value || editor !== designerRef.value)
+        return
       if (source.schema !== latest.schema || source.config !== latest.config) {
         designConflict.value = true
         return
       }
-      const identity = { formId: target.id, formKey: target.formKey }
-      const submittedDraft = readFormDraft(identity)
       await fetchSubmitForm({ ...target, formSchema, formOption, status: target.status ?? 1 })
-      if (seq !== design.seq.value) {
-        // A late success may clear only the exact draft submitted by this session.
-        const stored = readFormDraft(identity)
-        if (
-          stored &&
-          submittedDraft &&
-          stored.savedAt === submittedDraft.savedAt &&
-          stored.schema === formSchema &&
-          stored.option === formOption &&
-          submittedDraft.schema === formSchema &&
-          submittedDraft.option === formOption
-        ) {
-          clearFormDraft(identity)
-        }
-        return
-      }
+      if (!submission.isCurrent()) return
+      const cleared = submission.clearIfUnchanged()
+      if (seq !== design.seq.value) return
       // Detach before the visibility watcher can flush the editor again.
       drafts.reset()
-      if (!clearFormDraft(identity)) ElMessage.warning(fdText('failed'))
+      if (!cleared) ElMessage.warning(fdText('failed'))
       designerVisible.value = false
       void loadData()
     } catch {

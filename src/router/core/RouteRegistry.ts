@@ -11,6 +11,18 @@ import type { AppRouteRecord } from '@/types/router'
 import { ComponentLoader } from './ComponentLoader'
 import { RouteValidator } from './RouteValidator'
 import { RouteTransformer } from './RouteTransformer'
+import { IframeRouteManager } from './IframeRouteManager'
+import type { useMenuStore } from '@/store/modules/menu'
+
+function rollback(disposers: (() => void)[]): void {
+  for (let i = disposers.length - 1; i >= 0; i--) {
+    try {
+      disposers[i]()
+    } catch {
+      // 单项清理失败不应跳过其余回滚或覆盖原始安装错误。
+    }
+  }
+}
 
 export class RouteRegistry {
   private router: Router
@@ -30,7 +42,7 @@ export class RouteRegistry {
   /**
    * 注册动态路由
    */
-  register(menuList: AppRouteRecord[]): void {
+  register(menuList: AppRouteRecord[], menuStore?: ReturnType<typeof useMenuStore>): void {
     if (this.registered) {
       console.warn('[RouteRegistry] 路由已注册，跳过重复注册')
       return
@@ -42,26 +54,69 @@ export class RouteRegistry {
       throw new Error(`路由配置验证失败: ${validationResult.errors.join(', ')}`)
     }
 
-    // 转换并注册路由
-    const removeRouteFns: (() => void)[] = []
-
-    menuList.forEach((route) => {
-      if (route.name && !this.router.hasRoute(route.name)) {
-        const routeConfig = this.transformer.transform(route)
-        const removeRouteFn = this.router.addRoute(routeConfig as RouteRecordRaw)
-        removeRouteFns.push(removeRouteFn)
+    const iframes = IframeRouteManager.getInstance()
+    const undo = [iframes.checkpoint()]
+    const removers: (() => void)[] = []
+    try {
+      for (const route of menuList) {
+        if (!route.name || this.router.hasRoute(route.name)) continue
+        const config = this.transformer.transform(route) as RouteRecordRaw
+        // Vue Router 会隐式移除重名记录，正常的 disposer 无法还原它。
+        this.checkChildNames(config.children ?? [])
+        // 一级页面的布局包装没有名字。给它独立标识，以便 addRoute 在写入后抛错时回收整棵树。
+        const name = config.name || Symbol()
+        const disposerRef: { fn?: () => void } = {}
+        let active = true
+        const dispose = () => {
+          if (!active) return
+          active = false
+          if (disposerRef.fn) disposerRef.fn()
+          else if (this.router.hasRoute(name)) this.router.removeRoute(name)
+        }
+        undo.push(dispose)
+        disposerRef.fn = this.router.addRoute({ ...config, name })
+        removers.push(dispose)
       }
-    })
 
-    this.removeRouteFns = removeRouteFns
-    this.registered = true
+      iframes.save()
+      if (menuStore) {
+        const homePath = menuStore.getHomePath()
+        const previous = {
+          menuList: menuStore.menuList,
+          removeRouteFns: [...menuStore.removeRouteFns]
+        }
+        undo.push(() => menuStore.setHomePath(homePath))
+        undo.push(() =>
+          menuStore.$patch((state) => {
+            state.menuList = previous.menuList
+            state.removeRouteFns = previous.removeRouteFns
+          })
+        )
+        menuStore.setMenuList(menuList)
+        menuStore.addRemoveRouteFns(removers)
+      }
+      this.removeRouteFns = removers
+      this.registered = true
+    } catch (error) {
+      rollback(undo)
+      throw error
+    }
+  }
+
+  private checkChildNames(children: RouteRecordRaw[]): void {
+    for (const child of children) {
+      if (child.name && this.router.hasRoute(child.name)) {
+        throw new Error('动态路由名称与现有路由冲突')
+      }
+      this.checkChildNames(child.children ?? [])
+    }
   }
 
   /**
    * 移除所有动态路由
    */
   unregister(): void {
-    this.removeRouteFns.forEach((fn) => fn())
+    rollback(this.removeRouteFns)
     this.removeRouteFns = []
     this.registered = false
   }
@@ -77,13 +132,6 @@ export class RouteRegistry {
    * 获取移除函数列表（用于 store 管理）
    */
   getRemoveRouteFns(): (() => void)[] {
-    return this.removeRouteFns
-  }
-
-  /**
-   * 标记为已注册（用于错误处理场景，避免重复请求）
-   */
-  markAsRegistered(): void {
-    this.registered = true
+    return [...this.removeRouteFns]
   }
 }

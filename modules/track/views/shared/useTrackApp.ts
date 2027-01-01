@@ -1,19 +1,64 @@
 import { useLocalStorage } from '@vueuse/core'
 import { computed, onActivated, onDeactivated, onMounted, ref, watch, type WatchSource } from 'vue'
 import { fetchTrackAppPage } from '@/api/track'
+import { captureAccountScope, sameOwner } from '@/store/accountStorage'
+import { useUserStore } from '@/store/modules/user'
+import { onSessionChange } from '@/utils/sessionScope'
 
 // 模块级单例：12 个埋点页共享同一份应用列表缓存 + 选中态，防每次切换路由重复打 app/page?pageSize=100。
 const appRecords = ref<ApiRow<'TrackApp'>[]>([])
-const appOptions = ref<Array<{ label: string; value: string }>>([])
-const appKey = useLocalStorage('track:appKey', '')
+const appOptions = computed(() =>
+  appRecords.value.flatMap(({ appName, appKey }) =>
+    appKey ? [{ label: appName || appKey, value: appKey }] : []
+  )
+)
+const selection = ref('')
 const days = useLocalStorage('track:days', 7)
 const appsLoading = ref(false)
 /** 应用列表加载失败（页面据此显示错误态而不是引导空态） */
 const appsError = ref<unknown>(null)
 let inflightApps: Promise<void> | null = null
+let inflightAccount: ReturnType<typeof captureAccountScope> = null
 let appsGeneration = 0
 let loadedAt = 0
 const APPS_TTL_MS = 30_000
+let loadedAccount: ReturnType<typeof captureAccountScope> = null
+
+const hasApp = (key: string) => appOptions.value.some((option) => option.value === key)
+const appKey = computed({
+  get: () => selection.value,
+  set(value: string) {
+    // 页面初始化时允许 URL 先给出候选值，列表确认前不写入账户存储。
+    if (!loadedAccount) {
+      selection.value = value
+      return
+    }
+    if (!loadedAccount.isCurrent() || (value && !hasApp(value))) return
+    const key = loadedAccount.storageKey('track:appKey:v2')
+    try {
+      if (value) localStorage.setItem(key, value)
+      else localStorage.removeItem(key)
+    } catch {
+      // 浏览器禁用存储时保留本次会话的内存选择。
+    }
+    selection.value = value
+  }
+})
+
+/** 会话结束时立即摘除旧请求，不能让迟到的响应或 finally 覆盖新账户。 */
+export function resetTrackApps(): void {
+  appsGeneration++
+  inflightApps = null
+  inflightAccount = null
+  loadedAccount = null
+  loadedAt = 0
+  appRecords.value = []
+  selection.value = ''
+  appsError.value = null
+  appsLoading.value = false
+}
+
+onSessionChange(resetTrackApps)
 
 const selectedApp = computed(
   () => appRecords.value.find((r) => String(r.appKey) === appKey.value) ?? null
@@ -63,40 +108,67 @@ export function useActiveWatch<T>(
  * 应用下拉取 track_app 前 100 条；选中项失效（被删/未选）时回退第一个应用。
  */
 export function useTrackApp() {
+  const user = useUserStore()
+  try {
+    localStorage.removeItem('track:appKey')
+  } catch {
+    // 旧的跨账户键永远不参与恢复。
+  }
   const loadApps = async (force: boolean | unknown = false): Promise<void> => {
+    const account = captureAccountScope(user)
+    // 即使调用方直接替换了账户，缓存和在途请求也只能由原账户复用。
+    const loadedHere = loadedAccount?.isCurrent() && sameOwner(loadedAccount.owner, account?.owner)
+    const loadingHere =
+      inflightAccount?.isCurrent() && sameOwner(inflightAccount.owner, account?.owner)
+    if ((loadedAccount && !loadedHere) || (inflightAccount && !loadingHere)) resetTrackApps()
+    if (!account) return
     const forceRefresh = force === true
-    if (!forceRefresh && appOptions.value.length > 0 && Date.now() - loadedAt < APPS_TTL_MS) {
+    if (
+      !forceRefresh &&
+      loadedHere &&
+      appOptions.value.length > 0 &&
+      Date.now() - loadedAt < APPS_TTL_MS
+    ) {
       return
     }
-    if (!forceRefresh && inflightApps) {
+    if (!forceRefresh && loadingHere && inflightApps) {
       return inflightApps
     }
     const generation = ++appsGeneration
+    const current = () => generation === appsGeneration && account.isCurrent()
     appsLoading.value = true
     appsError.value = null
     const req = (async () => {
       try {
         const resp = await fetchTrackAppPage({ pageNum: 1, pageSize: 100 })
-        if (generation !== appsGeneration) return
-        const records = resp?.records ?? []
-        appRecords.value = records
-        appOptions.value = records.flatMap(({ appName, appKey }) =>
-          appKey ? [{ label: appName || appKey, value: appKey }] : []
-        )
+        if (!current()) return
+        appRecords.value = resp?.records ?? []
+        if (!current()) return
         loadedAt = Date.now()
-        if (!appOptions.value.some((o) => o.value === appKey.value)) {
-          appKey.value = appOptions.value[0]?.value ?? ''
+        let candidate = selection.value
+        if (!candidate) {
+          try {
+            candidate = localStorage.getItem(account.storageKey('track:appKey:v2')) ?? ''
+          } catch {
+            // 无法恢复时选用新列表的首项。
+          }
         }
+        loadedAccount = account
+        appKey.value = hasApp(candidate) ? candidate : (appOptions.value[0]?.value ?? '')
       } catch (err) {
         // 请求层已 toast；这里只记下错误供页面显示错误态，不再上抛成未处理的 Promise
-        if (generation === appsGeneration) appsError.value = err
+        if (current()) appsError.value = err
       } finally {
-        if (generation === appsGeneration) appsLoading.value = false
+        if (current()) appsLoading.value = false
       }
     })()
     inflightApps = req
+    inflightAccount = account
     void req.finally(() => {
-      if (inflightApps === req) inflightApps = null
+      if (inflightApps === req) {
+        inflightApps = null
+        inflightAccount = null
+      }
     })
     return req
   }

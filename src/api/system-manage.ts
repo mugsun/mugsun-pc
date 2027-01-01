@@ -1327,6 +1327,8 @@ export function uploadAvatarFile(file: File) {
 // 获取菜单列表
 export function fetchGetMenuList() {
   return request.get<AppRouteRecord[]>({
-    url: '/api/v3/system/menus'
+    url: '/api/v3/system/menus',
+    // 与身份请求同属路由初始化，竞争导航不能中断菜单加载。
+    skipCancel: true
   })
 }

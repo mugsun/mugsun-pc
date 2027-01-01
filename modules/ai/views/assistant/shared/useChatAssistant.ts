@@ -190,6 +190,7 @@ export function useChatAssistant(options: ChatOptions) {
   ) {
     const msg = messages.value.find((m) => m.uid === assistant.uid)
     if (!msg || streaming.value || historyLoading.value) return
+    msg.lastEventId = undefined
     const requestId = toRef(msg, 'requestId')
     const params = {
       sessionId: activeId.value,

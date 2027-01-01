@@ -22,7 +22,7 @@ import axios, {
   InternalAxiosRequestConfig
 } from 'axios'
 import { ElLoading } from 'element-plus'
-import { onSessionChange, sessionEpoch } from '@/utils/sessionEpoch'
+import { getCurrentSessionScope, type SessionScope } from '@/utils/sessionScope'
 import { useUserStore } from '@/store/modules/user'
 import { ApiStatus } from './status'
 import {
@@ -54,19 +54,6 @@ const UNAUTHORIZED_DEBOUNCE_TIME = 3000
  */
 export const TOKEN_SCHEME = ''
 
-/** 401防抖状态 */
-let isUnauthorizedErrorShown = false
-let unauthorizedTimer: ReturnType<typeof setTimeout> | null = null
-let logoutTimer: ReturnType<typeof setTimeout> | null = null
-
-onSessionChange(() => {
-  if (logoutTimer !== null) clearTimeout(logoutTimer)
-  logoutTimer = null
-  resetUnauthorizedError()
-  refreshNoticeUntil = 0
-  closeDownloadLoading()
-})
-
 /** 扩展 AxiosRequestConfig */
 interface ExtendedAxiosRequestConfig extends AxiosRequestConfig {
   showErrorMessage?: boolean
@@ -85,6 +72,9 @@ interface ExtendedAxiosRequestConfig extends AxiosRequestConfig {
   _retried?: boolean
   /** 在调用入口捕获，重试与重放沿用原版本 */
   _sessionEpoch?: number
+  /** 实际发送时使用的凭据版本，重放时重新标记。 */
+  _credentialRevision?: number
+  _refreshAttempt?: RefreshAttempt
   /** 是否允许瞬态故障自动重试（仅对 GET / HEAD 生效；传 false 关闭） */
   retry?: boolean
   /** 内部重试计数 */
@@ -101,13 +91,14 @@ interface DownloadConfig extends ExtendedAxiosRequestConfig {
   filename?: string
 }
 
-const { VITE_API_URL, VITE_WITH_CREDENTIALS } = import.meta.env
+const apiBaseURL = (): string => import.meta.env.VITE_API_URL || '/'
+const withCredentials = import.meta.env.VITE_WITH_CREDENTIALS === 'true'
 
 /** Axios实例 */
 const axiosInstance = axios.create({
   timeout: REQUEST_TIMEOUT,
-  baseURL: VITE_API_URL,
-  withCredentials: VITE_WITH_CREDENTIALS === 'true',
+  baseURL: apiBaseURL(),
+  withCredentials,
   validateStatus: (status) => status >= 200 && status < 300,
   transformResponse: [
     (data, headers) => {
@@ -132,26 +123,91 @@ interface PendingEntry {
   promise: Promise<unknown>
 }
 
-/** 在途请求表：key -> 控制器 + 承诺 */
-const pendingMap = new Map<string, PendingEntry>()
+/** 同一批发包共享结果。最后一个请求释放后，失败记录也随之释放。 */
+interface RefreshAttempt {
+  readonly id: number
+  failure?: RefreshResult
+}
+
+/** 请求复用、刷新锁、提示和下载遮罩均归发起请求的会话所有。 */
+interface HttpSession {
+  scope: SessionScope
+  credentialRevision: number
+  refreshAttempt: RefreshAttempt
+  pendingMap: Map<string, PendingEntry>
+  refreshTask?: Promise<RefreshResult>
+  refreshNoticeUntil: number
+  logoutTimer?: ReturnType<typeof setTimeout>
+  unauthorizedTimer?: ReturnType<typeof setTimeout>
+  downloadLoading?: ReturnType<typeof ElLoading.service>
+  downloadCount: number
+}
+
+let currentHttpSession: HttpSession | undefined
+
+/** 同代换票也会使先前凭据的失败通知、退出定时器和刷新任务失效。 */
+export function notifyCredentialRenewal(): void {
+  const state = currentHttpSession
+  if (!state?.scope.isCurrent()) return
+  state.credentialRevision++
+  state.refreshAttempt = { id: state.refreshAttempt.id + 1 }
+  state.refreshTask = undefined
+  state.refreshNoticeUntil = 0
+  clearTimeout(state.logoutTimer)
+  clearTimeout(state.unauthorizedTimer)
+  state.logoutTimer = undefined
+  state.unauthorizedTimer = undefined
+}
+
+function getHttpSession(): HttpSession {
+  if (currentHttpSession?.scope.isCurrent()) return currentHttpSession
+  const scope = getCurrentSessionScope()
+  const state: HttpSession = {
+    scope,
+    credentialRevision: 1,
+    refreshAttempt: { id: 1 },
+    pendingMap: new Map(),
+    refreshNoticeUntil: 0,
+    downloadCount: 0
+  }
+  currentHttpSession = state
+  scope.registerDisposer(() => {
+    // signal 已中止传输。旧清理不能清空 abort 回调中创建的新请求。
+    if (currentHttpSession === state) currentHttpSession = undefined
+    state.pendingMap.clear()
+    state.refreshTask = undefined
+    clearTimeout(state.logoutTimer)
+    clearTimeout(state.unauthorizedTimer)
+    closeDownloadLoading(state)
+  })
+  return state
+}
+
 /** 上传和显式独立的 GET 不复用在途请求，但仍可中断。 */
 let requestSeq = 0
 
-/** 计算请求指纹：method + url + params + body（FormData 走唯一序号，不去重） */
+/** 外部可取消的 GET 独占请求，其余 GET 仅在响应处理方式一致时共享。 */
 function requestKey(config: ExtendedAxiosRequestConfig): string {
   const method = (config.method || 'GET').toUpperCase()
-  if (config.data instanceof FormData || (method === 'GET' && config.dedupe === false)) {
+  if (
+    config.data instanceof FormData ||
+    (method === 'GET' && (config.dedupe === false || config.signal))
+  ) {
     return `independent|${++requestSeq}`
   }
   const params = config.params ? JSON.stringify(config.params) : ''
   const data = config.data ? JSON.stringify(config.data) : ''
-  return [method, config.url, params, data].join('|')
+  const parts = [method, config.url, params, data]
+  if (method === 'GET') parts.push(String(!!config.skipEnvelope), config.responseType)
+  return parts.join('|')
 }
 
 /** 取消全部在途请求（路由切换调用，避免离开页后陈旧响应回填） */
 export function cancelPendingRequests(): void {
-  pendingMap.forEach((entry) => entry.controller.abort())
+  const { pendingMap } = getHttpSession()
+  const entries = [...pendingMap.values()]
   pendingMap.clear()
+  entries.forEach((entry) => entry.controller.abort())
 }
 
 /** 路由切换时不得被 cancelPendingRequests() 中断的端点（登出撤销须跨越跳转登录页送达后端） */
@@ -188,19 +244,55 @@ function currentAcceptLanguage(): string {
   }
 }
 
+/** 每次发包取一次快照。401 只可用失败请求所属会话与凭据版本续期。 */
+export interface AuthTransportContext {
+  readonly baseURL: string
+  readonly credentials: RequestCredentials
+  readonly signal: AbortSignal
+  readonly credentialRevision: number
+  readonly refreshAttemptId: number
+  readonly headers: Readonly<Record<string, string>>
+  readonly ensureFreshToken: () => Promise<void>
+}
+
+export function getAuthTransportContext(): AuthTransportContext {
+  return captureAuthTransport(getHttpSession())
+}
+
+function captureAuthTransport(state: HttpSession): AuthTransportContext {
+  const { credentialRevision, refreshAttempt, scope } = state
+  const { accessToken } = useUserStore()
+  const headers: Record<string, string> = {}
+  if (accessToken) headers.Authorization = `${TOKEN_SCHEME}${accessToken}`
+  return {
+    baseURL: apiBaseURL(),
+    credentials: withCredentials ? 'include' : 'same-origin',
+    signal: scope.signal,
+    credentialRevision,
+    refreshAttemptId: refreshAttempt.id,
+    headers,
+    ensureFreshToken: () => ensureFreshToken(state, credentialRevision, refreshAttempt, true)
+  }
+}
+
 /** 请求拦截器 */
 axiosInstance.interceptors.request.use(
   (request: InternalAxiosRequestConfig) => {
-    const { accessToken } = useUserStore()
     const ext = request as ExtendedAxiosRequestConfig
     // Axios 拦截器在微任务中执行，发包前再核对一次。旧撤销包只保留显式凭据。
-    const stale = ext._sessionEpoch !== sessionEpoch
+    const stale = ext._sessionEpoch !== getCurrentSessionScope().epoch
     if (stale && !isLogoutRequest(request.url)) {
       throw new AxiosError('Session changed', AxiosError.ERR_CANCELED, request)
     }
     // 调用方已显式传入 Authorization（如登出时捕获的旧令牌）时保留，401 刷新重放除外
-    if (!stale && accessToken && (ext._retried || !request.headers.has('Authorization'))) {
-      request.headers.set('Authorization', `${TOKEN_SCHEME}${accessToken}`)
+    if (!stale) {
+      const state = getHttpSession()
+      const auth = captureAuthTransport(state)
+      ext._credentialRevision = auth.credentialRevision
+      ext._refreshAttempt = state.refreshAttempt
+      if (auth.headers.Authorization && (ext._retried || !request.headers.has('Authorization'))) {
+        request.headers.set('Authorization', auth.headers.Authorization)
+      }
     }
     // 当前界面语言（验证码 promptNames / 题型可用性等按此本地化）；调用方显式传入时不覆盖
     if (!request.headers.has('Accept-Language')) {
@@ -226,7 +318,7 @@ axiosInstance.interceptors.request.use(
 
 // 取消在途请求只是优化。未响应 abort 的适配器、下载和重试也必须通过版本检查。
 function checkSession(config: ExtendedAxiosRequestConfig, code = ApiStatus.error): void {
-  if (config._sessionEpoch !== sessionEpoch) {
+  if (config._sessionEpoch !== getCurrentSessionScope().epoch) {
     throw new HttpError($t('httpMsg.requestCancelled'), code, { canceled: true })
   }
 }
@@ -308,23 +400,16 @@ const AUTH_REFRESH_EXCLUDED_URLS = [
   '/app/auth/two-factor'
 ]
 
-/** 是否为排除端点（子串匹配，兼容 VITE_API_URL 带不带 /api 前缀两种形态） */
+/** 仅匹配端点路径，忽略 API 前缀和查询参数中的回跳地址。 */
 function isAuthExcludedUrl(url?: string): boolean {
   if (!url) return false
-  return AUTH_REFRESH_EXCLUDED_URLS.some((p) => url.includes(p))
+  const path = url.split(/[?#]/, 1)[0].replace(/\/+$/, '')
+  return AUTH_REFRESH_EXCLUDED_URLS.some((endpoint) => path.endsWith(endpoint))
 }
 
-/** 本次请求是否可走刷新重试（有 refresh、未重试过、非排除端点、未显式跳过） */
-function canRefresh(config?: ExtendedAxiosRequestConfig): boolean {
-  if (!config || config.skipAuthRefresh || config._retried) return false
-  if (isAuthExcludedUrl(config.url)) return false
-  return !!useUserStore().refreshToken
-}
-
+/** 区分凭据过期、请求所属会话变化和临时不可用。 */
 type RefreshResult =
   { status: 'renewed' | 'expired' | 'stale' } | { status: 'unavailable'; error: HttpError }
-
-let refreshNoticeUntil = 0
 
 function refreshFailure(code?: number, cause?: HttpError): RefreshResult {
   if (code === ApiStatus.unauthorized || code === ApiStatus.forbidden) return { status: 'expired' }
@@ -338,29 +423,34 @@ function refreshFailure(code?: number, cause?: HttpError): RefreshResult {
   return { status: 'unavailable', error }
 }
 
-// 每个会话独立合并并发刷新；旧请求的 finally 不能清除新会话的任务。
-let refreshTask: { epoch: number; promise: Promise<RefreshResult> } | null = null
-
-function refreshAccessToken(epoch: number): Promise<RefreshResult> {
-  if (refreshTask?.epoch === epoch) return refreshTask.promise
+function refreshAccessToken(state: HttpSession): Promise<RefreshResult> {
+  if (state.refreshTask) return state.refreshTask
+  const { scope, credentialRevision, refreshAttempt } = state
   const store = useUserStore()
   const presented = store.refreshToken
-  const stale = () => epoch !== sessionEpoch || presented !== store.refreshToken
-  const promise = axiosInstance
+  const stale = () =>
+    !scope.isCurrent() ||
+    credentialRevision !== state.credentialRevision ||
+    presented !== store.refreshToken
+  const promise: Promise<RefreshResult> = axiosInstance
     .post<BaseResponse<{ token?: string; refreshToken?: string }>>(
       '/api/auth/refresh',
       { refreshToken: presented },
       {
         skipAuthRefresh: true,
         skipEnvelope: true,
-        _sessionEpoch: epoch
+        signal: scope.signal,
+        _sessionEpoch: scope.epoch
       } as ExtendedAxiosRequestConfig
     )
     .then(({ data: body }): RefreshResult => {
       if (stale()) return { status: 'stale' }
       if (body?.code !== ApiStatus.success || !body.data?.token) return refreshFailure(body?.code)
       store.setToken(body.data.token, body.data.refreshToken || presented)
-      refreshNoticeUntil = 0
+      // 兼容只写入凭据、不通知 HTTP 层的 Store 实现。
+      if (scope.isCurrent() && state.credentialRevision === credentialRevision) {
+        notifyCredentialRenewal()
+      }
       return { status: 'renewed' }
     })
     .catch((cause: unknown): RefreshResult => {
@@ -368,10 +458,18 @@ function refreshAccessToken(epoch: number): Promise<RefreshResult> {
       const error = cause instanceof HttpError ? cause : undefined
       return refreshFailure(error?.code, error)
     })
-    .finally(() => {
-      if (refreshTask?.epoch === epoch) refreshTask = null
+    .then((result) => {
+      if (state.refreshTask === promise) {
+        state.refreshTask = undefined
+        // 只让失败后新发出的请求重试。旧请求仍持有原批次，即使后来又失败了多次。
+        if (result.status === 'expired' || result.status === 'unavailable') {
+          refreshAttempt.failure = result
+          state.refreshAttempt = { id: refreshAttempt.id + 1 }
+        }
+      }
+      return result
     })
-  refreshTask = { epoch, promise }
+  state.refreshTask = promise
   return promise
 }
 
@@ -381,10 +479,55 @@ async function retryAfterRefresh(
   message?: string,
   traceId?: string
 ): Promise<AxiosResponse> {
-  const epoch = config?._sessionEpoch
-  if (config && epoch === sessionEpoch && canRefresh(config)) {
-    const result = await refreshAccessToken(epoch)
-    if (result.status === 'stale' || epoch !== sessionEpoch) {
+  const state = getHttpSession()
+  if (config) checkSession(config, ApiStatus.unauthorized)
+  // 登录、二次验证等鉴权尝试失败只交还给调用方，不能启动全局登出计时器。
+  // 登录页已经有自己的错误展示，避免再弹一份全局未授权提示。
+  if (!config || isAuthExcludedUrl(config.url)) {
+    throw createHttpError(
+      message || $t('httpMsg.unauthorized'),
+      ApiStatus.unauthorized,
+      undefined,
+      traceId
+    )
+  }
+  await ensureFreshToken(
+    state,
+    config._credentialRevision,
+    config._refreshAttempt,
+    !config._retried && !config.skipAuthRefresh,
+    message,
+    traceId
+  )
+  checkSession(config, ApiStatus.unauthorized)
+  return axiosInstance.request({ ...config, _retried: true } as ExtendedAxiosRequestConfig)
+}
+
+/** Axios 和 SSE 共用的单飞入口。迟到的 401 直接使用已经轮换的凭据。 */
+async function ensureFreshToken(
+  state: HttpSession,
+  failedCredentialRevision: number | undefined,
+  attempt: RefreshAttempt | undefined,
+  canReplay: boolean,
+  message?: string,
+  traceId?: string
+): Promise<void> {
+  const { scope } = state
+  if (!scope.isCurrent()) {
+    throw new HttpError($t('httpMsg.requestCancelled'), ApiStatus.unauthorized, { canceled: true })
+  }
+  const renewed = () =>
+    failedCredentialRevision !== undefined && failedCredentialRevision < state.credentialRevision
+  if (canReplay && renewed() && useUserStore().accessToken) return
+  const previousFailure = attempt?.failure
+  if (
+    canReplay &&
+    failedCredentialRevision === state.credentialRevision &&
+    useUserStore().refreshToken
+  ) {
+    const result = previousFailure ?? (await refreshAccessToken(state))
+    if (scope.isCurrent() && renewed() && useUserStore().accessToken) return
+    if (result.status === 'stale' || !scope.isCurrent()) {
       throw new HttpError($t('httpMsg.requestCancelled'), ApiStatus.unauthorized, {
         canceled: true
       })
@@ -392,15 +535,12 @@ async function retryAfterRefresh(
     if (result.status === 'unavailable') {
       // 同一波请求只提示一次，不重放写入，也不触发跨窗口退出。
       const { error } = result
-      if (!error.handled && Date.now() >= refreshNoticeUntil) {
-        refreshNoticeUntil = Date.now() + UNAUTHORIZED_DEBOUNCE_TIME
+      if (!error.handled && Date.now() >= state.refreshNoticeUntil) {
+        state.refreshNoticeUntil = Date.now() + UNAUTHORIZED_DEBOUNCE_TIME
         showError(error)
       }
       error.handled = true
       throw error
-    }
-    if (result.status === 'renewed') {
-      return axiosInstance.request({ ...config, _retried: true } as ExtendedAxiosRequestConfig)
     }
   }
 
@@ -410,24 +550,42 @@ async function retryAfterRefresh(
     undefined,
     traceId
   )
-  if (epoch === sessionEpoch && !isUnauthorizedErrorShown) {
-    isUnauthorizedErrorShown = true
-    logoutTimer = setTimeout(() => {
-      if (epoch !== sessionEpoch) return
-      logoutTimer = null
-      useUserStore().logOut()
+  if (
+    !previousFailure &&
+    scope.isCurrent() &&
+    failedCredentialRevision === state.credentialRevision &&
+    state.unauthorizedTimer === undefined
+  ) {
+    state.logoutTimer = setTimeout(() => {
+      if (scope.isCurrent() && failedCredentialRevision === state.credentialRevision) {
+        useUserStore().logOut()
+      }
     }, LOGOUT_DELAY)
-    unauthorizedTimer = setTimeout(resetUnauthorizedError, UNAUTHORIZED_DEBOUNCE_TIME)
+    state.unauthorizedTimer = setTimeout(() => {
+      state.unauthorizedTimer = undefined
+    }, UNAUTHORIZED_DEBOUNCE_TIME)
     showError(error, true)
   }
   throw error
 }
 
-/** 重置401防抖状态 */
-function resetUnauthorizedError() {
-  isUnauthorizedErrorShown = false
-  if (unauthorizedTimer) clearTimeout(unauthorizedTimer)
-  unauthorizedTimer = null
+/** skipCancel 只豁免路由切换。只有登出撤销允许跨会话送达。 */
+function requestSignal(
+  scope: SessionScope,
+  config: ExtendedAxiosRequestConfig,
+  route?: AbortController
+) {
+  if (isLogoutRequest(config.url)) return
+  const session = mergeAbortSignals(config.signal as AbortSignal | undefined, scope.signal)
+  if (!route) return session
+  const merged = mergeAbortSignals(session.signal, route.signal)
+  return {
+    signal: merged.signal,
+    cleanup() {
+      merged.cleanup()
+      session.cleanup()
+    }
+  }
 }
 
 /** 请求函数（含在途去重 + 中断登记） */
@@ -444,8 +602,9 @@ async function request<T = unknown>(config: ExtendedAxiosRequestConfig): Promise
 
   const method = (config.method || 'GET').toUpperCase()
   const cancelExcluded = isCancelExcluded(config)
-  config = { ...config, _sessionEpoch: sessionEpoch }
-  const key = cancelExcluded ? '' : `${sessionEpoch}|${requestKey(config)}`
+  const { scope, pendingMap, credentialRevision } = getHttpSession()
+  config = { ...config, _sessionEpoch: scope.epoch, _credentialRevision: credentialRevision }
+  const key = cancelExcluded ? '' : requestKey(config)
 
   if (!cancelExcluded) {
     // 在途去重 / 防重复提交
@@ -468,15 +627,32 @@ async function request<T = unknown>(config: ExtendedAxiosRequestConfig): Promise
     }
   }
 
-  const controller = cancelExcluded ? null : new AbortController()
-  const mergedSignal = controller
-    ? mergeAbortSignals(config.signal as AbortSignal | undefined, controller.signal)
-    : null
+  // 适配器选择可能同步抛错，须在分配取消资源和登记在途请求前完成。
+  const adapter = axios.getAdapter(config.adapter ?? axiosInstance.defaults.adapter)
+  const controller = cancelExcluded ? undefined : new AbortController()
+  const mergedSignal = requestSignal(scope, config, controller)
   const exec = (async (): Promise<T> => {
+    let staleStatus: number | undefined
     try {
-      const res = await axiosInstance.request<BaseResponse<T>>(
-        mergedSignal ? { ...config, signal: mergedSignal.signal } : config
-      )
+      const res = await axiosInstance.request<BaseResponse<T>>({
+        ...config,
+        signal: mergedSignal?.signal ?? config.signal,
+        // Axios 会用取消异常覆盖未响应 abort 的适配器返回的错误。仅保留实际收到的
+        // 状态码交还原调用方，不允许迟到的 401 进入当前会话的刷新流程。
+        adapter: async (request) => {
+          try {
+            const response = await adapter(request)
+            if (!scope.isCurrent() && response.data?.code === ApiStatus.unauthorized) {
+              staleStatus = ApiStatus.unauthorized
+            }
+            return response
+          } catch (error) {
+            if (!scope.isCurrent() && axios.isAxiosError(error))
+              staleStatus = error.response?.status
+            throw error
+          }
+        }
+      })
       checkSession(config)
       if (config.showSuccessMessage && res.data.msg) {
         showSuccess(res.data.msg)
@@ -484,7 +660,10 @@ async function request<T = unknown>(config: ExtendedAxiosRequestConfig): Promise
       // 信封旁路时响应体即数据（无 R 信封可拆）
       return (config.skipEnvelope ? res.data : res.data.data) as T
     } catch (error) {
-      checkSession(config, error instanceof HttpError ? error.code : ApiStatus.error)
+      checkSession(
+        config,
+        staleStatus ?? (error instanceof HttpError ? error.code : ApiStatus.error)
+      )
       // 取消（路由中断 / 去重）静默：不弹提示、不脏回填
       if (isCancelError(error)) {
         return Promise.reject(error)
@@ -546,14 +725,10 @@ function triggerBrowserDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url)
 }
 
-// Element Plus 全屏遮罩为单例，按会话和并发数管理，旧下载不能关闭新遮罩。
-let downloadLoading: ReturnType<typeof ElLoading.service> | undefined
-let downloadCount = 0
-
-function closeDownloadLoading() {
-  downloadLoading?.close()
-  downloadLoading = undefined
-  downloadCount = 0
+function closeDownloadLoading(state: HttpSession) {
+  state.downloadLoading?.close()
+  state.downloadLoading = undefined
+  state.downloadCount = 0
 }
 
 /**
@@ -561,17 +736,21 @@ function closeDownloadLoading() {
  * 后端出错时返回 JSON 而非文件字节，此处回读 blob 内 JSON 错误并 toast。
  */
 async function download(config: DownloadConfig): Promise<void> {
-  config = { ...config, _sessionEpoch: sessionEpoch }
-  downloadLoading ??= ElLoading.service({
+  const state = getHttpSession()
+  const { scope } = state
+  config = { ...config, _sessionEpoch: scope.epoch }
+  state.downloadLoading ??= ElLoading.service({
     lock: true,
     text: $t('utils.http.downloading'),
     background: 'rgba(0, 0, 0, 0.35)'
   })
-  downloadCount++
+  state.downloadCount++
+  const merged = requestSignal(scope, config)
   try {
     const res = await axiosInstance.request<Blob>({
       method: 'GET',
       ...config,
+      signal: merged?.signal ?? config.signal,
       responseType: 'blob',
       transformResponse: [(data) => data]
     })
@@ -595,7 +774,7 @@ async function download(config: DownloadConfig): Promise<void> {
       'download'
     triggerBrowserDownload(blob, filename)
   } catch (error) {
-    if (config._sessionEpoch !== sessionEpoch) return
+    if (!scope.isCurrent()) return
     // 取消 / 401（已由响应拦截器提示并登出）不重复提示；其余失败统一弹一次。
     // 作为终态 UI 助手，失败已 toast，不再上抛（避免调用方未捕获的 unhandledrejection）
     const silent =
@@ -616,7 +795,8 @@ async function download(config: DownloadConfig): Promise<void> {
       )
     }
   } finally {
-    if (config._sessionEpoch === sessionEpoch && --downloadCount === 0) closeDownloadLoading()
+    merged?.cleanup()
+    if (scope.isCurrent() && --state.downloadCount === 0) closeDownloadLoading(state)
   }
 }
 
@@ -635,10 +815,14 @@ const api = {
   get<T>(config: ExtendedAxiosRequestConfig) {
     const handler = config.url && getHandlers.get(config.url)
     if (handler) {
-      return handler(
-        () => request<T>({ ...config, method: 'GET', dedupe: false }),
-        config.params
-      ) as Promise<T>
+      const scope = getCurrentSessionScope()
+      // Store 可以推迟调用 load，不能借下一代的凭据发起旧查询。
+      return handler(async () => {
+        if (!scope.isCurrent()) {
+          throw new HttpError($t('httpMsg.requestCancelled'), ApiStatus.error, { canceled: true })
+        }
+        return request<T>({ ...config, method: 'GET', dedupe: false })
+      }, config.params) as Promise<T>
     }
     return request<T>({ ...config, method: 'GET' })
   },

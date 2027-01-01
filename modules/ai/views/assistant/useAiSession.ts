@@ -93,14 +93,14 @@ export function useAiSession<T extends Message>(
   type Task = { msg: T; controller?: AbortController; remote: boolean }
   let task: Task | undefined
 
-  function finish(owner: typeof task, state: EndState) {
+  function finish(owner: typeof task, state: EndState, stopServer = true) {
     if (!owner || task !== owner) return
     task = undefined
     owner.msg.pending = false
     owner.msg.state = state
     streaming.value = false
     if (state !== 'success') owner.controller?.abort()
-    if (state === 'cancelled' || state === 'interrupted') {
+    if (stopServer && (state === 'cancelled' || state === 'interrupted')) {
       if (owner.remote && owner.msg.requestId) void stopRemote(owner.msg.requestId).catch(() => {})
     }
   }
@@ -202,6 +202,11 @@ export function useAiSession<T extends Message>(
         onUsage: guard(handlers.onUsage),
         onEvent: guard(handlers.onEvent),
         onError: fail,
+        onInterrupted: guard(() => {
+          // 非主动断流不能当作完成，也不要停止服务端可能仍在生成的回答。
+          finish(owner, 'interrupted', false)
+          handlers.onInterrupted?.()
+        }),
         onDone: guard((payload?: unknown) => {
           finish(owner, 'success')
           handlers.onDone?.(payload)

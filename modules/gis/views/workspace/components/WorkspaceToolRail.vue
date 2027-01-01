@@ -59,8 +59,7 @@
           </ElDropdownItem>
           <ElDropdownItem command="newScene">{{ $t('pages.gis.newScene') }}</ElDropdownItem>
           <ElDropdownItem
-            v-if="loadedSceneId != null"
-            v-perm="'gis:scene:remove'"
+            v-if="loadedSceneId != null && hasPerm('gis:scene:remove')"
             command="removeScene"
             :disabled="!canSaveScene"
           >
@@ -93,6 +92,7 @@
   import type { GisDrawTool } from '@/gis/types'
   import type { GisId } from '../../../api'
   import { capTool } from '../composables/useWorkspaceTools'
+  import { hasPerm } from '@/utils/permission'
   const props = defineProps<{
     tool: GisDrawTool
     canUndo: boolean

@@ -264,7 +264,12 @@
   import { ElMessage, ElMessageBox } from 'element-plus'
 
   import ChatMessageContent from './shared/ChatMessageContent.vue'
-  import { parseChatEvent, type ChatMsg, type ChatSession } from './shared/chatMessages'
+  import {
+    replayDeltas,
+    parseChatEvent,
+    type ChatMsg,
+    type ChatSession
+  } from './shared/chatMessages'
   import { useChatAssistant } from './shared/useChatAssistant'
   import { isUserStoppedMessage } from './shared/chatMessageGuards'
   import ChatPanelWelcome from './ChatPanelWelcome.vue'
@@ -584,22 +589,17 @@
   async function replayMessage(msg: ChatMsg) {
     const id = msg.requestId
     if (!id || streaming.value || preparing.value || historyLoading.value) return
+    const replay = replayDeltas(msg)
     await generate(
       msg,
-      (handlers) => fetchAiChatReplay(id, handlers),
+      (handlers) => fetchAiChatReplay(id, handlers, msg.lastEventId),
       {
-        onChunk: (c) => {
-          if (c && !msg.content.includes(c)) msg.content += c
-        },
-        onThink: (chunk) => {
-          if (chunk && !(msg.thinkContent || '').includes(chunk)) {
-            msg.thinkContent = (msg.thinkContent || '') + chunk
-          }
-        },
+        ...replay,
         onError: (m) => {
           ElMessage.error(m || t('aiChat.nothingToResume'))
         },
         onDone: (payload) => {
+          replay.onDone?.(payload)
           const text =
             payload && typeof payload === 'object' && 'message' in payload
               ? String((payload as { message?: unknown }).message || '')

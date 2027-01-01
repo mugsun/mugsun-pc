@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
 import { withSetup } from '../helpers/withSetup'
 
 vi.mock('@/locales', () => ({ $t: (k: string) => k }))
@@ -20,27 +21,53 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject }
 }
 
+type SearchParams = { keyword?: string }
+
 describe('useTable 乱序响应与废请求竞态防护', () => {
+  it('没有作用域时不启动缓存定时器，有作用域时随其销毁', () => {
+    vi.useFakeTimers()
+    const scope = effectScope()
+    const config = {
+      core: { apiFn: async () => ({ records: [], total: 0 }), immediate: false },
+      performance: { enableCache: true }
+    }
+    try {
+      const baseline = vi.getTimerCount()
+      useTable(config)
+      expect(vi.getTimerCount()).toBe(baseline)
+      scope.run(() => useTable(config))
+      expect(vi.getTimerCount()).toBe(baseline + 1)
+      scope.stop()
+      expect(vi.getTimerCount()).toBe(baseline)
+    } finally {
+      scope.stop()
+      vi.useRealTimers()
+    }
+  })
+
   it('被新请求取代的旧请求后续报错或取消，严禁提前关闭 loading、清空数据或覆写 error', async () => {
     const req1 = deferred<{ records: Array<{ id: number; name: string }>; total: number }>()
     const req2 = deferred<{ records: Array<{ id: number; name: string }>; total: number }>()
     let call = 0
 
-    const apiFn = vi.fn(() => {
+    const apiFn = vi.fn<(params: SearchParams) => typeof req1.promise>(() => {
       call += 1
       return call === 1 ? req1.promise : req2.promise
     })
 
-    const table = useTable({
-      core: {
-        apiFn,
-        immediate: false
-      }
-    })
+    const scope = effectScope()
+    const table = scope.run(() =>
+      useTable({
+        core: {
+          apiFn,
+          immediate: false
+        }
+      })
+    )!
 
     // 发起请求 1（慢请求），随后立刻发起请求 2（新搜索）
-    const p1 = table.getData({ keyword: 'A' } as any)
-    const p2 = table.getData({ keyword: 'AB' } as any)
+    const p1 = table.getData({ keyword: 'A' })
+    const p2 = table.getData({ keyword: 'AB' })
 
     expect(table.loading.value).toBe(true)
 
@@ -58,6 +85,7 @@ describe('useTable 乱序响应与废请求竞态防护', () => {
     expect(table.loading.value).toBe(false)
     expect(table.error.value).toBeNull()
     expect(table.data.value).toEqual([{ id: 2, name: 'fresh-AB' }])
+    scope.stop()
   })
 
   it('旧请求在请求 2 成功后才 resolve，绝不能覆盖新结果或把 loadingState 改为 idle', async () => {
@@ -65,20 +93,23 @@ describe('useTable 乱序响应与废请求竞态防护', () => {
     const req2 = deferred<{ records: Array<{ id: number; name: string }>; total: number }>()
     let call = 0
 
-    const apiFn = vi.fn(() => {
+    const apiFn = vi.fn<(params: SearchParams) => typeof req1.promise>(() => {
       call += 1
       return call === 1 ? req1.promise : req2.promise
     })
 
-    const table = useTable({
-      core: {
-        apiFn,
-        immediate: false
-      }
-    })
+    const scope = effectScope()
+    const table = scope.run(() =>
+      useTable({
+        core: {
+          apiFn,
+          immediate: false
+        }
+      })
+    )!
 
-    const p1 = table.getData({ keyword: 'A' } as any)
-    const p2 = table.getData({ keyword: 'AB' } as any)
+    const p1 = table.getData({ keyword: 'A' })
+    const p2 = table.getData({ keyword: 'AB' })
 
     req2.resolve({ records: [{ id: 2, name: 'fresh-AB' }], total: 1 })
     await p2
@@ -90,18 +121,22 @@ describe('useTable 乱序响应与废请求竞态防护', () => {
     expect(table.data.value).toEqual([{ id: 2, name: 'fresh-AB' }])
     expect(table.loading.value).toBe(false)
     expect(table.error.value).toBeNull()
+    scope.stop()
   })
 
   it('显式调用 cancelRequest() 取消当前活跃请求时，loading 必须恢复 false 不得永久卡死', async () => {
     const req = deferred<{ records: Array<{ id: number; name: string }>; total: number }>()
-    const table = useTable({
-      core: {
-        apiFn: vi.fn(() => req.promise),
-        immediate: false
-      }
-    })
+    const scope = effectScope()
+    const table = scope.run(() =>
+      useTable({
+        core: {
+          apiFn: vi.fn<(params: SearchParams) => typeof req.promise>(() => req.promise),
+          immediate: false
+        }
+      })
+    )!
 
-    const p = table.getData({ keyword: 'cancel-me' } as any)
+    const p = table.getData({ keyword: 'cancel-me' })
     expect(table.loading.value).toBe(true)
 
     table.cancelRequest()
@@ -110,6 +145,7 @@ describe('useTable 乱序响应与废请求竞态防护', () => {
 
     expect(table.loading.value).toBe(false)
     expect(table.data.value).toEqual([])
+    scope.stop()
   })
 
   it('第 3 页删除刷新迟到时，保留第 1 页的新空查询且不再请求', async () => {
@@ -196,12 +232,14 @@ describe('useTable 乱序响应与废请求竞态防护', () => {
         ? Promise.resolve({ records: [{ id: 1 }], total: 100, current: 3, size: 20 })
         : Promise.reject(new Error('refresh failed'))
     })
-    const table = useTable({ core: { apiFn, immediate: false } })
+    const scope = effectScope()
+    const table = scope.run(() => useTable({ core: { apiFn, immediate: false } }))!
     await table.getData()
     expect(table.pagination.current).toBe(3)
 
     await expect(table.refreshRemove()).rejects.toThrow('refresh failed')
     expect(table.pagination.current).toBe(3)
     expect(apiFn).toHaveBeenCalledTimes(2)
+    scope.stop()
   })
 })

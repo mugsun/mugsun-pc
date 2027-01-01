@@ -103,7 +103,7 @@ test.afterAll(async () => {
 })
 
 test('2. 响应头：enforce CSP 存在且不含 unsafe-eval / * / https:，Report-Only 仅为附加头', async () => {
-  const resp = await page.request.get('/')
+  const resp = await page.request.get(`${origin}/`)
   const h = resp.headers()
   const csp = h['content-security-policy'] || ''
   const ro = h['content-security-policy-report-only'] || ''
@@ -121,6 +121,18 @@ test('2. 响应头：enforce CSP 存在且不含 unsafe-eval / * / https:，Repo
     expect(csp, bad).not.toContain(bad)
   expect(csp).toContain("media-src 'self' blob:")
   expect(ro).not.toContain("'unsafe-inline'")
+})
+
+test('缺失的静态资源返回 404，禁止缓存并保留安全响应头', async () => {
+  for (const dir of ['assets', 'cesiumStatic']) {
+    const response = await page.request.get(`${origin}/${dir}/missing-deadbeef.js`)
+    expect(response.status()).toBe(404)
+    const headers = response.headers()
+    expect(headers['cache-control']).toContain('no-store')
+    expect(headers['cache-control']).not.toContain('immutable')
+    expect(headers['x-content-type-options']).toBe('nosniff')
+    expect(headers['content-security-policy']).toBeTruthy()
+  }
 })
 
 test('登录（验证码已关闭）', async () => {

@@ -48,6 +48,9 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@/api/system-manage', () => api)
 vi.mock('@/api/form', () => api)
+vi.mock('@/store/modules/user', () => ({
+  useUserStore: () => ({ verifiedOwner: { tenantId: null, userId: '1' } })
+}))
 vi.mock('@/utils/clipboard', () => ({ copyText: api.copyText }))
 vi.mock('@/utils/permission', () => ({ hasPerm: () => true }))
 vi.mock('@/locales', () => ({ default: { global: { te: () => false } }, $t: (key: string) => key }))
@@ -75,7 +78,7 @@ const confirmed = 'confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>
 const a = { id: 'r1', tableName: 't1' }
 const b = { id: 'r2', tableName: 't2' }
 const target = { id: 'r1', formKey: 'k1', name: 'v1' }
-const draftKey = 'mugsun:form-designer:draft:v1:r1'
+const draftKey = 'mugsun:form-designer:draft:v2:[null,"1","r1","k1"]'
 let schema = '[]'
 let dispose: (() => void) | undefined
 

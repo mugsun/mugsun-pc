@@ -58,11 +58,15 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function checkPermission(file: string, action: string, permission: string) {
+function actionTag(file: string, action: string) {
   const tags = read(file).match(/<El(?:Button|DropdownItem)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/g) ?? []
   const matches = tags.filter((tag) => tag.includes(action))
   expect(matches, action).toHaveLength(1)
-  expect(matches[0]).toContain('v-perm="\'' + permission + '\'"')
+  return matches[0]
+}
+
+function checkPermission(file: string, action: string, permission: string) {
+  expect(actionTag(file, action)).toContain('v-perm="\'' + permission + '\'"')
 }
 
 describe('D4b 页面边界与绘图主题', () => {
@@ -142,11 +146,9 @@ describe('D4b 页面边界与绘图主题', () => {
         '@click="saveScene"',
         'gis:scene:save'
       )
-      checkPermission(
-        gis + '/components/WorkspaceToolRail.vue',
-        'command="removeScene"',
-        'gis:scene:remove'
-      )
+      expect(
+        actionTag(gis + '/components/WorkspaceToolRail.vue', 'command="removeScene"')
+      ).toContain(`v-if="loadedSceneId != null && hasPerm('gis:scene:remove')"`)
     }
   )
 

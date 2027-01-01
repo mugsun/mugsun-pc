@@ -1,5 +1,6 @@
-import request from '@/utils/http'
-import { useUserStore } from '@/store/modules/user'
+import request, { getAuthTransportContext, type AuthTransportContext } from '@/utils/http'
+import { mergeAbortSignals } from '@/utils/http/retry'
+import { readSseFrames, type SseFrame } from './sse'
 import { $t } from '@/locales'
 import { TRACE_HEADER } from './views/shared/traceId'
 
@@ -109,129 +110,153 @@ export type AiGenerationInput = {
 
 export type AiId = ApiId
 
-/** SSE 事件回调 */
+/** 仅显式终止帧表示成功。没有 onInterrupted 的旧调用方通过 onError 收尾。 */
 export interface AiSseHandlers {
-  onChunk?: (text: string) => void
-  onThink?: (text: string) => void
+  onChunk?: (text: string, id?: string) => void
+  onThink?: (text: string, id?: string) => void
   onUsage?: (usage: Record<string, unknown>) => void
   onRefs?: (refs: unknown) => void
   onDone?: (payload?: unknown) => void
+  onInterrupted?: () => void
   onError?: (message: string) => void
-  onEvent?: (event: string, data: string) => void
+  onEvent?: (event: string, data: string, lastEventId?: string) => void
 }
 
-function authHeaders(): Record<string, string> {
-  const token = useUserStore().accessToken
-  return token ? { Authorization: token } : {}
+function dispatchSseFrame(frame: SseFrame, handlers: AiSseHandlers): boolean {
+  const { event, data } = frame
+  const parsed = tryParseJson(data)
+  const offset = parsed && typeof parsed === 'object' && 'offset' in parsed ? parsed.offset : null
+  const id =
+    frame.id ??
+    (typeof offset === 'string' || Number.isSafeInteger(offset) ? String(offset) : undefined)
+  if (event === 'error') {
+    handlers.onError?.(extractSseText(parsed, data, 'message') || data || 'error')
+    return true
+  }
+  if (event === 'done' || event === 'complete' || data === '[DONE]') {
+    handlers.onDone?.(parsed ?? data)
+    return true
+  }
+  switch (event) {
+    case 'message':
+    case 'chunk':
+      handlers.onChunk?.(extractSseText(parsed, data, 'content'), id)
+      break
+    case 'think':
+      handlers.onThink?.(extractSseText(parsed, data, 'content'), id)
+      break
+    case 'usage':
+      handlers.onUsage?.(
+        parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : { raw: data }
+      )
+      break
+    case 'refs':
+      handlers.onRefs?.(parsed ?? data)
+      break
+  }
+  return false
 }
 
-/**
- * 消费 SSE（fetch + ReadableStream）。返回 AbortController，调用方可 stop。
- * 协议：event: chunk|think|usage|refs|done|error，data 多为 JSON（含 content/message）。
- */
+async function streamFailure(response: Response): Promise<string> {
+  try {
+    const parsed = tryParseJson(await response.text())
+    if (parsed && typeof parsed === 'object' && 'msg' in parsed) {
+      if (typeof parsed.msg === 'string' && parsed.msg.trim()) return parsed.msg
+    }
+  } catch {
+    // 读不到正文时用状态说明。
+  }
+  return response.statusText || `HTTP ${response.status}`
+}
+
+/** 首次 401 仅在读取 SSE 正文前重放一次。流中断后由用户选择回放。 */
 export async function consumeAiSse(
   url: string,
   body: Record<string, unknown> | undefined,
   handlers: AiSseHandlers,
-  method: 'POST' | 'GET' = 'POST'
+  method: 'POST' | 'GET' = 'POST',
+  lastEventId?: string
 ): Promise<AbortController> {
   const controller = new AbortController()
-  const init: RequestInit = {
-    method,
-    headers: {
-      Accept: 'text/event-stream',
-      ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
-      ...authHeaders()
-    },
-    signal: controller.signal,
-    credentials: 'include'
+  const auth = getAuthTransportContext()
+  const payload = method === 'POST' && body ? JSON.stringify(body) : undefined
+  const { signal, cleanup } = mergeAbortSignals(controller.signal, auth.signal)
+  const path = url.startsWith('/') ? url : `/${url}`
+  const endpoint = /^https?:\/\//i.test(url)
+    ? url
+    : `${auth.baseURL.replace(/\/+$/, '')}/api${path.replace(/^\/api(?=\/|$)/, '')}`
+  const open = (context: AuthTransportContext) =>
+    fetch(endpoint, {
+      method,
+      body: payload,
+      signal,
+      credentials: context.credentials,
+      headers: {
+        Accept: 'text/event-stream',
+        ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+        ...(lastEventId ? { 'Last-Event-ID': lastEventId } : {}),
+        ...context.headers
+      }
+    })
+
+  // 终止回调本身也可能同步切换会话。先记录终态，避免随后重复报告中断。
+  let settled = false
+  const finish = (notify: () => void) => {
+    if (settled || signal.aborted) return
+    settled = true
+    notify()
   }
-  if (method === 'POST' && body) {
-    init.body = JSON.stringify(body)
+  const fail = (message: string) => finish(() => handlers.onError?.(message))
+  const callbacks: AiSseHandlers = {
+    ...handlers,
+    onError: fail,
+    onDone: (payload) => finish(() => handlers.onDone?.(payload))
   }
+  const endSession = () => {
+    if (settled || controller.signal.aborted) return
+    settled = true
+    controller.abort(auth.signal.reason)
+    handlers.onInterrupted?.()
+  }
+  auth.signal.addEventListener('abort', endSession, { once: true })
   void (async () => {
-    let gotDone = false
-    const finish = (payload?: unknown) => {
-      if (gotDone) return
-      gotDone = true
-      handlers.onDone?.(payload)
-    }
     try {
-      const resp = await fetch(url.startsWith('http') ? url : `/api${url.replace(/^\/api/, '')}`, {
-        ...init
-      })
-      const type = resp.headers.get('content-type') || ''
-      if (!resp.ok || !resp.body || !type.includes('text/event-stream')) {
-        let msg = resp.statusText || `HTTP ${resp.status}`
-        try {
-          const text = await resp.text()
-          const parsed = tryParseJson(text)
-          if (parsed && typeof parsed === 'object' && parsed !== null && 'msg' in parsed) {
-            const m = (parsed as { msg?: unknown }).msg
-            if (typeof m === 'string' && m.trim()) msg = m
-          }
-        } catch {
-          /* 读不到正文时用状态说明 */
-        }
-        handlers.onError?.(msg || $t('aiApi.genFailed'))
+      let response = await open(auth)
+      if (response.status === 401 && !signal.aborted) {
+        void response.body?.cancel().catch(() => {})
+        await auth.ensureFreshToken()
+        if (signal.aborted) return
+        response = await open(getAuthTransportContext())
+      }
+      if (signal.aborted) {
+        void response.body?.cancel().catch(() => {})
         return
       }
-      const reader = resp.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      let eventName = 'message'
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        const parts = buffer.split(/\r?\n/)
-        buffer = parts.pop() ?? ''
-        for (const line of parts) {
-          if (line.startsWith('event:')) {
-            eventName = line.slice(6).trim()
-          } else if (line.startsWith('data:')) {
-            const data = line.slice(5).trim()
-            handlers.onEvent?.(eventName, data)
-            const parsed = tryParseJson(data)
-            switch (eventName) {
-              case 'chunk':
-                handlers.onChunk?.(extractSseText(parsed, data, 'content'))
-                break
-              case 'think':
-                handlers.onThink?.(extractSseText(parsed, data, 'content'))
-                break
-              case 'usage':
-                handlers.onUsage?.(
-                  parsed && typeof parsed === 'object'
-                    ? (parsed as Record<string, unknown>)
-                    : { raw: data }
-                )
-                break
-              case 'refs':
-                handlers.onRefs?.(parsed ?? data)
-                break
-              case 'done':
-                finish(parsed ?? data)
-                break
-              case 'error':
-                gotDone = true
-                handlers.onError?.(extractSseText(parsed, data, 'message') || data || 'error')
-                break
-              default:
-                break
-            }
-            eventName = 'message'
-          } else if (line === '') {
-            eventName = 'message'
-          }
-        }
+      const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+      if (!response.ok && type === 'text/event-stream') {
+        // 非成功状态的流可能永不关闭，不能用 text() 等待整个响应体。
+        void response.body?.cancel().catch(() => {})
+        fail(response.statusText || `HTTP ${response.status}`)
+        return
       }
-      finish()
+      if (!response.ok || !response.body || type !== 'text/event-stream') {
+        fail(await streamFailure(response))
+        return
+      }
+      for await (const frame of readSseFrames(response.body, signal)) {
+        if (signal.aborted) return
+        handlers.onEvent?.(frame.event, frame.data, frame.lastEventId)
+        if (signal.aborted || dispatchSseFrame(frame, callbacks)) return
+      }
+      finish(() => {
+        if (handlers.onInterrupted) handlers.onInterrupted()
+        else handlers.onError?.($t('aiApi.sseAborted'))
+      })
     } catch (error: unknown) {
-      const e = aiErrorInfo(error)
-      if (e?.name !== 'AbortError') {
-        handlers.onError?.(e?.message || $t('aiApi.sseAborted'))
-      }
+      fail(aiErrorInfo(error)?.message || $t('aiApi.sseAborted'))
+    } finally {
+      auth.signal.removeEventListener('abort', endSession)
+      cleanup()
     }
   })()
   return controller
@@ -591,12 +616,17 @@ export function fetchAiChatReceive(requestId: string) {
     showSuccessMessage: true
   })
 }
-export function fetchAiChatReplay(requestId: string, handlers: AiSseHandlers) {
+export function fetchAiChatReplay(
+  requestId: string,
+  handlers: AiSseHandlers,
+  lastEventId?: string
+) {
   return consumeAiSse(
     `/api/system/ai/chat/replay?requestId=${encodeURIComponent(requestId)}`,
     undefined,
     handlers,
-    'GET'
+    'GET',
+    lastEventId
   )
 }
 export function fetchAiChatStop(requestId: string) {

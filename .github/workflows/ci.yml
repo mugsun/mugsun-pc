@@ -135,6 +135,8 @@ jobs:
     name: csp-e2e
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      CSP_E2E_PROJECT_NAME: mugsun-csp-e2e-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Checkout mugsun-pc
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -193,7 +195,7 @@ jobs:
         working-directory: mugsun-pc
         run: |
           # 不写 test-results/csp/：避免口令/连接串进公仓 artifact；仅进本 step 日志
-          docker compose -p mugsun-csp-e2e \
+          docker compose -p "$CSP_E2E_PROJECT_NAME" \
             -f docker/compose.pc.yml -f docker/compose.csp-e2e.yml \
             --env-file docker/.env.csp-e2e logs --tail 200 || true
 
@@ -214,6 +216,6 @@ jobs:
         if: always()
         working-directory: mugsun-pc
         run: |
-          docker compose -p mugsun-csp-e2e \
+          docker compose -p "$CSP_E2E_PROJECT_NAME" \
             -f docker/compose.pc.yml -f docker/compose.csp-e2e.yml \
             --env-file docker/.env.csp-e2e down -v --remove-orphans || true

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
-import { AxiosError } from 'axios'
+import axios, { AxiosError } from 'axios'
 
 /**
  * 401 单飞刷新：并发 401 只发一次 /auth/refresh，成功后各自带新令牌重放；
@@ -35,9 +35,9 @@ vi.mock('element-plus', () => ({
 }))
 // 实例级默认 adapter 劫持：刷新请求（模块内自发、无 per-request adapter）落到 dispatch 按 url 分发
 vi.mock('axios', async (importOriginal) => {
-  const actual = (await importOriginal()) as any
+  const actual = await importOriginal<typeof import('axios')>()
   const origCreate = actual.default.create.bind(actual.default)
-  actual.default.create = (cfg: unknown) => {
+  actual.default.create = (cfg) => {
     const inst = origCreate(cfg)
     inst.defaults.adapter = (config: InternalAxiosRequestConfig) => hoisted.dispatch(config)
     return inst
@@ -45,10 +45,11 @@ vi.mock('axios', async (importOriginal) => {
   return actual
 })
 
-import api from '@/utils/http'
+import api, { getAuthTransportContext } from '@/utils/http'
 import { exportUser } from '@/api/user'
 import { flowAiAppsStore } from '@/views/system/flow-graph/flow-ai-apps'
 import { advanceSessionEpoch } from '@/utils/sessionEpoch'
+import { bindSessionTenant, transitionSessionScope } from '@/utils/sessionScope'
 import { setApiErrorReporter } from '@/utils/http/api-error-report'
 
 function makeStore(): FakeStore {
@@ -108,8 +109,7 @@ function bizHttp401ThenOk(seen: Seen[]): AxiosAdapter {
     hits += 1
     seen.push({
       url: config.url,
-      authorization:
-        config.headers?.get?.('Authorization') ?? (config.headers as any)?.Authorization,
+      authorization: config.headers.get('Authorization')?.toString(),
       hits
     })
     if (hits === 1) throw http401(config)
@@ -124,8 +124,7 @@ function bizEnvelope401ThenOk(seen: Seen[]): AxiosAdapter {
     hits += 1
     seen.push({
       url: config.url,
-      authorization:
-        config.headers?.get?.('Authorization') ?? (config.headers as any)?.Authorization,
+      authorization: config.headers.get('Authorization')?.toString(),
       hits
     })
     if (hits === 1) return envelope(config, null, 401, '未登录')
@@ -153,6 +152,119 @@ beforeEach(() => {
 })
 
 describe('401 单飞刷新与重放', () => {
+  it('20 个错峰返回的旧版 401 只换票一次，每个请求最多重放一次', async () => {
+    vi.useFakeTimers()
+    try {
+      const gates = Array.from({ length: 20 }, () => Promise.withResolvers<void>())
+      const sent = Promise.withResolvers<void>()
+      const revisions = gates.map(() => [] as number[])
+      let dispatched = 0
+      hoisted.current.accessToken = 'tok-a'
+      hoisted.current.refreshToken = 'v1'
+      hoisted.dispatch = async (config) => {
+        expect(config.url).toBe('/api/auth/refresh')
+        hoisted.refreshCalls++
+        return envelope(config, { token: 'tok-b', refreshToken: 'v1' })
+      }
+      const requests = gates.map((gate, i) =>
+        api.get({
+          url: '/v1',
+          dedupe: false,
+          adapter: async (config) => {
+            const revision = (config as { _credentialRevision?: number })._credentialRevision
+            revisions[i].push(revision!)
+            if (revisions[i].length === 1) {
+              if (++dispatched === gates.length) sent.resolve()
+              await gate.promise
+              if (i % 2) return envelope(config, null, 401)
+              throw http401(config)
+            }
+            expect(config.headers.get('Authorization')).toBe('tok-b')
+            return envelope(config, 'v1')
+          }
+        })
+      )
+      await sent.promise
+      for (const [i, gate] of gates.entries()) {
+        gate.resolve()
+        await expect(requests[i]).resolves.toBe('v1')
+        expect(revisions[i]).toEqual([1, 2])
+      }
+      await vi.advanceTimersByTimeAsync(3001)
+      expect(hoisted.refreshCalls).toBe(1)
+      expect(hoisted.current.setToken).toHaveBeenCalledOnce()
+      expect(hoisted.current.logOut).not.toHaveBeenCalled()
+      expect(ElMessage.error).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([401, 503])('刷新返回 %i 时，六个错峰 401 共享一次失败及提示', async (code) => {
+    vi.useFakeTimers()
+    try {
+      const gates = Array.from({ length: 6 }, () => Promise.withResolvers<void>())
+      const sent = Promise.withResolvers<void>()
+      let dispatched = 0
+      hoisted.dispatch = async (config) => {
+        expect(config.url).toBe('/api/auth/refresh')
+        hoisted.refreshCalls++
+        return envelope(config, null, code)
+      }
+      const requests = gates.map((gate, i) =>
+        api.get({
+          url: '/v1',
+          dedupe: false,
+          adapter: async (config) => {
+            if (++dispatched === gates.length) sent.resolve()
+            await gate.promise
+            if (i % 2) return envelope(config, null, 401)
+            throw http401(config)
+          }
+        })
+      )
+      await sent.promise
+      for (const [i, gate] of gates.entries()) {
+        gate.resolve()
+        await expect(requests[i]).rejects.toMatchObject({ code })
+        // 超过提示防抖窗口，确保去重依赖发包批次。
+        await vi.advanceTimersByTimeAsync(3001)
+      }
+      expect(hoisted.refreshCalls).toBe(1)
+      expect(ElMessage.error).toHaveBeenCalledOnce()
+      expect(hoisted.current.logOut).toHaveBeenCalledTimes(code === 401 ? 1 : 0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('同代续期立即解除旧 401 的延迟退出和提示防抖', async () => {
+    vi.useFakeTimers()
+    try {
+      const baseline = vi.getTimerCount()
+      const first = getAuthTransportContext()
+      hoisted.failRefresh = true
+      const load = () => api.get({ url: '/v1', adapter: bizHttp401ThenOk([]) })
+      await expect(load()).rejects.toMatchObject({ code: 401 })
+      expect(vi.getTimerCount()).toBeGreaterThan(baseline)
+      expect(getAuthTransportContext()).toMatchObject({
+        credentialRevision: first.credentialRevision,
+        refreshAttemptId: first.refreshAttemptId + 1
+      })
+      hoisted.failRefresh = false
+      await load()
+      expect(hoisted.refreshCalls).toBe(2)
+      expect(getAuthTransportContext().credentialRevision).toBe(first.credentialRevision + 1)
+      await expect(first.ensureFreshToken()).resolves.toBeUndefined()
+      expect(vi.getTimerCount()).toBe(baseline)
+      await vi.advanceTimersByTimeAsync(3001)
+      expect(hoisted.current.logOut).not.toHaveBeenCalled()
+      expect(ElMessage.error).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('并发两个 401 只刷新一次，两条都用新令牌重放成功', async () => {
     const seenA: Seen[] = []
     const seenB: Seen[] = []
@@ -271,6 +383,36 @@ describe('刷新失败与防循环', () => {
     expect(hits).toBe(2)
     expect(hoisted.refreshCalls).toBe(1)
   })
+
+  it.each(['/api/system/history?path=/auth/login', '/api/auth/login-history'])(
+    '业务 URL %s 含有登录路径仍可正常刷新',
+    async (url) => {
+      await expect(api.get({ url, adapter: bizHttp401ThenOk([]) })).resolves.toEqual({ url })
+      expect(hoisted.refreshCalls).toBe(1)
+    }
+  )
+
+  it('登录端点 401 只本地失败，不安排全局登出', async () => {
+    vi.useFakeTimers()
+    try {
+      await expect(
+        api.post({
+          url: '/api/auth/login',
+          data: { username: 'u1', password: 'p1' },
+          showErrorMessage: false,
+          adapter: (async (config) => {
+            throw http401(config)
+          }) as AxiosAdapter
+        })
+      ).rejects.toMatchObject({ code: 401 })
+
+      await vi.advanceTimersByTimeAsync(600)
+      expect(hoisted.current.logOut).not.toHaveBeenCalled()
+      expect(hoisted.refreshCalls).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('换号期间的 401', () => {
@@ -293,19 +435,21 @@ describe('换号期间的 401', () => {
   it.each(['success', 'http401', 'business401'])(
     '旧刷新晚到 %s 不写回、不重放、不登出',
     async (result) => {
-      const started = Promise.withResolvers<void>()
+      const started = Promise.withResolvers<InternalAxiosRequestConfig>()
       const release = Promise.withResolvers<void>()
       const old = hoisted.current
       hoisted.dispatch = async (config) => {
-        started.resolve()
+        started.resolve(config)
         await release.promise
         if (result === 'http401') throw http401(config)
         return envelope(config, { token: 'late' }, result === 'success' ? 200 : 401)
       }
       const seen: Seen[] = []
       const pending = api.get({ url: '/slow', adapter: bizEnvelope401ThenOk(seen) })
-      await started.promise
+      const refresh = await started.promise
+      expect(refresh.signal?.aborted).toBe(false)
       switchAccount()
+      expect(refresh.signal?.aborted).toBe(true)
       release.resolve()
       await expect(pending).rejects.toMatchObject({ code: 401 })
       await vi.advanceTimersByTimeAsync(600)
@@ -377,6 +521,54 @@ describe('换号期间的 401', () => {
 })
 
 describe('会话切换时 HTTP 最终交付', () => {
+  it('延迟的 GET 加载器不能借下一代身份发送旧查询，绑定仍能处理新请求', async () => {
+    const release = Promise.withResolvers<void>()
+    const adapter = vi.fn<AxiosAdapter>(async (config) => envelope(config, 'v1'))
+    const unbind = api.bindGet('/deferred', async (load) => {
+      await release.promise
+      return load()
+    })
+    try {
+      const pending = api.get({ url: '/deferred', adapter })
+      advanceSessionEpoch()
+      release.resolve()
+      await expect(pending).rejects.toMatchObject({ canceled: true })
+      expect(adapter).not.toHaveBeenCalled()
+      await expect(api.get({ url: '/deferred', adapter })).resolves.toBe('v1')
+      expect(adapter).toHaveBeenCalledOnce()
+    } finally {
+      unbind()
+    }
+  })
+
+  it('会话切换同时取消路由豁免请求、外部信号请求和下载，不回写调用方信号', async () => {
+    const signals: Array<InternalAxiosRequestConfig['signal']> = []
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const adapter: AxiosAdapter = async (config) => {
+      signals.push(config.signal)
+      if (signals.length === 3) started.resolve()
+      await release.promise
+      return envelope(config, 'v1')
+    }
+    const caller = new AbortController()
+    const pending = Promise.allSettled([
+      api.get({ url: '/a', adapter, skipCancel: true }),
+      api.get({ url: '/b', adapter, signal: caller.signal }),
+      api.download({ url: '/c', adapter })
+    ])
+    await started.promise
+    advanceSessionEpoch()
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, true])
+    expect(caller.signal.aborted).toBe(false)
+    release.resolve()
+    expect(await pending).toMatchObject([
+      { status: 'rejected', reason: { canceled: true } },
+      { status: 'rejected', reason: { canceled: true } },
+      { status: 'fulfilled' }
+    ])
+  })
+
   it.each(['envelope', 'raw', 'failure'])('过期 %s 返回取消，不交付、不弹消息', async (mode) => {
     const started = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
@@ -493,6 +685,71 @@ describe('流程候选经过真实 HTTP 去重层', () => {
     expect(flowAiAppsStore.list.map((row) => row.id)).toEqual([2])
     expect(flowAiAppsStore.loading).toBe(false)
   })
+
+  it('外部信号取消一个 GET 不影响同地址的其他调用方', async () => {
+    const controller = new AbortController()
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      started.resolve()
+      await release.promise
+      return envelope(config, 'v1')
+    })
+    const options = { url: '/orders', adapter }
+    const first = api.get({ ...options, signal: controller.signal })
+    const second = api.get(options)
+    await started.promise
+    controller.abort()
+    release.resolve()
+    const [a, b] = await Promise.allSettled([first, second])
+    expect(a).toMatchObject({ status: 'rejected', reason: { canceled: true } })
+    expect(b).toEqual({ status: 'fulfilled', value: 'v1' })
+    expect(adapter).toHaveBeenCalledTimes(2)
+  })
+
+  it('相同 GET 的信封与响应类型不同则分别发送', async () => {
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => envelope(config, 'v1'))
+    const options = { url: '/orders', adapter }
+    const results = await Promise.all([
+      api.get(options),
+      api.get({ ...options, skipEnvelope: true }),
+      api.get({ ...options, skipEnvelope: true, responseType: 'json' })
+    ])
+    expect(results).toMatchObject(['v1', { data: 'v1' }, { data: 'v1' }])
+    expect(adapter).toHaveBeenCalledTimes(3)
+  })
+
+  it('首次绑定租户时同代 GET 仍复用在途请求', async () => {
+    const login = transitionSessionScope({ reason: 'login' })
+    const release = Promise.withResolvers<void>()
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      await release.promise
+      return envelope(config, 'v1')
+    })
+    const get = () => api.get({ url: '/a', adapter })
+    const first = get()
+    expect(bindSessionTenant(login.epoch, 't-1')).toBe('ok')
+    const second = get()
+    release.resolve()
+    await expect(Promise.all([first, second])).resolves.toEqual(['v1', 'v1'])
+    expect(adapter).toHaveBeenCalledOnce()
+  })
+
+  it.each(['get', 'post'] as const)(
+    '适配器选择同步失败后，相同 %s 请求可立即重试',
+    async (method) => {
+      const failure = new Error('v1')
+      const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => envelope(config, 'v2'))
+      const send = () => api[method]({ url: '/a', adapter, showErrorMessage: false })
+      vi.spyOn(axios, 'getAdapter').mockImplementationOnce(() => {
+        throw failure
+      })
+      await expect(send()).rejects.toBe(failure)
+      expect(adapter).not.toHaveBeenCalled()
+      await expect(send()).resolves.toBe('v2')
+      expect(adapter).toHaveBeenCalledOnce()
+    }
+  )
 
   it('普通 GET 仍然复用在途请求', async () => {
     const dispatch = vi.fn(async (config: InternalAxiosRequestConfig) => envelope(config, 1))

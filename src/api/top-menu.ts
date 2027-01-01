@@ -60,5 +60,5 @@ export interface TopMenuScheme {
 }
 
 export function fetchMyTopMenus() {
-  return request.get<TopMenuScheme[]>({ url: '/api/system/top-menu/mine' })
+  return request.get<TopMenuScheme[]>({ url: '/api/system/top-menu/mine', skipCancel: true })
 }

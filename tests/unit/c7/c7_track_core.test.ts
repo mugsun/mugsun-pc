@@ -20,7 +20,9 @@ vi.mock('@/hooks/core/useChart', () => ({
   useChart: () => ({ chartRef: ref(), isDark: ref(false), initChart: vi.fn() })
 }))
 vi.mock('@/views/track/shared/optionalMaps', () => ({ GisHeatMap: null }))
-vi.mock('@/store/modules/user', () => ({ useUserStore: () => ({ info: {} }) }))
+vi.mock('@/store/modules/user', () => ({
+  useUserStore: () => ({ info: {}, verifiedOwner: { tenantId: null, userId: '1' } })
+}))
 vi.mock('@/views/track/shared/useTrackUrlState', () => ({
   useTrackUrlState: () => ({ copyShareLink: vi.fn() })
 }))

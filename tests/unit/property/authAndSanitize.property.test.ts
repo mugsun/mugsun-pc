@@ -51,7 +51,7 @@ vi.mock('element-plus', () => ({
 vi.mock('@/router', () => ({
   router: {
     currentRoute: { value: { path: '/dashboard/console', fullPath: '/dashboard/console' } },
-    push: (...args: any[]) => hoisted.routerPush(...args)
+    replace: (...args: any[]) => hoisted.routerPush(...args)
   }
 }))
 vi.mock('@/utils/router', () => ({ setPageTitle: vi.fn() }))
@@ -316,7 +316,7 @@ describe('Property A: 登出撤销与路由取消竞态不变量 (fast-check)', 
           // 登出前有并发在途业务/诱饵请求
           const bizPromises = bizUrls.map((url) => api.get({ url, showErrorMessage: false }))
 
-          // 同步发起登出（会触发 router.push → 微任务 cancelPendingRequests）
+          // 同步发起登出（会触发 router.replace → 微任务 cancelPendingRequests）
           store.logOut()
 
           // 同 tick 模拟快速切换新用户登录

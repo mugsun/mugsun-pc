@@ -17,7 +17,7 @@
  * - 使用 StorageKeyManager 生成版本化的存储键
  * - 格式：sys-v{version}-{storeId}
  * - 自动迁移旧版本数据到当前版本
- * - 使用 localStorage 作为存储介质
+ * - 设备偏好使用 localStorage，账户数据仅在当前标签页校验身份后恢复
  *
  * @module store/index
  */
@@ -25,7 +25,6 @@ import type { App } from 'vue'
 import { createPinia } from 'pinia'
 import { createPersistedState } from 'pinia-plugin-persistedstate'
 import { StorageKeyManager } from '@/utils/storage/storage-key-manager'
-
 export const store = createPinia()
 
 // 创建存储键管理器实例

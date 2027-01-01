@@ -24,9 +24,8 @@
  *
  * ## 持久化
  *
- * - localStorage（键 sys-v{version}-user）：仅非敏感字段 language、info、searchHistory
- * - sessionStorage（键 sys-v{version}-user-session）：accessToken、refreshToken、isLogin
- *   （仅当前标签页有效，关闭即失效；新标签页需重新登录）
+ * - localStorage 只保留语言，凭据和账户快照分别保存在 sessionStorage
+ * - 服务端确认当前用户和租户后，才恢复属于此身份的搜索历史和标签
  * - 不持久化：isLock（刷新后锁屏态丢失，即刷新页面就会解锁；锁屏不是安全边界）
  * - 锁屏密码不进 store：只以加盐 hash 存在 utils/lock/lockSecret 的内存里
  * - isLogin 与 token 同存 sessionStorage，避免出现「已登录但无 token」的异常态
@@ -34,8 +33,8 @@
  *
  * @module store/modules/user
  */
-import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { defineStore, getActivePinia } from 'pinia'
+import { ref, computed, onScopeDispose, watch } from 'vue'
 import { LanguageEnum } from '@/enums/appEnum'
 import { router } from '@/router'
 import { useSettingStore } from './setting'
@@ -46,30 +45,46 @@ import { useMenuStore } from './menu'
 import { useTopMenuStore } from './topMenu'
 import { useDictStore } from './dict'
 import { useMessageStore } from './message'
-import { StorageConfig } from '@/utils/storage/storage-config'
+import { accountOwner, createAccountStorage, sameOwner, type AccountOwner } from '../accountStorage'
+import { newTraceId } from '@/utils/http/traceId'
 import { trackReset } from '@/plugins/track'
 import { clearLockSecret } from '@/utils/lock/lockSecret'
 import { clearTransportKey } from '@/utils/crypto/transportKey'
-import { advanceSessionEpoch } from '@/utils/sessionEpoch'
+import {
+  bindSessionTenant,
+  getCurrentSessionScope,
+  isSessionTransitioning,
+  transitionSessionScope
+} from '@/utils/sessionScope'
 import * as httpModule from '@/utils/http'
 import { broadcastTabEvent, subscribeTabEvents } from '@/utils/sys/tab-sync'
+import { RoutesAlias } from '@/router/routesAlias'
 
-/** 安全取消全部在途请求（兼容仅 mock 了 default/TOKEN_SCHEME 的历史单测） */
+export type AuthState = 'restoring' | 'authenticated' | 'terminating' | 'anonymous'
+
+export interface LogoutOptions {
+  reason?: string
+  broadcast?: boolean
+  revokeRemote?: boolean
+}
+
 function cancelInFlightRequests(): void {
-  if (
-    'cancelPendingRequests' in httpModule &&
-    typeof httpModule.cancelPendingRequests === 'function'
-  ) {
-    httpModule.cancelPendingRequests()
+  safeCleanup(() => {
+    if ('cancelPendingRequests' in httpModule) httpModule.cancelPendingRequests()
+  })
+}
+
+function safeCleanup(cleanup: () => void): void {
+  try {
+    cleanup()
+  } catch {
+    // 单项存储或模块清理失败不能阻断剩余会话清理。
   }
 }
 
-/** 跨标签页同步订阅清理函数（模块级幂等保护） */
-let tabSyncUnsubscribe: (() => void) | null = null
-
 /** 登出时后端撤销当前会话与 refresh 族：
  *  1) 同步调用静态导入的 request.post（消除 Rollup 生产包中动态 import('@/utils/http')
- *     微任务落于 router.push('Login') 守卫 cancelPendingRequests() 之前的竞态）；
+ *     微任务落于 router.replace('Login') 守卫 cancelPendingRequests() 之前的竞态）；
  *  2) 清空本地状态前捕获 accessToken 与 refreshToken，并标记 skipCancel: true（配合
  *     http 层 /auth/logout 豁免），确保登出请求跨越路由跳转稳定送达服务端注销 Sa-Token 与断开 WS */
 function revokeSessionOnLogout(accessTokenValue: string, refreshTokenValue: string): void {
@@ -96,6 +111,39 @@ export const useUserStore = defineStore(
   () => {
     const language = ref(LanguageEnum.ZH)
     const isLogin = ref(false)
+    const authState = ref<AuthState>('anonymous')
+    const verifiedOwner = ref<AccountOwner>()
+    // 仅实际登录或换号需要发布新代次，刷新页面恢复资料不产生登录事件。
+    let pendingLoginEpoch: number | undefined
+    const accountStorage = createAccountStorage()
+    const provisionalFamily = ref(newTraceId())
+    // 当前 API 没有返回会话族编号。同源同租户同用户共享活动，未验证的页面各自隔离。
+    const sessionFamilyId = computed(() => {
+      const owner = verifiedOwner.value
+      return owner ? JSON.stringify([owner.tenantId, owner.userId]) : provisionalFamily.value
+    })
+    watch(
+      isLogin,
+      (active) => {
+        if (active) authState.value = 'restoring'
+        else if (authState.value !== 'terminating') authState.value = 'anonymous'
+      },
+      { flush: 'sync' }
+    )
+    let tabSyncUnsubscribe: (() => void) | undefined
+    let loggedOut = false
+    let lifecycleBusy = false
+
+    // 路由请求的 abort 回调可在内核切换前同步重入，先锁定整个 Store 操作。
+    const runLifecycle = <T>(run: () => T): T | undefined => {
+      if (lifecycleBusy || isSessionTransitioning()) return
+      lifecycleBusy = true
+      try {
+        return run()
+      } finally {
+        lifecycleBusy = false
+      }
+    }
     const isLock = ref(false)
     const info = ref<Partial<Api.Auth.UserInfo>>({})
     const searchHistory = ref<AppRouteRecord[]>([])
@@ -104,52 +152,171 @@ export const useUserStore = defineStore(
 
     const getUserInfo = computed(() => info.value)
     const getSettingState = computed(() => useSettingStore().$state)
-    const getWorktabState = computed(() => useWorktabStore().$state)
+    const pinia = getActivePinia()
+    const getWorktabState = computed(() => useWorktabStore(pinia).$state)
+
+    const forgetOwner = () => {
+      verifiedOwner.value = undefined
+      if (isLogin.value) authState.value = 'restoring'
+      accountStorage.clear()
+    }
+
+    watch(
+      () => {
+        const owner = verifiedOwner.value
+        if (!owner || !isLogin.value || !sameOwner(owner, accountOwner(info.value))) return
+        return {
+          owner,
+          info: info.value,
+          searchHistory: searchHistory.value,
+          worktab: getWorktabState.value
+        }
+      },
+      (snapshot) => {
+        if (snapshot) accountStorage.write(snapshot)
+      },
+      { deep: true }
+    )
+
+    // 只接受当前会话确认的资料。先校验所有权，再允许响应式写回。
+    const checkAndClearWorktabs = () => {
+      const owner = accountOwner(info.value)
+      if (!isLogin.value || !owner || owner.tenantId !== getCurrentSessionScope().tenantId) return
+      if (sameOwner(owner, verifiedOwner.value)) return
+      const snapshot = accountStorage.read(owner)
+      const tabs = useWorktabStore(pinia)
+      tabs.clearAll()
+      searchHistory.value = snapshot?.searchHistory ?? []
+      if (snapshot) {
+        tabs.current = snapshot.worktab.current
+        tabs.opened = snapshot.worktab.opened
+        tabs.keepAliveExclude = snapshot.worktab.keepAliveExclude
+      }
+      verifiedOwner.value = owner
+      authState.value = 'authenticated'
+      if (pendingLoginEpoch === getCurrentSessionScope().epoch) {
+        pendingLoginEpoch = undefined
+        safeCleanup(() =>
+          broadcastTabEvent('LOGIN', { tenantId: owner.tenantId }, sessionFamilyId.value)
+        )
+      }
+    }
 
     /**
      * 设置用户信息
      * @param newInfo 新的用户信息
      */
     const setUserInfo = (newInfo: Api.Auth.UserInfo) => {
+      if (!isLogin.value || lifecycleBusy || isSessionTransitioning()) return
       info.value = newInfo
+      checkAndClearWorktabs()
     }
 
     /** 登录和登出共用，直接换号也不能保留旧身份、标签页或传输状态。 */
     const clearSessionState = () => {
-      // 清空用户信息与搜索历史（防跨用户/跨租户残留）
-      info.value = {}
+      forgetOwner()
       searchHistory.value = []
-      useTopMenuStore().reset()
-      useDictStore().clear()
-      useMessageStore().reset()
+      safeCleanup(() => useTopMenuStore().reset())
+      safeCleanup(() => useDictStore().clear())
+      safeCleanup(() => useMessageStore().reset())
       isLock.value = false
-      clearLockSecret()
-      clearTransportKey()
+      safeCleanup(() => clearLockSecret())
+      safeCleanup(() => clearTransportKey())
       // 立即清空工作台标签页（含 current、opened、keepAliveExclude，防同终端切租户泄露上一用户路径）
-      const worktabStore = useWorktabStore()
-      if (typeof worktabStore.clearAll === 'function') {
-        worktabStore.clearAll()
-      } else {
-        if (worktabStore.current && typeof worktabStore.current === 'object') {
-          worktabStore.current = {}
+      safeCleanup(() => {
+        const worktabStore = useWorktabStore(pinia)
+        if (typeof worktabStore.clearAll === 'function') {
+          worktabStore.clearAll()
+        } else {
+          if (worktabStore.current && typeof worktabStore.current === 'object') {
+            worktabStore.current = {}
+          }
+          if (Array.isArray(worktabStore.opened)) worktabStore.opened = []
+          if (Array.isArray(worktabStore.keepAliveExclude)) worktabStore.keepAliveExclude = []
         }
-        if (Array.isArray(worktabStore.opened)) worktabStore.opened = []
-        if (Array.isArray(worktabStore.keepAliveExclude)) worktabStore.keepAliveExclude = []
-      }
-      sessionStorage.removeItem('iframeRoutes')
-      useMenuStore().setHomePath('')
+      })
+      safeCleanup(() => sessionStorage.removeItem('iframeRoutes'))
+      safeCleanup(() => useMenuStore().setHomePath(''))
     }
 
-    const setLoginStatus = (status: boolean) => {
-      advanceSessionEpoch()
-      if (status) {
-        if (isLogin.value) trackReset()
-        clearSessionState()
-        // 同步撤销旧路由并取消登出的延迟清理，守卫按新身份重新初始化。
-        resetRouterState(0)
-      }
-      isLogin.value = status
+    // 首次恢复只绑定租户，后续换号始终结束旧会话。
+    let awaitingInitialProfile = true
+    watch(
+      [
+        () => info.value,
+        () => info.value.userId,
+        () => String(info.value.tenantId ?? '').trim() || null
+      ],
+      ([profile, userId, tenantId], [, oldUserId, oldTenant]) => {
+        if (
+          !isLogin.value ||
+          (!verifiedOwner.value && !('userId' in profile || 'tenantId' in profile))
+        )
+          return
+        runLifecycle(() => {
+          const scope = getCurrentSessionScope()
+          const restoring = awaitingInitialProfile && scope.epoch === 0
+          awaitingInitialProfile = false
+          const accountChanged = oldUserId != null && oldUserId !== userId
+          const tenantChanged = !!verifiedOwner.value && verifiedOwner.value.tenantId !== tenantId
+          // 路由已校验服务端的租户。这里兼容直接更新资料和修改租户的旧调用方。
+          if (restoring || (!accountChanged && !tenantChanged)) {
+            const binding = bindSessionTenant(scope.epoch, tenantId)
+            if (binding === 'stale') return
+            if (binding === 'ok') {
+              if (restoring && oldUserId != null && (accountChanged || oldTenant !== tenantId)) {
+                clearSessionState()
+              }
+              return
+            }
+          }
+          // 首份资料可能纠正登录时的预选租户。新代次仍须发布已验证的登录。
+          const confirmingLogin = !verifiedOwner.value && pendingLoginEpoch === scope.epoch
+          const previousFamily = sessionFamilyId.value
+          cancelInFlightRequests()
+          const next = transitionSessionScope({
+            reason: accountChanged ? 'account-change' : 'tenant-switch',
+            tenantId
+          })
+          safeCleanup(trackReset)
+          clearSessionState()
+          resetRouterState(0)
+          if (accountChanged || confirmingLogin) pendingLoginEpoch = next.epoch
+          else safeCleanup(() => broadcastTabEvent('TENANT_CHANGED', { tenantId }, previousFamily))
+        })
+      },
+      { flush: 'sync' }
+    )
+
+    const establishLogin = (tenantId?: string | null) => {
+      const wasLogin = isLogin.value
+      authState.value = 'restoring'
+      provisionalFamily.value = newTraceId()
+      info.value = {}
+      isLogin.value = true
+      loggedOut = false
+      pendingLoginEpoch = transitionSessionScope({
+        reason: wasLogin ? 'account-change' : 'login',
+        tenantId
+      }).epoch
+      if (wasLogin) safeCleanup(trackReset)
+      clearSessionState()
+      resetRouterState(0)
     }
+
+    // 轻量失效保留旧调用语义，不执行完整登出、路由重置、撤销或广播。
+    const invalidateLogin = () => {
+      isLogin.value = false
+      forgetOwner()
+      transitionSessionScope({ reason: 'reset', tenantId: null })
+    }
+
+    const setLoginStatus = (status: boolean, tenantId?: string | null) =>
+      runLifecycle(() => {
+        if (!status) return invalidateLogin()
+        cancelInFlightRequests()
+        establishLogin(tenantId)
+      })
 
     /**
      * 设置语言
@@ -180,18 +347,35 @@ export const useUserStore = defineStore(
      * @param newAccessToken 访问令牌
      * @param newRefreshToken 刷新令牌（可选）
      */
-    const setToken = (newAccessToken: string, newRefreshToken?: string) => {
+    const writeToken = (newAccessToken: string, newRefreshToken?: string) => {
       accessToken.value = newAccessToken
       refreshToken.value = newRefreshToken ?? ''
+      if (newAccessToken && 'notifyCredentialRenewal' in httpModule) {
+        httpModule.notifyCredentialRenewal()
+      }
     }
 
+    const setToken = (token: string, refresh?: string) =>
+      runLifecycle(() => {
+        writeToken(token, refresh)
+        if (!token && isLogin.value) invalidateLogin()
+      })
+
     /** 账号、短信和社交登录（含二次验证）的唯一入口。会话内刷新只调用 setToken。 */
-    const startSession = (token: string, refresh?: string) => {
-      if (!token) throw new Error('Login failed - no token received')
-      cancelInFlightRequests()
-      setToken(token, refresh)
-      setLoginStatus(true)
-    }
+    const startSession = (token: string, refresh?: string, tenantId?: string | null) =>
+      runLifecycle(() => {
+        if (!token) throw new Error('Login failed - no token received')
+        cancelInFlightRequests()
+        writeToken(token, refresh)
+        establishLogin(tenantId)
+        safeCleanup(() =>
+          broadcastTabEvent(
+            'LOGIN',
+            { tenantId: getCurrentSessionScope().tenantId, provisional: true },
+            sessionFamilyId.value
+          )
+        )
+      })
 
     /**
      * 退出登录
@@ -199,43 +383,75 @@ export const useUserStore = defineStore(
      * @param options.broadcast 是否向其他标签页广播 LOGOUT 事件（收到他页广播时传 false 防风暴）
      * @param options.revokeRemote 是否向后端撤销当前会话（收到他页广播时传 false）
      */
-    const logOut = (options?: { broadcast?: boolean; revokeRemote?: boolean }) => {
+    let pendingLogout: Promise<void> | undefined
+    const terminateSession = async (options: LogoutOptions = {}) => {
+      authState.value = 'terminating'
+      const family = sessionFamilyId.value
+      const currentRoute = router.currentRoute.value
+      const redirect = currentRoute.path !== RoutesAlias.Login ? currentRoute.fullPath : undefined
       const shouldBroadcast = options?.broadcast !== false
       const shouldRevokeRemote = options?.revokeRemote !== false
       const hadSession = Boolean(isLogin.value || accessToken.value || refreshToken.value)
+      const wasLogin = isLogin.value
+      const accessTokenValue = accessToken.value
+      const refreshTokenValue = refreshToken.value
+      const { tenantId } = getCurrentSessionScope()
+
+      // 先撤销本地凭据，任何可选清理失败都不能留下可用会话。
+      isLogin.value = false
+      writeToken('')
+      info.value = {}
+      cancelInFlightRequests()
 
       // 后端撤销当前会话与 refresh 族（清空前捕获；仅有 accessToken 时也须发包以注销 Sa-Token 与断开 WS）
-      if (shouldRevokeRemote && (accessToken.value || refreshToken.value)) {
-        revokeSessionOnLogout(accessToken.value, refreshToken.value)
+      if (shouldRevokeRemote && (accessTokenValue || refreshTokenValue)) {
+        try {
+          revokeSessionOnLogout(accessTokenValue, refreshTokenValue)
+        } catch {
+          // 撤销是尽力而为，本地会话仍必须完成清理。
+        }
       }
       // 撤销请求属于旧会话，必须先捕获其版本和凭据。
-      advanceSessionEpoch()
+      // 同步使旧请求和清理回调失效，导航等待期间由 terminating 屏蔽旧页面。
+      const logoutScope = transitionSessionScope({
+        reason: options.reason ?? 'logout',
+        tenantId: null
+      })
       // 通知其他同源标签页同步登出（仅在有会话时广播，防匿名重定向触发广播风暴）
       if (shouldBroadcast && hadSession) {
-        broadcastTabEvent('LOGOUT', { reason: 'manual' })
+        safeCleanup(() =>
+          broadcastTabEvent('LOGOUT', { reason: options.reason ?? 'manual', tenantId }, family)
+        )
       }
       // 埋点登出重置：清登录身份、更换 anonymous_id、轮换会话（仅在已登录时执行，
       // 匿名访问被重定向登录页触发的 logOut 不轮换，保持匿名会话连续性）
-      if (isLogin.value) {
-        trackReset()
-      }
-      // 保存当前用户 ID，用于下次登录时判断是否为同一用户
-      const currentUserId = info.value.userId
-      if (currentUserId) {
-        localStorage.setItem(StorageConfig.LAST_USER_ID_KEY, String(currentUserId))
-      }
-
+      if (wasLogin) safeCleanup(trackReset)
       clearSessionState()
-      isLogin.value = false
-      setToken('')
-      resetRouterState(500)
-      const currentRoute = router.currentRoute.value
-      const redirect = currentRoute.path !== '/login' ? currentRoute.fullPath : undefined
-      router.push({
-        name: 'Login',
-        query: redirect ? { redirect } : undefined
-      })
+      try {
+        resetRouterState(500)
+      } catch {
+        // 路由状态重置失败时仍尝试导航登录页。
+      }
+      try {
+        await router.replace({
+          name: 'Login',
+          query: redirect ? { redirect } : undefined
+        })
+      } catch {
+        // 异步组件加载失败由 router.onError 收尾，本地仍须结束登录态。
+      } finally {
+        if (logoutScope.isCurrent() && !isLogin.value) authState.value = 'anonymous'
+      }
     }
+
+    const logOut = (options?: LogoutOptions) =>
+      runLifecycle(() => {
+        if (!loggedOut) {
+          loggedOut = true
+          pendingLogout = terminateSession(options)
+        }
+        return pendingLogout
+      })
 
     /**
      * 初始化跨标签页状态同步监听（幂等注册）
@@ -243,45 +459,50 @@ export const useUserStore = defineStore(
      */
     const initTabSync = (): (() => void) => {
       if (tabSyncUnsubscribe) return tabSyncUnsubscribe
+      const lastAccepted = new Map<string, { timestamp: number; seq: number }>()
       const rawUnsubscribe = subscribeTabEvents((message) => {
-        if (message.type === 'LOGOUT' || message.type === 'TENANT_CHANGED') {
-          cancelInFlightRequests()
-          logOut({ broadcast: false, revokeRemote: false })
-        }
+        if (message.type !== 'LOGOUT' && message.type !== 'TENANT_CHANGED') return
+        if (!isLogin.value || lifecycleBusy || isSessionTransitioning()) return
+        if (message.seq === undefined || message.sessionFamilyId !== sessionFamilyId.value) return
+        const { timestamp, senderId, seq, sessionFamilyId: family } = message
+        if (timestamp < getCurrentSessionScope().sessionEstablishedAt) return
+        const key = JSON.stringify([family, senderId])
+        const previous = lastAccepted.get(key)
+        if (previous && (timestamp < previous.timestamp || seq <= previous.seq)) return
+        lastAccepted.set(key, { timestamp, seq })
+        if (lastAccepted.size > 256) lastAccepted.delete(lastAccepted.keys().next().value!)
+        logOut({ reason: 'remote-tab', broadcast: false, revokeRemote: false })
       })
       const unsubscribe = (): void => {
         rawUnsubscribe()
         if (tabSyncUnsubscribe === unsubscribe) {
-          tabSyncUnsubscribe = null
+          tabSyncUnsubscribe = undefined
         }
       }
       tabSyncUnsubscribe = unsubscribe
       return unsubscribe
     }
 
-    /**
-     * 检查并清理工作台标签页
-     * 如果不是同一用户登录，清空工作台标签页
-     * 应在登录成功后调用
-     */
-    const checkAndClearWorktabs = () => {
-      const lastUserId = localStorage.getItem(StorageConfig.LAST_USER_ID_KEY)
-      const currentUserId = info.value.userId
-
-      if (!currentUserId || !lastUserId) return
-
-      if (String(currentUserId) !== lastUserId) {
-        const worktabStore = useWorktabStore()
-        worktabStore.opened = []
-        worktabStore.keepAliveExclude = []
-      }
-
-      localStorage.removeItem(StorageConfig.LAST_USER_ID_KEY)
-    }
+    onScopeDispose(() => tabSyncUnsubscribe?.())
 
     return {
       language,
       isLogin,
+      authState,
+      // 不暴露可写的身份引用，恢复期间或资料已变更时禁止使用账户存储。
+      verifiedOwner: computed(() => {
+        const owner = verifiedOwner.value
+        if (
+          isLogin.value &&
+          authState.value === 'authenticated' &&
+          owner &&
+          sameOwner(owner, accountOwner(info.value))
+        ) {
+          return Object.freeze({ ...owner })
+        }
+        return undefined
+      }),
+      sessionFamilyId,
       isLock,
       info,
       searchHistory,
@@ -307,12 +528,16 @@ export const useUserStore = defineStore(
       {
         key: 'user',
         storage: localStorage,
-        pick: ['language', 'info', 'searchHistory']
+        pick: ['language']
       },
       {
         key: 'user-session',
         storage: sessionStorage,
-        pick: ['accessToken', 'refreshToken', 'isLogin']
+        pick: ['accessToken', 'refreshToken', 'isLogin'],
+        afterHydrate: ({ store }) => {
+          if (!store.accessToken) store.isLogin = false
+          if (!store.isLogin) createAccountStorage().clear()
+        }
       }
     ]
   }

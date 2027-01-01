@@ -58,15 +58,23 @@ server {
   # 带 hash 的构建产物：一年 + immutable
   location /assets/ {
     include /etc/nginx/conf.d/security-headers.inc;
-    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    error_page 404 = @asset_not_found;
     try_files $uri =404;
   }
 
   # Cesium 等无 hash 的静态资源：短缓存，缺失直接 404（不回落 index.html）
   location /cesiumStatic/ {
     include /etc/nginx/conf.d/security-headers.inc;
-    add_header Cache-Control "public, max-age=86400" always;
+    add_header Cache-Control "public, max-age=86400";
+    error_page 404 = @asset_not_found;
     try_files $uri =404;
+  }
+
+  location @asset_not_found {
+    include /etc/nginx/conf.d/security-headers.inc;
+    add_header Cache-Control "no-store" always;
+    return 404;
   }
 
   # 运行时公开演示配置（由 15-mugsun-gateway.sh 按 MUGSUN_DEMO_* 生成，永不缓存）

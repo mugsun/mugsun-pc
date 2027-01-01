@@ -9,8 +9,6 @@
  * - 动态路由注册和权限控制
  * - 菜单数据获取和处理（前端/后端模式）
  * - 用户信息获取和缓存
- * - 页面标题设置
- * - 工作标签页管理
  * - 进度条和加载动画控制
  * - 静态路由识别和处理
  * - 错误处理和异常跳转
@@ -28,7 +26,7 @@
  * 1. 检查登录状态，未登录跳转到登录页
  * 2. 首次访问时获取用户信息和菜单数据
  * 3. 根据权限动态注册路由
- * 4. 设置页面标题和工作标签页
+ * 4. 导航成功后由后置守卫提交标题和工作标签页
  * 5. 处理根路径重定向到首页
  * 6. 未匹配路由跳转到 404 页面
  *
@@ -41,19 +39,16 @@ import type {
   NavigationGuardReturn
 } from 'vue-router'
 import { nextTick } from 'vue'
-import { sessionEpoch } from '@/utils/sessionEpoch'
+import { bindSessionTenant, sessionEpoch } from '@/utils/sessionScope'
 import NProgress from 'nprogress'
 import { useSettingStore } from '@/store/modules/setting'
 import { useUserStore } from '@/store/modules/user'
 import { useMenuStore } from '@/store/modules/menu'
-import { setWorktab } from '@/utils/navigation'
-import { setPageTitle } from '@/utils/router'
 import { RoutesAlias } from '../routesAlias'
-import { staticRoutes } from '../routes/staticRoutes'
+import { isStaticRoute } from '../routes/staticRoutes'
 import { loadingService } from '@/utils/ui'
 import { ensureTransportKey } from '@/utils/crypto/transportKey'
 import { useCommon } from '@/hooks/core/useCommon'
-import { useWorktabStore } from '@/store/modules/worktab'
 import { fetchGetUserInfo } from '@/api/auth'
 import { trackIdentify } from '@/plugins/track'
 import { ApiStatus } from '@/utils/http/status'
@@ -77,12 +72,21 @@ function isForceChangeAllowedPath(path: string): boolean {
 let routeRegistry: RouteRegistry | null = null
 const menuProcessor = new MenuProcessor()
 let pendingLoading = false
+let latestNavigation: RouteLocationNormalized | undefined
+let worktabsPending = false
+
+export function consumeWorktabValidation(): boolean {
+  const pending = worktabsPending
+  worktabsPending = false
+  return pending
+}
 
 // 路由初始化失败标记，防止死循环（刷新、重新登录或从错误页返回首页时重置）
 let routeInitFailed = false
 
 // 路由初始化进行中标记，防止并发请求
 let routeInitInProgress = false
+let routeInitEpoch = 0
 
 // 登出延迟清理定时器（登录成功须取消，避免清掉新会话动态路由）
 let resetRouterTimer: ReturnType<typeof setTimeout> | null = null
@@ -90,8 +94,8 @@ let resetRouterTimer: ReturnType<typeof setTimeout> | null = null
 /**
  * 获取 pendingLoading 状态
  */
-export function getPendingLoading(): boolean {
-  return pendingLoading
+export function getPendingLoading(to?: RouteLocationNormalized): boolean {
+  return pendingLoading && (!to || to === latestNavigation)
 }
 
 /**
@@ -112,13 +116,13 @@ export function getRouteInitFailed(): boolean {
  * 重置路由初始化状态（用于重新登录场景）
  */
 export function resetRouteInitState(): void {
+  worktabsPending = false
   routeInitFailed = false
   routeInitInProgress = false
+  routeInitEpoch = sessionEpoch
 }
 
-/**
- * 设置路由全局前置守卫
- */
+/** 设置路由全局前置守卫 */
 export function setupBeforeEachGuard(router: Router): void {
   routeRegistry = new RouteRegistry(router)
 
@@ -127,9 +131,10 @@ export function setupBeforeEachGuard(router: Router): void {
       to: RouteLocationNormalized,
       from: RouteLocationNormalized
     ): Promise<NavigationGuardReturn> => {
+      latestNavigation = to
       const epoch = sessionEpoch
       try {
-        const result = await handleRouteGuard(to, from, router)
+        const result = await handleRouteGuard(to, from)
         // 匿名重定向本身调用 logOut，会推进版本。
         if (epoch !== sessionEpoch && useUserStore().isLogin) return false
         return result
@@ -146,13 +151,17 @@ export function setupBeforeEachGuard(router: Router): void {
 /**
  * 关闭 loading 效果
  */
+function clearPendingLoading(): void {
+  if (!pendingLoading) return
+  pendingLoading = false
+  loadingService.hideLoading()
+}
+
 function closeLoading(): void {
   if (pendingLoading) {
     const epoch = sessionEpoch
     nextTick(() => {
-      if (epoch !== sessionEpoch || !pendingLoading) return
-      loadingService.hideLoading()
-      pendingLoading = false
+      if (epoch === sessionEpoch) clearPendingLoading()
     })
   }
 }
@@ -162,8 +171,7 @@ function closeLoading(): void {
  */
 async function handleRouteGuard(
   to: RouteLocationNormalized,
-  from: RouteLocationNormalized,
-  router: Router
+  from: RouteLocationNormalized
 ): Promise<NavigationGuardReturn> {
   const settingStore = useSettingStore()
   const userStore = useUserStore()
@@ -216,7 +224,7 @@ async function handleRouteGuard(
     if (routeInitInProgress) {
       return false
     }
-    return await handleDynamicRoutes(to, router)
+    return await handleDynamicRoutes(to)
   }
 
   const rootRedirect = handleRootPathRedirect(to)
@@ -225,8 +233,6 @@ async function handleRouteGuard(
   }
 
   if (to.matched.length > 0) {
-    setWorktab(to)
-    setPageTitle(to)
     return
   }
 
@@ -279,50 +285,17 @@ function handleLoginStatus(
 }
 
 /**
- * 检查路由是否为静态路由
- */
-function isStaticRoute(path: string): boolean {
-  const checkRoute = (routes: typeof staticRoutes, targetPath: string): boolean => {
-    return routes.some((route) => {
-      // 404 catch-all 路由不应视为可匿名访问的静态页，
-      // 否则未登录时手动输入任意地址会直接落到 404，无法跳转登录页。
-      if (route.name === 'Exception404') {
-        return false
-      }
-
-      // 处理动态路由参数匹配
-      const routePath = route.path
-      const pattern = routePath.replace(/:[^/]+/g, '[^/]+').replace(/\*/g, '.*')
-      const regex = new RegExp(`^${pattern}$`)
-
-      if (regex.test(targetPath)) {
-        return true
-      }
-      if (route.children && route.children.length > 0) {
-        return checkRoute(route.children, targetPath)
-      }
-      return false
-    })
-  }
-
-  return checkRoute(staticRoutes, path)
-}
-
-/**
  * 处理动态路由注册
  */
-async function handleDynamicRoutes(
-  to: RouteLocationNormalized,
-  router: Router
-): Promise<NavigationGuardReturn> {
+async function handleDynamicRoutes(to: RouteLocationNormalized): Promise<NavigationGuardReturn> {
   const epoch = sessionEpoch
   routeInitInProgress = true
+  routeInitEpoch = epoch
   pendingLoading = true
   loadingService.showLoading()
 
   try {
-    await fetchUserInfo(epoch)
-    if (epoch !== sessionEpoch) return false
+    if (!(await fetchUserInfo(epoch)) || epoch !== sessionEpoch) return false
 
     // 强制改密期间只注册改密页：菜单接口这时必被后端拒绝，回退的静态路由按角色过滤后也可能没有这一页
     const forceChange = needsForceChangePassword(useUserStore())
@@ -333,7 +306,6 @@ async function handleDynamicRoutes(
 
     if (!forceChange && menuList.length === 0) {
       useMenuStore().setMenuList([])
-      routeInitInProgress = false
       closeLoading()
       return isStaticRoute(to.path) ? undefined : { name: 'Exception403', replace: true }
     }
@@ -342,19 +314,12 @@ async function handleDynamicRoutes(
       throw new Error('获取菜单列表失败，请重新登录')
     }
 
-    routeRegistry?.register(menuList)
-
-    const menuStore = useMenuStore()
-    menuStore.setMenuList(menuList)
-    menuStore.addRemoveRouteFns(routeRegistry?.getRemoveRouteFns() || [])
-
-    IframeRouteManager.getInstance().save()
-    useWorktabStore().validateWorktabs(router)
+    routeRegistry?.register(menuList, useMenuStore())
+    worktabsPending = true
 
     // 静态路由不依赖菜单权限，初始化后直接恢复目标地址。
     // 强制改密：不因 isStaticRoute 整放，仅白名单（与 handleForceChangePassword 对齐）
     if (isStaticRoute(to.path)) {
-      routeInitInProgress = false
       const userStoreForOtp = useUserStore()
       if (needsForceChangePassword(userStoreForOtp) && !isForceChangeAllowedPath(to.path)) {
         return { path: FORCE_CHANGE_PASSWORD_PATH, replace: true }
@@ -370,7 +335,6 @@ async function handleDynamicRoutes(
     // 强制改密优先：一次性口令首次登录只放行个人中心
     const userStore = useUserStore()
     if (needsForceChangePassword(userStore)) {
-      routeInitInProgress = false
       return {
         path: FORCE_CHANGE_PASSWORD_PATH,
         replace: true
@@ -383,8 +347,6 @@ async function handleDynamicRoutes(
       menuList,
       homePath.value || '/'
     )
-
-    routeInitInProgress = false
 
     if (!hasPermission) {
       closeLoading()
@@ -402,34 +364,46 @@ async function handleDynamicRoutes(
     }
   } catch (error) {
     if (epoch !== sessionEpoch) return false
-    console.error('[RouteGuard] 动态路由注册失败:', error)
     closeLoading()
 
-    // 401 错误：axios 拦截器已处理退出登录，取消当前导航
-    if (isUnauthorizedError(error)) {
-      routeInitInProgress = false
-      return false
-    }
+    // 路由切换取消属于可恢复竞态，不能把会话永久锁进 500 页。
+    if (isHttpError(error) && error.canceled) return false
 
+    // 401 错误：axios 拦截器已处理退出登录，取消当前导航
+    if (isUnauthorizedError(error)) return false
+
+    console.error('[RouteGuard] 动态路由注册失败:', error)
     routeInitFailed = true
-    routeInitInProgress = false
 
     if (isHttpError(error)) {
       console.error(`[RouteGuard] 错误码: ${error.code}, 消息: ${error.message}`)
     }
 
     return { name: 'Exception500', replace: true }
+  } finally {
+    // 旧请求只能释放自己持有的锁。过期导航不会由后置守卫收起加载层。
+    if (routeInitEpoch === epoch) {
+      routeInitInProgress = false
+      if (epoch !== sessionEpoch) clearPendingLoading()
+    }
   }
 }
 
 /**
  * 获取用户信息
  */
-async function fetchUserInfo(epoch: number): Promise<void> {
+async function fetchUserInfo(epoch: number): Promise<boolean> {
   const userStore = useUserStore()
   const data = await fetchGetUserInfo()
-  if (epoch !== sessionEpoch) return
+  if (epoch !== sessionEpoch) return false
+  const binding = bindSessionTenant(epoch, data.tenantId ?? null)
+  if (binding === 'stale') return false
+  if (binding === 'conflict') {
+    userStore.logOut({ reason: 'auth-expired', broadcast: false, revokeRemote: false })
+    return false
+  }
   userStore.setUserInfo(data)
+  if (epoch !== sessionEpoch) return false
   // 埋点身份绑定（$identify；事件级 user_id 最终由服务端按 token 裁定）
   trackIdentify(data.userId)
   // 按后端策略开关并锁定全局水印（等保：用户名+租户+时间，防截屏泄露溯源）
@@ -437,11 +411,10 @@ async function fetchUserInfo(epoch: number): Promise<void> {
   const watermarkEnforced = !!data.watermark
   settingStore.setWatermarkLocked(watermarkEnforced)
   settingStore.setWatermarkVisible(watermarkEnforced)
-  // 检查并清理工作台标签页（如果是不同用户登录）
-  userStore.checkAndClearWorktabs()
   // 登录成功 / 刷新恢复登录态后拉取接口传输密钥（只存内存；失败则禁用加密）
   // silent：避免与 crypto 演示页 Alert 双提示；失败由演示页或后续加密请求呈现
   if (!data.needChangePassword) await ensureTransportKey(true, { silent: true })
+  return epoch === sessionEpoch
 }
 
 /**
@@ -453,10 +426,7 @@ export function resetRouterStateImmediate(): void {
     resetRouterTimer = null
   }
 
-  if (pendingLoading) {
-    loadingService.hideLoading()
-    resetPendingLoading()
-  }
+  clearPendingLoading()
   routeRegistry?.unregister()
   IframeRouteManager.getInstance().clear()
 
@@ -481,6 +451,9 @@ export function resetRouterState(delay: number): void {
     return
   }
 
+  // 登出只延迟移除动态路由，不能让已失效的请求继续阻塞导航。
+  routeInitInProgress = false
+  clearPendingLoading()
   resetRouterTimer = setTimeout(() => {
     resetRouterTimer = null
     resetRouterStateImmediate()

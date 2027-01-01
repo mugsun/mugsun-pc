@@ -19,7 +19,7 @@ vi.mock('@/utils/http', () => ({
 vi.mock('@/router', () => ({
   router: {
     currentRoute: { value: { path: '/dashboard/console', fullPath: '/dashboard/console' } },
-    push: (...args: any[]) => hoisted.routerPush(...args)
+    replace: (...args: any[]) => hoisted.routerPush(...args)
   }
 }))
 

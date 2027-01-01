@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createApp,
+  defineComponent,
   h,
   KeepAlive,
   nextTick,
@@ -57,7 +58,9 @@ vi.mock('@/api/user', () => ({ fetchUserPage: vi.fn() }))
 vi.mock('@/utils/http/error', () => ({ isNetworkError: () => false }))
 vi.mock('@/utils/intl', () => ({ formatNumber: String }))
 vi.mock('@/store/modules/setting', () => ({ useSettingStore: () => ({ isDark: false }) }))
-vi.mock('@/store/modules/user', () => ({ useUserStore: () => ({ info: {} }) }))
+vi.mock('@/store/modules/user', () => ({
+  useUserStore: () => ({ info: {}, getUserInfo: { buttons: [] } })
+}))
 vi.mock('@/components/core/base/art-svg-icon/index.vue', () => ({ default: () => null }))
 vi.mock('@/views/track/shared/ReplayPlayerDrawer.vue', () => ({ default: () => null }))
 vi.mock('@/views/track/shared/useTrackApp', () => ({
@@ -173,7 +176,25 @@ function deferred<T = unknown>() {
 
 let app: App | undefined
 const visible = ref(true)
-function mount<T>(component: Component, cached = false): T {
+const LightweightButton = defineComponent({
+  inheritAttrs: false,
+  props: { disabled: Boolean, loading: Boolean, type: String },
+  emits: ['click'],
+  setup(props, { attrs, emit, slots }) {
+    return () =>
+      h(
+        'button',
+        {
+          ...attrs,
+          class: ['el-button', props.type ? `el-button--${props.type}` : '', attrs.class],
+          disabled: props.disabled || undefined,
+          onClick: (event: MouseEvent) => emit('click', event)
+        },
+        slots.default?.()
+      )
+  }
+})
+function mount<T>(component: Component, cached = false, lightweightButtons = false): T {
   const host = document.body.appendChild(document.createElement('div'))
   const child = ref<ComponentPublicInstance>()
   app = createApp(
@@ -187,6 +208,9 @@ function mount<T>(component: Component, cached = false): T {
       : component
   )
   app.use(ElementPlus).use(createI18n({ legacy: false, locale: 'en', messages: { en, zh } }))
+  if (lightweightButtons) {
+    app._context.components.ElButton = LightweightButton
+  }
   app.directive('perm', () => {})
   app.component('ArtSvgIcon', () => null)
   const root = app.mount(host)
@@ -241,7 +265,7 @@ interface CacheState {
 async function cache(keys = ['a1', 'a2']) {
   api.fetchCacheGroups.mockResolvedValue([groupA, groupB])
   api.fetchCacheKeys.mockResolvedValue(keys)
-  const vm = mount<CacheState>(Cache)
+  const vm = mount<CacheState>(Cache, false, true)
   await vi.waitFor(() => expect(vm.canClearGroup).toBe(true))
   return vm
 }

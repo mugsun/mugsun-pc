@@ -15,9 +15,13 @@
     </div>
 
     <ArtErrorBoundary>
-      <RouterView v-if="isRefresh" v-slot="{ Component, route }" :style="contentStyle">
+      <RouterView
+        v-if="isRefresh && canRenderPage"
+        v-slot="{ Component, route }"
+        :style="contentStyle"
+      >
         <!-- 缓存路由：KeepAlive 与 Transition 同用会导致 Tab 切换时旧页残留，故不加过渡；按 route.path 建键避免仅 query 变更整页卸载重建 -->
-        <KeepAlive :max="10" :exclude="keepAliveExclude">
+        <KeepAlive :key="`cached:${keepAliveKey}`" :max="10" :exclude="keepAliveExclude">
           <component
             class="art-page-view"
             :is="Component"
@@ -27,7 +31,12 @@
         </KeepAlive>
 
         <!-- 非缓存路由动画：按 route.path 建键，确保同路径仅 query 切换（如 /gis/lab?code=...）原地响应不重挂载 -->
-        <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
+        <Transition
+          :key="keepAliveKey"
+          :name="showTransitionMask ? '' : actualTransition"
+          mode="out-in"
+          appear
+        >
           <component
             class="art-page-view"
             :is="Component"
@@ -48,11 +57,15 @@
   </div>
 </template>
 <script setup lang="ts">
-  import type { CSSProperties } from 'vue'
+  import { computed, nextTick, onMounted, ref, shallowRef, watch, type CSSProperties } from 'vue'
+  import { storeToRefs } from 'pinia'
   import { useRoute } from 'vue-router'
+  import { isStaticRoute } from '@/router/routes/staticRoutes'
   import { useAutoLayoutHeight } from '@/hooks/core/useLayoutHeight'
   import { useSettingStore } from '@/store/modules/setting'
+  import { useUserStore } from '@/store/modules/user'
   import { useWorktabStore } from '@/store/modules/worktab'
+  import { sessionScopeKey } from '@/utils/sessionScope'
   import ArtErrorBoundary from './ArtErrorBoundary.vue'
 
   defineOptions({ name: 'ArtPageContent' })
@@ -61,6 +74,14 @@
   const { containerMinHeight } = useAutoLayoutHeight()
   const { pageTransition, containerWidth, refresh } = storeToRefs(useSettingStore())
   const { keepAliveExclude } = storeToRefs(useWorktabStore())
+  const userStore = useUserStore()
+  const canRenderPage = computed(
+    () => userStore.authState === 'authenticated' || isStaticRoute(route.path)
+  )
+  // 兼容直接更新资料中租户的旧入口，缓存边界不可跨租户复用。
+  const keepAliveKey = computed(() =>
+    JSON.stringify([sessionScopeKey.value, String(userStore.info.tenantId ?? '').trim()])
+  )
 
   const isRefresh = shallowRef(true)
   const isOpenRouteInfo = import.meta.env.VITE_OPEN_ROUTE_INFO

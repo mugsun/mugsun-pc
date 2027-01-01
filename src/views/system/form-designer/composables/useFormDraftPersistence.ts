@@ -1,4 +1,16 @@
-import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch, type Ref } from 'vue'
+import {
+  computed,
+  onBeforeUnmount,
+  onDeactivated,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  watch,
+  type Ref
+} from 'vue'
+import { captureAccountScope, sameOwner } from '@/store/accountStorage'
+import { useUserStore } from '@/store/modules/user'
+import { onSessionChange } from '@/utils/sessionScope'
 import { diffFormSchema, snapshotKey, type FormSnapshot } from './useFormSchemaDiff'
 import { isRecord } from './useFormSchemaValidation'
 
@@ -9,7 +21,10 @@ interface FormIdentity {
 export interface FormDraft extends FormIdentity, FormSnapshot {
   savedAt: number
 }
-const storageKey = (id: FormIdentity['formId']) => `mugsun:form-designer:draft:v1:${String(id)}`
+const currentAccount = () => captureAccountScope(useUserStore())
+type DraftAccount = ReturnType<typeof currentAccount>
+const storageKey = (target: FormIdentity, account: NonNullable<DraftAccount>) =>
+  account.storageKey('mugsun:form-designer:draft:v2', String(target.formId), target.formKey)
 const matches = (draft: FormIdentity, target: FormIdentity): boolean =>
   String(draft.formId) === String(target.formId) && draft.formKey === target.formKey
 function validDraft(value: unknown): value is FormDraft {
@@ -28,14 +43,19 @@ function validDraft(value: unknown): value is FormDraft {
   )
 }
 
-export function readFormDraft(target: FormIdentity): FormDraft | null {
+export function readFormDraft(target: FormIdentity, account = currentAccount()): FormDraft | null {
   try {
-    const key = storageKey(target.formId)
+    // 旧记录无法证明归属，不读内容，也不迁移给第一个打开表单的用户。
+    localStorage.removeItem(`mugsun:form-designer:draft:v1:${String(target.formId)}`)
+    if (!account?.isCurrent()) return null
+    const key = storageKey(target, account)
     const raw = localStorage.getItem(key)
     if (raw === null) return null
     try {
-      const draft: unknown = JSON.parse(raw)
-      if (validDraft(draft)) return matches(draft, target) ? draft : null
+      const { owner, draft } = JSON.parse(raw)
+      if (sameOwner(account.owner, owner) && validDraft(draft) && matches(draft, target)) {
+        return draft
+      }
     } catch {
       // A corrupt envelope or nested schema must never reach the designer.
     }
@@ -46,29 +66,29 @@ export function readFormDraft(target: FormIdentity): FormDraft | null {
   return null
 }
 
-export function clearFormDraft(target: FormIdentity): boolean {
+export function clearFormDraft(target: FormIdentity, account = currentAccount()): boolean {
+  if (!account?.isCurrent()) return false
   try {
-    const key = storageKey(target.formId)
-    const raw = localStorage.getItem(key)
-    if (raw === null) return true
-    try {
-      const stored: unknown = JSON.parse(raw)
-      if (validDraft(stored) && !matches(stored, target)) return true
-    } catch {
-      // Discard malformed data for this key.
-    }
-    localStorage.removeItem(key)
+    localStorage.removeItem(storageKey(target, account))
     return true
   } catch {
     return false
   }
 }
 
-export function writeFormDraft(draft: FormDraft, baseline: FormSnapshot): boolean {
+export function writeFormDraft(
+  draft: FormDraft,
+  baseline: FormSnapshot,
+  account = currentAccount()
+): boolean {
+  if (!account?.isCurrent()) return false
   try {
     if (!validDraft(draft)) return false
-    if (snapshotKey(draft) === snapshotKey(baseline)) return clearFormDraft(draft)
-    localStorage.setItem(storageKey(draft.formId), JSON.stringify(draft))
+    if (snapshotKey(draft) === snapshotKey(baseline)) return clearFormDraft(draft, account)
+    localStorage.setItem(
+      storageKey(draft, account),
+      JSON.stringify({ owner: account.owner, draft })
+    )
     return true
   } catch {
     return false
@@ -83,12 +103,14 @@ export function useFormDraftPersistence(ready: Ref<boolean>, capture: () => Form
     pending.value && baseline.value ? diffFormSchema(baseline.value, pending.value) : null
   )
   let identity: FormIdentity | undefined
+  let account: DraftAccount = null
   let previous = ''
   let initial = ''
   let timer: ReturnType<typeof setInterval> | undefined
 
   function sync(flush = false) {
     if ((!flush && !ready.value) || pending.value || !identity || !baseline.value) return
+    if (!account?.isCurrent()) return
     try {
       const value = capture()
       if (!value) return
@@ -98,8 +120,8 @@ export function useFormDraftPersistence(ready: Ref<boolean>, capture: () => Form
       if (key === previous && state.value !== 'failed') return
       const clean = key === initial || key === snapshotKey(baseline.value)
       const ok = clean
-        ? clearFormDraft(identity)
-        : writeFormDraft({ ...identity, ...value, savedAt: Date.now() }, baseline.value)
+        ? clearFormDraft(identity, account)
+        : writeFormDraft({ ...identity, ...value, savedAt: Date.now() }, baseline.value, account)
       state.value = ok ? (clean ? 'clean' : 'saved') : 'failed'
       if (ok) previous = key
     } catch {
@@ -107,18 +129,51 @@ export function useFormDraftPersistence(ready: Ref<boolean>, capture: () => Form
     }
   }
 
-  function begin(target: FormIdentity, source: FormSnapshot) {
+  function begin(target: FormIdentity, source: FormSnapshot, started = currentAccount()) {
+    if (!started?.isCurrent()) {
+      reset()
+      return
+    }
+    account = started
     identity = target
+    pending.value = null
     baseline.value = source
     // The designer can insert implicit defaults on hydration. Keep the server bytes for conflict checks.
     initial = snapshotKey(capture() ?? source)
     previous = initial
-    const saved = readFormDraft(target)
+    const saved = readFormDraft(target, account)
     if (saved && snapshotKey(saved) !== snapshotKey(source) && snapshotKey(saved) !== initial) {
       pending.value = saved
       state.value = 'pending'
     } else {
-      state.value = saved && !clearFormDraft(target) ? 'failed' : 'clean'
+      state.value = saved && !clearFormDraft(target, account) ? 'failed' : 'clean'
+    }
+    schedule()
+  }
+
+  // 保存成功可能晚于关闭或重新打开。只清理提交时同一账户的原始草稿。
+  function captureSubmission(value: FormSnapshot) {
+    const target = identity
+    const started = account
+    if (!target || !started?.isCurrent()) return
+    const submitted = readFormDraft(target, started)
+    return {
+      isCurrent: started.isCurrent,
+      clearIfUnchanged() {
+        if (!started.isCurrent()) return false
+        if (!submitted || submitted.schema !== value.schema || submitted.option !== value.option) {
+          return true
+        }
+        const stored = readFormDraft(target, started)
+        if (
+          !stored ||
+          stored.savedAt !== submitted.savedAt ||
+          stored.schema !== submitted.schema ||
+          stored.option !== submitted.option
+        )
+          return true
+        return clearFormDraft(target, started)
+      }
     }
   }
 
@@ -128,7 +183,7 @@ export function useFormDraftPersistence(ready: Ref<boolean>, capture: () => Form
     sync()
   }
   function dismiss() {
-    if (!identity || !clearFormDraft(identity)) {
+    if (!identity || !clearFormDraft(identity, account)) {
       state.value = 'failed'
       return
     }
@@ -146,23 +201,33 @@ export function useFormDraftPersistence(ready: Ref<boolean>, capture: () => Form
     pending.value = null
     baseline.value = undefined
     identity = undefined
+    account = null
     previous = ''
     initial = ''
     state.value = 'clean'
   }
-  watch(
-    ready,
-    (active) => {
-      stop()
-      if (active) timer = setInterval(sync, 2000)
-    },
-    { flush: 'sync', immediate: true }
-  )
+  function schedule() {
+    stop()
+    if (ready.value && account?.isCurrent()) timer = setInterval(sync, 2000)
+  }
+  watch(ready, schedule, { flush: 'sync' })
   function finish() {
     sync(true)
     reset()
   }
   onDeactivated(finish)
   onBeforeUnmount(finish)
-  return { pending, baseline, state, recoveryDiff, begin, restored, dismiss, sync, reset }
+  onScopeDispose(onSessionChange(reset))
+  return {
+    pending,
+    baseline,
+    state,
+    recoveryDiff,
+    begin,
+    captureSubmission,
+    restored,
+    dismiss,
+    sync,
+    reset
+  }
 }
