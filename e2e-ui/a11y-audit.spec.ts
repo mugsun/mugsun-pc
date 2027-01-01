@@ -168,6 +168,8 @@ test('工作台与壳层：地标、Skip Link、键盘退出登录、页签键�
   await page.goto('/#/system/user')
   const worktabList = page.locator('.worktab-bar [role="tablist"]')
   await expect(worktabList).toBeAttached({ timeout: 30_000 })
+  // S06-P1-04：页签在路由异步解析完成后的 afterEach 中提交，等待新页签落盘后再采样
+  await expect(page.locator('.worktab-bar [role="tab"]')).toHaveCount(2, { timeout: 30_000 })
   const tabInfo = await page.evaluate(() => {
     const tablist = document.querySelector('.worktab-bar [role="tablist"]')
     const ownedIds = (tablist?.getAttribute('aria-owns') || '').split(/\s+/).filter(Boolean)
