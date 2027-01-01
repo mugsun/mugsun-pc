@@ -1,4 +1,5 @@
 module.exports = {
+  plugins: ['./scripts/stylelint-plugin-mugsun/index.mjs'],
   // 继承推荐规范配置
   extends: [
     'stylelint-config-standard',
@@ -16,10 +17,15 @@ module.exports = {
     {
       files: ['**/*.{css,scss}'],
       customSyntax: 'postcss-scss'
+    },
+    {
+      files: ['src/views/**/*.{vue,scss,css}', 'modules/**/*.{vue,scss,css}'],
+      rules: { 'mugsun/no-hardcoded-hex': true }
     }
   ],
   // 自定义规则
   rules: {
+    'mugsun/no-unscoped-deep': true,
     'import-notation': 'string', // 指定导入CSS文件的方式("string"|"url")
     'selector-class-pattern': null, // 选择器类名命名规则
     'custom-property-pattern': null, // 自定义属性命名规则

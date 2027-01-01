@@ -9,6 +9,7 @@ import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
 import pluginVue from 'eslint-plugin-vue'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
+import mugsun from './scripts/eslint-plugin-mugsun/index.mjs'
 
 // 使用 import.meta.url 获取当前模块的路径
 const __filename = fileURLToPath(import.meta.url)
@@ -140,6 +141,24 @@ export default [
             'fetch 模板路径请求后端接口必须以 /api/ 开头（Vite 代理与生产 Nginx 仅转发 /api/*）'
         }
       ]
+    }
+  },
+  {
+    files: ['{src,modules}/**/*.{js,mjs,cjs,ts,tsx,vue}'],
+    plugins: { mugsun },
+    rules: {
+      'mugsun/single-root-route-view': 'error',
+      'mugsun/dialog-explicit-close-policy': 'error',
+      'mugsun/valid-persist-key': 'error',
+      'mugsun/no-eager-module-i18n': 'error'
+    }
+  },
+  {
+    files: ['{src/views,modules}/**/*.{js,mjs,cjs,ts,tsx,vue}'],
+    plugins: { mugsun },
+    rules: {
+      'mugsun/dangerous-action-permission': 'error',
+      'mugsun/no-hardcoded-hex-in-script': 'error'
     }
   },
   // 忽略文件

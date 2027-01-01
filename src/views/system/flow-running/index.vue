@@ -142,9 +142,14 @@
         <ElButton data-gate-ignore="shell" @click="visible = false">{{
           $t('common.cancel')
         }}</ElButton>
-        <ElButton data-gate-action="edit" type="primary" :loading="saving" @click="stop">{{
-          $t('common.confirm')
-        }}</ElButton>
+        <ElButton
+          data-gate-action="delete"
+          v-perm="'sys:flow:running:terminate'"
+          type="primary"
+          :loading="saving"
+          @click="stop"
+          >{{ $t('common.confirm') }}</ElButton
+        >
       </template>
     </ElDialog>
   </div>

@@ -15,9 +15,10 @@
               <ElTag type="info" size="small" class="online-hint">{{
                 $t('pages.system.online.redisHint')
               }}</ElTag>
-              <div v-perm="'sys:session:kickout'" class="online-actions">
+              <div class="online-actions">
                 <ElButton
                   data-gate-action="delete"
+                  v-perm="'sys:session:kickout'"
                   type="danger"
                   plain
                   :disabled="!selectedSessions.length || loading || cleaning"
@@ -28,7 +29,8 @@
                   {{ t('c6LogsSec.online.batch', { count: selectedSessions.length }) }}
                 </ElButton>
                 <ElButton
-                  data-gate-action="edit"
+                  data-gate-action="delete"
+                  v-perm="'sys:session:kickout'"
                   v-if="staleCount > 0"
                   :disabled="kicking"
                   type="warning"

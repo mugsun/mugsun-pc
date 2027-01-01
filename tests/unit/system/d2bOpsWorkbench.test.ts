@@ -151,7 +151,8 @@ const permissions: Record<string, string> = {
   client: 'client save remove save (edit) (remove)',
   'oauth-client': 'oauth manage manage manage',
   'rate-limit': 'rate-limit save save remove (edit) (remove)',
-  online: 'session kickout kickout',
+  // 批量强退、清理失效会话和单行强退分别在按钮本身校验同一个权限。
+  online: 'session kickout kickout kickout',
   oss: 'oss save save edit save (edit) (remove)',
   changelog: 'changelog manage manage manage manage',
   feedback: 'feedback manage manage (manage)',
@@ -500,7 +501,9 @@ describe('D2b 真实组件、列偏好、权限与离开拦截', () => {
   it('在线会话保留失效数和清理操作，无分页或虚构的新增弹窗', async () => {
     const { vm } = await mount<{ staleCount: number }>(Online)
     expect(vm.staleCount).toBe(1)
-    expect(document.querySelector('.online-actions [data-gate-action="edit"]')).toBeTruthy()
+    const actions = document.querySelectorAll('.online-actions [data-gate-action="delete"]')
+    expect(actions).toHaveLength(2)
+    expect(actions[1].classList.contains('el-button--warning')).toBe(true)
     expect(document.querySelector('.el-pagination')).toBeNull()
     press('n')
     expect(document.querySelector('.el-dialog')).toBeNull()

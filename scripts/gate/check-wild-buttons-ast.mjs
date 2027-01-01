@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parse } from '@vue/compiler-sfc'
 
 const TABLE_TYPE_TO_ACTION = {
@@ -170,7 +171,7 @@ function scanScriptForHButtons(fileLabel, scriptContent, lineOffset) {
   return { inspectedButtons, wildButtons, mislabels }
 }
 
-function scanVueSource(fileLabel, content) {
+export function scanVueSource(fileLabel, content) {
   let inspectedButtons = 0
   const wildButtons = []
   const mislabels = []
@@ -297,96 +298,103 @@ function walkSourceFiles(dir) {
 }
 
 // ---------- CLI ----------
-const args = process.argv.slice(2)
-const getArg = (flag, fallback) => {
-  const i = args.indexOf(flag)
-  return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback
+// 单个 SFC 可复用上面的扫描函数。命令行仍执行全站样本量检查和反例自检。
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runCli()
 }
 
-const pcRoot = path.resolve(getArg('--pc', process.cwd()))
-const outPath = getArg('--out', '')
+function runCli() {
+  const args = process.argv.slice(2)
+  const getArg = (flag, fallback) => {
+    const i = args.indexOf(flag)
+    return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback
+  }
 
-// 全站硬门禁：扫描 src/views 与 modules 下全部 .vue 与 .ts 渲染辅助文件
-const targetFiles = [
-  ...walkSourceFiles(path.join(pcRoot, 'src/views')),
-  ...walkSourceFiles(path.join(pcRoot, 'modules'))
-]
-  .map((abs) => path.relative(pcRoot, abs))
-  .sort()
+  const pcRoot = path.resolve(getArg('--pc', process.cwd()))
+  const outPath = getArg('--out', '')
 
-let totalInspected = 0
-const allWild = []
-const allMislabels = []
-const perFile = []
+  // 全站硬门禁：扫描 src/views 与 modules 下全部 .vue 与 .ts 渲染辅助文件
+  const targetFiles = [
+    ...walkSourceFiles(path.join(pcRoot, 'src/views')),
+    ...walkSourceFiles(path.join(pcRoot, 'modules'))
+  ]
+    .map((abs) => path.relative(pcRoot, abs))
+    .sort()
 
-for (const rel of targetFiles) {
-  const abs = path.resolve(pcRoot, rel)
-  if (!fs.existsSync(abs)) continue
-  const src = fs.readFileSync(abs, 'utf8')
-  const res = rel.endsWith('.vue') ? scanVueSource(rel, src) : scanScriptForHButtons(rel, src, 0)
-  totalInspected += res.inspectedButtons
-  allWild.push(...res.wildButtons)
-  allMislabels.push(...res.mislabels)
-  perFile.push({
-    file: rel,
-    inspected: res.inspectedButtons,
-    wild: res.wildButtons.length,
-    mislabels: res.mislabels.length
-  })
+  let totalInspected = 0
+  const allWild = []
+  const allMislabels = []
+  const perFile = []
+
+  for (const rel of targetFiles) {
+    const abs = path.resolve(pcRoot, rel)
+    if (!fs.existsSync(abs)) continue
+    const src = fs.readFileSync(abs, 'utf8')
+    const res = rel.endsWith('.vue') ? scanVueSource(rel, src) : scanScriptForHButtons(rel, src, 0)
+    totalInspected += res.inspectedButtons
+    allWild.push(...res.wildButtons)
+    allMislabels.push(...res.mislabels)
+    perFile.push({
+      file: rel,
+      inspected: res.inspectedButtons,
+      wild: res.wildButtons.length,
+      mislabels: res.mislabels.length
+    })
+  }
+
+  // 内置反例金丝雀自检（嵌套插槽 + 动态绑定错标 + 权限按钮偷标 shell + .ts 野生 h()）
+  const canarySrc = `<template>
+    <div>
+      <template #left><ElButton v-perm="'sys:user:remove'" :data-gate-action="isBad ? 'query' : 'edit'" @click="del">错标删除</ElButton></template>
+      <template #footer>
+        <ElButton v-perm="'sys:user:add'" data-gate-ignore="shell" @click="sneak">偷逃权限按钮</ElButton>
+        <ElButton @click="rogue">嵌套弹窗野生按钮</ElButton>
+      </template>
+    </div>
+  </template>`
+  const canaryRes = scanVueSource('canary.vue', canarySrc)
+  const canaryTsRes = scanScriptForHButtons(
+    'canary.ts',
+    `h(ElButton, { onClick: () => run() }, () => 'wild')`,
+    0
+  )
+  const canaryVerified =
+    canaryRes.inspectedButtons === 3 &&
+    canaryRes.mislabels.length === 2 &&
+    canaryRes.wildButtons.length === 1 &&
+    canaryTsRes.wildButtons.length === 1
+
+  const minRequiredSamples = 500
+  const ok =
+    canaryVerified &&
+    totalInspected >= minRequiredSamples &&
+    allWild.length === 0 &&
+    allMislabels.length === 0
+
+  const report = {
+    generated_at: new Date().toISOString(),
+    scope: 'full-site',
+    canary_verified: canaryVerified,
+    sample_count: totalInspected,
+    files_scanned_count: perFile.length,
+    files_scanned: perFile.filter((f) => f.inspected > 0 || f.wild > 0 || f.mislabels > 0),
+    wild_buttons_count: allWild.length,
+    mislabels_count: allMislabels.length,
+    wild_buttons: allWild,
+    mislabels: allMislabels,
+    ok
+  }
+
+  if (outPath) {
+    fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true })
+    fs.writeFileSync(outPath, JSON.stringify(report, null, 2))
+  }
+
+  console.log(
+    `[AST-GATE] files=${perFile.length} inspected=${totalInspected} wild=${allWild.length} mislabels=${allMislabels.length} canary=${canaryVerified} ok=${ok}`
+  )
+  if (allWild.length) console.error('[AST-GATE] 野生按钮:', JSON.stringify(allWild, null, 2))
+  if (allMislabels.length)
+    console.error('[AST-GATE] 错标作弊:', JSON.stringify(allMislabels, null, 2))
+  if (!ok) process.exit(1)
 }
-
-// 内置反例金丝雀自检（嵌套插槽 + 动态绑定错标 + 权限按钮偷标 shell + .ts 野生 h()）
-const canarySrc = `<template>
-  <div>
-    <template #left><ElButton v-perm="'sys:user:remove'" :data-gate-action="isBad ? 'query' : 'edit'" @click="del">错标删除</ElButton></template>
-    <template #footer>
-      <ElButton v-perm="'sys:user:add'" data-gate-ignore="shell" @click="sneak">偷逃权限按钮</ElButton>
-      <ElButton @click="rogue">嵌套弹窗野生按钮</ElButton>
-    </template>
-  </div>
-</template>`
-const canaryRes = scanVueSource('canary.vue', canarySrc)
-const canaryTsRes = scanScriptForHButtons(
-  'canary.ts',
-  `h(ElButton, { onClick: () => run() }, () => 'wild')`,
-  0
-)
-const canaryVerified =
-  canaryRes.inspectedButtons === 3 &&
-  canaryRes.mislabels.length === 2 &&
-  canaryRes.wildButtons.length === 1 &&
-  canaryTsRes.wildButtons.length === 1
-
-const minRequiredSamples = 500
-const ok =
-  canaryVerified &&
-  totalInspected >= minRequiredSamples &&
-  allWild.length === 0 &&
-  allMislabels.length === 0
-
-const report = {
-  generated_at: new Date().toISOString(),
-  scope: 'full-site',
-  canary_verified: canaryVerified,
-  sample_count: totalInspected,
-  files_scanned_count: perFile.length,
-  files_scanned: perFile.filter((f) => f.inspected > 0 || f.wild > 0 || f.mislabels > 0),
-  wild_buttons_count: allWild.length,
-  mislabels_count: allMislabels.length,
-  wild_buttons: allWild,
-  mislabels: allMislabels,
-  ok
-}
-
-if (outPath) {
-  fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true })
-  fs.writeFileSync(outPath, JSON.stringify(report, null, 2))
-}
-
-console.log(
-  `[AST-GATE] files=${perFile.length} inspected=${totalInspected} wild=${allWild.length} mislabels=${allMislabels.length} canary=${canaryVerified} ok=${ok}`
-)
-if (allWild.length) console.error('[AST-GATE] 野生按钮:', JSON.stringify(allWild, null, 2))
-if (allMislabels.length)
-  console.error('[AST-GATE] 错标作弊:', JSON.stringify(allMislabels, null, 2))
-if (!ok) process.exit(1)

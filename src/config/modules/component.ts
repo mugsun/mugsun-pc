@@ -22,7 +22,9 @@ import { $t } from '@/locales'
  */
 export const globalComponentsConfig: GlobalComponentConfig[] = [
   {
-    name: $t('config.component.settingsPanel'),
+    get name() {
+      return $t('config.component.settingsPanel')
+    },
     key: 'settings-panel',
     component: defineAsyncComponent(
       () => import('@/components/core/layouts/art-settings-panel/index.vue')
@@ -30,7 +32,9 @@ export const globalComponentsConfig: GlobalComponentConfig[] = [
     enabled: true
   },
   {
-    name: $t('config.component.globalSearch'),
+    get name() {
+      return $t('config.component.globalSearch')
+    },
     key: 'global-search',
     component: defineAsyncComponent(
       () => import('@/components/core/layouts/art-global-search/index.vue')
@@ -38,7 +42,9 @@ export const globalComponentsConfig: GlobalComponentConfig[] = [
     enabled: true
   },
   {
-    name: $t('config.component.watermark'),
+    get name() {
+      return $t('config.component.watermark')
+    },
     key: 'watermark',
     component: defineAsyncComponent(
       () => import('@/components/core/others/art-watermark/index.vue')
@@ -46,7 +52,9 @@ export const globalComponentsConfig: GlobalComponentConfig[] = [
     enabled: true
   },
   {
-    name: $t('config.component.helpDrawer'),
+    get name() {
+      return $t('config.component.helpDrawer')
+    },
     key: 'help-drawer',
     component: defineAsyncComponent(
       () => import('@/components/core/layouts/art-help-drawer/index.vue')
@@ -54,7 +62,9 @@ export const globalComponentsConfig: GlobalComponentConfig[] = [
     enabled: true
   },
   {
-    name: $t('config.component.feedbackDialog'),
+    get name() {
+      return $t('config.component.feedbackDialog')
+    },
     key: 'feedback-dialog',
     component: defineAsyncComponent(
       () => import('@/components/core/layouts/art-feedback-dialog/index.vue')
@@ -62,7 +72,9 @@ export const globalComponentsConfig: GlobalComponentConfig[] = [
     enabled: true
   },
   {
-    name: $t('topBar.user.lockScreen'),
+    get name() {
+      return $t('topBar.user.lockScreen')
+    },
     key: 'screen-lock',
     component: defineAsyncComponent(
       () => import('@/components/core/layouts/art-screen-lock/index.vue')
