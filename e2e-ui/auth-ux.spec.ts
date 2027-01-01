@@ -230,11 +230,13 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
     await expect.poll(getPrimary).toBe(defaultPrimary)
   }
 
-  // 三档视口无横向溢出
+  // 桌面与 390px 窄屏均无横向溢出
+  const toolbar = [page.locator('.language-btn'), page.locator('.theme-btn')]
   for (const vp of [
     { width: 1440, height: 900 },
     { width: 1024, height: 768 },
-    { width: 2560, height: 1440 }
+    { width: 2560, height: 1440 },
+    { width: 390, height: 844 }
   ]) {
     await page.setViewportSize(vp)
     await page.waitForTimeout(150)
@@ -242,6 +244,24 @@ test('登录页：账号/短信切换零位移、零 CLS、动态副标题与键
       () => document.documentElement.scrollWidth - window.innerWidth
     )
     expect(overflow, `viewport ${vp.width}x${vp.height}`).toBeLessThanOrEqual(0)
+    if (vp.width === 1440) {
+      for (const button of toolbar) {
+        await expect(button).toHaveCSS('width', '32px')
+        await expect(button).toHaveCSS('height', '32px')
+      }
+      for (const tab of [accountTab, smsTab]) await expect(tab).toHaveCSS('height', '34px')
+    }
+
+    // 只量控件根节点，图标和文字本身不必占满触控区域。
+    if (vp.width === 390) {
+      for (const control of [...toolbar, accountTab, smsTab]) {
+        await expect(control).toBeVisible()
+        await expect(control).toHaveCSS('user-select', 'none')
+        const rect = await control.boundingBox()
+        expect(rect?.width).toBeGreaterThanOrEqual(40)
+        expect(rect?.height).toBeGreaterThanOrEqual(40)
+      }
+    }
   }
 
   expect(errors).toEqual([])

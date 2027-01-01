@@ -175,6 +175,8 @@
 }
 
 .auth-seg__btn {
+  @apply select-none;
+
   position: relative;
   z-index: 1;
   height: 34px;
@@ -372,6 +374,11 @@
 /* 移动端紧凑卡片 */
 /* stylelint-disable-next-line media-feature-range-notation */
 @media (max-width: 640px) {
+  .auth-seg__btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
   .auth-center-brand {
     margin-bottom: 18px;
   }

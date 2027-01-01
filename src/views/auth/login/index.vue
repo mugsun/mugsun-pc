@@ -242,7 +242,7 @@
                 }}</ElCheckbox>
                 <RouterLink
                   v-if="!isDemoMode"
-                  class="font-medium text-theme hover:underline underline-offset-2"
+                  class="auth-action-link font-medium text-theme hover:underline underline-offset-2"
                   :to="{ name: 'ForgetPassword' }"
                   >{{ $t('login.forgetPwd') }}</RouterLink
                 >
@@ -255,7 +255,7 @@
               >
                 <span class="text-g-500">{{ $t('pages.auth.login.smsMetaHint') }}</span>
                 <RouterLink
-                  class="font-medium text-theme hover:underline underline-offset-2"
+                  class="auth-action-link font-medium text-theme hover:underline underline-offset-2"
                   :to="{ name: 'ForgetPassword' }"
                   >{{ $t('login.forgetPwd') }}</RouterLink
                 >
@@ -319,7 +319,7 @@
                 $t('login.noAccount')
               }}</span>
               <RouterLink
-                class="font-medium text-theme hover:underline underline-offset-2"
+                class="auth-action-link font-medium text-theme hover:underline underline-offset-2"
                 :to="{ name: 'Register' }"
                 >{{ $t('login.register') }}</RouterLink
               >
@@ -539,6 +539,28 @@
 
 <style lang="scss" scoped>
   @use './auth-deep';
+
+  .auth-action-link,
+  .auth-right-wrap :deep(.el-button),
+  .auth-meta-pane :deep(.el-checkbox) {
+    user-select: none;
+  }
+
+  @media (width <= 640px) {
+    .auth-action-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 40px;
+      vertical-align: middle;
+    }
+
+    .auth-action-link,
+    .auth-meta-pane :deep(.el-checkbox),
+    .auth-right-wrap :deep(.el-button) {
+      min-height: 40px;
+    }
+  }
 
   :deep(.el-select__wrapper) {
     height: 40px !important;

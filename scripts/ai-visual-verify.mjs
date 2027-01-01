@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto'
-import fs, { existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import fs, { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { outputDirectory, outputFile, OutputPathError } from './output-path.mjs'
@@ -12,9 +12,11 @@ const help = [
   '  --base-url  Dev server, default http://127.0.0.1:3006',
   '  --out       Dedicated directory for PNGs and report.json, default test-results/visual',
   '  --login     Open a fresh window for manual sign-in (up to 120s)',
+  '  --interactive  Exercise reversible controls on supported auth pages only',
   '  --dry-run   Print the 8 planned cases without network, browser or files',
   '  --help, -h  Show this help',
-  'Checks zh/en × light/dark × 1440x900/390x844. Use neutral test data only.'
+  'Checks zh/en × light/dark × 1440x900/390x844. Use neutral test data only.',
+  'If Playwright cannot launch Chromium, tries CHROME_PATH and system Chrome.'
 ].join('\n')
 
 export function parseOptions(argv) {
@@ -25,6 +27,7 @@ export function parseOptions(argv) {
       'base-url': { type: 'string', default: 'http://127.0.0.1:3006' },
       out: { type: 'string', default: 'test-results/visual' },
       login: { type: 'boolean' },
+      interactive: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' }
     }
@@ -60,6 +63,7 @@ export function parseOptions(argv) {
     url: base.href,
     out: checkOutput(values.out),
     dryRun: !!values['dry-run'],
+    interactive: !!values.interactive,
     login: !!values.login
   }
 }
@@ -145,19 +149,40 @@ function summarize({ route, dryRun }, results, error = null) {
   }
 }
 
+function isExecutable(file) {
+  try {
+    fs.accessSync(file, fs.constants.X_OK)
+    return fs.statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+
+export function chromeCandidates(chromePath = process.env.CHROME_PATH, available = isExecutable) {
+  const paths = new Set([
+    chromePath,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser'
+  ])
+  return [...paths].filter((path) => path && isAbsolute(path) && available(path))
+}
+
 async function launch(login) {
   const { chromium } = await import('@playwright/test')
   const options = { headless: !login, timeout: 8000 }
   try {
     return await chromium.launch(options)
   } catch {
-    const executablePath = [
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      '/usr/bin/google-chrome',
-      '/usr/bin/google-chrome-stable',
-      '/usr/bin/chromium'
-    ].find((p) => existsSync(p))
-    if (executablePath) return chromium.launch({ ...options, executablePath })
+    for (const executablePath of chromeCandidates()) {
+      try {
+        return await chromium.launch({ ...options, executablePath })
+      } catch {
+        // An installed browser may not start. Keep trying without logging paths or launch output.
+      }
+    }
     throw new Error('Chromium missing')
   }
 }
@@ -205,23 +230,118 @@ export function measurePage() {
   const app = document.querySelector('#app')
   const content = app?.querySelector('.layout-content')
   const root = content ? content.querySelector('.art-page-view') : app
-  const visible = (el) =>
-    el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-    el.getBoundingClientRect().width > 0 &&
-    el.getBoundingClientRect().height > 0
+  const visible = (el, rect = el.getBoundingClientRect()) =>
+    rect.width > 0 &&
+    rect.height > 0 &&
+    el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   const nonBlank =
     !!root &&
     visible(root) &&
     (!!root.innerText.trim() ||
-      [...root.querySelectorAll('img,svg,canvas,video,input,iframe')].some(visible))
+      [...root.querySelectorAll('img,svg,canvas,video,input,iframe')].some((el) => visible(el)))
+  const innerWidth = globalThis.innerWidth ?? html.clientWidth
+  const innerHeight = globalThis.innerHeight ?? html.clientHeight
+  const dark = html.classList.contains('dark')
+  const mobile = innerWidth <= 430
+  const controls = 'button, a, .btn'
+  const selector = dark ? '*' : mobile ? 'img, ' + controls : 'img'
+  const interactiveRoles = new Set([
+    'button',
+    'link',
+    'tab',
+    'checkbox',
+    'radio',
+    'switch',
+    'option',
+    'menuitem',
+    'menuitemcheckbox',
+    'menuitemradio',
+    'treeitem',
+    'combobox',
+    'slider',
+    'spinbutton',
+    'textbox',
+    'searchbox'
+  ])
+  const isControl = (el) => {
+    if (!el.matches('a')) return el.matches('button, .btn')
+    return (
+      el.matches('[href], [tabindex], [onclick]') ||
+      typeof el.onclick === 'function' ||
+      interactiveRoles.has(el.getAttribute('role')?.trim().toLowerCase())
+    )
+  }
+  // A placeholder anchor must neither count as a control nor mask a real control inside it.
+  const isControlRoot = (el) => {
+    if (!isControl(el)) return false
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      if (isControl(parent)) return false
+    }
+    return true
+  }
+  // Opacity is composited on ancestors, not inherited by the child's computed style.
+  const opaqueAncestors = (el) => {
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      if (getComputedStyle(parent).opacity !== '1') return false
+    }
+    return true
+  }
+  let brokenImages = 0
+  let darkWhiteLeaks = 0
+  let tapTargets = 0
+  let smallTapTargets = 0
+  let selectableButtons = 0
+  // Include the body and document background in dark mode.
+  const elements = document.body ? document.querySelectorAll(selector) : []
+  for (const el of elements) {
+    const rect = el.getBoundingClientRect()
+    const large = dark && rect.width > 120 && rect.height > 48
+    const image = el.tagName === 'IMG' && el.complete && el.naturalWidth === 0
+    const control =
+      mobile &&
+      rect.bottom > 0 &&
+      rect.top < innerHeight &&
+      rect.right > 0 &&
+      rect.left < innerWidth &&
+      isControlRoot(el) &&
+      !el.matches(':disabled') &&
+      !el.closest('[inert]')
+    if (!(large || image || control) || !visible(el, rect)) continue
+    if (image) brokenImages++
+    if (!large && !control) continue
+    const style = getComputedStyle(el)
+    if (large && style.backgroundImage === 'none' && style.opacity === '1') {
+      // Chromium serializes opaque sRGB as rgb() and translucent colors as rgba().
+      const rgb = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(style.backgroundColor)
+      if (rgb && rgb.slice(1).every((channel) => Number(channel) > 240) && opaqueAncestors(el)) {
+        darkWhiteLeaks++
+      }
+    }
+    if (control && style.pointerEvents !== 'none') {
+      tapTargets++
+      if (rect.width < 36 || rect.height < 36) smallTapTargets++
+      if (style.userSelect !== 'none') selectableButtons++
+    }
+  }
+  const rawCopyLeaks =
+    document.body?.innerText.match(/\b(?:undefined|NaN)\b|\[object Object\]|\{\{[^{}]+\}\}/g)
+      ?.length ?? 0
   return {
     nonBlank,
+    innerWidth,
+    horizontalOverflow: html.scrollWidth > innerWidth + 1,
+    brokenImages,
+    darkWhiteLeaks,
+    rawCopyLeaks,
+    tapTargets,
+    smallTapTargets,
+    selectableButtons,
     scrollWidth: html.scrollWidth,
     clientWidth: html.clientWidth,
     exception: !!app?.querySelector('.exception-layout'),
     lang:
       ['zh', 'en'].find((lang) => html.lang === lang || html.lang.startsWith(lang + '-')) ?? null,
-    dark: html.classList.contains('dark'),
+    dark,
     vue: !!app?.hasAttribute('data-v-app')
   }
 }
@@ -230,14 +350,90 @@ export function issuesFor(item, checks) {
   const issues = []
   if (checks.consoleErrors) issues.push('console-error')
   if (checks.pageErrors) issues.push('page-error')
-  if (checks.httpErrors.length) issues.push('http-error')
+  if (checks.httpErrors?.length || checks.failedRequests) issues.push('http-error')
   if (!checks.nonBlank) issues.push('blank-root')
-  if (checks.scrollWidth > checks.clientWidth) issues.push('horizontal-overflow')
+  // Legacy callers only supplied the two document widths.
+  const overflow =
+    checks.innerWidth == null
+      ? checks.scrollWidth > checks.clientWidth
+      : checks.scrollWidth > checks.innerWidth + 1
+  if (checks.horizontalOverflow ?? overflow) issues.push('horizontal-overflow')
+  if (checks.brokenImages) issues.push('broken-image')
+  if (checks.darkWhiteLeaks && item.theme === 'dark') issues.push('dark-white-leak')
+  if (checks.rawCopyLeaks) issues.push('raw-copy-leak')
+  if (item.viewport.width <= 430) {
+    if (checks.smallTapTargets) issues.push('small-tap-target')
+    if (checks.selectableButtons) issues.push('selectable-button')
+  }
   if (!checks.sameRoute || checks.exception) issues.push('route-mismatch')
   if (!checks.vue) issues.push('app-not-mounted')
   if (checks.vue && checks.lang !== item.lang) issues.push('language-mismatch')
   if (checks.vue && checks.dark !== (item.theme === 'dark')) issues.push('theme-mismatch')
+  if (checks.interaction === 'failed') issues.push('interaction-failed')
   return issues
+}
+
+function matchesTarget(page, target) {
+  const actual = new URL(page.url())
+  return (
+    actual.origin === target.origin &&
+    actual.pathname === target.pathname &&
+    actual.hash.split('?')[0] === target.hash
+  )
+}
+
+// Use only local UI controls. Never guess a submit button, follow links or send an SMS.
+export async function exerciseAuth(page, target) {
+  if (!matchesTarget(page, target)) return 'skipped'
+  const timeout = 2500
+  if (target.hash === '#/auth/login') {
+    const sms = page.locator('.auth-seg button#auth-tab-sms[type="button"]')
+    if (await sms.isVisible()) {
+      if (!matchesTarget(page, target)) return 'skipped'
+      await sms.click({ timeout })
+      await page.locator('#auth-panel-sms[aria-hidden="false"]').waitFor({ timeout })
+      if (!matchesTarget(page, target)) return 'failed'
+      await sms.press('ArrowLeft', { timeout })
+      await page.locator('#auth-panel-account[aria-hidden="false"]').waitFor({ timeout })
+      return 'login-tabs'
+    }
+  }
+  if (!['#/auth/login', '#/auth/register', '#/auth/forget-password'].includes(target.hash)) {
+    return 'skipped'
+  }
+  const toggle = page.locator('.auth-right-panel button.theme-btn[type="button"]')
+  if (!(await toggle.isVisible())) return 'skipped'
+  const dark = (await page.locator('html.dark').count()) > 0
+  for (const expected of [!dark, dark]) {
+    if (!matchesTarget(page, target)) return 'failed'
+    await toggle.click({ timeout })
+    await page.locator(expected ? 'html.dark' : 'html:not(.dark)').waitFor({ timeout })
+  }
+  return 'theme'
+}
+
+// Only forward numeric fields and booleans, never text or arbitrary page properties.
+function metricsFor(checks, measurement) {
+  const metrics = {
+    consoleErrors: checks.consoleErrors,
+    pageErrors: checks.pageErrors,
+    failedRequests: checks.httpErrors.filter((status) => status >= 500).length
+  }
+  if (!measurement) return metrics
+  const innerWidth = Number(measurement.innerWidth ?? checks.clientWidth)
+  return {
+    ...metrics,
+    innerWidth,
+    scrollWidth: checks.scrollWidth,
+    clientWidth: checks.clientWidth,
+    horizontalOverflow: checks.scrollWidth > innerWidth + 1,
+    brokenImages: Number(measurement.brokenImages ?? 0),
+    darkWhiteLeaks: Number(measurement.darkWhiteLeaks ?? 0),
+    rawCopyLeaks: Number(measurement.rawCopyLeaks ?? 0),
+    tapTargets: Number(measurement.tapTargets ?? 0),
+    smallTapTargets: Number(measurement.smallTapTargets ?? 0),
+    selectableButtons: Number(measurement.selectableButtons ?? 0)
+  }
 }
 
 async function capture(browser, options, session, item, files) {
@@ -257,7 +453,7 @@ async function capture(browser, options, session, item, files) {
   const onError = () => checks.pageErrors++
   const onResponse = (response) => {
     const status = response.status()
-    if (status >= 400 && status < 600) checks.httpErrors.push(status)
+    if (status >= 400) checks.httpErrors.push(status)
   }
   let stage = 'preferences'
   try {
@@ -306,23 +502,36 @@ async function capture(browser, options, session, item, files) {
     checks.lang = ['zh', 'en'].includes(measurement.lang) ? measurement.lang : null
     checks.dark = measurement.dark === true
     checks.vue = measurement.vue === true
-    const actual = new URL(page.url())
-    checks.sameRoute =
-      actual.origin === target.origin &&
-      actual.pathname === target.pathname &&
-      actual.hash.split('?')[0] === target.hash
-    const issues = issuesFor(item, checks)
+    checks.sameRoute = matchesTarget(page, target)
+    // Retain the baseline screenshot and measurements even if the interaction times out.
+    if (options.interactive) {
+      checks.interaction =
+        loading || !checks.vue || checks.exception
+          ? 'skipped'
+          : await exerciseAuth(page, target).catch(() => 'failed')
+      checks.sameRoute = checks.sameRoute && matchesTarget(page, target)
+    }
+    const metrics = metricsFor(checks, measurement)
+    const issues = issuesFor(item, { ...checks, ...metrics })
     if (loading) issues.push('still-loading')
     files.set(file, png)
     return {
       ...item,
       status: issues.length ? 'failed' : 'passed',
       checks,
+      metrics,
       issues,
       screenshot: file
     }
   } catch {
-    return { ...item, status: 'failed', checks, issues: [stage], screenshot: null }
+    return {
+      ...item,
+      status: 'failed',
+      checks,
+      metrics: metricsFor(checks),
+      issues: [stage],
+      screenshot: null
+    }
   } finally {
     page.off('console', onConsole)
     page.off('pageerror', onError)
@@ -346,7 +555,7 @@ export async function verify(options) {
     })
     await response.body?.cancel()
     failure =
-      'Chromium missing or unable to start. Run pnpm exec playwright install chromium and check browser permissions.'
+      'Chromium missing or unable to start. Set CHROME_PATH or run pnpm exec playwright install chromium and check browser permissions.'
     browser = await launch(options.login)
     failure = options.login
       ? 'Sign-in failed or timed out. Check the account and menu permissions.'

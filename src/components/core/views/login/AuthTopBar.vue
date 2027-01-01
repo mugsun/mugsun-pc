@@ -15,7 +15,7 @@
       >
         <button
           type="button"
-          class="btn palette-btn relative z-[2] size-8 shrink-0 rounded-md c-p flex-cc border-0 bg-transparent p-0 text-g-600 transition-colors duration-150 hover:bg-hover-color hover:text-g-900"
+          class="btn palette-btn relative z-[2] size-8 shrink-0 select-none rounded-md c-p flex-cc border-0 bg-transparent p-0 text-g-600 transition-colors duration-150 hover:bg-hover-color hover:text-g-900"
           :aria-label="$t('topBar.actions.switchThemeColor')"
           :aria-expanded="paletteOpen"
           @click="paletteOpen = !paletteOpen"
@@ -29,7 +29,7 @@
             v-for="(color, index) in mainColors"
             :key="color"
             type="button"
-            class="color-dot relative size-5 c-p flex-cc rounded-full opacity-0 border-0 p-0"
+            class="color-dot relative size-5 select-none c-p flex-cc rounded-full opacity-0 border-0 p-0"
             :class="{ active: color === systemThemeColor }"
             :style="{ background: color, '--index': index }"
             :tabindex="paletteOpen ? 0 : -1"
@@ -47,14 +47,18 @@
         popper-class="langDropDownStyle"
       >
         <div
-          class="btn language-btn size-8 shrink-0 rounded-md c-p flex-cc text-g-600 transition-colors duration-150 hover:bg-hover-color hover:text-g-900"
+          class="btn language-btn size-8 max-sm:size-10 shrink-0 select-none rounded-md c-p flex-cc text-g-600 transition-colors duration-150 hover:bg-hover-color hover:text-g-900"
           :aria-label="$t('topBar.actions.switchLanguage')"
         >
           <ArtSvgIcon icon="ri:translate-2" class="text-[17px] transition-colors duration-150" />
         </div>
         <template #dropdown>
           <ElDropdownMenu>
-            <div v-for="lang in languageOptions" :key="lang.value" class="lang-btn-item">
+            <div
+              v-for="lang in languageOptions"
+              :key="lang.value"
+              class="lang-btn-item select-none"
+            >
               <ElDropdownItem
                 :command="lang.value"
                 :class="{ 'is-selected': locale === lang.value }"
@@ -69,7 +73,7 @@
       <button
         v-if="shouldShowThemeToggle"
         type="button"
-        class="btn theme-btn size-8 shrink-0 rounded-md c-p flex-cc border-0 bg-transparent p-0 text-g-600 transition-colors duration-150 hover:bg-hover-color hover:text-g-900"
+        class="btn theme-btn size-8 max-sm:size-10 shrink-0 select-none rounded-md c-p flex-cc border-0 bg-transparent p-0 text-g-600 transition-colors duration-150 hover:bg-hover-color hover:text-g-900"
         :aria-label="$t('topBar.actions.switchTheme')"
         @click="themeAnimation"
       >
@@ -126,7 +130,7 @@
 <style scoped>
   .color-dots {
     pointer-events: none;
-    background-color: var(--el-bg-color-overlay, #fff);
+    background-color: var(--el-bg-color-overlay);
     border: 1px solid var(--default-border);
     box-shadow: var(
       --art-shadow-popover,
@@ -172,8 +176,6 @@
   }
 
   .dark .color-dots {
-    background-color: var(--el-bg-color-overlay, #1e2330);
-    border-color: var(--default-border);
     box-shadow: 0 8px 24px -4px rgb(0 0 0 / 50%);
   }
 

@@ -27,11 +27,19 @@ pnpm run check:wild-buttons
 ```sh
 pnpm run verify:visual --route /system/purchase-order --dry-run
 pnpm run verify:visual --route /system/purchase-order --base-url http://127.0.0.1:3006 --out /tmp/visual-check --login
+pnpm run verify:visual --route /auth/login --interactive --out test-results/visual-login
 ```
 
-仅用中性测试数据。`--login` 在独立窗口等待手动登录（120 秒），公开页可去掉。路由写路径，脚本自动加 `#`。缺浏览器时执行 `pnpm exec playwright install chromium`。预演不写文件。输出用独立目录，避免 `..` 和符号链接。重复运行会替换同名文件。
+仅用中性测试数据。`--login` 在独立窗口等待手动登录（120 秒），公开页可去掉。路由写路径，脚本自动加 `#`。预演不写文件。输出用独立目录，避免 `..` 和符号链接。重复运行会替换同名文件。
 
-实跑检查中英文、明暗色与 1440×900、390×844 共 8 组。按 `report.json` 中的 `screenshot` 查看本次 PNG，`routeId` 用于比对路由，不记录原始地址。跳转、空白、横向溢出、控制台错误、未捕获异常或 HTTP 4xx/5xx 均会失败。按下方界面清单继续检查空提交、重试和键盘操作。
+优先启动 Playwright Chromium。若启动失败，依次尝试 `CHROME_PATH` 指定的可执行文件绝对路径、macOS 应用目录的 Google Chrome 和 Linux 常见系统路径。均不可用时执行 `pnpm exec playwright install chromium`。
+
+实跑检查中英文、明暗色与 1440×900、390×844 共 8 组。按 `report.json` 中的 `screenshot` 查看本次 PNG，`routeId` 用于比对路由，不记录原始地址。每组 `metrics` 只保存测量值和计数。
+
+- 跳转、空白、控制台错误、未捕获异常或 HTTP 4xx/5xx 均会失败。`failedRequests` 只统计 5xx。
+- 页面比视口宽超过 1px 时报告横向溢出。检查可见坏图和正文中的 `undefined`、`NaN`、`[object Object]`、未替换的双花括号占位符。暗色下检查宽大于 120px 且高大于 48px、RGB 各通道均超过 240 的不透明纯色背景。
+- 宽度不超过 430px 时测量可交互的 `button`、`a` 和 `.btn` 根节点，任一边小于 36px 或文字可选中均会失败。登录页移动端按钮和标签至少留 40px 点击高度。
+- 加 `--interactive` 后先截图，登录页点击短信标签再按左方向键返回账号。无标签的登录页、注册页和忘记密码页尝试切换主题再还原。只操作指定控件，不提交表单或发短信。其他路由、跳转或无适用控件时记录 `checks.interaction = skipped`，交互失败保留截图。按下方界面清单继续检查空提交、重试和键盘操作。
 
 ## 目录分层
 
