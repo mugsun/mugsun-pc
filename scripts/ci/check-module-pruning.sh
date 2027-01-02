@@ -29,7 +29,11 @@ check_build() {
   fi
 }
 
+# name, GIS, AI, Track, Cloud
 check_build all-off false false false false
+check_build all-on true true true true
 check_build no-gis false true true true
+check_build no-ai true false true true
 check_build no-track true true false true
+check_build no-cloud true true true false
 echo "check-module-pruning: OK"

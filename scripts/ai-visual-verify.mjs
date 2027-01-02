@@ -8,7 +8,8 @@ import { outputDirectory, outputFile, OutputPathError } from './output-path.mjs'
 
 const help = [
   'pnpm run verify:visual --route /system/purchase-order [options]',
-  '  --route     Route path in the Mugsun hash router (required)',
+  '  --route     Hash router path (required). GIS lab also accepts /gis/lab?code=poi',
+  '  --dpr       Pixel ratio: 1 (default) or 2 (2880x1800 desktop PNG)',
   '  --base-url  Dev server, default http://127.0.0.1:3006',
   '  --out       Dedicated directory for PNGs and report.json, default test-results/visual',
   '  --login     Open a fresh window for manual sign-in (up to 120s)',
@@ -24,6 +25,7 @@ export function parseOptions(argv) {
     args: argv[0] === '--' ? argv.slice(1) : argv,
     options: {
       route: { type: 'string' },
+      dpr: { type: 'string', default: '1' },
       'base-url': { type: 'string', default: 'http://127.0.0.1:3006' },
       out: { type: 'string', default: 'test-results/visual' },
       login: { type: 'boolean' },
@@ -33,14 +35,17 @@ export function parseOptions(argv) {
     }
   })
   if (values.help) return { help: true }
+  if (!['1', '2'].includes(values.dpr)) throw new Error('Expected --dpr 1 or 2.')
   const route = values.route
+  const path = route?.split('?')[0]
   if (
-    !route?.startsWith('/') ||
-    route.includes('//') ||
-    /[\\?#\s\p{Cc}]/u.test(route) ||
-    route.split('/').some((segment) => segment === '.' || segment === '..')
+    !path?.startsWith('/') ||
+    path.includes('//') ||
+    /[\\#\s\p{Cc}]/u.test(route) ||
+    path.split('/').some((segment) => segment === '.' || segment === '..') ||
+    (route !== path && !/^\/gis\/lab\?code=[A-Za-z0-9_-]+$/.test(route))
   ) {
-    throw new Error('Expected --route /system/purchase-order (path only, without query or hash).')
+    throw new Error('Expected a route path without query or hash, or /gis/lab?code=poi.')
   }
   const raw = values['base-url']
   const base = URL.parse(raw)
@@ -60,6 +65,7 @@ export function parseOptions(argv) {
   base.hash = route
   return {
     route,
+    dpr: Number(values.dpr),
     url: base.href,
     out: checkOutput(values.out),
     dryRun: !!values['dry-run'],
@@ -133,7 +139,7 @@ function publish(out, files) {
   }
 }
 
-function summarize({ route, dryRun }, results, error = null) {
+function summarize({ route, dryRun, dpr }, results, error = null) {
   const passed = results.filter((r) => r.status === 'passed').length
   const failed = results.filter((r) => r.status === 'failed').length
   const total = matrix().length
@@ -141,6 +147,7 @@ function summarize({ route, dryRun }, results, error = null) {
     schemaVersion: 1,
     // Even path segments can carry identifiers. Never echo the URL or page text.
     routeId: createHash('sha256').update(route).digest('hex').slice(0, 12),
+    ...(dpr === 2 ? { dpr } : {}),
     dryRun,
     ok: !error && (dryRun ? null : passed === total && failed === 0),
     summary: { total, passed, failed, pending: total - passed - failed },
@@ -190,7 +197,8 @@ async function launch(login) {
 // Read the running app's storage version. The package release has a different version.
 // Only the two presentation preferences are seeded. No account state is exported.
 async function prepare(browser, options) {
-  const page = await browser.newPage()
+  // The signed-in tab is reused for all eight captures, including its pixel ratio.
+  const page = await browser.newPage(options.login ? { deviceScaleFactor: options.dpr } : undefined)
   await page.goto(options.url, { waitUntil: 'domcontentloaded', timeout: 15000 })
   if (options.login) {
     console.error('Sign in to the test account in the browser window within 120s.')
@@ -373,12 +381,12 @@ export function issuesFor(item, checks) {
   return issues
 }
 
-function matchesTarget(page, target) {
+export function matchesTarget(page, target) {
   const actual = new URL(page.url())
+  // A requested lab scene must survive navigation. Plain paths still allow router-added queries.
+  const hash = target.hash.includes('?') ? actual.hash : actual.hash.split('?')[0]
   return (
-    actual.origin === target.origin &&
-    actual.pathname === target.pathname &&
-    actual.hash.split('?')[0] === target.hash
+    actual.origin === target.origin && actual.pathname === target.pathname && hash === target.hash
   )
 }
 
@@ -444,7 +452,7 @@ async function capture(browser, options, session, item, files) {
       viewport,
       locale: lang === 'en' ? 'en-US' : 'zh-CN',
       colorScheme: theme,
-      deviceScaleFactor: 1
+      deviceScaleFactor: options.dpr
     }))
   const checks = { consoleErrors: 0, pageErrors: 0, httpErrors: [] }
   const onConsole = (message) => {
@@ -491,7 +499,7 @@ async function capture(browser, options, session, item, files) {
       type: 'png',
       animations: 'disabled',
       caret: 'hide',
-      scale: 'css',
+      scale: options.dpr === 2 ? 'device' : 'css',
       timeout: 6000
     })
     const measurement = await page.evaluate(measurePage)

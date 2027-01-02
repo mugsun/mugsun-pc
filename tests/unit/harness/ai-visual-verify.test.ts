@@ -20,6 +20,7 @@ import {
   chromeCandidates,
   exerciseAuth,
   issuesFor,
+  matchesTarget,
   matrix,
   measurePage,
   parseOptions,
@@ -55,6 +56,7 @@ describe('verify:visual CLI', () => {
   it('accepts the pnpm separator and resolves hash routes including a deployment prefix', () => {
     expect(parseOptions(args)).toMatchObject({
       url: 'http://127.0.0.1:3006/#' + route,
+      dpr: 1,
       out: resolve('test-results/visual'),
       login: false,
       interactive: false,
@@ -68,11 +70,72 @@ describe('verify:visual CLI', () => {
     })
   })
 
+  it('keeps the default plan identical to explicit DPR 1 and the CSS viewports at DPR 2', async () => {
+    const plan = (...flags: string[]) => verify(parseOptions([...args, '--dry-run', ...flags]))
+    const baseline = await plan()
+    expect(await plan('--dpr=1')).toEqual(baseline)
+    expect(await plan('--dpr', '2')).toEqual({ ...baseline, dpr: 2 })
+    expect(launch).not.toHaveBeenCalled()
+  })
+
+  it('matches a lab scene only within the requested deployment and origin', () => {
+    const options = parseOptions([
+      '--route',
+      '/gis/lab?code=v1',
+      '--base-url',
+      'https://api.example.test/v1'
+    ])
+    const target = new URL(options.url)
+    expect(target.href).toBe('https://api.example.test/v1/#/gis/lab?code=v1')
+    for (const url of [
+      'https://api.example.test/#/gis/lab?code=v1',
+      'http://127.0.0.1/v1/#/gis/lab?code=v1',
+      'https://api.example.test/v1/#/gis/lab?code=v1&x=v1',
+      'https://api.example.test/v1/#/gis/lab?code=v10'
+    ]) {
+      expect(matchesTarget({ url: () => url }, target)).toBe(false)
+    }
+  })
+
+  it('targets one lab scene while keeping path-only navigation compatible', async () => {
+    const lab = '/gis/lab'
+    const options = parseOptions(['--route', lab + '?code=tok-a', '--dpr=2', '--dry-run'])
+    const target = new URL(options.url)
+    expect(target.hash).toBe('#/gis/lab?code=tok-a')
+    const page = { url: () => target.href }
+    expect(matchesTarget(page, target)).toBe(true)
+    expect(matchesTarget(page, new URL(parseOptions(['--route', lab]).url))).toBe(true)
+    for (const suffix of ['', '?code=v1', '?code=tok-a&code=v1']) {
+      expect(matchesTarget({ url: () => target.origin + '/#' + lab + suffix }, target)).toBe(false)
+    }
+    const report = await verify(options)
+    expect(report.dpr).toBe(2)
+    expect(JSON.stringify(report)).not.toContain('tok-a')
+    expect(report.routeId).not.toBe(
+      (await verify(parseOptions(['--route', lab + '?code=v1', '--dry-run']))).routeId
+    )
+  })
+
   it.each([
     { args: [] },
     { args: ['--route', 'v1'] },
     { args: ['--route', '//app.example.test'] },
     { args: ['--route', '/v1?q=v1'] },
+    { args: ['--route', '/v1?code=v1'] },
+    { args: ['--route', '/gis/lab?code='] },
+    { args: ['--route', '/gis/lab?code=v1&code=v1'] },
+    { args: ['--route', '/gis/lab?code=v1#v1'] },
+    { args: ['--route', '/gis/lab?code=v1?code=v1'] },
+    { args: ['--route', '/gis/lab?code=v1%26x=v1'] },
+    { args: ['--route', '/gis/lab?code=../v1'] },
+    { args: ['--route', '/gis/lab?code=v1 v1'] },
+    { args: [...args, '--dpr'] },
+    { args: [...args, '--dpr='] },
+    { args: [...args, '--dpr=02'] },
+    { args: [...args, '--dpr=2.0'] },
+    { args: [...args, '--dpr=0'] },
+    { args: [...args, '--dpr=1.5'] },
+    { args: [...args, '--dpr=3'] },
     { args: ['--route', '/a/../v1'] },
     { args: [...args, '--base-url', 'file:///v1'] },
     { args: [...args, '--base-url', 'http:invalid'] },
@@ -268,7 +331,9 @@ describe('Chrome fallback', () => {
       newPage: vi.fn().mockRejectedValue(new Error('v1')),
       close: vi.fn()
     })
-    await verify(parseOptions([...args, '--out', output(), '--login']))
+    await verify(parseOptions([...args, '--out', output(), '--login', '--dpr=2']))
+    const browser = await launch.mock.results[1].value
+    expect(browser.newPage).toHaveBeenCalledWith({ deviceScaleFactor: 2 })
     expect(launch).toHaveBeenCalledTimes(2)
     expect(launch.mock.calls[0][0]).toEqual({ headless: false, timeout: 8000 })
     expect(launch.mock.calls[1][0]).toEqual({
@@ -648,6 +713,7 @@ describe('visual checks and report', () => {
         fail ? route : '/auth/login',
         '--out',
         out,
+        ...(scenario === 'clean' ? ['--dpr=2'] : []),
         ...(scenario === 'clean' ? [] : ['--interactive'])
       ])
       const click = vi.fn()
@@ -669,6 +735,7 @@ describe('visual checks and report', () => {
           const item = cases[index++]
           const brokenMobile = interactive && index === 4
           expect(config.viewport).toEqual(item.viewport)
+          expect(config.deviceScaleFactor).toBe(scenario === 'clean' ? 2 : 1)
           expect(config.colorScheme).toBe(item.theme)
           expect(config.locale).toBe(item.lang === 'zh' ? 'zh-CN' : 'en-US')
           const page = new EventEmitter()
@@ -716,7 +783,10 @@ describe('visual checks and report', () => {
                 if (brokenMobile) throw new Error('tok-a')
               }
             }),
-            screenshot: async () => Buffer.from('v1'),
+            screenshot: async ({ scale }: { scale: string }) => {
+              expect(scale).toBe(scenario === 'clean' ? 'device' : 'css')
+              return Buffer.from('v1')
+            },
             evaluate: async () => ({
               extra: 'tok-a',
               nonBlank: true,

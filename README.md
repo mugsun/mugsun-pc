@@ -10,7 +10,7 @@
   <h1>mugsun-pc</h1>
 
   <p>
-    <strong>Vue 3.5 + TypeScript + Vite 7 + Element Plus 企业级管理后台：后端驱动动态权限、按需插拔 AI / 二三维 GIS / 埋点与会话回放、国密 SM2/SM4 传输加密与严格 CSP 加固。</strong>
+    <strong>Vue 3.5 + TypeScript + Vite 7 + Element Plus 企业级管理后台：后端驱动动态权限、按需插拔 AI / 二三维 GIS / Track 埋点与会话回放 / Cloud 微服务治理、国密 SM2/SM4 传输加密与严格 CSP 加固。</strong>
   </p>
 
   <p>
@@ -18,7 +18,7 @@
     <a href="https://github.com/mugsun/mugsun-pc/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mugsun/mugsun-pc/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
     <a href="https://github.com/mugsun/mugsun-pc/actions/workflows/quality-gate.yml"><img src="https://img.shields.io/github/actions/workflow/status/mugsun/mugsun-pc/quality-gate.yml?branch=main&style=flat-square&label=Quality%20Gate" alt="Quality Gate" /></a>
     <img src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3.5" />
-    <img src="https://img.shields.io/badge/TypeScript-5.6-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.6" />
+    <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.9" />
     <a href="./LICENSE"><img src="https://img.shields.io/github/license/mugsun/mugsun-pc?style=flat-square&color=2ea44f" alt="License: MIT" /></a>
   </p>
 
@@ -26,12 +26,14 @@
     <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
     &nbsp;&nbsp;|&nbsp;&nbsp;
     <a href="https://mugsun.com/pc/">在线文档</a> ·
-    <a href="https://demo.mugsun.com">在线演示</a> ·
+    <a href="https://demo.mugsun.com">在线演示（只读）</a> ·
+    <a href="https://start.mugsun.com">一键生成工程</a> ·
     <a href="#60-秒快速启动">快速开始</a> ·
     <a href="#架构与目录结构">架构设计</a> ·
     <a href="https://gitee.com/mugsun/mugsun-pc">Gitee 镜像</a> ·
     <a href="./CHANGELOG.md">更新日志</a>
   </p>
+  <p>公网演示站仅供访客 <code>demo</code> 只读体验，写入、上传和 AI 接口均已拦截。</p>
 </div>
 
 <p align="center">
@@ -129,6 +131,34 @@ pnpm link ../mugsun-track
 
 </details>
 
+## 内置 4 套业务页面模板与 8 组合像素级视觉自检
+
+用 `pnpm run gen:module` 的 `--layout` 选择模板，一次生成页面、弹窗、API 封装、中英文文案和单测。
+
+| 模板            | 适用场景                                               |
+| --------------- | ------------------------------------------------------ |
+| `crud`          | 搜索列表，新增、编辑和删除记录                         |
+| `tree-table`    | 按分类树筛选表格数据                                   |
+| `master-detail` | 选中列表记录，在旁边查看详情                           |
+| `cockpit`       | 指标摘要看板，展示记录总数、本页条数、总页数和每页条数 |
+
+先预览生成文件和截图计划，两条命令均不写文件。
+
+```sh
+pnpm run gen:module --name purchase-order --domain system \
+  --title 采购订单 --en "Purchase Order" --layout crud --dry-run
+pnpm run verify:visual --route /system/purchase-order --dry-run
+```
+
+去掉 `--dry-run` 生成文件。接好接口、路由、菜单与权限，启动开发服务，再实跑视觉自检。受保护页面需加 `--login` 手动登录。
+
+自检按 **中文 / 英文 × 亮色 / 暗色 × 1440×900 / 390×844** 生成 8 张 PNG。
+脚本检查横向溢出、坏图、移动端点击区域、空白页与路由跳转，将结果写入 `report.json`。
+打开截图即可逐张复核排版细节。
+
+用 `--route '/gis/lab?code=poi'` 精确定位 GIS 实验室场景，省略 `?code=` 时只检查路由路径。
+默认 `--dpr=1`。加 `--dpr=2` 后，CSS 视口保持不变，桌面图为 2880×1800，移动图为 780×1688。
+
 ## 架构与目录结构
 
 ```mermaid
@@ -149,12 +179,15 @@ flowchart LR
 
 | 目录 | 职责说明 |
 | --- | --- |
-| `src/` | 登录鉴权、动态路由、`useCrud` / `useTable` / `useDict` 组合式底座、国密加密与 99 个核心管理视图 |
-| `modules/ai/` | 可选 AI 智能中心（33 个视图）：模型、知识库、编排画布、MCP、配额账单与对话助手 |
-| `modules/gis/` | 可选地理信息工作台，含 8 个视图 + 7 个地图组件（15 个 SFC）：OpenLayers 二维 + Cesium 三维地图、图层与空间分析 |
-| `modules/track/` | 可选埋点分析看板（21 个视图）：概览、漏斗、留存、性能、错误堆栈还原、问数据与会话回放 |
+| `src/` | 登录鉴权、动态路由、`useCrud` / `useTable` / `useDict` 组合式底座、国密加密与核心管理视图 |
+| `modules/ai/` | AI 智能中心 · 26 条子路由，55 个 SFC |
+| `modules/gis/` | GIS 工作台与实验室 · 6 条子路由，25 个 SFC |
+| `modules/track/` | Track 埋点分析与回放 · 13 条子路由，32 个 SFC |
+| `modules/cloud/` | Cloud 微服务治理 · 4 条子路由，14 个 SFC，仅搭配 `mugsun-cloud` 微服务后端启用 |
 | `e2e/` `e2e-ui/` `e2e-smoke/` `e2e-csp/` | 42 套 Playwright 自动化测试（功能 E2E、四态 UI 自检、真链路黄金冒烟、严格 CSP 验证） |
 | `docker/` `scripts/ci/` | 非 root Nginx 模板、CSP 响应头生成器、产物体积预算与零 `eval` CI 守卫 |
+
+子路由按各模块 `routes.ts` 中的 `children` 统计，不含父路由。SFC 统计模块目录下的所有 `.vue` 文件，含子组件。
 
 ## 核心模块与按需插件
 
@@ -167,14 +200,20 @@ flowchart LR
 | **AI 智能中心**（`modules/ai`） | 按需插拔 | 多模型与密钥托管、知识库向量检索、应用编排画布、提示词、MCP 工具、数据集、用量配额账单与悬浮对话助手（[文档](https://mugsun.com/pc/ai-center)） |
 | **二三维 GIS 工作台**（`modules/gis`） | 按需插拔 | OpenLayers 2D 与 Cesium 3D 融合工作区、底图服务商、图层样式、场景管理与空间分析实验台（[文档](https://mugsun.com/pc/gis)） |
 | **埋点与会话回放**（`modules/track`） | 按需插拔 | 数据概览、漏斗、留存、访问路径、Web Vitals 性能、错误问题单 + SourceMap 堆栈还原、自然语言问数据与 `rrweb` 回放 |
+| **Cloud 微服务治理**（`modules/cloud`） | 仅搭配 `mugsun-cloud` | 服务概览、流量治理、安全与可观测性 |
 
-三个业务模块均支持**构建期裁剪 + 运行期后端能力探测**（`isGisRuntimeOn` / `isAiRuntimeOn` / `isTrackRuntimeOn`）。在 `.env` 中关闭对应开关并重新构建即可剔除路由与插件，也可直接删除 `modules/` 下对应目录：
+**4 个可选模块**均支持构建期裁剪。将对应开关设为 `false` 后重新构建，或删除 `modules/` 下对应目录。
+运行时还需 `/auth/info` 下发的对应能力为 `true`。
+Cloud 仅在搭配 `mugsun-cloud` 微服务后端且收到 `cloudEnabled: true` 时启用，单体版 `mugsun-boot` 下保持关闭。
 
 ```ini
 VITE_ENABLE_GIS = true
 VITE_ENABLE_TRACK = true
 VITE_ENABLE_AI = true
+VITE_ENABLE_CLOUD = true
 ```
+
+`pnpm run check:module-pruning` 保留模块目录，验证 6 种构建组合，包括全开、全关，以及分别只关闭 AI、GIS、Track、Cloud。
 
 ## 安全与质量工程
 
@@ -182,7 +221,7 @@ VITE_ENABLE_AI = true
 | --- | --- |
 | **国密传输与身份加固** | 登录/改密支持 **SM2** 公钥加密（失败即 fail-closed 拒降明文）；接口负载支持 **SM4-GCM** 加密（密钥由 `/api/crypto/bootstrap` 下发至纯内存，登出/切租户即焚）；内置 5 类行为验证码与全量 `DOMPurify` 富文本净化 |
 | **严格 CSP 与零 `eval` 守卫** | Nginx 支持 `report-only` / `enforce` CSP 与全套安全响应头（[CSP 文档](https://mugsun.com/pc/csp)）；CI 运行 `scripts/ci/check-dist-no-eval.sh` 禁止入口及 `vue-i18n` chunk 含 `eval`/`new Function`/`Function(`（第三方白名单附内容指纹防假冒），并跑容器级 CSP E2E |
-| **单测、属性与变异测试** | **883** 条 Vitest 单元与 `fast-check` 属性测试（104 个测试文件）+ **StrykerJS** 增量变异测试（核心 HTTP 错误与语言处理模块断路阈值 `>= 90%`） |
+| **单测、属性与变异测试** | Vitest 单元与 `fast-check` 属性测试 + **StrykerJS** 增量变异测试（核心 HTTP 错误与语言处理模块断路阈值 `>= 90%`） |
 | **四态 Playwright UI 自检** | `pnpm test:ui-check` 无需后端即可离线巡检 **中文 / 英文 × 亮色 / 暗色** 四象限下的表单空提交、弹窗布局与可见性回归（[UI 自检文档](https://mugsun.com/pc/ui-check)） |
 | **产物体积预算与供应链审计** | `scripts/ci/check-dist-budget.sh` 强制入口 JS `<= 260 KiB` gzip、首屏预加载总 JS `<= 380 KiB` gzip、禁止首屏拉入 `highlight.js`、禁止 CSS 泄露未编译 `:deep(`；CI 同步执行 AST 语义按钮巡检、跨仓图标/权限契约校验、Trivy 与 Semgrep SAST |
 
@@ -193,14 +232,14 @@ VITE_ENABLE_AI = true
 | `pnpm dev` | 启动 Vite 开发服务器（`:3006`，自动打开浏览器） |
 | `pnpm build` | 预生成自动导入声明、执行 `vue-tsc --noEmit` 类型检查后再构建生产产物到 `dist/` |
 | `pnpm typecheck` / `pnpm lint` | 自动预生成声明后执行 TypeScript 类型检查与 ESLint 架构/风格规则检查 |
-| `pnpm test` | 运行全部 883 条 Vitest 单元测试与属性测试 |
+| `pnpm test` | 运行全部 Vitest 单元测试与属性测试 |
 | `pnpm test:mutation` | 对核心 HTTP 模块运行 StrykerJS 变异测试 |
 | `pnpm test:ui-check` | 运行无后端四态 Playwright 界面自检 |
 | `pnpm test:smoke` / `pnpm test:e2e` | 运行无头真链路黄金冒烟测试 / 全量 Playwright 端到端测试 |
 | `pnpm check:dist-eval` / `pnpm check:dist-budget` | 校验生产产物零 `eval` 与首屏体积预算（`<= 260 KiB` 入口 gzip） |
 | `pnpm gen:api` | 从运行中的 `mugsun-boot` OpenAPI 规范生成 `src/types/api/openapi.d.ts` |
 
-> **使用前提**：本仓库为 `mugsun-boot` 配套管理后台，无独立 mock 后端。公网只读演示站已上线：<https://demo.mugsun.com>（访客账号 `demo`，密码 `MugsunDemo2026!`，写入 / 上传 / AI 接口已拦截）。
+> 本地开发需连接 `mugsun-boot` 或 `mugsun-cloud`，本仓库不提供独立的 mock 后端。
 
 ## Mugsun 开源生态
 

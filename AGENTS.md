@@ -30,7 +30,9 @@ pnpm run verify:visual --route /system/purchase-order --base-url http://127.0.0.
 pnpm run verify:visual --route /auth/login --interactive --out test-results/visual-login
 ```
 
-仅用中性测试数据。`--login` 在独立窗口等待手动登录（120 秒），公开页可去掉。路由写路径，脚本自动加 `#`。预演不写文件。输出用独立目录，避免 `..` 和符号链接。重复运行会替换同名文件。
+仅用中性测试数据。`--login` 在独立窗口等待手动登录（120 秒），公开页可去掉。路由写路径，脚本自动加 `#`。GIS 实验室可用 `--route '/gis/lab?code=poi'` 精确匹配场景。预演不写文件。输出用独立目录，避免 `..` 和符号链接。重复运行会替换同名文件。
+
+默认 `--dpr=1`。用 `--dpr=2` 保持 CSS 视口不变，生成 2880×1800 桌面图和 780×1688 移动图。
 
 优先启动 Playwright Chromium。若启动失败，依次尝试 `CHROME_PATH` 指定的可执行文件绝对路径、macOS 应用目录的 Google Chrome 和 Linux 常见系统路径。均不可用时执行 `pnpm exec playwright install chromium`。
 
@@ -57,7 +59,7 @@ pnpm run verify:visual --route /auth/login --interactive --out test-results/visu
 | `src/store/modules/` | Pinia 模块（`user`、`menu`、`setting` 等） |
 | `src/locales/langs/` | `zh.json` / `en.json` |
 | `src/utils/http/` | Axios 封装（Token、401、去重、下载） |
-| `modules/` | 可选模块 `ai`、`gis`、`track`。**不是** workspace 包：构建期由 `src/modules/flags.ts` 开关（`VITE_ENABLE_*`），vite 别名按目录是否存在接入（`vite.config.ts` 的 `@/gis`、`@/api/gis`、`@/views/track` 等）；删除目录即可去掉 |
+| `modules/` | 可选模块 `ai`、`gis`、`track`、`cloud`（仅搭配 `mugsun-cloud` 启用）。**不是** workspace 包：构建期由 `src/modules/flags.ts` 开关（`VITE_ENABLE_*`），vite 别名按目录是否存在接入（`vite.config.ts` 的 `@/gis`、`@/api/gis`、`@/views/track` 等）；删除目录即可去掉 |
 
 接口基址：`import.meta.env.VITE_API_URL`（见 `src/utils/http/index.ts`）。
 

@@ -10,7 +10,7 @@
   <h1>mugsun-pc</h1>
 
   <p>
-    <strong>Enterprise Vue 3.5 + TypeScript + Vite 7 + Element Plus admin console with backend-driven RBAC, pluggable AI / 2D–3D GIS / analytics &amp; session replay, SM2/SM4 transport crypto, and strict CSP.</strong>
+    <strong>Enterprise Vue 3.5 + TypeScript + Vite 7 + Element Plus admin console with backend-driven RBAC, pluggable AI / 2D–3D GIS / Track analytics &amp; replay / Cloud governance, SM2/SM4 transport crypto, and strict CSP.</strong>
   </p>
 
   <p>
@@ -18,7 +18,7 @@
     <a href="https://github.com/mugsun/mugsun-pc/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mugsun/mugsun-pc/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
     <a href="https://github.com/mugsun/mugsun-pc/actions/workflows/quality-gate.yml"><img src="https://img.shields.io/github/actions/workflow/status/mugsun/mugsun-pc/quality-gate.yml?branch=main&style=flat-square&label=Quality%20Gate" alt="Quality Gate" /></a>
     <img src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3.5" />
-    <img src="https://img.shields.io/badge/TypeScript-5.6-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.6" />
+    <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.9" />
     <a href="./LICENSE"><img src="https://img.shields.io/github/license/mugsun/mugsun-pc?style=flat-square&color=2ea44f" alt="License: MIT" /></a>
   </p>
 
@@ -26,12 +26,14 @@
     <a href="./README.md">简体中文</a> · <strong>English</strong>
     &nbsp;&nbsp;|&nbsp;&nbsp;
     <a href="https://mugsun.com/en/pc/">Docs</a> ·
-    <a href="https://demo.mugsun.com">Live Demo</a> ·
+    <a href="https://demo.mugsun.com">Live Demo (read-only)</a> ·
+    <a href="https://start.mugsun.com">Generate a Project</a> ·
     <a href="#60-second-quick-start">Quick Start</a> ·
     <a href="#architecture--layout">Architecture</a> ·
     <a href="https://gitee.com/mugsun/mugsun-pc">Gitee Mirror</a> ·
     <a href="./CHANGELOG.md">Changelog</a>
   </p>
+  <p>The public demo is read-only. Writes, uploads and AI requests are blocked for the <code>demo</code> account.</p>
 </div>
 
 <p align="center">
@@ -129,6 +131,31 @@ pnpm link ../mugsun-track
 
 </details>
 
+## 4 Built-in Page Templates and 8 Pixel-Level Visual Checks
+
+Choose a template with the `--layout` option of `pnpm run gen:module`. The generator creates a page, dialog, API wrapper, Chinese and English messages, and unit tests.
+
+| Template | Use it for |
+| --- | --- |
+| `crud` | Searchable lists with create, edit and delete actions |
+| `tree-table` | Filtering a table by a category tree |
+| `master-detail` | Inspecting a selected record alongside the list |
+| `cockpit` | A metrics dashboard summarizing total records, rows on this page, page count and page size |
+
+Preview the files and screenshot plan without writing files.
+
+```sh
+pnpm run gen:module --name purchase-order --domain system \
+  --title 采购订单 --en "Purchase Order" --layout crud --dry-run
+pnpm run verify:visual --route /system/purchase-order --dry-run
+```
+
+Omit `--dry-run` to generate the files. Connect the API, route, menu and permissions. Start the dev server, then run the visual check with `--login` for protected pages.
+
+The checker captures **8 PNGs** across Chinese and English, light and dark themes, and two viewports (1440×900 and 390×844). It checks for overflow, broken images, small mobile tap targets, blank views and navigation errors, then writes `report.json`. Review the PNGs for layout details.
+
+Use `--route '/gis/lab?code=poi'` for an exact GIS lab scene or omit the query to match the path alone. The default is `--dpr=1`. With `--dpr=2`, CSS viewports stay the same and PNGs measure 2880×1800 on desktop and 780×1688 on mobile.
+
 ## Architecture & Layout
 
 ```mermaid
@@ -149,12 +176,15 @@ flowchart LR
 
 | Directory | Contents |
 | --- | --- |
-| `src/` | Auth & token lifecycle, dynamic router, `useCrud` / `useTable` / `useDict` composables, SM2/SM4 crypto & 99 core admin views |
-| `modules/ai/` | Optional AI Center (33 views): models, knowledge bases, orchestration canvas, MCP, quotas/billing & assistant drawer |
-| `modules/gis/` | Optional GIS Workspace — 8 views + 7 map components (15 SFCs): 2D OpenLayers + 3D Cesium viewer, layers, basemaps & spatial analysis |
-| `modules/track/` | Optional Analytics Suite (21 views): overview, funnels, retention, performance, source-map error issues, Ask AI & replay |
+| `src/` | Auth & token lifecycle, dynamic router, `useCrud` / `useTable` / `useDict` composables, SM2/SM4 crypto & core admin views |
+| `modules/ai/` | AI Center · 26 child routes, 55 SFCs |
+| `modules/gis/` | GIS workspace and lab · 6 child routes, 25 SFCs |
+| `modules/track/` | Track analytics and replay · 13 child routes, 32 SFCs |
+| `modules/cloud/` | Cloud governance · 4 child routes, 14 SFCs · requires the `mugsun-cloud` microservices backend |
 | `e2e/` `e2e-ui/` `e2e-smoke/` `e2e-csp/` | 42 Playwright specs covering full E2E, 4-matrix UI self-checks, zero-mock golden smoke & strict CSP verification |
 | `docker/` `scripts/ci/` | Non-root Nginx templates, CSP header generator, dist bundle budget & zero-`eval` CI guards |
+
+Child routes exclude the parent in each module’s `routes.ts`. SFC counts include every `.vue` file in the module, including nested components.
 
 ## Core Modules & Pluggable Domain Plugins
 
@@ -167,14 +197,18 @@ flowchart LR
 | **AI Center** (`modules/ai`) | Opt-in plugin | Multi-provider models & encrypted secrets, vector knowledge bases, app orchestration canvas, prompts, MCP tools, datasets, billing & chat drawer ([Docs](https://mugsun.com/en/pc/ai-center)) |
 | **2D/3D GIS** (`modules/gis`) | Opt-in plugin | Unified OpenLayers 2D & Cesium 3D workspace, basemap providers, layer styling, scene management & spatial analysis lab ([Docs](https://mugsun.com/en/pc/gis)) |
 | **Analytics & Replay** (`modules/track`) | Opt-in plugin | Overview, funnels, retention, user journeys, Web Vitals, error issue triage + source-map stack restore, natural-language Ask & `rrweb` session replay |
+| **Cloud governance** (`modules/cloud`) | Only with `mugsun-cloud` | Service overview, traffic, security and observability |
 
-Every opt-in module supports both **build-time tree-shaking** and **runtime backend capability gating** (`isGisRuntimeOn` / `isAiRuntimeOn` / `isTrackRuntimeOn`). Flip any flag to `false` in `.env` and rebuild to drop its routes and plugins — you can also delete the matching folder under `modules/`:
+All **four optional modules** support build-time pruning. Set a flag to `false` and rebuild to exclude that module, or remove its directory under `modules/`. At runtime the matching capability in `/auth/info` must also be `true`. Cloud requires `cloudEnabled: true` from the `mugsun-cloud` microservices backend. It stays off with `mugsun-boot`.
 
 ```ini
 VITE_ENABLE_GIS = true
 VITE_ENABLE_TRACK = true
 VITE_ENABLE_AI = true
+VITE_ENABLE_CLOUD = true
 ```
+
+`pnpm run check:module-pruning` checks six builds with the module directories in place. It tests all four on, all four off and each module off individually.
 
 ## Security & Quality Engineering
 
@@ -182,7 +216,7 @@ VITE_ENABLE_AI = true
 | --- | --- |
 | **SM2 / SM4 Transport Crypto & XSS Defense** | **SM2** password encryption on sign-in/password change (fail-closed, never falls back to plaintext); **SM4-GCM** payload encryption bootstrapped into memory via `/api/crypto/bootstrap` and purged on logout/tenant switch; 5 behavioral captcha modes & `DOMPurify` on all `v-html` sinks |
 | **Strict CSP & Zero-`eval` Dist Guard** | Non-root Nginx with `report-only` / `enforce` CSP and full security headers ([CSP Guide](https://mugsun.com/en/pc/csp)); `scripts/ci/check-dist-no-eval.sh` bans `eval`/`new Function`/`Function(` in entry & `vue-i18n` chunks (with library content fingerprinting for third-party allowlists) plus containerized CSP E2E |
-| **Unit, Property & Mutation Testing** | **883** Vitest unit & `fast-check` property-based tests across 104 suites + **StrykerJS** incremental mutation testing (`>= 90%` break threshold on HTTP error & locale utilities) |
+| **Unit, Property & Mutation Testing** | Vitest unit & `fast-check` property-based tests + **StrykerJS** incremental mutation testing (`>= 90%` break threshold on HTTP error & locale utilities) |
 | **4-Matrix Playwright UI Self-Check** | Backend-free `pnpm test:ui-check` verifies dialogs, empty-submit validation & layout health across **ZH / EN × Light / Dark** combinations ([UI Self-Check](https://mugsun.com/en/pc/ui-check)) |
 | **Bundle Budgets & Supply-Chain Audits** | `scripts/ci/check-dist-budget.sh` enforces entry chunk `<= 260 KiB` gzip, initial preloaded JS `<= 380 KiB` gzip, zero `highlight.js` in initial chunks & zero uncompiled `:deep(` CSS leaks; CI also enforces AST semantic button checks, cross-stack icon/permission CDC, Trivy & Semgrep SAST |
 
@@ -193,14 +227,14 @@ VITE_ENABLE_AI = true
 | `pnpm dev` | Start Vite dev server on `:3006` and open browser |
 | `pnpm build` | Run `vue-tsc --noEmit` and build production assets to `dist/` |
 | `pnpm typecheck` / `pnpm lint` | Run TypeScript type check and ESLint architecture/style rules |
-| `pnpm test` | Run all 883 Vitest unit & property-based tests |
+| `pnpm test` | Run all Vitest unit & property-based tests |
 | `pnpm test:mutation` | Run StrykerJS mutation testing on core HTTP utilities |
 | `pnpm test:ui-check` | Run backend-free 4-matrix Playwright UI self-check |
 | `pnpm test:smoke` / `pnpm test:e2e` | Run zero-mock golden smoke / full Playwright end-to-end suites |
 | `pnpm check:dist-eval` / `pnpm check:dist-budget` | Verify zero-`eval` chunks and entry `<= 260 KiB` gzip budget |
 | `pnpm gen:api` | Regenerate `src/types/api/openapi.d.ts` from a running `mugsun-boot` instance |
 
-> **Scope note**: `mugsun-pc` pairs directly with `mugsun-boot` with no standalone mock backend. A public read-only demo is live at <https://demo.mugsun.com> (visitor `demo` / `MugsunDemo2026!`; write, upload, and AI routes are blocked).
+> For local development, connect to `mugsun-boot` or `mugsun-cloud`. This repository has no standalone mock backend.
 
 ## Mugsun Ecosystem
 
